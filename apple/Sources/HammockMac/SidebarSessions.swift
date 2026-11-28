@@ -382,7 +382,9 @@ struct SidebarSessionRow: View {
     var body: some View {
         let a = session.pane.agent
         HStack(alignment: .top, spacing: compact ? 7 : 8) {
-            StatusIcon(state: a.shownState == .idle && a.seen ? nil : a.shownState, resting: a.shownState == .idle && a.seen, size: compact ? 16 : 17,
+            let resting = a.shownState == .idle && a.seen
+            StatusIcon(state: resting ? nil : a.shownState, resting: resting, shells: resting && a.restingWithWork,
+                       subagents: resting && a.restingWithSubagents, size: compact ? 16 : 17,
                        asleep: session.pane.asleep, progress: session.pane.agentProgress, waiting: a.waitingOnLimit)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {

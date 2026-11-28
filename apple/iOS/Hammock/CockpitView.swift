@@ -327,7 +327,9 @@ struct SessionRowView: View {
     var body: some View {
         let a = row.pane.agent
         HStack(alignment: .sessionTitle, spacing: 12) {
-            StateGlyph(state: a.shownState == .idle && a.seen ? nil : a.shownState, resting: a.shownState == .idle && a.seen, asleep: row.pane.asleep,
+            let resting = a.shownState == .idle && a.seen
+            StateGlyph(state: resting ? nil : a.shownState, resting: resting, shells: resting && a.restingWithWork,
+                       subagents: resting && a.restingWithSubagents, asleep: row.pane.asleep,
                        progress: row.pane.agentProgress, waiting: a.waitingOnLimit)
                 .symbolRenderingMode(.palette)
                 .staleWhenLinkDown()
