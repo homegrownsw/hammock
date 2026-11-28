@@ -1,11 +1,16 @@
 This build
 
 New
-• Hammock's own permission requests (an agent adding an automation or searching past sessions) show in full in the agent's pane, in either view: tap one in Needs You to go there.
+• Apple Watch: see which agents need you, read what they said, answer their questions and permissions, and reply by voice or with a quick reply, all from your wrist.
+• Sessions: a Finished section shows the agents that finished since you last looked.
+• Automations: run one from the Run Hammock Automation action in Shortcuts, and see its Only If conditions and new triggers in its details.
+• Default Tab: choose in Settings whether Sessions or Groups comes first in the tab bar, and opens when you launch Hammock.
+• Reply to an agent straight from its notification when it finishes or waits on you.
 
 Fixed
-• Browser and simulator panes no longer get stuck loading, and stay live through a quick look at another app.
-• Deleting an empty Group no longer asks you to confirm.
-• Screen sharing and browser panes no longer reconnect each time you come back to the app.
-• Text in tables in the agent view can be selected and copied.
-• The agent view bounces when you scroll it, even when the conversation is shorter than the screen.
+• An agent's request to add an automation is easier to read: what runs, when, where, its allowed tools and its prompt each get their own line.
+• Moving on to the next question in Claude's questions no longer leaves it cut off at the top.
+• Profile pictures are no longer cropped tighter than your account picture.
+• Selected text in your own messages is now easy to see.
+• Swiping between a tab's panes no longer shows a pill's name twice as the mark moves.
+• Typing into a Mac's screen you've opened again from its bar now goes to the Mac, not the agent behind it.
