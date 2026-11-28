@@ -1,5 +1,10 @@
 This build
 
+Fixed
+• Sessions show when a resting agent still has shells or subagents running, as Groups do.
+
+Earlier 2026.11 builds
+
 New
 • Apple Watch: see which agents need you, read what they said, answer their questions and permissions, and reply by voice or with a quick reply, all from your wrist.
 • Sessions: a Finished section shows the agents that finished since you last looked.
