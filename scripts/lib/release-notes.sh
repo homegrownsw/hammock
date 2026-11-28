@@ -220,7 +220,7 @@ require_level_with_origin_main() { # require_level_with_origin_main <repo-root>
   fi
   # ALLOW_PENDING_EDITS=1: but for the pending notes, which an approved release carries as the person edited them.
   if [ -n "$(git -C "$root" status --porcelain --untracked-files=all |
-    if [ -n "${ALLOW_PENDING_EDITS:-}" ]; then grep -vE '^.. "?release-notes/(mac|ios)/pending/[^/]+\.md"?$'; else cat; fi)" ]; then
+    if [ -n "${ALLOW_PENDING_EDITS:-}" ]; then grep -vE '^.. "?release-notes/(mac|ios|android)/pending/[^/]+\.md"?$'; else cat; fi)" ]; then
     echo "The working tree isn't clean; commit or stash first." >&2
     return 1
   fi
