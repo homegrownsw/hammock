@@ -5,9 +5,6 @@ import SwiftUI
 struct SessionsView: View {
     @State private var link = PhoneLink.shared
     @Environment(\.watchTheme) private var theme
-    #if DEBUG
-    @State private var debugPath: [WatchSession] = WatchSample.openConversation.map { [$0] } ?? []
-    #endif
 
     private var snapshot: WatchSnapshot? { link.snapshot }
 
@@ -45,17 +42,12 @@ struct SessionsView: View {
         }
         .navigationTitle("Hammock")
         .navigationDestination(for: WatchSession.self) { ConversationView(session: $0) }
-        #if DEBUG
-        .navigationDestination(isPresented: Binding(get: { !debugPath.isEmpty }, set: { if !$0 { debugPath = [] } })) {
-            if let s = debugPath.first { ConversationView(session: s) }
-        }
-        #endif
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     UsageView()
                 } label: {
-                    Image(systemName: "gauge.with.dots.needle.33percent")
+                    Image(systemName: "gauge.with.dots.needle.33percent").foregroundStyle(.white)
                 }
                 .accessibilityLabel("Usage and Schedules")
             }

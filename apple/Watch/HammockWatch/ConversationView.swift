@@ -40,8 +40,8 @@ struct ConversationView: View {
                     Color.clear.frame(height: 1).id("end")
                 }
             }
-            .onChange(of: conversation?.blocks.last?.id) { scroll.scrollTo("end", anchor: .bottom) }
-            .onChange(of: conversation?.prompt?.promptID) { scroll.scrollTo("end", anchor: .bottom) }
+            .onChange(of: conversation?.blocks.last?.id) { toEnd(scroll) }
+            .onChange(of: conversation?.prompt?.promptID) { toEnd(scroll) }
         }
         .navigationTitle(session.title)
         .confirmationDialog("Stop \(session.agentName) in \(session.title)?", isPresented: $stopping, titleVisibility: .visible) {
@@ -55,6 +55,14 @@ struct ConversationView: View {
                 try? await Task.sleep(for: .seconds(conversation?.working == true || conversation?.prompt != nil ? 3 : 6))
             }
         }
+    }
+
+    /// To the latest, as it comes (not with HMK_DEBUG_TOP, for screenshots of its start).
+    private func toEnd(_ scroll: ScrollViewProxy) {
+        #if DEBUG
+        if WatchSample.top { return }
+        #endif
+        scroll.scrollTo("end", anchor: .bottom)
     }
 
     private var header: some View {

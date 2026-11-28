@@ -4,12 +4,21 @@ import UserNotifications
 @main
 struct HammockWatchApp: App {
     @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var delegate
+    @State private var path: [WatchSession] = []
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
+            NavigationStack(path: $path) {
                 SessionsView()
             }
+            #if DEBUG
+            // HMK_DEBUG_CONVERSATION: opened as a tap would, once the list is up.
+            .task {
+                guard let s = WatchSample.openConversation else { return }
+                try? await Task.sleep(for: .seconds(1))
+                path = [s]
+            }
+            #endif
             .environment(\.watchTheme, WatchTheme(PhoneLink.shared.snapshot))
             .tint(WatchTheme(PhoneLink.shared.snapshot).accent)
         }

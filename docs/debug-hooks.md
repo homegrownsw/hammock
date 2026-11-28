@@ -101,6 +101,7 @@ The Apple Watch app (`apple/Watch/HammockWatch`) has its own, set with `SIMCTL_C
 | --- | --- |
 | `HMK_DEBUG_SAMPLE=1` | Made-up sessions, usage and a schedule (`WatchSample.swift`), with no iPhone: its asks are answered there. |
 | `HMK_DEBUG_CONVERSATION=s1\|s2\|s3\|s4` | With it, open a session: a permission prompt, a question, one working, one finished with suggested replies. |
+| `HMK_DEBUG_TOP=1` | With it, the conversation stays at its start instead of scrolling to the latest. |
 
 Screenshot with `xcrun simctl io <udid> screenshot`, after `xcrun simctl ui <udid> appearance light|dark`. Boot
 a simulator of your own (`xcrun simctl create`) and delete it afterwards. Don't open simulator panes on a

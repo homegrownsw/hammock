@@ -6,6 +6,7 @@ import Foundation
 /// opens one's conversation (s1 needs you, s3 works). For screenshots.
 enum WatchSample {
     static let on = ProcessInfo.processInfo.environment["HMK_DEBUG_SAMPLE"] == "1"
+    static let top = ProcessInfo.processInfo.environment["HMK_DEBUG_TOP"] == "1"
     static let now = Int64(Date().timeIntervalSince1970 * 1000)
 
     static var snapshot: WatchSnapshot {
