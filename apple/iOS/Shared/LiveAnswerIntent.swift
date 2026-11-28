@@ -9,7 +9,7 @@ struct LiveAnswerIntent: LiveActivityIntent {
     static let isDiscoverable = false
     static let authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
 
-    @Parameter(title: "Mac") var host: String
+    @Parameter(title: "Computer") var host: String
     @Parameter(title: "Pane") var pane: String
     @Parameter(title: "Item") var item: String
     @Parameter(title: "Prompt") var prompt: String

@@ -10,7 +10,7 @@ import HammockKit
 
 /// A paired Mac.
 struct MacEntity: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Mac"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Computer"
     static let defaultQuery = MacQuery()
 
     let id: String
@@ -60,10 +60,10 @@ struct PhoneAutomationQuery: EntityStringQuery {
 
 struct RunAutomationIntent: AppIntent {
     static let title: LocalizedStringResource = "Run Hammock Automation"
-    static let description = IntentDescription("Runs one of your Hammock automations on a paired Mac, with what happened. Its result is Started, Queued (and why), Skipped (and why) or Failed (and why).")
+    static let description = IntentDescription("Runs one of your Hammock automations on a paired computer, with what happened. Its result is Started, Queued (and why), Skipped (and why) or Failed (and why).")
     static let openAppWhenRun = false
 
-    @Parameter(title: "Mac", description: "The Mac to choose its automations from (all of them, if none).")
+    @Parameter(title: "Computer", description: "The computer to choose its automations from (all of them, if none).")
     var mac: MacEntity?
 
     @Parameter(title: "Automation")
