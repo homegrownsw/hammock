@@ -870,7 +870,8 @@ struct PromptCard: View {
         // height: left flexible, it split the space with the conversation.
         ScrollViewReader { proxy in
             ScrollView {
-                card.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { natural = $0 }
+                card.id(PromptCard.top)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { natural = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.never)
@@ -883,6 +884,13 @@ struct PromptCard: View {
             .onChange(of: notes) { reveal(proxy) }
             .onChange(of: natural) { reveal(proxy) }
             .onChange(of: maxHeight) { reveal(proxy) }
+            // The next question starts at its top: the scroll view keeps its
+            // offset otherwise (scrolled down to the field typed in), and a
+            // shorter card that fits can't be scrolled back, so it sat cut
+            // off at the top over empty space.
+            .onChange(of: p.promptID) { proxy.scrollTo(PromptCard.top, anchor: .top) }
+            .onChange(of: p.title) { proxy.scrollTo(PromptCard.top, anchor: .top) }
+            .onChange(of: p.options) { proxy.scrollTo(PromptCard.top, anchor: .top) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .agentGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -1003,8 +1011,16 @@ struct PromptCard: View {
         }
     }
 
+    private static let top = "prompt-card-top"
+
     private func reveal(_ proxy: ScrollViewProxy) {
-        guard let f = focus else { return }
+        guard let f = focus else {
+            // Nothing being typed and the card fits: no offset left over
+            // from when it was taller (its field, a description) or the
+            // keyboard was up, which it couldn't be scrolled back from.
+            if natural <= maxHeight { DispatchQueue.main.async { proxy.scrollTo(PromptCard.top, anchor: .top) } }
+            return
+        }
         // After this layout pass, so the field's new height counts.
         DispatchQueue.main.async {
             withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(f, anchor: .bottom) }
