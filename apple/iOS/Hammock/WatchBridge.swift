@@ -120,7 +120,15 @@ final class WatchBridge: NSObject {
                     out.unreachable.append(Self.name(h))
                     continue
                 }
-                out.sessions += WatchSnapshots.sessions(model, host: h.id, hostName: Self.name(h))
+                let sessions = WatchSnapshots.sessions(model, host: h.id, hostName: Self.name(h))
+                out.sessions += sessions
+                let wanted = Set(sessions.compactMap(\.groupPicture))
+                for g in model.groups where wanted.contains(g.iconImage) {
+                    await model.loadGroupPicture(g)
+                    if let png = model.groupPictures[g.iconImage].flatMap(Self.groupThumbnail) {
+                        out.groupPictures = (out.groupPictures ?? [:]).merging([g.iconImage: png]) { a, _ in a }
+                    }
+                }
                 out.schedules += WatchSnapshots.schedules(model, host: h.id, hostName: Self.name(h))
                 // Usage is the agents' (the same account on each Mac): the shown Mac's, else the first.
                 if out.usage.isEmpty || h.id == session.host?.id { out.usage = WatchSnapshots.usage(model) }
@@ -285,6 +293,20 @@ final class WatchBridge: NSObject {
         ui.getRed(&r, green: &g, blue: &b, alpha: &a)
         func byte(_ v: CGFloat) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
         return byte(r) << 16 | byte(g) << 8 | byte(b)
+    }
+
+    /// A Group's picture as the watch shows it (a notification's icon): a
+    /// small PNG, its corners rounded as the iPhone draws it.
+    nonisolated static func groupThumbnail(_ data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let side: CGFloat = 72
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { _ in
+            let r = CGRect(x: 0, y: 0, width: side, height: side)
+            UIBezierPath(roundedRect: r, cornerRadius: side * 0.22).addClip()
+            image.draw(in: r)
+        }
     }
 
     /// A picture made small enough for the watch and one message: its

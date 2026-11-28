@@ -8,17 +8,20 @@ import WatchKit
 final class AgentNotificationController: WKUserNotificationHostingController<AgentNotificationView> {
     private var content = UNNotificationContent()
     private var session: WatchSession?
+    private var groupPicture: Data?
 
     override var body: AgentNotificationView {
         AgentNotificationView(title: content.title, subtitle: content.subtitle, message: content.body,
-                              session: session, permission: content.categoryIdentifier == AgentNotices.promptCategory)
+                              session: session, groupPicture: groupPicture, permission: content.categoryIdentifier == AgentNotices.promptCategory)
     }
 
     override func didReceive(_ notification: UNNotification) {
         content = notification.request.content
         let info = content.userInfo
         if let host = info["host"] as? String, let pane = info["pane"] as? String {
-            session = PhoneLink.stored()?.session(host: host, pane: pane)
+            let stored = PhoneLink.stored()
+            session = stored?.session(host: host, pane: pane)
+            groupPicture = session?.groupPicture.flatMap { stored?.groupPictures?[$0] }
         }
     }
 
@@ -34,16 +37,16 @@ struct AgentNotificationView: View {
     let subtitle: String
     let message: String
     let session: WatchSession?
+    let groupPicture: Data?
     let permission: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 if let session {
                     ZStack(alignment: .bottomTrailing) {
-                        AgentMark(harness: session.harness, size: 15)
+                        groupIcon
                             .frame(width: 24, height: 24)
-                            .background(Circle().fill(.white.opacity(0.12)))
                         session.icon.background(Circle().fill(.black).padding(-1.5)).offset(x: 4, y: 4)
                     }
                 }
@@ -66,6 +69,22 @@ struct AgentNotificationView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The platter leaves more room above than at its sides: even them up.
+        .padding(.top, -14)
+    }
+
+    /// The Group's emoji or picture, as the iPhone shows it; else its symbol.
+    @ViewBuilder private var groupIcon: some View {
+        if let emoji = session?.groupIcon, !emoji.isEmpty {
+            Text(emoji).font(.system(size: 18))
+        } else if let data = groupPicture, let img = UIImage(data: data) {
+            Image(uiImage: img).resizable().scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        } else {
+            Image(systemName: "square.stack.3d.up").font(.system(size: 14)).foregroundStyle(.tint)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(.white.opacity(0.12)))
+        }
     }
 }
 

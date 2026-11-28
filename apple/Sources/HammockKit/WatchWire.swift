@@ -33,12 +33,19 @@ public struct WatchSession: Codable, Sendable, Hashable, Identifiable {
     public var waitingOnLimit: Bool
     /// Its Group, for a second line when there's room.
     public var group: String
+    /// The Group's emoji, if it has one; else its picture's key in
+    /// WatchSnapshot.groupPictures, if it has one. (Optional: a snapshot
+    /// stored before these still decodes.)
+    public var groupIcon: String?
+    public var groupPicture: String?
 
     public var id: String { host + "/" + paneID }
 
     public init(host: String, hostName: String, paneID: String, title: String, harness: String, state: WatchAgentState,
                 resting: Bool = false, summary: String = "", sinceMs: Int64 = 0, progress: Int? = nil, asleep: Bool = false,
-                waitingOnLimit: Bool = false, group: String = "") {
+                waitingOnLimit: Bool = false, group: String = "", groupIcon: String? = nil, groupPicture: String? = nil) {
+        self.groupIcon = groupIcon
+        self.groupPicture = groupPicture
         self.host = host
         self.hostName = hostName
         self.paneID = paneID
@@ -122,6 +129,8 @@ public struct WatchSnapshot: Codable, Sendable, Hashable {
     public var bubble: UInt32
     /// Your quick replies (the Mac shown's), for a notification's Reply.
     public var quickReplies: [String]
+    /// The sessions' Group pictures, small PNGs by WatchSession.groupPicture.
+    public var groupPictures: [String: Data]?
     public var at: Date
 
     public init(sessions: [WatchSession] = [], usage: [WatchUsage] = [], schedules: [WatchSchedule] = [], macs: [String] = [],

@@ -20,7 +20,7 @@ public enum WatchSnapshots {
                     state: watchState(state), resting: state == .idle && a.seen,
                     summary: a.summary.isEmpty ? p.agentStatusLabel : a.summary, sinceMs: a.stateSinceUnixMs,
                     progress: p.agentProgress, asleep: p.asleep, waitingOnLimit: a.waitingOnLimit,
-                    group: model.title(of: group)))
+                    group: model.title(of: group), groupIcon: groupIcon(group), groupPicture: groupPicture(group)))
             }
         }
         return out
@@ -38,13 +38,20 @@ public enum WatchSnapshots {
     public static func session(_ model: AppModel, pane: String, host: String, hostName: String) -> WatchSession? {
         guard let p = model.panes[pane], p.hasAgent else { return nil }
         let tab = model.tab(of: p)
+        let g = tab.flatMap { model.group(of: $0) }
         let a = p.agent
         return WatchSession(host: host, hostName: hostName, paneID: p.id, title: tab.map { model.title(of: $0) } ?? p.displayName,
                             harness: a.harness, state: watchState(a.shownState), resting: a.shownState == .idle && a.seen,
                             summary: a.summary.isEmpty ? p.agentStatusLabel : a.summary, sinceMs: a.stateSinceUnixMs,
                             progress: p.agentProgress, asleep: p.asleep, waitingOnLimit: a.waitingOnLimit,
-                            group: tab.flatMap { model.group(of: $0) }.map { model.title(of: $0) } ?? "")
+                            group: g.map { model.title(of: $0) } ?? "", groupIcon: g.flatMap(groupIcon), groupPicture: g.flatMap(groupPicture))
     }
+
+    /// A Group's emoji, if it has one.
+    nonisolated static func groupIcon(_ g: WorkspaceGroup) -> String? { g.icon.isEmpty ? nil : g.icon }
+
+    /// A Group's picture (its hash), if it has one and no emoji.
+    nonisolated static func groupPicture(_ g: WorkspaceGroup) -> String? { g.icon.isEmpty && !g.iconImage.isEmpty ? g.iconImage : nil }
 
     /// The agents' usage limits, as chosen in the phone's Settings.
     public static func usage(_ model: AppModel) -> [WatchUsage] {
