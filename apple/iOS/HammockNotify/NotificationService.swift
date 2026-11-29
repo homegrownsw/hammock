@@ -3,8 +3,10 @@ import UserNotifications
 /// Decrypts a notification from one of your Macs: the relay and Apple only
 /// ever carry ciphertext.
 final class NotificationService: UNNotificationServiceExtension {
-    /// What the note says, decrypted here and copied into userInfo for the app.
-    private static let noteKeys = ["pane", "join", "grant", "key", "host", "id"]
+    /// What the note says, decrypted here and copied into userInfo for the
+    /// app, and the Apple Watch's long look: what happened ("k": "finished",
+    /// "needs_input", …) and a finished agent's reply at more length ("m").
+    private static let noteKeys = ["pane", "join", "grant", "key", "host", "id", "k", "m"]
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         let content = (request.content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()

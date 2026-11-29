@@ -11,7 +11,7 @@ final class AgentNotificationController: WKUserNotificationHostingController<Age
     private var groupPicture: Data?
 
     override var body: AgentNotificationView {
-        AgentNotificationView(title: content.title, subtitle: content.subtitle, message: content.body,
+        AgentNotificationView(title: content.title, subtitle: content.subtitle, message: content.fullText,
                               session: session, groupPicture: groupPicture, permission: content.categoryIdentifier == AgentNotices.promptCategory)
     }
 
@@ -20,7 +20,10 @@ final class AgentNotificationController: WKUserNotificationHostingController<Age
         let info = content.userInfo
         if let host = info["host"] as? String, let pane = info["pane"] as? String {
             let stored = PhoneLink.stored()
-            session = stored?.session(host: host, pane: pane)
+            // The stored session is as the phone last sent it, maybe from
+            // before this happened (still working as it finished): its
+            // state is what the note says.
+            session = stored?.session(host: host, pane: pane).map { $0.as(kind: info["k"] as? String) }
             groupPicture = session?.groupPicture.flatMap { stored?.groupPictures?[$0] }
         }
     }
@@ -28,7 +31,7 @@ final class AgentNotificationController: WKUserNotificationHostingController<Age
     /// Reply's suggestions: your quick replies.
     override func suggestionsForResponseToAction(withIdentifier identifier: String, for notification: UNNotification, inputLanguage: String) -> [String] {
         let saved = PhoneLink.stored()?.quickReplies ?? []
-        return WatchSuggestions.make(lastText: notification.request.content.body, quickReplies: saved)
+        return WatchSuggestions.make(lastText: notification.request.content.fullText, quickReplies: saved)
     }
 }
 
@@ -88,6 +91,26 @@ struct AgentNotificationView: View {
     }
 }
 
+extension WatchSession {
+    /// The session as a notification about it says it is now: kind is the
+    /// note's "k" ("finished", "needs_input", "errored", their "program_"
+    /// forms); as it is for any other.
+    func `as`(kind: String?) -> WatchSession {
+        var s = self
+        switch kind?.replacingOccurrences(of: "program_", with: "") {
+        case "finished": s.state = .idle
+        case "needs_input": s.state = .needsInput
+        case "errored": s.state = .errored
+        default: return self
+        }
+        s.resting = false
+        s.progress = nil
+        s.asleep = false
+        if s.state != .errored { s.waitingOnLimit = false }
+        return s
+    }
+}
+
 /// The iPhone's notification categories and actions, registered here too:
 /// with Hammock on the watch, its buttons are handled here, and passed to
 /// the phone, which alone can open the note they're about.
@@ -137,5 +160,14 @@ enum AgentNotices {
             c.userInfo = response.notification.request.content.userInfo
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: response.notification.request.identifier, content: c, trigger: nil))
         }
+    }
+}
+
+extension UNNotificationContent {
+    /// What it says, at more length when the note has more (a finished
+    /// agent's reply, "m"): the long look has room for it.
+    var fullText: String {
+        guard let more = userInfo["m"] as? String, !more.isEmpty else { return body }
+        return more
     }
 }

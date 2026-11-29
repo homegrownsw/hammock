@@ -125,7 +125,8 @@ object Notifications {
             .setContentTitle(note.optString("t").ifEmpty { "Hammock" })
             .setSubText(note.optString("s").ifEmpty { null })
             .setContentText(note.optString("b"))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(note.optString("b")))
+            // Expanded, a finished agent's reply at more length ("m"), when the computer sent it.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(note.optString("m").ifEmpty { note.optString("b") }))
             .setAutoCancel(true)
             .setGroup(host + "/" + (pane.ifEmpty { subject }))
             .setCategory(if (category == "hammockkey") NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_MESSAGE)

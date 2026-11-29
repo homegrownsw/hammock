@@ -355,6 +355,13 @@ func (h *agentHub) handle(ev HookEvent) {
 		p.doing = ""
 	}
 	switch {
+	case sub:
+	case event == "Stop" || event == "agent-turn-complete":
+		p.reply = replyMore(payload.LastMessage)
+	case event == "UserPromptSubmit" || event == "StopFailure" || event == "SessionStart" || event == "SessionEnd":
+		p.reply = ""
+	}
+	switch {
 	case (event == "PreToolUse" || event == "PermissionRequest") && payload.ToolName != "" && payload.ToolName != "AskUserQuestion":
 		var in map[string]any
 		_ = json.Unmarshal(payload.ToolInput, &in)

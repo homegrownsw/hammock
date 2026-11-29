@@ -60,3 +60,31 @@ func TestReplyPreviewCuts(t *testing.T) {
 		t.Errorf("cut %q", got)
 	}
 }
+
+// A finished agent's longer reply is cut to what the relay takes, ASCII or
+// not (JSON escapes some characters to six bytes), and goes if nothing of
+// it past the body fits.
+func TestFitPush(t *testing.T) {
+	host := strings.Repeat("f", 64)
+	for _, word := range []string{"word", "naïve", "<&>", "日本語"} {
+		long := replyMore(strings.Repeat(word+" ", replyMoreMax))
+		n := pushNote{Title: "Fix the build", Subtitle: "🛠 Work", Body: replyPreview(long), More: long, Host: host, ID: "at_p1", At: 1, Live: true}
+		plain := fitPush(&n)
+		if len(plain) > pushPlainMax {
+			t.Errorf("%q: %d bytes, more than %d", word, len(plain), pushPlainMax)
+		}
+		if utf8.RuneCountInString(n.More) <= utf8.RuneCountInString(n.Body) || !strings.HasSuffix(n.More, "…") {
+			t.Errorf("%q: more cut to %d runes (body %d)", word, utf8.RuneCountInString(n.More), utf8.RuneCountInString(n.Body))
+		}
+	}
+	// Short enough: untouched.
+	n := pushNote{Title: "t", Body: "Claude: done", More: "Claude: done, and more"}
+	if fitPush(&n); n.More != "Claude: done, and more" {
+		t.Errorf("cut %q", n.More)
+	}
+	// No room past the body: dropped.
+	n = pushNote{Title: strings.Repeat("t", pushPlainMax), Body: "b", More: "b and more"}
+	if fitPush(&n); n.More != "" {
+		t.Errorf("kept %q", n.More)
+	}
+}

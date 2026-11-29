@@ -105,6 +105,10 @@ type pushNote struct {
 	Title    string `json:"t"`
 	Subtitle string `json:"s,omitempty"`
 	Body     string `json:"b"`
+	// More is Body at more length, for a notification with room for it
+	// (the Apple Watch's long look): a finished agent's reply, past
+	// Body's summary, cut to what fits the push (fitPush).
+	More     string `json:"m,omitempty"`
 	Category string `json:"c,omitempty"` // "join", "grant", agentPromptCategory…: notification actions
 	Pane     string `json:"pane,omitempty"`
 	// Prompt is the agent's permission prompt that Allow and Deny on an
@@ -423,9 +427,20 @@ func (d *Daemon) pushAttention(item *pb.AttentionItem) {
 	}
 	title, sub := d.pushTitle(item.PaneId)
 	// Until it's answered, seen or replaced. Its prompt as it is when it's
-	// sent (read off the screen, maybe after the item was raised).
+	// sent (read off the screen, maybe after the item was raised), and a
+	// finished agent's reply at more length.
 	d.push(event, item.Id, pushNote{Title: title, Subtitle: sub, Body: body, Pane: item.PaneId,
-		fill: func(n *pushNote) { agentPromptNote(n, item) }},
+		fill: func(n *pushNote) {
+			agentPromptNote(n, item)
+			if p := d.panes[item.PaneId]; p != nil && item.State == pb.AgentState_AGENT_STATE_IDLE && !item.Program {
+				p.mu.Lock()
+				reply := p.reply
+				p.mu.Unlock()
+				if more := paneWho(who) + ": " + reply; reply != "" && more != n.Body {
+					n.More = more
+				}
+			}
+		}},
 		func() bool { return d.attention[item.Id] == item })
 }
 
@@ -563,12 +578,33 @@ func (d *Daemon) pushWhenAway(event, collapse string, n pushNote, pending func()
 		d.noteBadge(t.id, t.r, count)
 	}
 	d.mu.Unlock()
-	plain, _ := json.Marshal(n)
+	plain := fitPush(&n)
 	for _, t := range to {
 		if sealed, err := seal(t.r.Key, plain); err == nil {
 			d.sendPush(t.id, t.r, sealed, n, collapse, pending)
 		}
 	}
+}
+
+// pushPlainMax is the most a note's JSON may be: the relay takes 3000
+// characters of base64 ciphertext (relay/push's MAX_PAYLOAD), AES-GCM's
+// nonce and tag (28 bytes) included.
+const pushPlainMax = 3000/4*3 - 28
+
+// fitPush is n as JSON, its More cut (on a word) until it fits the relay,
+// or dropped if nothing of it does.
+func fitPush(n *pushNote) []byte {
+	plain, _ := json.Marshal(n)
+	for n.More != "" && len(plain) > pushPlainMax {
+		r := []rune(strings.TrimSuffix(n.More, "…"))
+		if keep := len(r) * pushPlainMax / len(plain) * 9 / 10; keep > len([]rune(n.Body)) {
+			n.More = cutWords(string(r), keep)
+		} else {
+			n.More = ""
+		}
+		plain, _ = json.Marshal(n)
+	}
+	return plain
 }
 
 // pushNow sends n to these phones now, whether or not you're at the Mac

@@ -11,6 +11,11 @@ import (
 // fixed…") and its card.
 const replyPreviewMax = 200
 
+// replyMoreMax is about how long the more of a finished agent's reply a
+// notification with room for it gets (pushNote.More: the Apple Watch's
+// long look), in runes, before it's cut to fit the push (fitPush).
+const replyMoreMax = 1000
+
 var (
 	// What starts a line: quotes, headings, list bullets (and their task
 	// boxes), any mix of them ("> - ").
@@ -36,7 +41,12 @@ var (
 // bullets, emphasis, code and link marks off, a link's text kept), on one
 // line, cut on a word at about replyPreviewMax runes ("…" when it is). ""
 // for a reply with nothing left.
-func replyPreview(s string) string {
+func replyPreview(s string) string { return replyFlat(s, replyPreviewMax) }
+
+// replyMore is replyPreview at replyMoreMax runes.
+func replyMore(s string) string { return replyFlat(s, replyMoreMax) }
+
+func replyFlat(s string, max int) string {
 	var words []string
 	fence := ""
 	for _, line := range strings.Split(s, "\n") {
@@ -70,7 +80,7 @@ func replyPreview(s string) string {
 		words = append(words, t)
 	}
 	s = strings.Join(strings.Fields(mdInline(strings.Join(words, " "))), " ")
-	return cutWords(s, replyPreviewMax)
+	return cutWords(s, max)
 }
 
 // mdInline takes markdown's inline marks out of s, leaving inline code's

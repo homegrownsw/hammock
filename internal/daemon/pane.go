@@ -71,6 +71,10 @@ type pane struct {
 	// What its agent is doing now, in words ("Editing AppModel.swift"),
 	// from its last tool's hook (live.go's liveDoing); "" between tools.
 	doing string
+	// The start of the agent's last reply, longer than its summary
+	// (replyMoreMax), for a notification with room for more (push.go's
+	// pushNote.More); "" once a new turn starts.
+	reply string
 	// When the pane's agent process began: background shells from before
 	// it (a resumed session's) are gone.
 	agentStart time.Time

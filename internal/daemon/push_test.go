@@ -594,6 +594,24 @@ func TestPushAgentPrompt(t *testing.T) {
 			t.Fatalf("%s: %+v", item.Id, n)
 		}
 	}
+
+	// A finished agent's reply, at more length than its summary.
+	reply := "I renamed the setting and updated every caller, then ran the tests, which pass. " + strings.Repeat("More detail. ", 30)
+	d.mu.Lock()
+	d.panes["pn_7"] = &pane{id: "pn_7", info: &pb.Pane{Id: "pn_7", Agent: &pb.Agent{Harness: "claude"}}, reply: replyMore(reply)}
+	d.mu.Unlock()
+	done := &pb.AttentionItem{Id: "at_pn_7", PaneId: "pn_7", State: pb.AgentState_AGENT_STATE_IDLE, Summary: replyPreview(reply)}
+	n = push(done, nil)
+	if !strings.HasPrefix(n.Body, "Claude: I renamed") || n.More != "Claude: "+replyMore(reply) || len(n.More) <= len(n.Body) {
+		t.Fatalf("finished: body %q, more %q", n.Body, n.More)
+	}
+	// Only finished agents' replies.
+	d.mu.Lock()
+	d.panes["pn_8"] = &pane{id: "pn_8", info: &pb.Pane{Id: "pn_8"}, reply: replyMore(reply)}
+	d.mu.Unlock()
+	if n := push(&pb.AttentionItem{Id: "at_pn_8", PaneId: "pn_8", State: needs, Summary: "Claude needs your input"}, nil); n.More != "" {
+		t.Fatalf("needs input: more %q", n.More)
+	}
 }
 
 func TestAwayRule(t *testing.T) {
