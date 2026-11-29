@@ -334,8 +334,15 @@ func ReadScreen(text string) Screen {
 			}
 		}
 		sc.Body = promptBody(lines, start)
-		if r, ask := readReview(lines, start); len(r) > 0 {
+		if r, ask, head := readReview(lines, start); len(r) > 0 {
 			sc.Review, sc.Title = r, ask
+			// The Submit step's tab bar is above its heading, past the
+			// answers: without it the card can't go back to a question.
+			for j := head - 1; sc.Tabs == "" && j >= 0 && j >= head-3; j-- {
+				if t := strings.TrimSpace(lines[j]); strings.HasPrefix(t, "←") {
+					sc.Tabs = t
+				}
+			}
 		}
 	}
 	sc.Key = promptKey(sc.Body, sc.Options)
@@ -356,8 +363,8 @@ func ReadScreen(text string) Screen {
 //
 // (A question that wraps has a │ down its left; an answer wraps under its
 // arrow.) It returns them, and what it says besides them (that line, a warning), or its heading when
-// nothing: the card's title.
-func readReview(lines []string, start int) ([]*pb.AgentReviewItem, string) {
+// nothing: the card's title; and the heading's line.
+func readReview(lines []string, start int) ([]*pb.AgentReviewItem, string, int) {
 	head := -1
 	for i := start - 1; i >= 0 && i >= start-80; i-- {
 		if strings.TrimSpace(strings.Trim(strings.TrimSpace(lines[i]), "│┃|")) == "Review your answers" {
@@ -366,7 +373,7 @@ func readReview(lines []string, start int) ([]*pb.AgentReviewItem, string) {
 		}
 	}
 	if head < 0 {
-		return nil, ""
+		return nil, "", -1
 	}
 	var items []*pb.AgentReviewItem
 	var rest []string
@@ -398,9 +405,9 @@ func readReview(lines []string, start int) ([]*pb.AgentReviewItem, string) {
 		}
 	}
 	if len(rest) == 0 {
-		return items, "Review your answers"
+		return items, "Review your answers", head
 	}
-	return items, strings.Join(rest, " ")
+	return items, strings.Join(rest, " "), head
 }
 
 // markedLine is a menu's selected option without a number: "❯ No, exit".

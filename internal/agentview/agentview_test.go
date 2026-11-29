@@ -775,10 +775,11 @@ func TestReadReview(t *testing.T) {
 	for _, tc := range []struct {
 		file  string
 		title string
+		tabs  string
 		want  [][2]string
 	}{
-		{"submit.txt", "Ready to submit your answers?", [][2]string{{"Pick a number.", "2"}, {"Pick seasons.", "Spring, Autumn"}}},
-		{"submit-wrapped.txt", "⚠ Some questions are unanswered", [][2]string{
+		{"submit.txt", "Ready to submit your answers?", "←  ☒ Number  ☒ Seasons  ✔ Submit  →", [][2]string{{"Pick a number.", "2"}, {"Pick seasons.", "Spring, Autumn"}}},
+		{"submit-wrapped.txt", "⚠ Some questions are unanswered", "←  ☒ Tick  ☒ Scroll  ☒ Apps  ☐ Skip me  ✔ Submit  →", [][2]string{
 			{"Test 1 (short): Which colour should the review card's tick be?", "Green"},
 			{"Test 2 (long, to check wrapping): When an agent asks several questions in a row and you're on the phone with the keyboard down and the pane scrolled halfway up the conversation, should the card jump back to the bottom of the conversation so you can see the agent's last message above the questions, or leave the scroll position where you put it?",
 				"Leave the scroll alone, and add a small 'Jump to latest' button above the card that appears only when you're scrolled up (Recommended)"},
@@ -794,8 +795,9 @@ func TestReadReview(t *testing.T) {
 		for _, r := range sc.Review {
 			got = append(got, [2]string{r.Question, r.Answer})
 		}
-		if sc.Title != tc.title || !slices.Equal(got, tc.want) {
-			t.Errorf("%s: title %q, review %q", tc.file, sc.Title, got)
+		// The tab bar too, above the review: the card goes back to a question with it.
+		if sc.Title != tc.title || sc.Tabs != tc.tabs || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: title %q, tabs %q, review %q", tc.file, sc.Title, sc.Tabs, got)
 		}
 	}
 	if sc := ReadScreen("Review your answers\n\n● Q?\n  → A\n\nSubmit?\n\n❯ 1. Submit answers\n  2. Cancel\n"); sc.Title != "Submit?" || len(sc.Review) != 1 {
