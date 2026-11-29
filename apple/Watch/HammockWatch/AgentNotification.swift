@@ -2,9 +2,9 @@ import SwiftUI
 import UserNotifications
 import WatchKit
 
-/// An agent's notification, drawn on the watch: its mark and session, what
-/// it says (a permission's command in monospace), and your quick replies
-/// offered for Reply.
+/// An agent's notification, drawn on the watch: its Group (marked when the
+/// agent needs you) and session, what it says (a permission's command in
+/// monospace), and your quick replies offered for Reply.
 final class AgentNotificationController: WKUserNotificationHostingController<AgentNotificationView> {
     private var content = UNNotificationContent()
     private var session: WatchSession?
@@ -50,7 +50,11 @@ struct AgentNotificationView: View {
                     ZStack(alignment: .bottomTrailing) {
                         groupIcon
                             .frame(width: 24, height: 24)
-                        session.icon.background(Circle().fill(.black).padding(-1.5)).offset(x: 4, y: 4)
+                        // Its state only when it needs you (the "!"): any
+                        // other is clutter, and mostly it has just finished.
+                        if session.state == .needsInput {
+                            session.icon.background(Circle().fill(.black).padding(-1.5)).offset(x: 4, y: 4)
+                        }
                     }
                 }
                 VStack(alignment: .leading, spacing: 0) {
