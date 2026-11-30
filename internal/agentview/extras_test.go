@@ -92,9 +92,22 @@ func TestSessionLinks(t *testing.T) {
 	// Reading someone's artifact isn't one this session made.
 	c.Feed(ccCall("a2", "t2", "Artifact", map[string]any{"action": "read", "url": "https://claude.ai/artifact/bbbbbbbbbbbbbbbbbbbbbb?sk=abc"}))
 	c.Feed(ccResult("u2", "t2", "<html>…</html>", map[string]any{"url": "https://claude.ai/artifact/bbbbbbbbbbbbbbbbbbbbbb"}))
+	// A redeploy doesn't say its icon: the chip keeps it.
+	c.Feed(ccCall("a3", "t3", "Artifact", map[string]any{"file_path": "/tmp/x/signups.html"}))
+	c.Feed(ccResult("u3", "t3", "Published", map[string]any{"url": "https://claude.ai/artifact/aaaaaaaaaaaaaaaaaaaaaa", "path": "/tmp/x/signups.html", "title": "Weekly Signups", "icon": nil}))
+	// Opening one isn't making it.
+	c.Feed(ccCall("a4", "t4", "Artifact", map[string]any{"action": "open", "url": "https://claude.ai/artifact/dddddddddddddddddddddd"}))
+	c.Feed(ccResult("u4", "t4", "Opened", map[string]any{"url": "https://claude.ai/artifact/dddddddddddddddddddddd", "title": "Theirs", "artifact_id": "d", "opened": true}))
+	// A create from a type (a design) is one as soon as it's made, before
+	// any of its files are written.
+	c.Feed(ccCall("a5", "t5", "Artifact", map[string]any{"type_url": "https://claude.ai/artifact/tttttttttttttttttttttt", "title": "Checkout Redesign"}))
+	c.Feed(ccResult("u5", "t5", "Created", map[string]any{"url": "https://claude.ai/artifact/cccccccccccccccccccccc", "title": "Checkout Redesign", "created_from_type": true, "type": map[string]any{"url": "https://claude.ai/artifact/tttttttttttttttttttttt"}}))
 	links := c.Links()
-	if len(links) != 2 {
+	if len(links) != 3 {
 		t.Fatalf("links %v", links)
+	}
+	if l := links[2]; l.Kind != pb.AgentLink_KIND_ARTIFACT || l.Title != "Checkout Redesign" || l.Url != "https://claude.ai/artifact/cccccccccccccccccccccc" {
+		t.Errorf("typed artifact %v", l)
 	}
 	if l := links[0]; l.Kind != pb.AgentLink_KIND_PULL_REQUEST || l.Number != 412 || l.Repo != "acme/storefront" || l.Url != "https://github.com/acme/storefront/pull/412" {
 		t.Errorf("pr %v", l)

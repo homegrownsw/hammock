@@ -158,7 +158,8 @@ func (l *taskList) update(in map[string]any) {
 	}
 }
 
-// linkList is a session's links, one per URL (the latest title wins).
+// linkList is a session's links, one per URL (the latest title and icon
+// win; a redeploy, which doesn't say its icon, keeps the first's).
 type linkList []*pb.AgentLink
 
 func (ls *linkList) add(l *pb.AgentLink) {
@@ -166,6 +167,9 @@ func (ls *linkList) add(l *pb.AgentLink) {
 		if x.Url == l.Url {
 			if l.Title == "" {
 				l.Title = x.Title
+			}
+			if l.Icon == "" {
+				l.Icon = x.Icon
 			}
 			(*ls)[i] = l
 			return
@@ -186,15 +190,18 @@ func (ls linkList) clone() []*pb.AgentLink {
 var artifactURL = regexp.MustCompile(`^https://claude\.ai/(?:code/)?artifact/[A-Za-z0-9-]+`)
 
 // artifactLink reads the Artifact tool's structured result: a publish says
-// url and title (reads and listings don't say both).
+// url, title and the file it published; a create from a type (a design, a
+// deck) says url and title, and created_from_type, before any file is
+// written. Reads, listings and opens don't say those.
 func artifactLink(structured json.RawMessage) *pb.AgentLink {
 	var r struct {
-		URL   string `json:"url"`
-		Title string `json:"title"`
-		Icon  string `json:"icon"`
-		Path  string `json:"path"`
+		URL      string `json:"url"`
+		Title    string `json:"title"`
+		Icon     string `json:"icon"`
+		Path     string `json:"path"`
+		FromType bool   `json:"created_from_type"`
 	}
-	if json.Unmarshal(structured, &r) != nil || r.Title == "" || r.Path == "" {
+	if json.Unmarshal(structured, &r) != nil || r.Title == "" || (r.Path == "" && !r.FromType) {
 		return nil
 	}
 	u := artifactURL.FindString(r.URL)
