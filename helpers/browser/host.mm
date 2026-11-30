@@ -2343,6 +2343,14 @@ int main(int argc, char *argv[]) {
     gContextCmds = [NSMutableDictionary dictionary];
     gCDPThen = [NSMutableDictionary dictionary];
     NSString *profile = @(cl->GetSwitchValue("profile").ToString().c_str());
+    // CEF resolves symlinks in root_cache_path (/var is /private/var) but
+    // not in a Group's cache_path, then refuses one that isn't "inside" it
+    // and keeps that Group in memory: resolve the root once, for both.
+    // (NSString's stringByResolvingSymlinksInPath drops /private: realpath.)
+    if (char *real = realpath(profile.fileSystemRepresentation, nullptr)) {
+      profile = @(real);
+      free(real);
+    }
 
     CefSettings settings;  // sandboxed sub-processes (helper.cc)
     // Bundled inside Hammock.app (Contents/Helpers), Chromium would take
