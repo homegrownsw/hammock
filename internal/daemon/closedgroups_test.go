@@ -1,9 +1,11 @@
 package daemon
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -111,16 +113,31 @@ func TestClosedGroupComesBack(t *testing.T) {
 }
 
 // TestClosedGroupsKept: an unnamed Group isn't remembered (opening its
-// folder is the same thing); the newest maxClosedGroups are, older ones
-// forgotten with their pictures.
+// folder is the same thing); a named one is, with its picture, for
+// closedGroupKeep, its browser logins for closedLoginsKeep; and never more
+// than maxClosedGroups, the oldest forgotten first.
 func TestClosedGroupsKept(t *testing.T) {
 	dir := shortDir(t)
 	d := startDaemon(t, dir)
 	defer d.Shutdown()
 	c := dial(t, dir)
+	var mu sync.Mutex
 	clock := time.Unix(1_800_000_000, 0)
-	closedGroupNow = func() time.Time { clock = clock.Add(time.Second); return clock }
+	closedGroupNow = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
 	defer func() { closedGroupNow = time.Now }()
+	advance := func(by time.Duration) {
+		mu.Lock()
+		clock = clock.Add(by)
+		mu.Unlock()
+		d.mu.Lock()
+		d.pruneClosedGroups(&pb.StateUpdate{})
+		d.mu.Unlock()
+	}
+	state := func(id string) (remembered, logins bool) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.closedGroups[id] != nil, d.reopenableGroups()[id]
+	}
 
 	closeGroupT(t, c, newGroupT(t, c, ""))
 	d.mu.Lock()
@@ -130,32 +147,44 @@ func TestClosedGroupsKept(t *testing.T) {
 		t.Fatal("remembered an unnamed Group")
 	}
 
-	var ids []string
-	for i := range maxClosedGroups + 1 {
-		g := newGroupT(t, c, "g")
-		ids = append(ids, g)
-		if i == 0 {
-			pic := d.storedPicture(g)
-			if err := os.MkdirAll(filepath.Dir(pic), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(pic, []byte("png"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		closeGroupT(t, c, g)
-		if i == 0 && !fileIsRegular(d.storedPicture(g)) {
-			t.Fatal("a remembered Group's picture went when it closed")
-		}
+	g := newGroupT(t, c, "g")
+	pic := d.storedPicture(g)
+	if err := os.MkdirAll(filepath.Dir(pic), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	d.mu.Lock()
-	n, oldest, newest := len(d.closedGroups), d.closedGroups[ids[0]], d.closedGroups[ids[len(ids)-1]]
-	d.mu.Unlock()
-	if n != maxClosedGroups || oldest != nil || newest == nil {
-		t.Fatalf("%d remembered (oldest kept: %v, newest: %v), want %d, the oldest forgotten", n, oldest != nil, newest != nil, maxClosedGroups)
+	if err := os.WriteFile(pic, []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if fileIsRegular(d.storedPicture(ids[0])) {
+	closeGroupT(t, c, g)
+	if !fileIsRegular(pic) {
+		t.Fatal("a remembered Group's picture went when it closed")
+	}
+	if r, l := state(g); !r || !l {
+		t.Fatalf("just closed: remembered %v, logins kept %v; want both", r, l)
+	}
+	advance(closedLoginsKeep + time.Hour)
+	if r, l := state(g); !r || l {
+		t.Fatalf("after %v: remembered %v, logins kept %v; want remembered, logins gone", closedLoginsKeep, r, l)
+	}
+	advance(closedGroupKeep)
+	if r, _ := state(g); r {
+		t.Fatalf("still remembered after %v", closedGroupKeep)
+	}
+	if fileIsRegular(pic) {
 		t.Fatal("a forgotten Group's picture is still kept")
+	}
+
+	// At most maxClosedGroups: the oldest go first.
+	d.mu.Lock()
+	for i := range maxClosedGroups + 1 {
+		id := fmt.Sprintf("gp_cap%04d", i)
+		d.closedGroups[id] = &pb.ClosedGroup{Group: &pb.Group{Id: id, Name: "g"}, ClosedUnixMs: clock.UnixMilli() - int64(maxClosedGroups-i)}
+	}
+	d.pruneClosedGroups(&pb.StateUpdate{})
+	n, oldest := len(d.closedGroups), d.closedGroups["gp_cap0000"]
+	d.mu.Unlock()
+	if n != maxClosedGroups || oldest != nil {
+		t.Fatalf("%d remembered (the oldest kept: %v), want %d, the oldest forgotten", n, oldest != nil, maxClosedGroups)
 	}
 }
 

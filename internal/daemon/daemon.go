@@ -1330,6 +1330,13 @@ func (d *Daemon) pollCwds() {
 				go p.saveScrollback(false)
 			}
 		}
+		if ticks%1800 == 0 { // hourly: closed Groups and their logins expire (closedgroups.go)
+			u := &pb.StateUpdate{}
+			d.pruneClosedGroups(u)
+			if len(u.ForgottenClosedGroupIds) > 0 {
+				d.publish(u)
+			}
+		}
 		d.mu.Unlock()
 	}
 }

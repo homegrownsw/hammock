@@ -126,7 +126,9 @@ func (d *Daemon) reopenableGroups() map[string]bool {
 		}
 	}
 	for id := range d.closedGroups {
-		ids[id] = true // remembered (closedgroups.go)
+		if d.closedKeepsLogins(id) {
+			ids[id] = true // remembered, and its logins not yet expired (closedgroups.go)
+		}
 	}
 	return ids
 }

@@ -29,7 +29,15 @@ final class PaletteState {
     var sessionsInGroup = false
     /// The window of its own it opened in (DetachedWindows), or nil: the main window's.
     var window: UUID?
+    /// What it opens searched for (Reopen Group ▸ Show All…), once.
+    var initialQuery = ""
     func toggle() { open(.commands) }
+    /// Opens the commands searched for query.
+    func search(_ query: String) {
+        initialQuery = query
+        isOpen = false
+        open(.commands)
+    }
     /// Opens in mode (for group or computer), or closes if it's already
     /// showing just that; asked for another computer's or Group's sessions,
     /// it switches to them. inGroup: only the Group's folders' sessions.
@@ -140,6 +148,10 @@ struct CommandPalette: View {
         }
         .onAppear {
             DebugDirector.paletteQuery = { query = $0 }
+            if !state.initialQuery.isEmpty {
+                query = state.initialQuery
+                state.initialQuery = ""
+            }
             // The terminal holds the keyboard as an AppKit first responder,
             // which a SwiftUI focus request alone doesn't take over: let it go,
             // then focus the field, again once the palette is laid out.

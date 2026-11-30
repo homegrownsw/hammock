@@ -1354,7 +1354,8 @@ public nonisolated struct Hammock_V1_StateUpdate: @unchecked Sendable {
 
 /// A Group closed here, remembered so it can come back: its name, emoji,
 /// folder and place (group), and its picture and browser logins, kept by
-/// the daemon. The newest few are kept; older ones are forgotten.
+/// the daemon. Forgotten six months after it closed (its logins after 30
+/// days).
 public nonisolated struct Hammock_V1_ClosedGroup: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for

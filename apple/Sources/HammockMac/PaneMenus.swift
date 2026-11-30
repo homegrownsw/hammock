@@ -220,14 +220,16 @@ struct NewGroupMenuItems: View {
     }
 }
 
-/// Reopen Group ▸: the Groups closed on this Mac that can come back, newest
-/// first (File menu, the sidebar's New Group menu).
+/// Reopen Group ▸: the Groups closed on this Mac that can come back, the
+/// newest first (File menu, the sidebar's New Group menu); the rest in
+/// the command palette.
 struct ReopenGroupMenu: View {
     let model: AppModel
+    static let shown = 15
 
     var body: some View {
         Menu("Reopen Group") {
-            ForEach(model.closedGroups, id: \.group.id) { closed in
+            ForEach(model.closedGroups.prefix(Self.shown), id: \.group.id) { closed in
                 let g = closed.group
                 Button {
                     Task { await model.reopenGroup(g.id) }
@@ -235,6 +237,10 @@ struct ReopenGroupMenu: View {
                     Text(g.icon.isEmpty ? model.title(of: closed) : g.icon + " " + model.title(of: closed))
                     if !g.folder.isEmpty { Text((g.folder as NSString).abbreviatingWithTildeInPath) }
                 }
+            }
+            if model.closedGroups.count > Self.shown {
+                Divider()
+                Button("Show All…") { PaletteState.shared.search("Reopen ") }
             }
         }
         .disabled(model.closedGroups.isEmpty)

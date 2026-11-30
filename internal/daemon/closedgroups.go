@@ -3,9 +3,10 @@ package daemon
 // Closed Groups: a Group you close (not an agent) is remembered (its name,
 // emoji, folder and place, and the picture and browser logins it had
 // here), so it can come back as it was, with the same id: its schedules
-// and triggers still name it. Kept in the store, the newest
-// maxClosedGroups; older ones are forgotten, their picture and logins
-// with them.
+// and triggers still name it. Kept in the store for closedGroupKeep
+// after it closed (and at most maxClosedGroups, a bound rather than a
+// policy), then forgotten with its picture. Its browser logins go sooner,
+// after closedLoginsKeep: they're what takes room on disk.
 //
 // It comes back:
 //   - Reopen Group (ReopenGroup): with the tabs that closed with it, while
@@ -34,8 +35,10 @@ import (
 )
 
 const (
-	maxClosedGroups = 20
-	closedGroupKind = "closedgroup"
+	closedGroupKeep  = 180 * 24 * time.Hour // remembered for about six months
+	closedLoginsKeep = 30 * 24 * time.Hour  // its browser profile, for a month
+	maxClosedGroups  = 500
+	closedGroupKind  = "closedgroup"
 )
 
 var closedGroupNow = time.Now // tests set the clock
@@ -61,6 +64,14 @@ func (d *Daemon) loadClosedGroups() {
 		d.closedGroups[id] = cg
 		d.closedProfs[id] = true
 	}
+	d.pruneClosedGroups(&pb.StateUpdate{}) // (no client yet to tell)
+}
+
+// closedKeepsLogins reports whether closed Group id's browser profile is
+// still kept: closed less than closedLoginsKeep ago. Callers hold d.mu.
+func (d *Daemon) closedKeepsLogins(id string) bool {
+	cg := d.closedGroups[id]
+	return cg != nil && closedGroupNow().Sub(time.UnixMilli(cg.ClosedUnixMs)) < closedLoginsKeep
 }
 
 // rememberGroup keeps g as it is now, before it closes, adding it to u.
@@ -94,16 +105,17 @@ func (d *Daemon) closedGroupsNewest() []*pb.ClosedGroup {
 	return out
 }
 
-// pruneClosedGroups forgets the oldest beyond maxClosedGroups, with their
-// pictures and browser logins. Callers hold d.mu.
+// pruneClosedGroups forgets those closed more than closedGroupKeep ago,
+// and the oldest beyond maxClosedGroups, with their pictures, adding that
+// to u; and drops the browser logins of those past closedLoginsKeep.
+// Callers hold d.mu.
 func (d *Daemon) pruneClosedGroups(u *pb.StateUpdate) {
-	all := d.closedGroupsNewest()
-	if len(all) <= maxClosedGroups {
-		return
-	}
-	for _, cg := range all[maxClosedGroups:] {
-		d.forgetClosedGroup(cg.Group.Id, u)
-		_ = os.Remove(d.storedPicture(cg.Group.Id))
+	now := closedGroupNow()
+	for i, cg := range d.closedGroupsNewest() {
+		if i >= maxClosedGroups || now.Sub(time.UnixMilli(cg.ClosedUnixMs)) >= closedGroupKeep {
+			d.forgetClosedGroup(cg.Group.Id, u)
+			_ = os.Remove(d.storedPicture(cg.Group.Id))
+		}
 	}
 	d.dropGoneProfiles()
 }

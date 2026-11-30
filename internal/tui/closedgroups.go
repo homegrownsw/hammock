@@ -59,10 +59,15 @@ func (a *App) reopenGroup(id string) {
 	})
 }
 
-// reopenGroupItems is a menu item per closed Group, newest first.
+// reopenGroupsShown is how many closed Groups the Groups' menu lists; the
+// palette has them all.
+const reopenGroupsShown = 15
+
+// reopenGroupItems is a menu item per closed Group, the newest
+// reopenGroupsShown.
 func (a *App) reopenGroupItems() []menuItem {
 	var items []menuItem
-	for _, cg := range a.closedGroups {
+	for _, cg := range a.closedGroups[:min(len(a.closedGroups), reopenGroupsShown)] {
 		id := cg.Group.Id
 		items = append(items, menuItem{label: "Reopen “" + truncate(closedGroupTitle(cg.Group), 40) + "”", run: func() { a.reopenGroup(id) }})
 	}
