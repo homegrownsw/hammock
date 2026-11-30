@@ -247,6 +247,11 @@ message Pane {
   // Browser and simulator panes: the design notes pinned on it, not yet
   // sent (pins.go). Unset: none.
   PinBoard pins = 60;
+  // The process IDs of the WebKit processes drawing it in the Mac app (its
+  // agent view, editor, diff or files page), so one busy in Activity
+  // Monitor can be traced to its pane. Not saved: gone when the app
+  // disconnects.
+  repeated int32 web_processes = 61;
 }
 
 enum AgentState {
@@ -713,6 +718,10 @@ message ClientMessage {
     // Restart the pane's agent: end its process and resume its session in
     // the same pane (RestartAgent).
     RestartAgent restart_agent = 181;
+    // The Mac app's web views' WebKit processes, by the pane each shows
+    // (webprocs.go): all of them each time, as they change. The Mac app
+    // only; no reply.
+    WebProcesses web_processes = 182;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -3130,6 +3139,16 @@ message MacTrigger {
   int32 gigabytes = 4;            // EVENT_DISK_LOW, instead of percent
   int32 minutes = 5;
   string name = 6;
+}
+
+// The Mac app's web views' processes (WebProcesses): each with the pane it
+// draws. Ones with no pane (one loaded ahead) aren't sent.
+message WebProcesses {
+  repeated WebProcess processes = 1;
+}
+message WebProcess {
+  int32 pid = 1;
+  string pane_id = 2;
 }
 
 // The Mac app's view of what the daemon can't see (MacAppState).

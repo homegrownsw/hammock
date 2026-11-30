@@ -104,7 +104,8 @@ func personStrict(msg *pb.ClientMessage) bool {
 	switch m := msg.Msg.(type) {
 	case *pb.ClientMessage_RespondGrant, *pb.ClientMessage_RespondHammockKey, *pb.ClientMessage_ConfigWritten,
 		*pb.ClientMessage_CalendarEvents, // (the app's calendars: what fires calendar triggers)
-		*pb.ClientMessage_MacAppState:    // (what the app sees: what fires its This Mac triggers)
+		*pb.ClientMessage_MacAppState,    // (what the app sees: what fires its This Mac triggers)
+		*pb.ClientMessage_WebProcesses:   // (the app's own processes)
 		return true
 	case *pb.ClientMessage_ClearAttention:
 		return strings.HasPrefix(m.ClearAttention.Id, configAttentionPrefix) || strings.HasPrefix(m.ClearAttention.Id, bootstrapAttentionPrefix)

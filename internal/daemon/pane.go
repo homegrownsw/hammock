@@ -151,6 +151,7 @@ type pane struct {
 }
 
 func newPane(d *Daemon, info *pb.Pane) *pane {
+	info.WebProcesses = nil // the app's, while it's connected (webprocs.go)
 	p := &pane{
 		d: d, id: info.Id, info: info,
 		socket:   filepath.Join(d.cfg.Dir, "run", "panes", info.Id+".sock"),

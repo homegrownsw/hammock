@@ -554,8 +554,10 @@ public final class DiffBridge: NSObject, WKScriptMessageHandler, WKNavigationDel
         let ucc = WKUserContentController()
         conf.userContentController = ucc
         BundledFonts.addFontFaces(to: ucc, page: "diff")
+        WebProcesses.name(conf, .diff)
         webView = makeWebView(conf)
         super.init()
+        WebProcesses.track(webView) { [paneID = session.paneID] in paneID }
         ucc.add(DiffWeakHandler(self), name: "hammock")
         webView.navigationDelegate = self
         #if os(macOS)

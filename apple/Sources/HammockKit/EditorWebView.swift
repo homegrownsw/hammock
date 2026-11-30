@@ -101,8 +101,10 @@ public final class EditorBridge: NSObject, WKScriptMessageHandler, WKNavigationD
         BundledFonts.addFontFaces(to: ucc, page: "editor")
         let images = PreviewImageHandler()
         conf.setURLSchemeHandler(images, forURLScheme: PreviewImageHandler.scheme)
+        WebProcesses.name(conf, .editor)
         webView = makeWebView(conf)
         super.init()
+        WebProcesses.track(webView) { [paneID = session.paneID] in paneID }
         images.session = session
         ucc.add(WeakHandler(self), name: "hammock")
         webView.navigationDelegate = self

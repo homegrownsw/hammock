@@ -65,9 +65,11 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         BundledFonts.addFontFaces(to: ucc, page: "agent")
         // No Writing Tools button by a selection: the conversation is read, not edited.
         if #available(macOS 15.0, iOS 18.0, *) { conf.writingToolsBehavior = .none }
+        WebProcesses.name(conf, .agentView)
         let pageView = AgentPageView(frame: .zero, configuration: conf)
         webView = pageView
         super.init()
+        WebProcesses.track(pageView) { [weak self] in self?.session?.paneID }
         ucc.add(AgentWeakHandler(self), name: "hammock")
         webView.navigationDelegate = self
         // In a window, or resized: where the bars are over it can be measured
@@ -121,6 +123,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     func attach(_ s: AgentSession) {
         guard s !== session else { return }
         session = s
+        WebProcesses.changed()
         resetSent()
         if ready { push(replace: true) }
         observe()

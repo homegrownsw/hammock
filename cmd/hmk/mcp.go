@@ -335,17 +335,21 @@ type paneView struct {
 	// What the program in it reports of itself (the Program Status
 	// Protocol, OSC 7501), when it does: agent_state is then its most
 	// pressing record's.
-	Reported   *reportedView `json:"reported,omitempty"`
-	CreatedBy  string        `json:"created_by,omitempty"`
-	Floating   string        `json:"floating,omitempty"` // "showing" or "minimised": over its tab's splits
-	You        bool          `json:"is_you,omitempty"`
-	YoursToUse bool          `json:"you_can_control,omitempty"`
+	Reported  *reportedView `json:"reported,omitempty"`
+	CreatedBy string        `json:"created_by,omitempty"`
+	// The Mac app's WebKit processes drawing it (its agent view, editor,
+	// diff or files page): Activity Monitor's "Hammock Agent View" and so on.
+	WebProcesses []int32 `json:"web_processes,omitempty"`
+	Floating     string  `json:"floating,omitempty"` // "showing" or "minimised": over its tab's splits
+	You          bool    `json:"is_you,omitempty"`
+	YoursToUse   bool    `json:"you_can_control,omitempty"`
 }
 
 func (s *mcpServer) view(w *world, p *pb.Pane) paneView {
 	v := paneView{
 		ID: p.Id, Kind: "terminal", Title: p.Title, Cwd: p.Cwd, Size: fmt.Sprintf("%dx%d", p.Cols, p.Rows),
 		Running: !p.Exited, CreatedBy: p.CreatedByPaneId, You: p.Id == s.self, YoursToUse: s.owns(w, p.Id),
+		WebProcesses: p.WebProcesses,
 	}
 	if kindJSON(p) == "log" {
 		v.Kind = "log" // read it with log_read
@@ -485,7 +489,7 @@ type restartAgentArgs struct {
 func (s *mcpServer) register(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_panes",
-		Description: "List the panes in your Groups (not ones shared with you), with titles, working directories, running state and any agent status. Panes on the user's other computers (linked) say which (computer); you can read those, and acting on them asks the user. Your own pane has is_you=true.",
+		Description: "List the panes in your Groups (not ones shared with you), with titles, working directories, running state and any agent status. Panes on the user's other computers (linked) say which (computer); you can read those, and acting on them asks the user. Your own pane has is_you=true. web_processes are the IDs of the Mac app's WebKit processes drawing a pane (Activity Monitor's \"Hammock Agent View\", \"Hammock Editor\" and so on), to find which pane one busy there belongs to.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ listArgs) (*mcp.CallToolResult, any, error) {
 		w, err := s.world(ctx)
 		if err != nil {

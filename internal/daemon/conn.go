@@ -438,6 +438,7 @@ func (c *conn) close() {
 			c.d.appChanged()
 		}
 		c.d.macAppClosed(c)
+		c.d.webProcsClosed(c)
 		c.d.dropGrantsFor(c)
 		if c.peer != "" {
 			c.d.peerClosed(c)
@@ -1071,6 +1072,16 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			return nil, errors.New("only available on this Mac")
 		}
 		d.macAppState(c, m.MacAppState)
+		return nil, nil
+
+	case *pb.ClientMessage_WebProcesses:
+		// Which of the Mac app's WebKit processes draws which pane (webprocs.go).
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if c.remote || c.peer != "" {
+			return nil, errors.New("only available on this Mac")
+		}
+		d.webProcesses(c, m.WebProcesses)
 		return nil, nil
 
 	case *pb.ClientMessage_ReadAgentFile:
@@ -2111,7 +2122,7 @@ func (c *conn) handleRemoteAuth(msg *pb.ClientMessage) (*pb.ServerMessage, error
 		*pb.ClientMessage_ShutdownDaemon, *pb.ClientMessage_ListAudit, *pb.ClientMessage_BrowserCall, *pb.ClientMessage_BrowserLogs,
 		*pb.ClientMessage_ServerStatus, *pb.ClientMessage_EndScreenSession,
 		*pb.ClientMessage_HammockKeyCommand, *pb.ClientMessage_SshSetup, *pb.ClientMessage_ConfigWritten, *pb.ClientMessage_HoldPane,
-		*pb.ClientMessage_OpenWindow, *pb.ClientMessage_CalendarEvents, *pb.ClientMessage_MacAppState:
+		*pb.ClientMessage_OpenWindow, *pb.ClientMessage_CalendarEvents, *pb.ClientMessage_MacAppState, *pb.ClientMessage_WebProcesses:
 		return nil, errors.New("only available on this Mac"), true
 	case *pb.ClientMessage_CreateInvite, *pb.ClientMessage_RevokeInvite, *pb.ClientMessage_StopSharing,
 		*pb.ClientMessage_SetProfile, *pb.ClientMessage_JoinShared, *pb.ClientMessage_LeaveShared:

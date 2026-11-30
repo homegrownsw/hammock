@@ -1464,6 +1464,10 @@ func printWorld(w *world) {
 				if p.Exited {
 					status += fmt.Sprintf("  (exited %d)", p.ExitStatus)
 				}
+				if len(p.WebProcesses) > 0 {
+					// Its pages' processes in Activity Monitor (the Mac app's).
+					status += "  (web process " + joinInts(p.WebProcesses) + ")"
+				}
 				focus := " "
 				if t.FocusedPaneId == pid {
 					focus = "*"
@@ -1750,4 +1754,13 @@ func filterGroups(gs []*pb.Group, keep func(*pb.Group) bool) []*pb.Group {
 		}
 	}
 	return out
+}
+
+// joinInts is "1, 2, 3".
+func joinInts(ns []int32) string {
+	s := make([]string, len(ns))
+	for i, n := range ns {
+		s[i] = strconv.Itoa(int(n))
+	}
+	return strings.Join(s, ", ")
 }

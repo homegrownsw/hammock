@@ -113,6 +113,7 @@ type Daemon struct {
 	agentKinds   []*pb.AgentKind // the agents known, and installed here (agentkinds.go)
 	version      uint64
 	conns        map[*conn]struct{}
+	webProcs     map[*conn]map[string][]int32 // the Mac app's web views' processes, by pane (webprocs.go)
 	agentHub     *agentHub
 	sshHub       *sshHub        // panes' SSH agent (sshagent.go)
 	hammockKey   *hammockKeyHub // the Hammock Key (hammockkey.go)
@@ -267,7 +268,7 @@ func New(cfg Config) (*Daemon, error) {
 		cfg: cfg, log: cfg.Log, store: st, lock: lock, started: time.Now(), linkT: currentLinkTimings(),
 		groups: map[string]*pb.Group{}, tabs: map[string]*pb.Tab{},
 		panes: map[string]*pane{}, attention: map[string]*pb.AttentionItem{}, focusOrder: map[string][]string{},
-		conns:  map[*conn]struct{}{},
+		conns: map[*conn]struct{}{}, webProcs: map[*conn]map[string][]int32{},
 		grants: map[string]*pendingGrant{}, remembered: map[string]bool{},
 		remote: remoteState{pairings: map[string]time.Time{}},
 		done:   make(chan struct{}),

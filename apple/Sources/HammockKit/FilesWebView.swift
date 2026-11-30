@@ -314,8 +314,10 @@ public final class FilesBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
         if #available(macOS 15.0, iOS 18.0, *) { conf.writingToolsBehavior = .none }
         let ucc = WKUserContentController()
         conf.userContentController = ucc
+        WebProcesses.name(conf, .files)
         webView = makeWebView(conf)
         super.init()
+        WebProcesses.track(webView) { [paneID = session.paneID] in paneID }
         ucc.add(FilesWeakHandler(self), name: "hammock")
         webView.navigationDelegate = self
         #if os(macOS)

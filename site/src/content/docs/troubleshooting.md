@@ -62,6 +62,12 @@ makes new ones, and you pair your phones and link your computers again.
 That's by design. To stop everything, choose **Quit and Stop Server…** in Settings ▸ About and tick **Also end
 what's running in your panes**, or run `hmk stop --panes`.
 
+## Something called Hammock is busy in Activity Monitor
+
+Each agent view, editor, diff and files pane draws in a process of its own, named for what it shows: **Hammock
+Agent View**, **Hammock Editor**, **Hammock Diff** or **Hammock Files**. To find which pane one belongs to, look up
+its PID in `hmk ls`, which shows it beside the pane as `(web process 12345)`.
+
 ## What comes back after a reboot?
 
 Every Group, tab and pane, with its folder and scrollback. Shells start again, agents resume their sessions (with

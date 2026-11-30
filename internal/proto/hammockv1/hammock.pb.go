@@ -1673,7 +1673,7 @@ func (x CommandCheckTrigger_On) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CommandCheckTrigger_On.Descriptor instead.
 func (CommandCheckTrigger_On) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{266, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{268, 0}
 }
 
 type UrlCheckTrigger_On int32
@@ -1722,7 +1722,7 @@ func (x UrlCheckTrigger_On) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use UrlCheckTrigger_On.Descriptor instead.
 func (UrlCheckTrigger_On) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{267, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{269, 0}
 }
 
 type SlackTrigger_Event int32
@@ -1780,7 +1780,7 @@ func (x SlackTrigger_Event) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SlackTrigger_Event.Descriptor instead.
 func (SlackTrigger_Event) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{269, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{271, 0}
 }
 
 type TriggerReply_Status int32
@@ -1832,7 +1832,7 @@ func (x TriggerReply_Status) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TriggerReply_Status.Descriptor instead.
 func (TriggerReply_Status) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{278, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{280, 0}
 }
 
 type DiffSource_Kind int32
@@ -1887,7 +1887,7 @@ func (x DiffSource_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DiffSource_Kind.Descriptor instead.
 func (DiffSource_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{285, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{287, 0}
 }
 
 type DiffFile_Status int32
@@ -1948,7 +1948,7 @@ func (x DiffFile_Status) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DiffFile_Status.Descriptor instead.
 func (DiffFile_Status) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{293, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{295, 0}
 }
 
 type DiffCommand_Action int32
@@ -1997,7 +1997,7 @@ func (x DiffCommand_Action) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DiffCommand_Action.Descriptor instead.
 func (DiffCommand_Action) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{297, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{299, 0}
 }
 
 type ReviewFinish_Verdict int32
@@ -2046,7 +2046,7 @@ func (x ReviewFinish_Verdict) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReviewFinish_Verdict.Descriptor instead.
 func (ReviewFinish_Verdict) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{299, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{301, 0}
 }
 
 type ReviewThread_Side int32
@@ -2092,7 +2092,7 @@ func (x ReviewThread_Side) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReviewThread_Side.Descriptor instead.
 func (ReviewThread_Side) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{301, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{303, 0}
 }
 
 type ReviewThread_State int32
@@ -2141,7 +2141,7 @@ func (x ReviewThread_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReviewThread_State.Descriptor instead.
 func (ReviewThread_State) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{301, 1}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{303, 1}
 }
 
 type ReviewComment_Delivery int32
@@ -2193,7 +2193,7 @@ func (x ReviewComment_Delivery) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReviewComment_Delivery.Descriptor instead.
 func (ReviewComment_Delivery) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{302, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{304, 0}
 }
 
 type ReviewCommand_Action int32
@@ -2266,7 +2266,7 @@ func (x ReviewCommand_Action) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReviewCommand_Action.Descriptor instead.
 func (ReviewCommand_Action) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{306, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{308, 0}
 }
 
 type FilesCommand_Action int32
@@ -2349,7 +2349,7 @@ func (x FilesCommand_Action) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FilesCommand_Action.Descriptor instead.
 func (FilesCommand_Action) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{314, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{316, 0}
 }
 
 type PinCommand_Action int32
@@ -2413,7 +2413,7 @@ func (x PinCommand_Action) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PinCommand_Action.Descriptor instead.
 func (PinCommand_Action) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{323, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{325, 0}
 }
 
 type Group struct {
@@ -3354,7 +3354,12 @@ type Pane struct {
 	Files *FilesInfo `protobuf:"bytes,41,opt,name=files,proto3" json:"files,omitempty"`
 	// Browser and simulator panes: the design notes pinned on it, not yet
 	// sent (pins.go). Unset: none.
-	Pins          *PinBoard `protobuf:"bytes,60,opt,name=pins,proto3" json:"pins,omitempty"`
+	Pins *PinBoard `protobuf:"bytes,60,opt,name=pins,proto3" json:"pins,omitempty"`
+	// The process IDs of the WebKit processes drawing it in the Mac app (its
+	// agent view, editor, diff or files page), so one busy in Activity
+	// Monitor can be traced to its pane. Not saved: gone when the app
+	// disconnects.
+	WebProcesses  []int32 `protobuf:"varint,61,rep,packed,name=web_processes,json=webProcesses,proto3" json:"web_processes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3679,6 +3684,13 @@ func (x *Pane) GetFiles() *FilesInfo {
 func (x *Pane) GetPins() *PinBoard {
 	if x != nil {
 		return x.Pins
+	}
+	return nil
+}
+
+func (x *Pane) GetWebProcesses() []int32 {
+	if x != nil {
+		return x.WebProcesses
 	}
 	return nil
 }
@@ -5063,6 +5075,7 @@ type ClientMessage struct {
 	//	*ClientMessage_QuickReplyCommand
 	//	*ClientMessage_ReopenGroup
 	//	*ClientMessage_RestartAgent
+	//	*ClientMessage_WebProcesses
 	Msg           isClientMessage_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6399,6 +6412,15 @@ func (x *ClientMessage) GetRestartAgent() *RestartAgent {
 	return nil
 }
 
+func (x *ClientMessage) GetWebProcesses() *WebProcesses {
+	if x != nil {
+		if x, ok := x.Msg.(*ClientMessage_WebProcesses); ok {
+			return x.WebProcesses
+		}
+	}
+	return nil
+}
+
 type isClientMessage_Msg interface {
 	isClientMessage_Msg()
 }
@@ -7089,6 +7111,13 @@ type ClientMessage_RestartAgent struct {
 	RestartAgent *RestartAgent `protobuf:"bytes,181,opt,name=restart_agent,json=restartAgent,proto3,oneof"`
 }
 
+type ClientMessage_WebProcesses struct {
+	// The Mac app's web views' WebKit processes, by the pane each shows
+	// (webprocs.go): all of them each time, as they change. The Mac app
+	// only; no reply.
+	WebProcesses *WebProcesses `protobuf:"bytes,182,opt,name=web_processes,json=webProcesses,proto3,oneof"`
+}
+
 func (*ClientMessage_Hello) isClientMessage_Msg() {}
 
 func (*ClientMessage_Subscribe) isClientMessage_Msg() {}
@@ -7374,6 +7403,8 @@ func (*ClientMessage_QuickReplyCommand) isClientMessage_Msg() {}
 func (*ClientMessage_ReopenGroup) isClientMessage_Msg() {}
 
 func (*ClientMessage_RestartAgent) isClientMessage_Msg() {}
+
+func (*ClientMessage_WebProcesses) isClientMessage_Msg() {}
 
 type Hello struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -26528,6 +26559,104 @@ func (x *MacTrigger) GetName() string {
 	return ""
 }
 
+// The Mac app's web views' processes (WebProcesses): each with the pane it
+// draws. Ones with no pane (one loaded ahead) aren't sent.
+type WebProcesses struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Processes     []*WebProcess          `protobuf:"bytes,1,rep,name=processes,proto3" json:"processes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WebProcesses) Reset() {
+	*x = WebProcesses{}
+	mi := &file_hammock_v1_hammock_proto_msgTypes[263]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebProcesses) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebProcesses) ProtoMessage() {}
+
+func (x *WebProcesses) ProtoReflect() protoreflect.Message {
+	mi := &file_hammock_v1_hammock_proto_msgTypes[263]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WebProcesses.ProtoReflect.Descriptor instead.
+func (*WebProcesses) Descriptor() ([]byte, []int) {
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{263}
+}
+
+func (x *WebProcesses) GetProcesses() []*WebProcess {
+	if x != nil {
+		return x.Processes
+	}
+	return nil
+}
+
+type WebProcess struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Pid           int32                  `protobuf:"varint,1,opt,name=pid,proto3" json:"pid,omitempty"`
+	PaneId        string                 `protobuf:"bytes,2,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WebProcess) Reset() {
+	*x = WebProcess{}
+	mi := &file_hammock_v1_hammock_proto_msgTypes[264]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebProcess) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebProcess) ProtoMessage() {}
+
+func (x *WebProcess) ProtoReflect() protoreflect.Message {
+	mi := &file_hammock_v1_hammock_proto_msgTypes[264]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WebProcess.ProtoReflect.Descriptor instead.
+func (*WebProcess) Descriptor() ([]byte, []int) {
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{264}
+}
+
+func (x *WebProcess) GetPid() int32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
+func (x *WebProcess) GetPaneId() string {
+	if x != nil {
+		return x.PaneId
+	}
+	return ""
+}
+
 // The Mac app's view of what the daemon can't see (MacAppState).
 type MacAppState struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -26552,7 +26681,7 @@ type MacAppState struct {
 
 func (x *MacAppState) Reset() {
 	*x = MacAppState{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[263]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[265]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26564,7 +26693,7 @@ func (x *MacAppState) String() string {
 func (*MacAppState) ProtoMessage() {}
 
 func (x *MacAppState) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[263]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[265]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26577,7 +26706,7 @@ func (x *MacAppState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MacAppState.ProtoReflect.Descriptor instead.
 func (*MacAppState) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{263}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{265}
 }
 
 func (x *MacAppState) GetWifiKnown() bool {
@@ -26653,7 +26782,7 @@ type MacApp struct {
 
 func (x *MacApp) Reset() {
 	*x = MacApp{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[264]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[266]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26665,7 +26794,7 @@ func (x *MacApp) String() string {
 func (*MacApp) ProtoMessage() {}
 
 func (x *MacApp) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[264]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[266]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26678,7 +26807,7 @@ func (x *MacApp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MacApp.ProtoReflect.Descriptor instead.
 func (*MacApp) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{264}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{266}
 }
 
 func (x *MacApp) GetName() string {
@@ -26705,7 +26834,7 @@ type MacDisplay struct {
 
 func (x *MacDisplay) Reset() {
 	*x = MacDisplay{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[265]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[267]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26717,7 +26846,7 @@ func (x *MacDisplay) String() string {
 func (*MacDisplay) ProtoMessage() {}
 
 func (x *MacDisplay) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[265]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[267]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26730,7 +26859,7 @@ func (x *MacDisplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MacDisplay.ProtoReflect.Descriptor instead.
 func (*MacDisplay) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{265}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{267}
 }
 
 func (x *MacDisplay) GetId() string {
@@ -26766,7 +26895,7 @@ type CommandCheckTrigger struct {
 
 func (x *CommandCheckTrigger) Reset() {
 	*x = CommandCheckTrigger{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[266]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[268]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26778,7 +26907,7 @@ func (x *CommandCheckTrigger) String() string {
 func (*CommandCheckTrigger) ProtoMessage() {}
 
 func (x *CommandCheckTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[266]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[268]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26791,7 +26920,7 @@ func (x *CommandCheckTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandCheckTrigger.ProtoReflect.Descriptor instead.
 func (*CommandCheckTrigger) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{266}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{268}
 }
 
 func (x *CommandCheckTrigger) GetCommand() string {
@@ -26849,7 +26978,7 @@ type UrlCheckTrigger struct {
 
 func (x *UrlCheckTrigger) Reset() {
 	*x = UrlCheckTrigger{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[267]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[269]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26861,7 +26990,7 @@ func (x *UrlCheckTrigger) String() string {
 func (*UrlCheckTrigger) ProtoMessage() {}
 
 func (x *UrlCheckTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[267]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[269]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26874,7 +27003,7 @@ func (x *UrlCheckTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UrlCheckTrigger.ProtoReflect.Descriptor instead.
 func (*UrlCheckTrigger) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{267}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{269}
 }
 
 func (x *UrlCheckTrigger) GetUrl() string {
@@ -26930,7 +27059,7 @@ type ShortcutTrigger struct {
 
 func (x *ShortcutTrigger) Reset() {
 	*x = ShortcutTrigger{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[268]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[270]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26942,7 +27071,7 @@ func (x *ShortcutTrigger) String() string {
 func (*ShortcutTrigger) ProtoMessage() {}
 
 func (x *ShortcutTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[268]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[270]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26955,7 +27084,7 @@ func (x *ShortcutTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShortcutTrigger.ProtoReflect.Descriptor instead.
 func (*ShortcutTrigger) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{268}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{270}
 }
 
 // Something in Slack (slack.go), as you see it there: the computer that
@@ -26985,7 +27114,7 @@ type SlackTrigger struct {
 
 func (x *SlackTrigger) Reset() {
 	*x = SlackTrigger{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[269]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[271]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26997,7 +27126,7 @@ func (x *SlackTrigger) String() string {
 func (*SlackTrigger) ProtoMessage() {}
 
 func (x *SlackTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[269]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[271]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27010,7 +27139,7 @@ func (x *SlackTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlackTrigger.ProtoReflect.Descriptor instead.
 func (*SlackTrigger) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{269}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{271}
 }
 
 func (x *SlackTrigger) GetEvent() SlackTrigger_Event {
@@ -27072,7 +27201,7 @@ type WebhookTrigger struct {
 
 func (x *WebhookTrigger) Reset() {
 	*x = WebhookTrigger{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[270]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[272]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27084,7 +27213,7 @@ func (x *WebhookTrigger) String() string {
 func (*WebhookTrigger) ProtoMessage() {}
 
 func (x *WebhookTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[270]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[272]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27097,7 +27226,7 @@ func (x *WebhookTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebhookTrigger.ProtoReflect.Descriptor instead.
 func (*WebhookTrigger) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{270}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{272}
 }
 
 // A webhook trigger's URL: from the person's own clients only (never an
@@ -27114,7 +27243,7 @@ type ScheduleWebhook struct {
 
 func (x *ScheduleWebhook) Reset() {
 	*x = ScheduleWebhook{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[271]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[273]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27126,7 +27255,7 @@ func (x *ScheduleWebhook) String() string {
 func (*ScheduleWebhook) ProtoMessage() {}
 
 func (x *ScheduleWebhook) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[271]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[273]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27139,7 +27268,7 @@ func (x *ScheduleWebhook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleWebhook.ProtoReflect.Descriptor instead.
 func (*ScheduleWebhook) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{271}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{273}
 }
 
 func (x *ScheduleWebhook) GetScheduleId() string {
@@ -27174,7 +27303,7 @@ type ScheduleWebhookReply struct {
 
 func (x *ScheduleWebhookReply) Reset() {
 	*x = ScheduleWebhookReply{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[272]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[274]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27186,7 +27315,7 @@ func (x *ScheduleWebhookReply) String() string {
 func (*ScheduleWebhookReply) ProtoMessage() {}
 
 func (x *ScheduleWebhookReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[272]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[274]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27199,7 +27328,7 @@ func (x *ScheduleWebhookReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleWebhookReply.ProtoReflect.Descriptor instead.
 func (*ScheduleWebhookReply) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{272}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{274}
 }
 
 func (x *ScheduleWebhookReply) GetUrls() []string {
@@ -27237,7 +27366,7 @@ type CalendarEvents struct {
 
 func (x *CalendarEvents) Reset() {
 	*x = CalendarEvents{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[273]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[275]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27249,7 +27378,7 @@ func (x *CalendarEvents) String() string {
 func (*CalendarEvents) ProtoMessage() {}
 
 func (x *CalendarEvents) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[273]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[275]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27262,7 +27391,7 @@ func (x *CalendarEvents) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEvents.ProtoReflect.Descriptor instead.
 func (*CalendarEvents) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{273}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{275}
 }
 
 func (x *CalendarEvents) GetEvents() []*CalendarEvent {
@@ -27306,7 +27435,7 @@ type CalendarEvent struct {
 
 func (x *CalendarEvent) Reset() {
 	*x = CalendarEvent{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[274]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[276]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27318,7 +27447,7 @@ func (x *CalendarEvent) String() string {
 func (*CalendarEvent) ProtoMessage() {}
 
 func (x *CalendarEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[274]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[276]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27331,7 +27460,7 @@ func (x *CalendarEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEvent.ProtoReflect.Descriptor instead.
 func (*CalendarEvent) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{274}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{276}
 }
 
 func (x *CalendarEvent) GetId() string {
@@ -27429,7 +27558,7 @@ type SaveSchedule struct {
 
 func (x *SaveSchedule) Reset() {
 	*x = SaveSchedule{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[275]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[277]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27441,7 +27570,7 @@ func (x *SaveSchedule) String() string {
 func (*SaveSchedule) ProtoMessage() {}
 
 func (x *SaveSchedule) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[275]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[277]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27454,7 +27583,7 @@ func (x *SaveSchedule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveSchedule.ProtoReflect.Descriptor instead.
 func (*SaveSchedule) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{275}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{277}
 }
 
 func (x *SaveSchedule) GetSchedule() *Schedule {
@@ -27481,7 +27610,7 @@ type DeleteSchedule struct {
 
 func (x *DeleteSchedule) Reset() {
 	*x = DeleteSchedule{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[276]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[278]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27493,7 +27622,7 @@ func (x *DeleteSchedule) String() string {
 func (*DeleteSchedule) ProtoMessage() {}
 
 func (x *DeleteSchedule) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[276]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[278]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27506,7 +27635,7 @@ func (x *DeleteSchedule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSchedule.ProtoReflect.Descriptor instead.
 func (*DeleteSchedule) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{276}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{278}
 }
 
 func (x *DeleteSchedule) GetScheduleId() string {
@@ -27548,7 +27677,7 @@ type RunSchedule struct {
 
 func (x *RunSchedule) Reset() {
 	*x = RunSchedule{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[277]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[279]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27560,7 +27689,7 @@ func (x *RunSchedule) String() string {
 func (*RunSchedule) ProtoMessage() {}
 
 func (x *RunSchedule) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[277]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[279]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27573,7 +27702,7 @@ func (x *RunSchedule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunSchedule.ProtoReflect.Descriptor instead.
 func (*RunSchedule) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{277}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{279}
 }
 
 func (x *RunSchedule) GetScheduleId() string {
@@ -27649,7 +27778,7 @@ type TriggerReply struct {
 
 func (x *TriggerReply) Reset() {
 	*x = TriggerReply{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[278]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[280]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27661,7 +27790,7 @@ func (x *TriggerReply) String() string {
 func (*TriggerReply) ProtoMessage() {}
 
 func (x *TriggerReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[278]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[280]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27674,7 +27803,7 @@ func (x *TriggerReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerReply.ProtoReflect.Descriptor instead.
 func (*TriggerReply) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{278}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{280}
 }
 
 func (x *TriggerReply) GetStatus() TriggerReply_Status {
@@ -27715,7 +27844,7 @@ type SetSchedulePaused struct {
 
 func (x *SetSchedulePaused) Reset() {
 	*x = SetSchedulePaused{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[279]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[281]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27727,7 +27856,7 @@ func (x *SetSchedulePaused) String() string {
 func (*SetSchedulePaused) ProtoMessage() {}
 
 func (x *SetSchedulePaused) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[279]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[281]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27740,7 +27869,7 @@ func (x *SetSchedulePaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSchedulePaused.ProtoReflect.Descriptor instead.
 func (*SetSchedulePaused) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{279}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{281}
 }
 
 func (x *SetSchedulePaused) GetScheduleId() string {
@@ -27768,7 +27897,7 @@ type SkipScheduleRun struct {
 
 func (x *SkipScheduleRun) Reset() {
 	*x = SkipScheduleRun{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[280]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[282]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27780,7 +27909,7 @@ func (x *SkipScheduleRun) String() string {
 func (*SkipScheduleRun) ProtoMessage() {}
 
 func (x *SkipScheduleRun) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[280]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[282]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27793,7 +27922,7 @@ func (x *SkipScheduleRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkipScheduleRun.ProtoReflect.Descriptor instead.
 func (*SkipScheduleRun) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{280}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{282}
 }
 
 func (x *SkipScheduleRun) GetScheduleId() string {
@@ -27819,7 +27948,7 @@ type ScheduleReply struct {
 
 func (x *ScheduleReply) Reset() {
 	*x = ScheduleReply{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[281]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[283]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27831,7 +27960,7 @@ func (x *ScheduleReply) String() string {
 func (*ScheduleReply) ProtoMessage() {}
 
 func (x *ScheduleReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[281]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[283]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27844,7 +27973,7 @@ func (x *ScheduleReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleReply.ProtoReflect.Descriptor instead.
 func (*ScheduleReply) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{281}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{283}
 }
 
 func (x *ScheduleReply) GetSchedule() *Schedule {
@@ -27865,7 +27994,7 @@ type ShowOutput struct {
 
 func (x *ShowOutput) Reset() {
 	*x = ShowOutput{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[282]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[284]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27877,7 +28006,7 @@ func (x *ShowOutput) String() string {
 func (*ShowOutput) ProtoMessage() {}
 
 func (x *ShowOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[282]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[284]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27890,7 +28019,7 @@ func (x *ShowOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShowOutput.ProtoReflect.Descriptor instead.
 func (*ShowOutput) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{282}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{284}
 }
 
 func (x *ShowOutput) GetTarget() string {
@@ -27927,7 +28056,7 @@ type ConfigWritten struct {
 
 func (x *ConfigWritten) Reset() {
 	*x = ConfigWritten{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[283]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[285]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27939,7 +28068,7 @@ func (x *ConfigWritten) String() string {
 func (*ConfigWritten) ProtoMessage() {}
 
 func (x *ConfigWritten) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[283]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[285]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27952,7 +28081,7 @@ func (x *ConfigWritten) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigWritten.ProtoReflect.Descriptor instead.
 func (*ConfigWritten) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{283}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{285}
 }
 
 func (x *ConfigWritten) GetEntries() []*ConfigEntry {
@@ -27972,7 +28101,7 @@ type ConfigEntry struct {
 
 func (x *ConfigEntry) Reset() {
 	*x = ConfigEntry{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[284]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[286]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27984,7 +28113,7 @@ func (x *ConfigEntry) String() string {
 func (*ConfigEntry) ProtoMessage() {}
 
 func (x *ConfigEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[284]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[286]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27997,7 +28126,7 @@ func (x *ConfigEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigEntry.ProtoReflect.Descriptor instead.
 func (*ConfigEntry) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{284}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{286}
 }
 
 func (x *ConfigEntry) GetKey() string {
@@ -28030,7 +28159,7 @@ type DiffSource struct {
 
 func (x *DiffSource) Reset() {
 	*x = DiffSource{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[285]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[287]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28042,7 +28171,7 @@ func (x *DiffSource) String() string {
 func (*DiffSource) ProtoMessage() {}
 
 func (x *DiffSource) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[285]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[287]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28055,7 +28184,7 @@ func (x *DiffSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffSource.ProtoReflect.Descriptor instead.
 func (*DiffSource) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{285}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{287}
 }
 
 func (x *DiffSource) GetKind() DiffSource_Kind {
@@ -28107,7 +28236,7 @@ type DiffOpen struct {
 
 func (x *DiffOpen) Reset() {
 	*x = DiffOpen{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[286]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[288]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28119,7 +28248,7 @@ func (x *DiffOpen) String() string {
 func (*DiffOpen) ProtoMessage() {}
 
 func (x *DiffOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[286]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[288]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28132,7 +28261,7 @@ func (x *DiffOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffOpen.ProtoReflect.Descriptor instead.
 func (*DiffOpen) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{286}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{288}
 }
 
 func (x *DiffOpen) GetRepo() string {
@@ -28175,7 +28304,7 @@ type DiffView struct {
 
 func (x *DiffView) Reset() {
 	*x = DiffView{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[287]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[289]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28187,7 +28316,7 @@ func (x *DiffView) String() string {
 func (*DiffView) ProtoMessage() {}
 
 func (x *DiffView) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[287]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[289]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28200,7 +28329,7 @@ func (x *DiffView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffView.ProtoReflect.Descriptor instead.
 func (*DiffView) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{287}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{289}
 }
 
 func (x *DiffView) GetStyle() string {
@@ -28255,7 +28384,7 @@ type DiffInfo struct {
 
 func (x *DiffInfo) Reset() {
 	*x = DiffInfo{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[288]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[290]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28267,7 +28396,7 @@ func (x *DiffInfo) String() string {
 func (*DiffInfo) ProtoMessage() {}
 
 func (x *DiffInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[288]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[290]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28280,7 +28409,7 @@ func (x *DiffInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffInfo.ProtoReflect.Descriptor instead.
 func (*DiffInfo) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{288}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{290}
 }
 
 func (x *DiffInfo) GetRepo() string {
@@ -28428,7 +28557,7 @@ type ReadDiff struct {
 
 func (x *ReadDiff) Reset() {
 	*x = ReadDiff{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[289]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[291]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28440,7 +28569,7 @@ func (x *ReadDiff) String() string {
 func (*ReadDiff) ProtoMessage() {}
 
 func (x *ReadDiff) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[289]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[291]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28453,7 +28582,7 @@ func (x *ReadDiff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadDiff.ProtoReflect.Descriptor instead.
 func (*ReadDiff) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{289}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{291}
 }
 
 func (x *ReadDiff) GetPaneId() string {
@@ -28484,7 +28613,7 @@ type DiffContent struct {
 
 func (x *DiffContent) Reset() {
 	*x = DiffContent{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[290]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[292]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28496,7 +28625,7 @@ func (x *DiffContent) String() string {
 func (*DiffContent) ProtoMessage() {}
 
 func (x *DiffContent) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[290]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[292]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28509,7 +28638,7 @@ func (x *DiffContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffContent.ProtoReflect.Descriptor instead.
 func (*DiffContent) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{290}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{292}
 }
 
 func (x *DiffContent) GetPaneId() string {
@@ -28566,7 +28695,7 @@ type ReadRepo struct {
 
 func (x *ReadRepo) Reset() {
 	*x = ReadRepo{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[291]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[293]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28578,7 +28707,7 @@ func (x *ReadRepo) String() string {
 func (*ReadRepo) ProtoMessage() {}
 
 func (x *ReadRepo) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[291]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[293]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28591,7 +28720,7 @@ func (x *ReadRepo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadRepo.ProtoReflect.Descriptor instead.
 func (*ReadRepo) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{291}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{293}
 }
 
 func (x *ReadRepo) GetPath() string {
@@ -28622,7 +28751,7 @@ type RepoInfo struct {
 
 func (x *RepoInfo) Reset() {
 	*x = RepoInfo{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[292]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[294]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28634,7 +28763,7 @@ func (x *RepoInfo) String() string {
 func (*RepoInfo) ProtoMessage() {}
 
 func (x *RepoInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[292]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[294]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28647,7 +28776,7 @@ func (x *RepoInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepoInfo.ProtoReflect.Descriptor instead.
 func (*RepoInfo) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{292}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{294}
 }
 
 func (x *RepoInfo) GetRepo() string {
@@ -28708,7 +28837,7 @@ type DiffFile struct {
 
 func (x *DiffFile) Reset() {
 	*x = DiffFile{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[293]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[295]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28720,7 +28849,7 @@ func (x *DiffFile) String() string {
 func (*DiffFile) ProtoMessage() {}
 
 func (x *DiffFile) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[293]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[295]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28733,7 +28862,7 @@ func (x *DiffFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffFile.ProtoReflect.Descriptor instead.
 func (*DiffFile) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{293}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{295}
 }
 
 func (x *DiffFile) GetPath() string {
@@ -28804,7 +28933,7 @@ type DiffCommit struct {
 
 func (x *DiffCommit) Reset() {
 	*x = DiffCommit{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[294]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[296]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28816,7 +28945,7 @@ func (x *DiffCommit) String() string {
 func (*DiffCommit) ProtoMessage() {}
 
 func (x *DiffCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[294]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[296]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28829,7 +28958,7 @@ func (x *DiffCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffCommit.ProtoReflect.Descriptor instead.
 func (*DiffCommit) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{294}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{296}
 }
 
 func (x *DiffCommit) GetSha() string {
@@ -28873,7 +29002,7 @@ type ReadDiffFile struct {
 
 func (x *ReadDiffFile) Reset() {
 	*x = ReadDiffFile{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[295]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[297]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28885,7 +29014,7 @@ func (x *ReadDiffFile) String() string {
 func (*ReadDiffFile) ProtoMessage() {}
 
 func (x *ReadDiffFile) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[295]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[297]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28898,7 +29027,7 @@ func (x *ReadDiffFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadDiffFile.ProtoReflect.Descriptor instead.
 func (*ReadDiffFile) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{295}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{297}
 }
 
 func (x *ReadDiffFile) GetPaneId() string {
@@ -28941,7 +29070,7 @@ type DiffFileText struct {
 
 func (x *DiffFileText) Reset() {
 	*x = DiffFileText{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[296]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[298]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28953,7 +29082,7 @@ func (x *DiffFileText) String() string {
 func (*DiffFileText) ProtoMessage() {}
 
 func (x *DiffFileText) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[296]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[298]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28966,7 +29095,7 @@ func (x *DiffFileText) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffFileText.ProtoReflect.Descriptor instead.
 func (*DiffFileText) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{296}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{298}
 }
 
 func (x *DiffFileText) GetPaneId() string {
@@ -29051,7 +29180,7 @@ type DiffCommand struct {
 
 func (x *DiffCommand) Reset() {
 	*x = DiffCommand{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[297]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[299]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29063,7 +29192,7 @@ func (x *DiffCommand) String() string {
 func (*DiffCommand) ProtoMessage() {}
 
 func (x *DiffCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[297]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[299]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29076,7 +29205,7 @@ func (x *DiffCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffCommand.ProtoReflect.Descriptor instead.
 func (*DiffCommand) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{297}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{299}
 }
 
 func (x *DiffCommand) GetPaneId() string {
@@ -29134,7 +29263,7 @@ type Review struct {
 
 func (x *Review) Reset() {
 	*x = Review{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[298]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[300]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29146,7 +29275,7 @@ func (x *Review) String() string {
 func (*Review) ProtoMessage() {}
 
 func (x *Review) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[298]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[300]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29159,7 +29288,7 @@ func (x *Review) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Review.ProtoReflect.Descriptor instead.
 func (*Review) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{298}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{300}
 }
 
 func (x *Review) GetId() string {
@@ -29252,7 +29381,7 @@ type ReviewFinish struct {
 
 func (x *ReviewFinish) Reset() {
 	*x = ReviewFinish{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[299]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[301]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29264,7 +29393,7 @@ func (x *ReviewFinish) String() string {
 func (*ReviewFinish) ProtoMessage() {}
 
 func (x *ReviewFinish) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[299]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[301]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29277,7 +29406,7 @@ func (x *ReviewFinish) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewFinish.ProtoReflect.Descriptor instead.
 func (*ReviewFinish) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{299}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{301}
 }
 
 func (x *ReviewFinish) GetVerdict() ReviewFinish_Verdict {
@@ -29319,7 +29448,7 @@ type ReviewViewed struct {
 
 func (x *ReviewViewed) Reset() {
 	*x = ReviewViewed{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[300]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[302]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29331,7 +29460,7 @@ func (x *ReviewViewed) String() string {
 func (*ReviewViewed) ProtoMessage() {}
 
 func (x *ReviewViewed) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[300]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[302]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29344,7 +29473,7 @@ func (x *ReviewViewed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewViewed.ProtoReflect.Descriptor instead.
 func (*ReviewViewed) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{300}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{302}
 }
 
 func (x *ReviewViewed) GetPath() string {
@@ -29390,7 +29519,7 @@ type ReviewThread struct {
 
 func (x *ReviewThread) Reset() {
 	*x = ReviewThread{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[301]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[303]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29402,7 +29531,7 @@ func (x *ReviewThread) String() string {
 func (*ReviewThread) ProtoMessage() {}
 
 func (x *ReviewThread) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[301]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[303]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29415,7 +29544,7 @@ func (x *ReviewThread) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewThread.ProtoReflect.Descriptor instead.
 func (*ReviewThread) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{301}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{303}
 }
 
 func (x *ReviewThread) GetId() string {
@@ -29522,7 +29651,7 @@ type ReviewComment struct {
 
 func (x *ReviewComment) Reset() {
 	*x = ReviewComment{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[302]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[304]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29534,7 +29663,7 @@ func (x *ReviewComment) String() string {
 func (*ReviewComment) ProtoMessage() {}
 
 func (x *ReviewComment) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[302]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[304]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29547,7 +29676,7 @@ func (x *ReviewComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewComment.ProtoReflect.Descriptor instead.
 func (*ReviewComment) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{302}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{304}
 }
 
 func (x *ReviewComment) GetId() string {
@@ -29624,7 +29753,7 @@ type ReadReview struct {
 
 func (x *ReadReview) Reset() {
 	*x = ReadReview{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[303]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[305]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29636,7 +29765,7 @@ func (x *ReadReview) String() string {
 func (*ReadReview) ProtoMessage() {}
 
 func (x *ReadReview) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[303]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[305]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29649,7 +29778,7 @@ func (x *ReadReview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadReview.ProtoReflect.Descriptor instead.
 func (*ReadReview) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{303}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{305}
 }
 
 func (x *ReadReview) GetPaneId() string {
@@ -29675,7 +29804,7 @@ type ListReviews struct {
 
 func (x *ListReviews) Reset() {
 	*x = ListReviews{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[304]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[306]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29687,7 +29816,7 @@ func (x *ListReviews) String() string {
 func (*ListReviews) ProtoMessage() {}
 
 func (x *ListReviews) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[304]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[306]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29700,7 +29829,7 @@ func (x *ListReviews) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviews.ProtoReflect.Descriptor instead.
 func (*ListReviews) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{304}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{306}
 }
 
 type ReviewList struct {
@@ -29712,7 +29841,7 @@ type ReviewList struct {
 
 func (x *ReviewList) Reset() {
 	*x = ReviewList{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[305]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[307]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29724,7 +29853,7 @@ func (x *ReviewList) String() string {
 func (*ReviewList) ProtoMessage() {}
 
 func (x *ReviewList) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[305]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[307]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29737,7 +29866,7 @@ func (x *ReviewList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewList.ProtoReflect.Descriptor instead.
 func (*ReviewList) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{305}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{307}
 }
 
 func (x *ReviewList) GetReviews() []*Review {
@@ -29777,7 +29906,7 @@ type ReviewCommand struct {
 
 func (x *ReviewCommand) Reset() {
 	*x = ReviewCommand{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[306]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[308]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29789,7 +29918,7 @@ func (x *ReviewCommand) String() string {
 func (*ReviewCommand) ProtoMessage() {}
 
 func (x *ReviewCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[306]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[308]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29802,7 +29931,7 @@ func (x *ReviewCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewCommand.ProtoReflect.Descriptor instead.
 func (*ReviewCommand) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{306}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{308}
 }
 
 func (x *ReviewCommand) GetPaneId() string {
@@ -29952,7 +30081,7 @@ type ReviewReply struct {
 
 func (x *ReviewReply) Reset() {
 	*x = ReviewReply{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[307]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[309]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29964,7 +30093,7 @@ func (x *ReviewReply) String() string {
 func (*ReviewReply) ProtoMessage() {}
 
 func (x *ReviewReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[307]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[309]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29977,7 +30106,7 @@ func (x *ReviewReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewReply.ProtoReflect.Descriptor instead.
 func (*ReviewReply) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{307}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{309}
 }
 
 func (x *ReviewReply) GetReview() *Review {
@@ -30025,7 +30154,7 @@ type FilesOpen struct {
 
 func (x *FilesOpen) Reset() {
 	*x = FilesOpen{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[308]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[310]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30037,7 +30166,7 @@ func (x *FilesOpen) String() string {
 func (*FilesOpen) ProtoMessage() {}
 
 func (x *FilesOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[308]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[310]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30050,7 +30179,7 @@ func (x *FilesOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FilesOpen.ProtoReflect.Descriptor instead.
 func (*FilesOpen) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{308}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{310}
 }
 
 func (x *FilesOpen) GetRoot() string {
@@ -30086,7 +30215,7 @@ type FilesInfo struct {
 
 func (x *FilesInfo) Reset() {
 	*x = FilesInfo{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[309]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[311]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30098,7 +30227,7 @@ func (x *FilesInfo) String() string {
 func (*FilesInfo) ProtoMessage() {}
 
 func (x *FilesInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[309]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[311]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30111,7 +30240,7 @@ func (x *FilesInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FilesInfo.ProtoReflect.Descriptor instead.
 func (*FilesInfo) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{309}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{311}
 }
 
 func (x *FilesInfo) GetRoot() string {
@@ -30187,7 +30316,7 @@ type ListDir struct {
 
 func (x *ListDir) Reset() {
 	*x = ListDir{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[310]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30199,7 +30328,7 @@ func (x *ListDir) String() string {
 func (*ListDir) ProtoMessage() {}
 
 func (x *ListDir) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[310]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30212,7 +30341,7 @@ func (x *ListDir) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDir.ProtoReflect.Descriptor instead.
 func (*ListDir) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{310}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{312}
 }
 
 func (x *ListDir) GetPaneId() string {
@@ -30247,7 +30376,7 @@ type DirEntry struct {
 
 func (x *DirEntry) Reset() {
 	*x = DirEntry{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[311]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[313]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30259,7 +30388,7 @@ func (x *DirEntry) String() string {
 func (*DirEntry) ProtoMessage() {}
 
 func (x *DirEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[311]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[313]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30272,7 +30401,7 @@ func (x *DirEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DirEntry.ProtoReflect.Descriptor instead.
 func (*DirEntry) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{311}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{313}
 }
 
 func (x *DirEntry) GetName() string {
@@ -30336,7 +30465,7 @@ type DirListing struct {
 
 func (x *DirListing) Reset() {
 	*x = DirListing{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[312]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[314]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30348,7 +30477,7 @@ func (x *DirListing) String() string {
 func (*DirListing) ProtoMessage() {}
 
 func (x *DirListing) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[312]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[314]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30361,7 +30490,7 @@ func (x *DirListing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DirListing.ProtoReflect.Descriptor instead.
 func (*DirListing) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{312}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{314}
 }
 
 func (x *DirListing) GetPath() string {
@@ -30402,7 +30531,7 @@ type FilesChanged struct {
 
 func (x *FilesChanged) Reset() {
 	*x = FilesChanged{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[313]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[315]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30414,7 +30543,7 @@ func (x *FilesChanged) String() string {
 func (*FilesChanged) ProtoMessage() {}
 
 func (x *FilesChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[313]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[315]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30427,7 +30556,7 @@ func (x *FilesChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FilesChanged.ProtoReflect.Descriptor instead.
 func (*FilesChanged) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{313}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{315}
 }
 
 func (x *FilesChanged) GetPaneId() string {
@@ -30458,7 +30587,7 @@ type FilesCommand struct {
 
 func (x *FilesCommand) Reset() {
 	*x = FilesCommand{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[314]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[316]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30470,7 +30599,7 @@ func (x *FilesCommand) String() string {
 func (*FilesCommand) ProtoMessage() {}
 
 func (x *FilesCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[314]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[316]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30483,7 +30612,7 @@ func (x *FilesCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FilesCommand.ProtoReflect.Descriptor instead.
 func (*FilesCommand) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{314}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{316}
 }
 
 func (x *FilesCommand) GetPaneId() string {
@@ -30554,7 +30683,7 @@ type TabGit struct {
 
 func (x *TabGit) Reset() {
 	*x = TabGit{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[315]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[317]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30566,7 +30695,7 @@ func (x *TabGit) String() string {
 func (*TabGit) ProtoMessage() {}
 
 func (x *TabGit) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[315]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[317]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30579,7 +30708,7 @@ func (x *TabGit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TabGit.ProtoReflect.Descriptor instead.
 func (*TabGit) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{315}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{317}
 }
 
 func (x *TabGit) GetRepo() string {
@@ -30657,7 +30786,7 @@ type PullRequest struct {
 
 func (x *PullRequest) Reset() {
 	*x = PullRequest{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[316]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[318]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30669,7 +30798,7 @@ func (x *PullRequest) String() string {
 func (*PullRequest) ProtoMessage() {}
 
 func (x *PullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[316]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[318]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30682,7 +30811,7 @@ func (x *PullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequest.ProtoReflect.Descriptor instead.
 func (*PullRequest) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{316}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{318}
 }
 
 func (x *PullRequest) GetNumber() int32 {
@@ -30727,7 +30856,7 @@ type RemoveWorktree struct {
 
 func (x *RemoveWorktree) Reset() {
 	*x = RemoveWorktree{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[317]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[319]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30739,7 +30868,7 @@ func (x *RemoveWorktree) String() string {
 func (*RemoveWorktree) ProtoMessage() {}
 
 func (x *RemoveWorktree) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[317]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[319]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30752,7 +30881,7 @@ func (x *RemoveWorktree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveWorktree.ProtoReflect.Descriptor instead.
 func (*RemoveWorktree) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{317}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{319}
 }
 
 func (x *RemoveWorktree) GetTabId() string {
@@ -30793,7 +30922,7 @@ type LimitResume struct {
 
 func (x *LimitResume) Reset() {
 	*x = LimitResume{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[318]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[320]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30805,7 +30934,7 @@ func (x *LimitResume) String() string {
 func (*LimitResume) ProtoMessage() {}
 
 func (x *LimitResume) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[318]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[320]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30818,7 +30947,7 @@ func (x *LimitResume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LimitResume.ProtoReflect.Descriptor instead.
 func (*LimitResume) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{318}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{320}
 }
 
 func (x *LimitResume) GetAtUnixMs() int64 {
@@ -30858,7 +30987,7 @@ type CancelLimitResume struct {
 
 func (x *CancelLimitResume) Reset() {
 	*x = CancelLimitResume{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[319]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[321]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30870,7 +30999,7 @@ func (x *CancelLimitResume) String() string {
 func (*CancelLimitResume) ProtoMessage() {}
 
 func (x *CancelLimitResume) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[319]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[321]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30883,7 +31012,7 @@ func (x *CancelLimitResume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelLimitResume.ProtoReflect.Descriptor instead.
 func (*CancelLimitResume) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{319}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{321}
 }
 
 func (x *CancelLimitResume) GetPaneId() string {
@@ -30910,7 +31039,7 @@ type PinBoard struct {
 
 func (x *PinBoard) Reset() {
 	*x = PinBoard{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[320]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[322]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -30922,7 +31051,7 @@ func (x *PinBoard) String() string {
 func (*PinBoard) ProtoMessage() {}
 
 func (x *PinBoard) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[320]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[322]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -30935,7 +31064,7 @@ func (x *PinBoard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinBoard.ProtoReflect.Descriptor instead.
 func (*PinBoard) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{320}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{322}
 }
 
 func (x *PinBoard) GetPins() []*Pin {
@@ -30989,7 +31118,7 @@ type Pin struct {
 
 func (x *Pin) Reset() {
 	*x = Pin{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[321]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[323]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31001,7 +31130,7 @@ func (x *Pin) String() string {
 func (*Pin) ProtoMessage() {}
 
 func (x *Pin) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[321]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[323]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31014,7 +31143,7 @@ func (x *Pin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pin.ProtoReflect.Descriptor instead.
 func (*Pin) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{321}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{323}
 }
 
 func (x *Pin) GetId() string {
@@ -31092,7 +31221,7 @@ type PinRect struct {
 
 func (x *PinRect) Reset() {
 	*x = PinRect{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[322]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[324]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31104,7 +31233,7 @@ func (x *PinRect) String() string {
 func (*PinRect) ProtoMessage() {}
 
 func (x *PinRect) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[322]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[324]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31117,7 +31246,7 @@ func (x *PinRect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinRect.ProtoReflect.Descriptor instead.
 func (*PinRect) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{322}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{324}
 }
 
 func (x *PinRect) GetX() float64 {
@@ -31163,7 +31292,7 @@ type PinCommand struct {
 
 func (x *PinCommand) Reset() {
 	*x = PinCommand{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[323]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[325]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31175,7 +31304,7 @@ func (x *PinCommand) String() string {
 func (*PinCommand) ProtoMessage() {}
 
 func (x *PinCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[323]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[325]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31188,7 +31317,7 @@ func (x *PinCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinCommand.ProtoReflect.Descriptor instead.
 func (*PinCommand) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{323}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{325}
 }
 
 func (x *PinCommand) GetPaneId() string {
@@ -31252,7 +31381,7 @@ type PinReply struct {
 
 func (x *PinReply) Reset() {
 	*x = PinReply{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[324]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[326]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -31264,7 +31393,7 @@ func (x *PinReply) String() string {
 func (*PinReply) ProtoMessage() {}
 
 func (x *PinReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[324]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[326]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -31277,7 +31406,7 @@ func (x *PinReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinReply.ProtoReflect.Descriptor instead.
 func (*PinReply) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{324}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{326}
 }
 
 func (x *PinReply) GetPinId() string {
@@ -31390,7 +31519,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14DIRECTION_HORIZONTAL\x10\x01\x12\x16\n" +
-	"\x12DIRECTION_VERTICAL\x10\x02\"\x82\v\n" +
+	"\x12DIRECTION_VERTICAL\x10\x02\"\xa7\v\n" +
 	"\x04Pane\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06tab_id\x18\x02 \x01(\tR\x05tabId\x12(\n" +
@@ -31442,7 +31571,8 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x06asleep\x18# \x01(\bR\x06asleep\x12-\n" +
 	"\x13last_output_unix_ms\x18( \x01(\x03R\x10lastOutputUnixMs\x12+\n" +
 	"\x05files\x18) \x01(\v2\x15.hammock.v1.FilesInfoR\x05files\x12(\n" +
-	"\x04pins\x18< \x01(\v2\x14.hammock.v1.PinBoardR\x04pins\"\xf5\x04\n" +
+	"\x04pins\x18< \x01(\v2\x14.hammock.v1.PinBoardR\x04pins\x12#\n" +
+	"\rweb_processes\x18= \x03(\x05R\fwebProcesses\"\xf5\x04\n" +
 	"\x05Agent\x12\x18\n" +
 	"\aharness\x18\x01 \x01(\tR\aharness\x12\x1d\n" +
 	"\n" +
@@ -31567,7 +31697,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\fused_percent\x18\x02 \x01(\x01R\vusedPercent\x12\x1f\n" +
 	"\vresets_unix\x18\x03 \x01(\x03R\n" +
 	"resetsUnix\x12%\n" +
-	"\x0ewindow_minutes\x18\x04 \x01(\x05R\rwindowMinutes\"\xe7G\n" +
+	"\x0ewindow_minutes\x18\x04 \x01(\x05R\rwindowMinutes\"\xa9H\n" +
 	"\rClientMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12)\n" +
 	"\x05hello\x18\n" +
@@ -31745,7 +31875,8 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\rslack_command\x18\xb2\x01 \x01(\v2\x18.hammock.v1.SlackCommandH\x00R\fslackCommand\x12P\n" +
 	"\x13quick_reply_command\x18\xb3\x01 \x01(\v2\x1d.hammock.v1.QuickReplyCommandH\x00R\x11quickReplyCommand\x12=\n" +
 	"\freopen_group\x18\xb4\x01 \x01(\v2\x17.hammock.v1.ReopenGroupH\x00R\vreopenGroup\x12@\n" +
-	"\rrestart_agent\x18\xb5\x01 \x01(\v2\x18.hammock.v1.RestartAgentH\x00R\frestartAgentB\x05\n" +
+	"\rrestart_agent\x18\xb5\x01 \x01(\v2\x18.hammock.v1.RestartAgentH\x00R\frestartAgent\x12@\n" +
+	"\rweb_processes\x18\xb6\x01 \x01(\v2\x18.hammock.v1.WebProcessesH\x00R\fwebProcessesB\x05\n" +
 	"\x03msgJ\x04\b6\x107J\x04\b`\x10aR\x10set_group_agents\"\xb3\x01\n" +
 	"\x05Hello\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12\x1f\n" +
@@ -33515,7 +33646,13 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x0eEVENT_APP_QUIT\x10\f\x12\x11\n" +
 	"\rEVENT_DISPLAY\x10\r\x12\x16\n" +
 	"\x12EVENT_PLACE_ARRIVE\x10\x0e\x12\x15\n" +
-	"\x11EVENT_PLACE_LEAVE\x10\x0f\"\xad\x02\n" +
+	"\x11EVENT_PLACE_LEAVE\x10\x0f\"D\n" +
+	"\fWebProcesses\x124\n" +
+	"\tprocesses\x18\x01 \x03(\v2\x16.hammock.v1.WebProcessR\tprocesses\"7\n" +
+	"\n" +
+	"WebProcess\x12\x10\n" +
+	"\x03pid\x18\x01 \x01(\x05R\x03pid\x12\x17\n" +
+	"\apane_id\x18\x02 \x01(\tR\x06paneId\"\xad\x02\n" +
 	"\vMacAppState\x12\x1d\n" +
 	"\n" +
 	"wifi_known\x18\x01 \x01(\bR\twifiKnown\x12'\n" +
@@ -34067,7 +34204,7 @@ func file_hammock_v1_hammock_proto_rawDescGZIP() []byte {
 }
 
 var file_hammock_v1_hammock_proto_enumTypes = make([]protoimpl.EnumInfo, 41)
-var file_hammock_v1_hammock_proto_msgTypes = make([]protoimpl.MessageInfo, 328)
+var file_hammock_v1_hammock_proto_msgTypes = make([]protoimpl.MessageInfo, 330)
 var file_hammock_v1_hammock_proto_goTypes = []any{
 	(Role)(0),                    // 0: hammock.v1.Role
 	(PaneKind)(0),                // 1: hammock.v1.PaneKind
@@ -34373,71 +34510,73 @@ var file_hammock_v1_hammock_proto_goTypes = []any{
 	(*FilesTrigger)(nil),         // 301: hammock.v1.FilesTrigger
 	(*CalendarTrigger)(nil),      // 302: hammock.v1.CalendarTrigger
 	(*MacTrigger)(nil),           // 303: hammock.v1.MacTrigger
-	(*MacAppState)(nil),          // 304: hammock.v1.MacAppState
-	(*MacApp)(nil),               // 305: hammock.v1.MacApp
-	(*MacDisplay)(nil),           // 306: hammock.v1.MacDisplay
-	(*CommandCheckTrigger)(nil),  // 307: hammock.v1.CommandCheckTrigger
-	(*UrlCheckTrigger)(nil),      // 308: hammock.v1.UrlCheckTrigger
-	(*ShortcutTrigger)(nil),      // 309: hammock.v1.ShortcutTrigger
-	(*SlackTrigger)(nil),         // 310: hammock.v1.SlackTrigger
-	(*WebhookTrigger)(nil),       // 311: hammock.v1.WebhookTrigger
-	(*ScheduleWebhook)(nil),      // 312: hammock.v1.ScheduleWebhook
-	(*ScheduleWebhookReply)(nil), // 313: hammock.v1.ScheduleWebhookReply
-	(*CalendarEvents)(nil),       // 314: hammock.v1.CalendarEvents
-	(*CalendarEvent)(nil),        // 315: hammock.v1.CalendarEvent
-	(*SaveSchedule)(nil),         // 316: hammock.v1.SaveSchedule
-	(*DeleteSchedule)(nil),       // 317: hammock.v1.DeleteSchedule
-	(*RunSchedule)(nil),          // 318: hammock.v1.RunSchedule
-	(*TriggerReply)(nil),         // 319: hammock.v1.TriggerReply
-	(*SetSchedulePaused)(nil),    // 320: hammock.v1.SetSchedulePaused
-	(*SkipScheduleRun)(nil),      // 321: hammock.v1.SkipScheduleRun
-	(*ScheduleReply)(nil),        // 322: hammock.v1.ScheduleReply
-	(*ShowOutput)(nil),           // 323: hammock.v1.ShowOutput
-	(*ConfigWritten)(nil),        // 324: hammock.v1.ConfigWritten
-	(*ConfigEntry)(nil),          // 325: hammock.v1.ConfigEntry
-	(*DiffSource)(nil),           // 326: hammock.v1.DiffSource
-	(*DiffOpen)(nil),             // 327: hammock.v1.DiffOpen
-	(*DiffView)(nil),             // 328: hammock.v1.DiffView
-	(*DiffInfo)(nil),             // 329: hammock.v1.DiffInfo
-	(*ReadDiff)(nil),             // 330: hammock.v1.ReadDiff
-	(*DiffContent)(nil),          // 331: hammock.v1.DiffContent
-	(*ReadRepo)(nil),             // 332: hammock.v1.ReadRepo
-	(*RepoInfo)(nil),             // 333: hammock.v1.RepoInfo
-	(*DiffFile)(nil),             // 334: hammock.v1.DiffFile
-	(*DiffCommit)(nil),           // 335: hammock.v1.DiffCommit
-	(*ReadDiffFile)(nil),         // 336: hammock.v1.ReadDiffFile
-	(*DiffFileText)(nil),         // 337: hammock.v1.DiffFileText
-	(*DiffCommand)(nil),          // 338: hammock.v1.DiffCommand
-	(*Review)(nil),               // 339: hammock.v1.Review
-	(*ReviewFinish)(nil),         // 340: hammock.v1.ReviewFinish
-	(*ReviewViewed)(nil),         // 341: hammock.v1.ReviewViewed
-	(*ReviewThread)(nil),         // 342: hammock.v1.ReviewThread
-	(*ReviewComment)(nil),        // 343: hammock.v1.ReviewComment
-	(*ReadReview)(nil),           // 344: hammock.v1.ReadReview
-	(*ListReviews)(nil),          // 345: hammock.v1.ListReviews
-	(*ReviewList)(nil),           // 346: hammock.v1.ReviewList
-	(*ReviewCommand)(nil),        // 347: hammock.v1.ReviewCommand
-	(*ReviewReply)(nil),          // 348: hammock.v1.ReviewReply
-	(*FilesOpen)(nil),            // 349: hammock.v1.FilesOpen
-	(*FilesInfo)(nil),            // 350: hammock.v1.FilesInfo
-	(*ListDir)(nil),              // 351: hammock.v1.ListDir
-	(*DirEntry)(nil),             // 352: hammock.v1.DirEntry
-	(*DirListing)(nil),           // 353: hammock.v1.DirListing
-	(*FilesChanged)(nil),         // 354: hammock.v1.FilesChanged
-	(*FilesCommand)(nil),         // 355: hammock.v1.FilesCommand
-	(*TabGit)(nil),               // 356: hammock.v1.TabGit
-	(*PullRequest)(nil),          // 357: hammock.v1.PullRequest
-	(*RemoveWorktree)(nil),       // 358: hammock.v1.RemoveWorktree
-	(*LimitResume)(nil),          // 359: hammock.v1.LimitResume
-	(*CancelLimitResume)(nil),    // 360: hammock.v1.CancelLimitResume
-	(*PinBoard)(nil),             // 361: hammock.v1.PinBoard
-	(*Pin)(nil),                  // 362: hammock.v1.Pin
-	(*PinRect)(nil),              // 363: hammock.v1.PinRect
-	(*PinCommand)(nil),           // 364: hammock.v1.PinCommand
-	(*PinReply)(nil),             // 365: hammock.v1.PinReply
-	nil,                          // 366: hammock.v1.PaneSpec.EnvEntry
-	nil,                          // 367: hammock.v1.ServerStatusReply.PlacesEntry
-	nil,                          // 368: hammock.v1.LogEntry.FieldsEntry
+	(*WebProcesses)(nil),         // 304: hammock.v1.WebProcesses
+	(*WebProcess)(nil),           // 305: hammock.v1.WebProcess
+	(*MacAppState)(nil),          // 306: hammock.v1.MacAppState
+	(*MacApp)(nil),               // 307: hammock.v1.MacApp
+	(*MacDisplay)(nil),           // 308: hammock.v1.MacDisplay
+	(*CommandCheckTrigger)(nil),  // 309: hammock.v1.CommandCheckTrigger
+	(*UrlCheckTrigger)(nil),      // 310: hammock.v1.UrlCheckTrigger
+	(*ShortcutTrigger)(nil),      // 311: hammock.v1.ShortcutTrigger
+	(*SlackTrigger)(nil),         // 312: hammock.v1.SlackTrigger
+	(*WebhookTrigger)(nil),       // 313: hammock.v1.WebhookTrigger
+	(*ScheduleWebhook)(nil),      // 314: hammock.v1.ScheduleWebhook
+	(*ScheduleWebhookReply)(nil), // 315: hammock.v1.ScheduleWebhookReply
+	(*CalendarEvents)(nil),       // 316: hammock.v1.CalendarEvents
+	(*CalendarEvent)(nil),        // 317: hammock.v1.CalendarEvent
+	(*SaveSchedule)(nil),         // 318: hammock.v1.SaveSchedule
+	(*DeleteSchedule)(nil),       // 319: hammock.v1.DeleteSchedule
+	(*RunSchedule)(nil),          // 320: hammock.v1.RunSchedule
+	(*TriggerReply)(nil),         // 321: hammock.v1.TriggerReply
+	(*SetSchedulePaused)(nil),    // 322: hammock.v1.SetSchedulePaused
+	(*SkipScheduleRun)(nil),      // 323: hammock.v1.SkipScheduleRun
+	(*ScheduleReply)(nil),        // 324: hammock.v1.ScheduleReply
+	(*ShowOutput)(nil),           // 325: hammock.v1.ShowOutput
+	(*ConfigWritten)(nil),        // 326: hammock.v1.ConfigWritten
+	(*ConfigEntry)(nil),          // 327: hammock.v1.ConfigEntry
+	(*DiffSource)(nil),           // 328: hammock.v1.DiffSource
+	(*DiffOpen)(nil),             // 329: hammock.v1.DiffOpen
+	(*DiffView)(nil),             // 330: hammock.v1.DiffView
+	(*DiffInfo)(nil),             // 331: hammock.v1.DiffInfo
+	(*ReadDiff)(nil),             // 332: hammock.v1.ReadDiff
+	(*DiffContent)(nil),          // 333: hammock.v1.DiffContent
+	(*ReadRepo)(nil),             // 334: hammock.v1.ReadRepo
+	(*RepoInfo)(nil),             // 335: hammock.v1.RepoInfo
+	(*DiffFile)(nil),             // 336: hammock.v1.DiffFile
+	(*DiffCommit)(nil),           // 337: hammock.v1.DiffCommit
+	(*ReadDiffFile)(nil),         // 338: hammock.v1.ReadDiffFile
+	(*DiffFileText)(nil),         // 339: hammock.v1.DiffFileText
+	(*DiffCommand)(nil),          // 340: hammock.v1.DiffCommand
+	(*Review)(nil),               // 341: hammock.v1.Review
+	(*ReviewFinish)(nil),         // 342: hammock.v1.ReviewFinish
+	(*ReviewViewed)(nil),         // 343: hammock.v1.ReviewViewed
+	(*ReviewThread)(nil),         // 344: hammock.v1.ReviewThread
+	(*ReviewComment)(nil),        // 345: hammock.v1.ReviewComment
+	(*ReadReview)(nil),           // 346: hammock.v1.ReadReview
+	(*ListReviews)(nil),          // 347: hammock.v1.ListReviews
+	(*ReviewList)(nil),           // 348: hammock.v1.ReviewList
+	(*ReviewCommand)(nil),        // 349: hammock.v1.ReviewCommand
+	(*ReviewReply)(nil),          // 350: hammock.v1.ReviewReply
+	(*FilesOpen)(nil),            // 351: hammock.v1.FilesOpen
+	(*FilesInfo)(nil),            // 352: hammock.v1.FilesInfo
+	(*ListDir)(nil),              // 353: hammock.v1.ListDir
+	(*DirEntry)(nil),             // 354: hammock.v1.DirEntry
+	(*DirListing)(nil),           // 355: hammock.v1.DirListing
+	(*FilesChanged)(nil),         // 356: hammock.v1.FilesChanged
+	(*FilesCommand)(nil),         // 357: hammock.v1.FilesCommand
+	(*TabGit)(nil),               // 358: hammock.v1.TabGit
+	(*PullRequest)(nil),          // 359: hammock.v1.PullRequest
+	(*RemoveWorktree)(nil),       // 360: hammock.v1.RemoveWorktree
+	(*LimitResume)(nil),          // 361: hammock.v1.LimitResume
+	(*CancelLimitResume)(nil),    // 362: hammock.v1.CancelLimitResume
+	(*PinBoard)(nil),             // 363: hammock.v1.PinBoard
+	(*Pin)(nil),                  // 364: hammock.v1.Pin
+	(*PinRect)(nil),              // 365: hammock.v1.PinRect
+	(*PinCommand)(nil),           // 366: hammock.v1.PinCommand
+	(*PinReply)(nil),             // 367: hammock.v1.PinReply
+	nil,                          // 368: hammock.v1.PaneSpec.EnvEntry
+	nil,                          // 369: hammock.v1.ServerStatusReply.PlacesEntry
+	nil,                          // 370: hammock.v1.LogEntry.FieldsEntry
 }
 var file_hammock_v1_hammock_proto_depIdxs = []int32{
 	42,  // 0: hammock.v1.Group.members:type_name -> hammock.v1.Member
@@ -34445,7 +34584,7 @@ var file_hammock_v1_hammock_proto_depIdxs = []int32{
 	0,   // 2: hammock.v1.Member.role:type_name -> hammock.v1.Role
 	48,  // 3: hammock.v1.Tab.layout:type_name -> hammock.v1.Layout
 	46,  // 4: hammock.v1.Tab.floating:type_name -> hammock.v1.FloatingPane
-	356, // 5: hammock.v1.Tab.git:type_name -> hammock.v1.TabGit
+	358, // 5: hammock.v1.Tab.git:type_name -> hammock.v1.TabGit
 	47,  // 6: hammock.v1.FloatingPane.frame:type_name -> hammock.v1.Frame
 	4,   // 7: hammock.v1.FloatingPane.origin_direction:type_name -> hammock.v1.Split.Direction
 	49,  // 8: hammock.v1.Layout.split:type_name -> hammock.v1.Split
@@ -34455,12 +34594,12 @@ var file_hammock_v1_hammock_proto_depIdxs = []int32{
 	51,  // 12: hammock.v1.Pane.agent:type_name -> hammock.v1.Agent
 	232, // 13: hammock.v1.Pane.log:type_name -> hammock.v1.LogSource
 	215, // 14: hammock.v1.Pane.editor:type_name -> hammock.v1.EditorInfo
-	329, // 15: hammock.v1.Pane.diff:type_name -> hammock.v1.DiffInfo
-	350, // 16: hammock.v1.Pane.files:type_name -> hammock.v1.FilesInfo
-	361, // 17: hammock.v1.Pane.pins:type_name -> hammock.v1.PinBoard
+	331, // 15: hammock.v1.Pane.diff:type_name -> hammock.v1.DiffInfo
+	352, // 16: hammock.v1.Pane.files:type_name -> hammock.v1.FilesInfo
+	363, // 17: hammock.v1.Pane.pins:type_name -> hammock.v1.PinBoard
 	2,   // 18: hammock.v1.Agent.state:type_name -> hammock.v1.AgentState
 	52,  // 19: hammock.v1.Agent.records:type_name -> hammock.v1.ProgramStatus
-	359, // 20: hammock.v1.Agent.limit_resume:type_name -> hammock.v1.LimitResume
+	361, // 20: hammock.v1.Agent.limit_resume:type_name -> hammock.v1.LimitResume
 	2,   // 21: hammock.v1.AttentionItem.state:type_name -> hammock.v1.AgentState
 	41,  // 22: hammock.v1.StateUpdate.groups:type_name -> hammock.v1.Group
 	45,  // 23: hammock.v1.StateUpdate.tabs:type_name -> hammock.v1.Tab
@@ -34578,14 +34717,14 @@ var file_hammock_v1_hammock_proto_depIdxs = []int32{
 	205, // 135: hammock.v1.ClientMessage.server_status:type_name -> hammock.v1.ServerStatus
 	209, // 136: hammock.v1.ClientMessage.end_screen_session:type_name -> hammock.v1.EndScreenSession
 	193, // 137: hammock.v1.ClientMessage.screen_snapshot:type_name -> hammock.v1.ScreenSnapshot
-	316, // 138: hammock.v1.ClientMessage.save_schedule:type_name -> hammock.v1.SaveSchedule
-	317, // 139: hammock.v1.ClientMessage.delete_schedule:type_name -> hammock.v1.DeleteSchedule
-	318, // 140: hammock.v1.ClientMessage.run_schedule:type_name -> hammock.v1.RunSchedule
-	320, // 141: hammock.v1.ClientMessage.set_schedule_paused:type_name -> hammock.v1.SetSchedulePaused
-	321, // 142: hammock.v1.ClientMessage.skip_schedule_run:type_name -> hammock.v1.SkipScheduleRun
-	312, // 143: hammock.v1.ClientMessage.schedule_webhook:type_name -> hammock.v1.ScheduleWebhook
-	314, // 144: hammock.v1.ClientMessage.calendar_events:type_name -> hammock.v1.CalendarEvents
-	323, // 145: hammock.v1.ClientMessage.show_output:type_name -> hammock.v1.ShowOutput
+	318, // 138: hammock.v1.ClientMessage.save_schedule:type_name -> hammock.v1.SaveSchedule
+	319, // 139: hammock.v1.ClientMessage.delete_schedule:type_name -> hammock.v1.DeleteSchedule
+	320, // 140: hammock.v1.ClientMessage.run_schedule:type_name -> hammock.v1.RunSchedule
+	322, // 141: hammock.v1.ClientMessage.set_schedule_paused:type_name -> hammock.v1.SetSchedulePaused
+	323, // 142: hammock.v1.ClientMessage.skip_schedule_run:type_name -> hammock.v1.SkipScheduleRun
+	314, // 143: hammock.v1.ClientMessage.schedule_webhook:type_name -> hammock.v1.ScheduleWebhook
+	316, // 144: hammock.v1.ClientMessage.calendar_events:type_name -> hammock.v1.CalendarEvents
+	325, // 145: hammock.v1.ClientMessage.show_output:type_name -> hammock.v1.ShowOutput
 	80,  // 146: hammock.v1.ClientMessage.float_pane:type_name -> hammock.v1.FloatPane
 	287, // 147: hammock.v1.ClientMessage.hammock_key_command:type_name -> hammock.v1.HammockKeyCommand
 	289, // 148: hammock.v1.ClientMessage.respond_hammock_key:type_name -> hammock.v1.RespondHammockKey
@@ -34597,271 +34736,273 @@ var file_hammock_v1_hammock_proto_depIdxs = []int32{
 	220, // 154: hammock.v1.ClientMessage.editor_command:type_name -> hammock.v1.EditorCommand
 	226, // 155: hammock.v1.ClientMessage.read_editor:type_name -> hammock.v1.ReadEditor
 	230, // 156: hammock.v1.ClientMessage.list_files:type_name -> hammock.v1.ListFiles
-	324, // 157: hammock.v1.ClientMessage.config_written:type_name -> hammock.v1.ConfigWritten
+	326, // 157: hammock.v1.ClientMessage.config_written:type_name -> hammock.v1.ConfigWritten
 	102, // 158: hammock.v1.ClientMessage.prove_app:type_name -> hammock.v1.ProveApp
-	330, // 159: hammock.v1.ClientMessage.read_diff:type_name -> hammock.v1.ReadDiff
-	336, // 160: hammock.v1.ClientMessage.read_diff_file:type_name -> hammock.v1.ReadDiffFile
-	338, // 161: hammock.v1.ClientMessage.diff_command:type_name -> hammock.v1.DiffCommand
-	344, // 162: hammock.v1.ClientMessage.read_review:type_name -> hammock.v1.ReadReview
-	345, // 163: hammock.v1.ClientMessage.list_reviews:type_name -> hammock.v1.ListReviews
-	347, // 164: hammock.v1.ClientMessage.review_command:type_name -> hammock.v1.ReviewCommand
-	332, // 165: hammock.v1.ClientMessage.read_repo:type_name -> hammock.v1.ReadRepo
+	332, // 159: hammock.v1.ClientMessage.read_diff:type_name -> hammock.v1.ReadDiff
+	338, // 160: hammock.v1.ClientMessage.read_diff_file:type_name -> hammock.v1.ReadDiffFile
+	340, // 161: hammock.v1.ClientMessage.diff_command:type_name -> hammock.v1.DiffCommand
+	346, // 162: hammock.v1.ClientMessage.read_review:type_name -> hammock.v1.ReadReview
+	347, // 163: hammock.v1.ClientMessage.list_reviews:type_name -> hammock.v1.ListReviews
+	349, // 164: hammock.v1.ClientMessage.review_command:type_name -> hammock.v1.ReviewCommand
+	334, // 165: hammock.v1.ClientMessage.read_repo:type_name -> hammock.v1.ReadRepo
 	182, // 166: hammock.v1.ClientMessage.hold_pane:type_name -> hammock.v1.HoldPane
 	183, // 167: hammock.v1.ClientMessage.sleep_pane:type_name -> hammock.v1.SleepPane
 	186, // 168: hammock.v1.ClientMessage.open_window:type_name -> hammock.v1.OpenWindow
 	221, // 169: hammock.v1.ClientMessage.read_editor_image:type_name -> hammock.v1.ReadEditorImage
 	184, // 170: hammock.v1.ClientMessage.restart_pane:type_name -> hammock.v1.RestartPane
-	351, // 171: hammock.v1.ClientMessage.list_dir:type_name -> hammock.v1.ListDir
-	355, // 172: hammock.v1.ClientMessage.files_command:type_name -> hammock.v1.FilesCommand
+	353, // 171: hammock.v1.ClientMessage.list_dir:type_name -> hammock.v1.ListDir
+	357, // 172: hammock.v1.ClientMessage.files_command:type_name -> hammock.v1.FilesCommand
 	223, // 173: hammock.v1.ClientMessage.resolve_editor_links:type_name -> hammock.v1.ResolveEditorLinks
 	130, // 174: hammock.v1.ClientMessage.restart_remote_access:type_name -> hammock.v1.RestartRemoteAccess
 	158, // 175: hammock.v1.ClientMessage.set_composer_draft:type_name -> hammock.v1.SetComposerDraft
-	358, // 176: hammock.v1.ClientMessage.remove_worktree:type_name -> hammock.v1.RemoveWorktree
-	360, // 177: hammock.v1.ClientMessage.cancel_limit_resume:type_name -> hammock.v1.CancelLimitResume
-	364, // 178: hammock.v1.ClientMessage.pin_command:type_name -> hammock.v1.PinCommand
+	360, // 176: hammock.v1.ClientMessage.remove_worktree:type_name -> hammock.v1.RemoveWorktree
+	362, // 177: hammock.v1.ClientMessage.cancel_limit_resume:type_name -> hammock.v1.CancelLimitResume
+	366, // 178: hammock.v1.ClientMessage.pin_command:type_name -> hammock.v1.PinCommand
 	248, // 179: hammock.v1.ClientMessage.peer_record:type_name -> hammock.v1.Computers
-	304, // 180: hammock.v1.ClientMessage.mac_app_state:type_name -> hammock.v1.MacAppState
+	306, // 180: hammock.v1.ClientMessage.mac_app_state:type_name -> hammock.v1.MacAppState
 	251, // 181: hammock.v1.ClientMessage.slack_command:type_name -> hammock.v1.SlackCommand
 	253, // 182: hammock.v1.ClientMessage.quick_reply_command:type_name -> hammock.v1.QuickReplyCommand
 	74,  // 183: hammock.v1.ClientMessage.reopen_group:type_name -> hammock.v1.ReopenGroup
 	185, // 184: hammock.v1.ClientMessage.restart_agent:type_name -> hammock.v1.RestartAgent
-	75,  // 185: hammock.v1.CreateTab.pane:type_name -> hammock.v1.PaneSpec
-	366, // 186: hammock.v1.PaneSpec.env:type_name -> hammock.v1.PaneSpec.EnvEntry
-	232, // 187: hammock.v1.PaneSpec.log:type_name -> hammock.v1.LogSource
-	214, // 188: hammock.v1.PaneSpec.editor:type_name -> hammock.v1.EditorOpen
-	327, // 189: hammock.v1.PaneSpec.diff:type_name -> hammock.v1.DiffOpen
-	349, // 190: hammock.v1.PaneSpec.files:type_name -> hammock.v1.FilesOpen
-	4,   // 191: hammock.v1.CreatePane.direction:type_name -> hammock.v1.Split.Direction
-	75,  // 192: hammock.v1.CreatePane.spec:type_name -> hammock.v1.PaneSpec
-	47,  // 193: hammock.v1.CreatePane.frame:type_name -> hammock.v1.Frame
-	4,   // 194: hammock.v1.MergeTab.direction:type_name -> hammock.v1.Split.Direction
-	5,   // 195: hammock.v1.FloatPane.action:type_name -> hammock.v1.FloatPane.Action
-	47,  // 196: hammock.v1.FloatPane.frame:type_name -> hammock.v1.Frame
-	4,   // 197: hammock.v1.FloatPane.direction:type_name -> hammock.v1.Split.Direction
-	75,  // 198: hammock.v1.ReplacePane.spec:type_name -> hammock.v1.PaneSpec
-	95,  // 199: hammock.v1.GrantRequest.details:type_name -> hammock.v1.GrantDetail
-	6,   // 200: hammock.v1.RespondGrant.decision:type_name -> hammock.v1.RespondGrant.Decision
-	48,  // 201: hammock.v1.SetLayout.layout:type_name -> hammock.v1.Layout
-	105, // 202: hammock.v1.ServerMessage.hello_reply:type_name -> hammock.v1.HelloReply
-	106, // 203: hammock.v1.ServerMessage.error:type_name -> hammock.v1.Error
-	107, // 204: hammock.v1.ServerMessage.ok:type_name -> hammock.v1.Ok
-	54,  // 205: hammock.v1.ServerMessage.state:type_name -> hammock.v1.StateUpdate
-	109, // 206: hammock.v1.ServerMessage.pane_snapshot:type_name -> hammock.v1.PaneSnapshot
-	110, // 207: hammock.v1.ServerMessage.pane_output:type_name -> hammock.v1.PaneOutput
-	111, // 208: hammock.v1.ServerMessage.pane_text:type_name -> hammock.v1.PaneText
-	108, // 209: hammock.v1.ServerMessage.created:type_name -> hammock.v1.Created
-	98,  // 210: hammock.v1.ServerMessage.grant_decision:type_name -> hammock.v1.GrantDecision
-	112, // 211: hammock.v1.ServerMessage.auth_challenge:type_name -> hammock.v1.AuthChallenge
-	119, // 212: hammock.v1.ServerMessage.pairing:type_name -> hammock.v1.Pairing
-	125, // 213: hammock.v1.ServerMessage.devices:type_name -> hammock.v1.Devices
-	114, // 214: hammock.v1.ServerMessage.paired:type_name -> hammock.v1.Paired
-	123, // 215: hammock.v1.ServerMessage.audit_log:type_name -> hammock.v1.AuditLog
-	147, // 216: hammock.v1.ServerMessage.agent_view:type_name -> hammock.v1.AgentView
-	160, // 217: hammock.v1.ServerMessage.agent_file:type_name -> hammock.v1.AgentFile
-	162, // 218: hammock.v1.ServerMessage.invite:type_name -> hammock.v1.Invite
-	174, // 219: hammock.v1.ServerMessage.peer_joined:type_name -> hammock.v1.PeerJoined
-	180, // 220: hammock.v1.ServerMessage.browser_result:type_name -> hammock.v1.BrowserResult
-	213, // 221: hammock.v1.ServerMessage.simulator_result:type_name -> hammock.v1.SimulatorResult
-	172, // 222: hammock.v1.ServerMessage.peer_welcome:type_name -> hammock.v1.PeerWelcome
-	117, // 223: hammock.v1.ServerMessage.show_pairing:type_name -> hammock.v1.ShowPairing
-	118, // 224: hammock.v1.ServerMessage.device_paired:type_name -> hammock.v1.DevicePaired
-	189, // 225: hammock.v1.ServerMessage.media_ticket:type_name -> hammock.v1.MediaTicket
-	203, // 226: hammock.v1.ServerMessage.media_frame:type_name -> hammock.v1.MediaFrame
-	212, // 227: hammock.v1.ServerMessage.media_ended:type_name -> hammock.v1.MediaEnded
-	198, // 228: hammock.v1.ServerMessage.browser_menu:type_name -> hammock.v1.BrowserMenu
-	200, // 229: hammock.v1.ServerMessage.browser_clipboard:type_name -> hammock.v1.BrowserClipboard
-	132, // 230: hammock.v1.ServerMessage.agent_switched:type_name -> hammock.v1.AgentSwitched
-	135, // 231: hammock.v1.ServerMessage.session_list:type_name -> hammock.v1.SessionList
-	140, // 232: hammock.v1.ServerMessage.session_resumed:type_name -> hammock.v1.SessionResumed
-	239, // 233: hammock.v1.ServerMessage.log_view:type_name -> hammock.v1.LogView
-	242, // 234: hammock.v1.ServerMessage.folder_list:type_name -> hammock.v1.FolderList
-	246, // 235: hammock.v1.ServerMessage.group_icon:type_name -> hammock.v1.GroupIcon
-	137, // 236: hammock.v1.ServerMessage.session_excerpt:type_name -> hammock.v1.SessionExcerpt
-	264, // 237: hammock.v1.ServerMessage.discovered_computers:type_name -> hammock.v1.DiscoveredComputers
-	273, // 238: hammock.v1.ServerMessage.peer_link_nonce:type_name -> hammock.v1.PeerLinkNonce
-	276, // 239: hammock.v1.ServerMessage.peer_linked:type_name -> hammock.v1.PeerLinked
-	279, // 240: hammock.v1.ServerMessage.peer_intro_linked:type_name -> hammock.v1.PeerIntroLinked
-	281, // 241: hammock.v1.ServerMessage.unlink_taken:type_name -> hammock.v1.UnlinkTaken
-	283, // 242: hammock.v1.ServerMessage.ssh_agent_reply:type_name -> hammock.v1.SshAgentReply
-	195, // 243: hammock.v1.ServerMessage.displays:type_name -> hammock.v1.Displays
-	204, // 244: hammock.v1.ServerMessage.screen_cursor:type_name -> hammock.v1.ScreenCursor
-	210, // 245: hammock.v1.ServerMessage.screen_state:type_name -> hammock.v1.ScreenState
-	206, // 246: hammock.v1.ServerMessage.server_status_reply:type_name -> hammock.v1.ServerStatusReply
-	194, // 247: hammock.v1.ServerMessage.screen_snapshot_reply:type_name -> hammock.v1.ScreenSnapshotReply
-	322, // 248: hammock.v1.ServerMessage.schedule_reply:type_name -> hammock.v1.ScheduleReply
-	285, // 249: hammock.v1.ServerMessage.hammock_key_status:type_name -> hammock.v1.HammockKeyStatus
-	292, // 250: hammock.v1.ServerMessage.ssh_setup_reply:type_name -> hammock.v1.SshSetupReply
-	227, // 251: hammock.v1.ServerMessage.editor_update:type_name -> hammock.v1.EditorUpdate
-	218, // 252: hammock.v1.ServerMessage.editor_push_reply:type_name -> hammock.v1.EditorPushReply
-	231, // 253: hammock.v1.ServerMessage.file_list:type_name -> hammock.v1.FileList
-	104, // 254: hammock.v1.ServerMessage.approval_pending:type_name -> hammock.v1.ApprovalPending
-	103, // 255: hammock.v1.ServerMessage.app_challenge:type_name -> hammock.v1.AppChallenge
-	331, // 256: hammock.v1.ServerMessage.diff_content:type_name -> hammock.v1.DiffContent
-	337, // 257: hammock.v1.ServerMessage.diff_file_text:type_name -> hammock.v1.DiffFileText
-	339, // 258: hammock.v1.ServerMessage.review:type_name -> hammock.v1.Review
-	346, // 259: hammock.v1.ServerMessage.review_list:type_name -> hammock.v1.ReviewList
-	348, // 260: hammock.v1.ServerMessage.review_reply:type_name -> hammock.v1.ReviewReply
-	333, // 261: hammock.v1.ServerMessage.repo_info:type_name -> hammock.v1.RepoInfo
-	181, // 262: hammock.v1.ServerMessage.agent_action:type_name -> hammock.v1.AgentAction
-	186, // 263: hammock.v1.ServerMessage.open_window:type_name -> hammock.v1.OpenWindow
-	222, // 264: hammock.v1.ServerMessage.editor_image:type_name -> hammock.v1.EditorImage
-	353, // 265: hammock.v1.ServerMessage.dir_listing:type_name -> hammock.v1.DirListing
-	354, // 266: hammock.v1.ServerMessage.files_changed:type_name -> hammock.v1.FilesChanged
-	224, // 267: hammock.v1.ServerMessage.editor_links:type_name -> hammock.v1.EditorLinks
-	313, // 268: hammock.v1.ServerMessage.schedule_webhook_reply:type_name -> hammock.v1.ScheduleWebhookReply
-	365, // 269: hammock.v1.ServerMessage.pin_reply:type_name -> hammock.v1.PinReply
-	319, // 270: hammock.v1.ServerMessage.trigger_reply:type_name -> hammock.v1.TriggerReply
-	252, // 271: hammock.v1.ServerMessage.slack_reply:type_name -> hammock.v1.SlackReply
-	254, // 272: hammock.v1.ServerMessage.quick_replies:type_name -> hammock.v1.QuickReplies
-	122, // 273: hammock.v1.AuditLog.events:type_name -> hammock.v1.AuditEvent
-	120, // 274: hammock.v1.Devices.devices:type_name -> hammock.v1.Device
-	126, // 275: hammock.v1.Devices.networks:type_name -> hammock.v1.RemoteNetwork
-	134, // 276: hammock.v1.SessionList.sessions:type_name -> hammock.v1.SessionInfo
-	134, // 277: hammock.v1.SessionExcerpt.session:type_name -> hammock.v1.SessionInfo
-	138, // 278: hammock.v1.SessionExcerpt.messages:type_name -> hammock.v1.SessionMessage
-	7,   // 279: hammock.v1.AgentBlock.kind:type_name -> hammock.v1.AgentBlock.Kind
-	142, // 280: hammock.v1.AgentBlock.questions:type_name -> hammock.v1.AgentQuestion
-	144, // 281: hammock.v1.AgentBlock.images:type_name -> hammock.v1.AgentImage
-	143, // 282: hammock.v1.AgentQuestion.options:type_name -> hammock.v1.AgentOption
-	8,   // 283: hammock.v1.AgentPrompt.kind:type_name -> hammock.v1.AgentPrompt.Kind
-	146, // 284: hammock.v1.AgentPrompt.review:type_name -> hammock.v1.AgentReviewItem
-	141, // 285: hammock.v1.AgentView.blocks:type_name -> hammock.v1.AgentBlock
-	145, // 286: hammock.v1.AgentView.prompt:type_name -> hammock.v1.AgentPrompt
-	152, // 287: hammock.v1.AgentView.subagents:type_name -> hammock.v1.AgentSubagent
-	153, // 288: hammock.v1.AgentView.shells:type_name -> hammock.v1.AgentShell
-	148, // 289: hammock.v1.AgentView.tasks:type_name -> hammock.v1.AgentTaskList
-	150, // 290: hammock.v1.AgentView.links:type_name -> hammock.v1.AgentLinks
-	149, // 291: hammock.v1.AgentTaskList.tasks:type_name -> hammock.v1.AgentTask
-	9,   // 292: hammock.v1.AgentTask.status:type_name -> hammock.v1.AgentTask.Status
-	151, // 293: hammock.v1.AgentLinks.links:type_name -> hammock.v1.AgentLink
-	10,  // 294: hammock.v1.AgentLink.kind:type_name -> hammock.v1.AgentLink.Kind
-	11,  // 295: hammock.v1.AgentAnswer.decision:type_name -> hammock.v1.AgentAnswer.Decision
-	157, // 296: hammock.v1.AgentSend.attachments:type_name -> hammock.v1.AgentAttachment
-	0,   // 297: hammock.v1.RespondJoin.role:type_name -> hammock.v1.Role
-	0,   // 298: hammock.v1.SetMember.role:type_name -> hammock.v1.Role
-	0,   // 299: hammock.v1.PeerJoined.role:type_name -> hammock.v1.Role
-	12,  // 300: hammock.v1.OpenWindow.kind:type_name -> hammock.v1.OpenWindow.Kind
-	196, // 301: hammock.v1.Displays.displays:type_name -> hammock.v1.Display
-	199, // 302: hammock.v1.BrowserMenu.items:type_name -> hammock.v1.BrowserMenuItem
-	207, // 303: hammock.v1.ServerStatusReply.connected:type_name -> hammock.v1.Connected
-	208, // 304: hammock.v1.ServerStatusReply.screen_viewers:type_name -> hammock.v1.ScreenViewer
-	53,  // 305: hammock.v1.ServerStatusReply.needs_you:type_name -> hammock.v1.AttentionItem
-	53,  // 306: hammock.v1.ServerStatusReply.finished:type_name -> hammock.v1.AttentionItem
-	367, // 307: hammock.v1.ServerStatusReply.places:type_name -> hammock.v1.ServerStatusReply.PlacesEntry
-	13,  // 308: hammock.v1.EditorOpen.view:type_name -> hammock.v1.EditorInfo.View
-	13,  // 309: hammock.v1.EditorInfo.view:type_name -> hammock.v1.EditorInfo.View
-	217, // 310: hammock.v1.EditorPush.updates:type_name -> hammock.v1.EditorChange
-	14,  // 311: hammock.v1.EditorCommand.action:type_name -> hammock.v1.EditorCommand.Action
-	13,  // 312: hammock.v1.EditorCommand.view:type_name -> hammock.v1.EditorInfo.View
-	225, // 313: hammock.v1.EditorLinks.links:type_name -> hammock.v1.EditorLink
-	217, // 314: hammock.v1.EditorUpdate.updates:type_name -> hammock.v1.EditorChange
-	228, // 315: hammock.v1.EditorUpdate.selection:type_name -> hammock.v1.EditorSelection
-	229, // 316: hammock.v1.EditorUpdate.git:type_name -> hammock.v1.GitMark
-	15,  // 317: hammock.v1.GitMark.kind:type_name -> hammock.v1.GitMark.Kind
-	3,   // 318: hammock.v1.LogEntry.level:type_name -> hammock.v1.LogLevel
-	368, // 319: hammock.v1.LogEntry.fields:type_name -> hammock.v1.LogEntry.FieldsEntry
-	3,   // 320: hammock.v1.LogFilter.levels:type_name -> hammock.v1.LogLevel
-	234, // 321: hammock.v1.WatchLog.filter:type_name -> hammock.v1.LogFilter
-	234, // 322: hammock.v1.ReadLog.filter:type_name -> hammock.v1.LogFilter
-	233, // 323: hammock.v1.LogView.entries:type_name -> hammock.v1.LogEntry
-	235, // 324: hammock.v1.LogView.facets:type_name -> hammock.v1.LogFacet
-	234, // 325: hammock.v1.LogView.filter:type_name -> hammock.v1.LogFilter
-	4,   // 326: hammock.v1.StartAgent.direction:type_name -> hammock.v1.Split.Direction
-	243, // 327: hammock.v1.FolderList.suggestions:type_name -> hammock.v1.FolderSuggestion
-	249, // 328: hammock.v1.Computers.list:type_name -> hammock.v1.Computer
-	256, // 329: hammock.v1.Computer.chain:type_name -> hammock.v1.IntroHop
-	250, // 330: hammock.v1.Computer.slack:type_name -> hammock.v1.SlackLink
-	16,  // 331: hammock.v1.SlackCommand.action:type_name -> hammock.v1.SlackCommand.Action
-	250, // 332: hammock.v1.SlackReply.link:type_name -> hammock.v1.SlackLink
-	249, // 333: hammock.v1.StoredLink.record:type_name -> hammock.v1.Computer
-	256, // 334: hammock.v1.StoredLink.chain:type_name -> hammock.v1.IntroHop
-	255, // 335: hammock.v1.Refusal.link:type_name -> hammock.v1.StoredLink
-	249, // 336: hammock.v1.PendingUnlink.to_record:type_name -> hammock.v1.Computer
-	265, // 337: hammock.v1.DiscoveredComputers.list:type_name -> hammock.v1.DiscoveredComputer
-	249, // 338: hammock.v1.PeerLinkHello.computer:type_name -> hammock.v1.Computer
-	249, // 339: hammock.v1.PeerLinkNonce.computer:type_name -> hammock.v1.Computer
-	249, // 340: hammock.v1.PeerLinked.computers:type_name -> hammock.v1.Computer
-	249, // 341: hammock.v1.IntroduceComputers.computers:type_name -> hammock.v1.Computer
-	249, // 342: hammock.v1.PeerIntroLink.computer:type_name -> hammock.v1.Computer
-	249, // 343: hammock.v1.PeerIntroLinked.computer:type_name -> hammock.v1.Computer
-	284, // 344: hammock.v1.SshAgentReply.keys:type_name -> hammock.v1.SshAgentKey
-	286, // 345: hammock.v1.HammockKeyStatus.approvers:type_name -> hammock.v1.HammockKeyApprover
-	286, // 346: hammock.v1.HammockKeyStatus.can_add:type_name -> hammock.v1.HammockKeyApprover
-	17,  // 347: hammock.v1.HammockKeyCommand.op:type_name -> hammock.v1.HammockKeyCommand.Op
-	18,  // 348: hammock.v1.Schedule.overlap:type_name -> hammock.v1.Schedule.Overlap
-	19,  // 349: hammock.v1.Schedule.notify:type_name -> hammock.v1.Schedule.Notify
-	295, // 350: hammock.v1.Schedule.runs:type_name -> hammock.v1.ScheduleRun
-	20,  // 351: hammock.v1.Schedule.timing:type_name -> hammock.v1.Schedule.Timing
-	296, // 352: hammock.v1.Schedule.events:type_name -> hammock.v1.EventTrigger
-	294, // 353: hammock.v1.Schedule.only_if:type_name -> hammock.v1.Condition
-	21,  // 354: hammock.v1.Schedule.session:type_name -> hammock.v1.Schedule.Session
-	22,  // 355: hammock.v1.Condition.kind:type_name -> hammock.v1.Condition.Kind
-	23,  // 356: hammock.v1.ScheduleRun.status:type_name -> hammock.v1.ScheduleRun.Status
-	297, // 357: hammock.v1.EventTrigger.github:type_name -> hammock.v1.GitHubTrigger
-	298, // 358: hammock.v1.EventTrigger.agent:type_name -> hammock.v1.AgentTrigger
-	299, // 359: hammock.v1.EventTrigger.exit:type_name -> hammock.v1.ExitTrigger
-	300, // 360: hammock.v1.EventTrigger.log:type_name -> hammock.v1.LogTrigger
-	301, // 361: hammock.v1.EventTrigger.files:type_name -> hammock.v1.FilesTrigger
-	302, // 362: hammock.v1.EventTrigger.calendar:type_name -> hammock.v1.CalendarTrigger
-	311, // 363: hammock.v1.EventTrigger.webhook:type_name -> hammock.v1.WebhookTrigger
-	307, // 364: hammock.v1.EventTrigger.check:type_name -> hammock.v1.CommandCheckTrigger
-	309, // 365: hammock.v1.EventTrigger.shortcut:type_name -> hammock.v1.ShortcutTrigger
-	303, // 366: hammock.v1.EventTrigger.mac:type_name -> hammock.v1.MacTrigger
-	308, // 367: hammock.v1.EventTrigger.url:type_name -> hammock.v1.UrlCheckTrigger
-	310, // 368: hammock.v1.EventTrigger.slack:type_name -> hammock.v1.SlackTrigger
-	24,  // 369: hammock.v1.GitHubTrigger.event:type_name -> hammock.v1.GitHubTrigger.Event
-	25,  // 370: hammock.v1.CalendarTrigger.when:type_name -> hammock.v1.CalendarTrigger.When
-	26,  // 371: hammock.v1.MacTrigger.event:type_name -> hammock.v1.MacTrigger.Event
-	305, // 372: hammock.v1.MacAppState.apps:type_name -> hammock.v1.MacApp
-	306, // 373: hammock.v1.MacAppState.displays:type_name -> hammock.v1.MacDisplay
-	27,  // 374: hammock.v1.CommandCheckTrigger.on:type_name -> hammock.v1.CommandCheckTrigger.On
-	28,  // 375: hammock.v1.UrlCheckTrigger.on:type_name -> hammock.v1.UrlCheckTrigger.On
-	29,  // 376: hammock.v1.SlackTrigger.event:type_name -> hammock.v1.SlackTrigger.Event
-	315, // 377: hammock.v1.CalendarEvents.events:type_name -> hammock.v1.CalendarEvent
-	293, // 378: hammock.v1.SaveSchedule.schedule:type_name -> hammock.v1.Schedule
-	30,  // 379: hammock.v1.TriggerReply.status:type_name -> hammock.v1.TriggerReply.Status
-	293, // 380: hammock.v1.ScheduleReply.schedule:type_name -> hammock.v1.Schedule
-	325, // 381: hammock.v1.ConfigWritten.entries:type_name -> hammock.v1.ConfigEntry
-	31,  // 382: hammock.v1.DiffSource.kind:type_name -> hammock.v1.DiffSource.Kind
-	326, // 383: hammock.v1.DiffOpen.source:type_name -> hammock.v1.DiffSource
-	328, // 384: hammock.v1.DiffOpen.view:type_name -> hammock.v1.DiffView
-	326, // 385: hammock.v1.DiffInfo.source:type_name -> hammock.v1.DiffSource
-	328, // 386: hammock.v1.DiffInfo.view:type_name -> hammock.v1.DiffView
-	334, // 387: hammock.v1.DiffContent.files:type_name -> hammock.v1.DiffFile
-	335, // 388: hammock.v1.DiffContent.commits:type_name -> hammock.v1.DiffCommit
-	335, // 389: hammock.v1.RepoInfo.commits:type_name -> hammock.v1.DiffCommit
-	32,  // 390: hammock.v1.DiffFile.status:type_name -> hammock.v1.DiffFile.Status
-	33,  // 391: hammock.v1.DiffCommand.action:type_name -> hammock.v1.DiffCommand.Action
-	326, // 392: hammock.v1.DiffCommand.source:type_name -> hammock.v1.DiffSource
-	328, // 393: hammock.v1.DiffCommand.view:type_name -> hammock.v1.DiffView
-	326, // 394: hammock.v1.Review.source:type_name -> hammock.v1.DiffSource
-	342, // 395: hammock.v1.Review.threads:type_name -> hammock.v1.ReviewThread
-	341, // 396: hammock.v1.Review.viewed:type_name -> hammock.v1.ReviewViewed
-	340, // 397: hammock.v1.Review.finished:type_name -> hammock.v1.ReviewFinish
-	34,  // 398: hammock.v1.ReviewFinish.verdict:type_name -> hammock.v1.ReviewFinish.Verdict
-	37,  // 399: hammock.v1.ReviewFinish.delivery:type_name -> hammock.v1.ReviewComment.Delivery
-	35,  // 400: hammock.v1.ReviewThread.side:type_name -> hammock.v1.ReviewThread.Side
-	36,  // 401: hammock.v1.ReviewThread.state:type_name -> hammock.v1.ReviewThread.State
-	343, // 402: hammock.v1.ReviewThread.comments:type_name -> hammock.v1.ReviewComment
-	37,  // 403: hammock.v1.ReviewComment.delivery:type_name -> hammock.v1.ReviewComment.Delivery
-	339, // 404: hammock.v1.ReviewList.reviews:type_name -> hammock.v1.Review
-	38,  // 405: hammock.v1.ReviewCommand.action:type_name -> hammock.v1.ReviewCommand.Action
-	35,  // 406: hammock.v1.ReviewCommand.side:type_name -> hammock.v1.ReviewThread.Side
-	36,  // 407: hammock.v1.ReviewCommand.state:type_name -> hammock.v1.ReviewThread.State
-	34,  // 408: hammock.v1.ReviewCommand.verdict:type_name -> hammock.v1.ReviewFinish.Verdict
-	339, // 409: hammock.v1.ReviewReply.review:type_name -> hammock.v1.Review
-	352, // 410: hammock.v1.DirListing.entries:type_name -> hammock.v1.DirEntry
-	39,  // 411: hammock.v1.FilesCommand.action:type_name -> hammock.v1.FilesCommand.Action
-	357, // 412: hammock.v1.TabGit.pr:type_name -> hammock.v1.PullRequest
-	362, // 413: hammock.v1.PinBoard.pins:type_name -> hammock.v1.Pin
-	363, // 414: hammock.v1.Pin.rect:type_name -> hammock.v1.PinRect
-	40,  // 415: hammock.v1.PinCommand.action:type_name -> hammock.v1.PinCommand.Action
-	363, // 416: hammock.v1.PinReply.rect:type_name -> hammock.v1.PinRect
-	417, // [417:417] is the sub-list for method output_type
-	417, // [417:417] is the sub-list for method input_type
-	417, // [417:417] is the sub-list for extension type_name
-	417, // [417:417] is the sub-list for extension extendee
-	0,   // [0:417] is the sub-list for field type_name
+	304, // 185: hammock.v1.ClientMessage.web_processes:type_name -> hammock.v1.WebProcesses
+	75,  // 186: hammock.v1.CreateTab.pane:type_name -> hammock.v1.PaneSpec
+	368, // 187: hammock.v1.PaneSpec.env:type_name -> hammock.v1.PaneSpec.EnvEntry
+	232, // 188: hammock.v1.PaneSpec.log:type_name -> hammock.v1.LogSource
+	214, // 189: hammock.v1.PaneSpec.editor:type_name -> hammock.v1.EditorOpen
+	329, // 190: hammock.v1.PaneSpec.diff:type_name -> hammock.v1.DiffOpen
+	351, // 191: hammock.v1.PaneSpec.files:type_name -> hammock.v1.FilesOpen
+	4,   // 192: hammock.v1.CreatePane.direction:type_name -> hammock.v1.Split.Direction
+	75,  // 193: hammock.v1.CreatePane.spec:type_name -> hammock.v1.PaneSpec
+	47,  // 194: hammock.v1.CreatePane.frame:type_name -> hammock.v1.Frame
+	4,   // 195: hammock.v1.MergeTab.direction:type_name -> hammock.v1.Split.Direction
+	5,   // 196: hammock.v1.FloatPane.action:type_name -> hammock.v1.FloatPane.Action
+	47,  // 197: hammock.v1.FloatPane.frame:type_name -> hammock.v1.Frame
+	4,   // 198: hammock.v1.FloatPane.direction:type_name -> hammock.v1.Split.Direction
+	75,  // 199: hammock.v1.ReplacePane.spec:type_name -> hammock.v1.PaneSpec
+	95,  // 200: hammock.v1.GrantRequest.details:type_name -> hammock.v1.GrantDetail
+	6,   // 201: hammock.v1.RespondGrant.decision:type_name -> hammock.v1.RespondGrant.Decision
+	48,  // 202: hammock.v1.SetLayout.layout:type_name -> hammock.v1.Layout
+	105, // 203: hammock.v1.ServerMessage.hello_reply:type_name -> hammock.v1.HelloReply
+	106, // 204: hammock.v1.ServerMessage.error:type_name -> hammock.v1.Error
+	107, // 205: hammock.v1.ServerMessage.ok:type_name -> hammock.v1.Ok
+	54,  // 206: hammock.v1.ServerMessage.state:type_name -> hammock.v1.StateUpdate
+	109, // 207: hammock.v1.ServerMessage.pane_snapshot:type_name -> hammock.v1.PaneSnapshot
+	110, // 208: hammock.v1.ServerMessage.pane_output:type_name -> hammock.v1.PaneOutput
+	111, // 209: hammock.v1.ServerMessage.pane_text:type_name -> hammock.v1.PaneText
+	108, // 210: hammock.v1.ServerMessage.created:type_name -> hammock.v1.Created
+	98,  // 211: hammock.v1.ServerMessage.grant_decision:type_name -> hammock.v1.GrantDecision
+	112, // 212: hammock.v1.ServerMessage.auth_challenge:type_name -> hammock.v1.AuthChallenge
+	119, // 213: hammock.v1.ServerMessage.pairing:type_name -> hammock.v1.Pairing
+	125, // 214: hammock.v1.ServerMessage.devices:type_name -> hammock.v1.Devices
+	114, // 215: hammock.v1.ServerMessage.paired:type_name -> hammock.v1.Paired
+	123, // 216: hammock.v1.ServerMessage.audit_log:type_name -> hammock.v1.AuditLog
+	147, // 217: hammock.v1.ServerMessage.agent_view:type_name -> hammock.v1.AgentView
+	160, // 218: hammock.v1.ServerMessage.agent_file:type_name -> hammock.v1.AgentFile
+	162, // 219: hammock.v1.ServerMessage.invite:type_name -> hammock.v1.Invite
+	174, // 220: hammock.v1.ServerMessage.peer_joined:type_name -> hammock.v1.PeerJoined
+	180, // 221: hammock.v1.ServerMessage.browser_result:type_name -> hammock.v1.BrowserResult
+	213, // 222: hammock.v1.ServerMessage.simulator_result:type_name -> hammock.v1.SimulatorResult
+	172, // 223: hammock.v1.ServerMessage.peer_welcome:type_name -> hammock.v1.PeerWelcome
+	117, // 224: hammock.v1.ServerMessage.show_pairing:type_name -> hammock.v1.ShowPairing
+	118, // 225: hammock.v1.ServerMessage.device_paired:type_name -> hammock.v1.DevicePaired
+	189, // 226: hammock.v1.ServerMessage.media_ticket:type_name -> hammock.v1.MediaTicket
+	203, // 227: hammock.v1.ServerMessage.media_frame:type_name -> hammock.v1.MediaFrame
+	212, // 228: hammock.v1.ServerMessage.media_ended:type_name -> hammock.v1.MediaEnded
+	198, // 229: hammock.v1.ServerMessage.browser_menu:type_name -> hammock.v1.BrowserMenu
+	200, // 230: hammock.v1.ServerMessage.browser_clipboard:type_name -> hammock.v1.BrowserClipboard
+	132, // 231: hammock.v1.ServerMessage.agent_switched:type_name -> hammock.v1.AgentSwitched
+	135, // 232: hammock.v1.ServerMessage.session_list:type_name -> hammock.v1.SessionList
+	140, // 233: hammock.v1.ServerMessage.session_resumed:type_name -> hammock.v1.SessionResumed
+	239, // 234: hammock.v1.ServerMessage.log_view:type_name -> hammock.v1.LogView
+	242, // 235: hammock.v1.ServerMessage.folder_list:type_name -> hammock.v1.FolderList
+	246, // 236: hammock.v1.ServerMessage.group_icon:type_name -> hammock.v1.GroupIcon
+	137, // 237: hammock.v1.ServerMessage.session_excerpt:type_name -> hammock.v1.SessionExcerpt
+	264, // 238: hammock.v1.ServerMessage.discovered_computers:type_name -> hammock.v1.DiscoveredComputers
+	273, // 239: hammock.v1.ServerMessage.peer_link_nonce:type_name -> hammock.v1.PeerLinkNonce
+	276, // 240: hammock.v1.ServerMessage.peer_linked:type_name -> hammock.v1.PeerLinked
+	279, // 241: hammock.v1.ServerMessage.peer_intro_linked:type_name -> hammock.v1.PeerIntroLinked
+	281, // 242: hammock.v1.ServerMessage.unlink_taken:type_name -> hammock.v1.UnlinkTaken
+	283, // 243: hammock.v1.ServerMessage.ssh_agent_reply:type_name -> hammock.v1.SshAgentReply
+	195, // 244: hammock.v1.ServerMessage.displays:type_name -> hammock.v1.Displays
+	204, // 245: hammock.v1.ServerMessage.screen_cursor:type_name -> hammock.v1.ScreenCursor
+	210, // 246: hammock.v1.ServerMessage.screen_state:type_name -> hammock.v1.ScreenState
+	206, // 247: hammock.v1.ServerMessage.server_status_reply:type_name -> hammock.v1.ServerStatusReply
+	194, // 248: hammock.v1.ServerMessage.screen_snapshot_reply:type_name -> hammock.v1.ScreenSnapshotReply
+	324, // 249: hammock.v1.ServerMessage.schedule_reply:type_name -> hammock.v1.ScheduleReply
+	285, // 250: hammock.v1.ServerMessage.hammock_key_status:type_name -> hammock.v1.HammockKeyStatus
+	292, // 251: hammock.v1.ServerMessage.ssh_setup_reply:type_name -> hammock.v1.SshSetupReply
+	227, // 252: hammock.v1.ServerMessage.editor_update:type_name -> hammock.v1.EditorUpdate
+	218, // 253: hammock.v1.ServerMessage.editor_push_reply:type_name -> hammock.v1.EditorPushReply
+	231, // 254: hammock.v1.ServerMessage.file_list:type_name -> hammock.v1.FileList
+	104, // 255: hammock.v1.ServerMessage.approval_pending:type_name -> hammock.v1.ApprovalPending
+	103, // 256: hammock.v1.ServerMessage.app_challenge:type_name -> hammock.v1.AppChallenge
+	333, // 257: hammock.v1.ServerMessage.diff_content:type_name -> hammock.v1.DiffContent
+	339, // 258: hammock.v1.ServerMessage.diff_file_text:type_name -> hammock.v1.DiffFileText
+	341, // 259: hammock.v1.ServerMessage.review:type_name -> hammock.v1.Review
+	348, // 260: hammock.v1.ServerMessage.review_list:type_name -> hammock.v1.ReviewList
+	350, // 261: hammock.v1.ServerMessage.review_reply:type_name -> hammock.v1.ReviewReply
+	335, // 262: hammock.v1.ServerMessage.repo_info:type_name -> hammock.v1.RepoInfo
+	181, // 263: hammock.v1.ServerMessage.agent_action:type_name -> hammock.v1.AgentAction
+	186, // 264: hammock.v1.ServerMessage.open_window:type_name -> hammock.v1.OpenWindow
+	222, // 265: hammock.v1.ServerMessage.editor_image:type_name -> hammock.v1.EditorImage
+	355, // 266: hammock.v1.ServerMessage.dir_listing:type_name -> hammock.v1.DirListing
+	356, // 267: hammock.v1.ServerMessage.files_changed:type_name -> hammock.v1.FilesChanged
+	224, // 268: hammock.v1.ServerMessage.editor_links:type_name -> hammock.v1.EditorLinks
+	315, // 269: hammock.v1.ServerMessage.schedule_webhook_reply:type_name -> hammock.v1.ScheduleWebhookReply
+	367, // 270: hammock.v1.ServerMessage.pin_reply:type_name -> hammock.v1.PinReply
+	321, // 271: hammock.v1.ServerMessage.trigger_reply:type_name -> hammock.v1.TriggerReply
+	252, // 272: hammock.v1.ServerMessage.slack_reply:type_name -> hammock.v1.SlackReply
+	254, // 273: hammock.v1.ServerMessage.quick_replies:type_name -> hammock.v1.QuickReplies
+	122, // 274: hammock.v1.AuditLog.events:type_name -> hammock.v1.AuditEvent
+	120, // 275: hammock.v1.Devices.devices:type_name -> hammock.v1.Device
+	126, // 276: hammock.v1.Devices.networks:type_name -> hammock.v1.RemoteNetwork
+	134, // 277: hammock.v1.SessionList.sessions:type_name -> hammock.v1.SessionInfo
+	134, // 278: hammock.v1.SessionExcerpt.session:type_name -> hammock.v1.SessionInfo
+	138, // 279: hammock.v1.SessionExcerpt.messages:type_name -> hammock.v1.SessionMessage
+	7,   // 280: hammock.v1.AgentBlock.kind:type_name -> hammock.v1.AgentBlock.Kind
+	142, // 281: hammock.v1.AgentBlock.questions:type_name -> hammock.v1.AgentQuestion
+	144, // 282: hammock.v1.AgentBlock.images:type_name -> hammock.v1.AgentImage
+	143, // 283: hammock.v1.AgentQuestion.options:type_name -> hammock.v1.AgentOption
+	8,   // 284: hammock.v1.AgentPrompt.kind:type_name -> hammock.v1.AgentPrompt.Kind
+	146, // 285: hammock.v1.AgentPrompt.review:type_name -> hammock.v1.AgentReviewItem
+	141, // 286: hammock.v1.AgentView.blocks:type_name -> hammock.v1.AgentBlock
+	145, // 287: hammock.v1.AgentView.prompt:type_name -> hammock.v1.AgentPrompt
+	152, // 288: hammock.v1.AgentView.subagents:type_name -> hammock.v1.AgentSubagent
+	153, // 289: hammock.v1.AgentView.shells:type_name -> hammock.v1.AgentShell
+	148, // 290: hammock.v1.AgentView.tasks:type_name -> hammock.v1.AgentTaskList
+	150, // 291: hammock.v1.AgentView.links:type_name -> hammock.v1.AgentLinks
+	149, // 292: hammock.v1.AgentTaskList.tasks:type_name -> hammock.v1.AgentTask
+	9,   // 293: hammock.v1.AgentTask.status:type_name -> hammock.v1.AgentTask.Status
+	151, // 294: hammock.v1.AgentLinks.links:type_name -> hammock.v1.AgentLink
+	10,  // 295: hammock.v1.AgentLink.kind:type_name -> hammock.v1.AgentLink.Kind
+	11,  // 296: hammock.v1.AgentAnswer.decision:type_name -> hammock.v1.AgentAnswer.Decision
+	157, // 297: hammock.v1.AgentSend.attachments:type_name -> hammock.v1.AgentAttachment
+	0,   // 298: hammock.v1.RespondJoin.role:type_name -> hammock.v1.Role
+	0,   // 299: hammock.v1.SetMember.role:type_name -> hammock.v1.Role
+	0,   // 300: hammock.v1.PeerJoined.role:type_name -> hammock.v1.Role
+	12,  // 301: hammock.v1.OpenWindow.kind:type_name -> hammock.v1.OpenWindow.Kind
+	196, // 302: hammock.v1.Displays.displays:type_name -> hammock.v1.Display
+	199, // 303: hammock.v1.BrowserMenu.items:type_name -> hammock.v1.BrowserMenuItem
+	207, // 304: hammock.v1.ServerStatusReply.connected:type_name -> hammock.v1.Connected
+	208, // 305: hammock.v1.ServerStatusReply.screen_viewers:type_name -> hammock.v1.ScreenViewer
+	53,  // 306: hammock.v1.ServerStatusReply.needs_you:type_name -> hammock.v1.AttentionItem
+	53,  // 307: hammock.v1.ServerStatusReply.finished:type_name -> hammock.v1.AttentionItem
+	369, // 308: hammock.v1.ServerStatusReply.places:type_name -> hammock.v1.ServerStatusReply.PlacesEntry
+	13,  // 309: hammock.v1.EditorOpen.view:type_name -> hammock.v1.EditorInfo.View
+	13,  // 310: hammock.v1.EditorInfo.view:type_name -> hammock.v1.EditorInfo.View
+	217, // 311: hammock.v1.EditorPush.updates:type_name -> hammock.v1.EditorChange
+	14,  // 312: hammock.v1.EditorCommand.action:type_name -> hammock.v1.EditorCommand.Action
+	13,  // 313: hammock.v1.EditorCommand.view:type_name -> hammock.v1.EditorInfo.View
+	225, // 314: hammock.v1.EditorLinks.links:type_name -> hammock.v1.EditorLink
+	217, // 315: hammock.v1.EditorUpdate.updates:type_name -> hammock.v1.EditorChange
+	228, // 316: hammock.v1.EditorUpdate.selection:type_name -> hammock.v1.EditorSelection
+	229, // 317: hammock.v1.EditorUpdate.git:type_name -> hammock.v1.GitMark
+	15,  // 318: hammock.v1.GitMark.kind:type_name -> hammock.v1.GitMark.Kind
+	3,   // 319: hammock.v1.LogEntry.level:type_name -> hammock.v1.LogLevel
+	370, // 320: hammock.v1.LogEntry.fields:type_name -> hammock.v1.LogEntry.FieldsEntry
+	3,   // 321: hammock.v1.LogFilter.levels:type_name -> hammock.v1.LogLevel
+	234, // 322: hammock.v1.WatchLog.filter:type_name -> hammock.v1.LogFilter
+	234, // 323: hammock.v1.ReadLog.filter:type_name -> hammock.v1.LogFilter
+	233, // 324: hammock.v1.LogView.entries:type_name -> hammock.v1.LogEntry
+	235, // 325: hammock.v1.LogView.facets:type_name -> hammock.v1.LogFacet
+	234, // 326: hammock.v1.LogView.filter:type_name -> hammock.v1.LogFilter
+	4,   // 327: hammock.v1.StartAgent.direction:type_name -> hammock.v1.Split.Direction
+	243, // 328: hammock.v1.FolderList.suggestions:type_name -> hammock.v1.FolderSuggestion
+	249, // 329: hammock.v1.Computers.list:type_name -> hammock.v1.Computer
+	256, // 330: hammock.v1.Computer.chain:type_name -> hammock.v1.IntroHop
+	250, // 331: hammock.v1.Computer.slack:type_name -> hammock.v1.SlackLink
+	16,  // 332: hammock.v1.SlackCommand.action:type_name -> hammock.v1.SlackCommand.Action
+	250, // 333: hammock.v1.SlackReply.link:type_name -> hammock.v1.SlackLink
+	249, // 334: hammock.v1.StoredLink.record:type_name -> hammock.v1.Computer
+	256, // 335: hammock.v1.StoredLink.chain:type_name -> hammock.v1.IntroHop
+	255, // 336: hammock.v1.Refusal.link:type_name -> hammock.v1.StoredLink
+	249, // 337: hammock.v1.PendingUnlink.to_record:type_name -> hammock.v1.Computer
+	265, // 338: hammock.v1.DiscoveredComputers.list:type_name -> hammock.v1.DiscoveredComputer
+	249, // 339: hammock.v1.PeerLinkHello.computer:type_name -> hammock.v1.Computer
+	249, // 340: hammock.v1.PeerLinkNonce.computer:type_name -> hammock.v1.Computer
+	249, // 341: hammock.v1.PeerLinked.computers:type_name -> hammock.v1.Computer
+	249, // 342: hammock.v1.IntroduceComputers.computers:type_name -> hammock.v1.Computer
+	249, // 343: hammock.v1.PeerIntroLink.computer:type_name -> hammock.v1.Computer
+	249, // 344: hammock.v1.PeerIntroLinked.computer:type_name -> hammock.v1.Computer
+	284, // 345: hammock.v1.SshAgentReply.keys:type_name -> hammock.v1.SshAgentKey
+	286, // 346: hammock.v1.HammockKeyStatus.approvers:type_name -> hammock.v1.HammockKeyApprover
+	286, // 347: hammock.v1.HammockKeyStatus.can_add:type_name -> hammock.v1.HammockKeyApprover
+	17,  // 348: hammock.v1.HammockKeyCommand.op:type_name -> hammock.v1.HammockKeyCommand.Op
+	18,  // 349: hammock.v1.Schedule.overlap:type_name -> hammock.v1.Schedule.Overlap
+	19,  // 350: hammock.v1.Schedule.notify:type_name -> hammock.v1.Schedule.Notify
+	295, // 351: hammock.v1.Schedule.runs:type_name -> hammock.v1.ScheduleRun
+	20,  // 352: hammock.v1.Schedule.timing:type_name -> hammock.v1.Schedule.Timing
+	296, // 353: hammock.v1.Schedule.events:type_name -> hammock.v1.EventTrigger
+	294, // 354: hammock.v1.Schedule.only_if:type_name -> hammock.v1.Condition
+	21,  // 355: hammock.v1.Schedule.session:type_name -> hammock.v1.Schedule.Session
+	22,  // 356: hammock.v1.Condition.kind:type_name -> hammock.v1.Condition.Kind
+	23,  // 357: hammock.v1.ScheduleRun.status:type_name -> hammock.v1.ScheduleRun.Status
+	297, // 358: hammock.v1.EventTrigger.github:type_name -> hammock.v1.GitHubTrigger
+	298, // 359: hammock.v1.EventTrigger.agent:type_name -> hammock.v1.AgentTrigger
+	299, // 360: hammock.v1.EventTrigger.exit:type_name -> hammock.v1.ExitTrigger
+	300, // 361: hammock.v1.EventTrigger.log:type_name -> hammock.v1.LogTrigger
+	301, // 362: hammock.v1.EventTrigger.files:type_name -> hammock.v1.FilesTrigger
+	302, // 363: hammock.v1.EventTrigger.calendar:type_name -> hammock.v1.CalendarTrigger
+	313, // 364: hammock.v1.EventTrigger.webhook:type_name -> hammock.v1.WebhookTrigger
+	309, // 365: hammock.v1.EventTrigger.check:type_name -> hammock.v1.CommandCheckTrigger
+	311, // 366: hammock.v1.EventTrigger.shortcut:type_name -> hammock.v1.ShortcutTrigger
+	303, // 367: hammock.v1.EventTrigger.mac:type_name -> hammock.v1.MacTrigger
+	310, // 368: hammock.v1.EventTrigger.url:type_name -> hammock.v1.UrlCheckTrigger
+	312, // 369: hammock.v1.EventTrigger.slack:type_name -> hammock.v1.SlackTrigger
+	24,  // 370: hammock.v1.GitHubTrigger.event:type_name -> hammock.v1.GitHubTrigger.Event
+	25,  // 371: hammock.v1.CalendarTrigger.when:type_name -> hammock.v1.CalendarTrigger.When
+	26,  // 372: hammock.v1.MacTrigger.event:type_name -> hammock.v1.MacTrigger.Event
+	305, // 373: hammock.v1.WebProcesses.processes:type_name -> hammock.v1.WebProcess
+	307, // 374: hammock.v1.MacAppState.apps:type_name -> hammock.v1.MacApp
+	308, // 375: hammock.v1.MacAppState.displays:type_name -> hammock.v1.MacDisplay
+	27,  // 376: hammock.v1.CommandCheckTrigger.on:type_name -> hammock.v1.CommandCheckTrigger.On
+	28,  // 377: hammock.v1.UrlCheckTrigger.on:type_name -> hammock.v1.UrlCheckTrigger.On
+	29,  // 378: hammock.v1.SlackTrigger.event:type_name -> hammock.v1.SlackTrigger.Event
+	317, // 379: hammock.v1.CalendarEvents.events:type_name -> hammock.v1.CalendarEvent
+	293, // 380: hammock.v1.SaveSchedule.schedule:type_name -> hammock.v1.Schedule
+	30,  // 381: hammock.v1.TriggerReply.status:type_name -> hammock.v1.TriggerReply.Status
+	293, // 382: hammock.v1.ScheduleReply.schedule:type_name -> hammock.v1.Schedule
+	327, // 383: hammock.v1.ConfigWritten.entries:type_name -> hammock.v1.ConfigEntry
+	31,  // 384: hammock.v1.DiffSource.kind:type_name -> hammock.v1.DiffSource.Kind
+	328, // 385: hammock.v1.DiffOpen.source:type_name -> hammock.v1.DiffSource
+	330, // 386: hammock.v1.DiffOpen.view:type_name -> hammock.v1.DiffView
+	328, // 387: hammock.v1.DiffInfo.source:type_name -> hammock.v1.DiffSource
+	330, // 388: hammock.v1.DiffInfo.view:type_name -> hammock.v1.DiffView
+	336, // 389: hammock.v1.DiffContent.files:type_name -> hammock.v1.DiffFile
+	337, // 390: hammock.v1.DiffContent.commits:type_name -> hammock.v1.DiffCommit
+	337, // 391: hammock.v1.RepoInfo.commits:type_name -> hammock.v1.DiffCommit
+	32,  // 392: hammock.v1.DiffFile.status:type_name -> hammock.v1.DiffFile.Status
+	33,  // 393: hammock.v1.DiffCommand.action:type_name -> hammock.v1.DiffCommand.Action
+	328, // 394: hammock.v1.DiffCommand.source:type_name -> hammock.v1.DiffSource
+	330, // 395: hammock.v1.DiffCommand.view:type_name -> hammock.v1.DiffView
+	328, // 396: hammock.v1.Review.source:type_name -> hammock.v1.DiffSource
+	344, // 397: hammock.v1.Review.threads:type_name -> hammock.v1.ReviewThread
+	343, // 398: hammock.v1.Review.viewed:type_name -> hammock.v1.ReviewViewed
+	342, // 399: hammock.v1.Review.finished:type_name -> hammock.v1.ReviewFinish
+	34,  // 400: hammock.v1.ReviewFinish.verdict:type_name -> hammock.v1.ReviewFinish.Verdict
+	37,  // 401: hammock.v1.ReviewFinish.delivery:type_name -> hammock.v1.ReviewComment.Delivery
+	35,  // 402: hammock.v1.ReviewThread.side:type_name -> hammock.v1.ReviewThread.Side
+	36,  // 403: hammock.v1.ReviewThread.state:type_name -> hammock.v1.ReviewThread.State
+	345, // 404: hammock.v1.ReviewThread.comments:type_name -> hammock.v1.ReviewComment
+	37,  // 405: hammock.v1.ReviewComment.delivery:type_name -> hammock.v1.ReviewComment.Delivery
+	341, // 406: hammock.v1.ReviewList.reviews:type_name -> hammock.v1.Review
+	38,  // 407: hammock.v1.ReviewCommand.action:type_name -> hammock.v1.ReviewCommand.Action
+	35,  // 408: hammock.v1.ReviewCommand.side:type_name -> hammock.v1.ReviewThread.Side
+	36,  // 409: hammock.v1.ReviewCommand.state:type_name -> hammock.v1.ReviewThread.State
+	34,  // 410: hammock.v1.ReviewCommand.verdict:type_name -> hammock.v1.ReviewFinish.Verdict
+	341, // 411: hammock.v1.ReviewReply.review:type_name -> hammock.v1.Review
+	354, // 412: hammock.v1.DirListing.entries:type_name -> hammock.v1.DirEntry
+	39,  // 413: hammock.v1.FilesCommand.action:type_name -> hammock.v1.FilesCommand.Action
+	359, // 414: hammock.v1.TabGit.pr:type_name -> hammock.v1.PullRequest
+	364, // 415: hammock.v1.PinBoard.pins:type_name -> hammock.v1.Pin
+	365, // 416: hammock.v1.Pin.rect:type_name -> hammock.v1.PinRect
+	40,  // 417: hammock.v1.PinCommand.action:type_name -> hammock.v1.PinCommand.Action
+	365, // 418: hammock.v1.PinReply.rect:type_name -> hammock.v1.PinRect
+	419, // [419:419] is the sub-list for method output_type
+	419, // [419:419] is the sub-list for method input_type
+	419, // [419:419] is the sub-list for extension type_name
+	419, // [419:419] is the sub-list for extension extendee
+	0,   // [0:419] is the sub-list for field type_name
 }
 
 func init() { file_hammock_v1_hammock_proto_init() }
@@ -35019,6 +35160,7 @@ func file_hammock_v1_hammock_proto_init() {
 		(*ClientMessage_QuickReplyCommand)(nil),
 		(*ClientMessage_ReopenGroup)(nil),
 		(*ClientMessage_RestartAgent)(nil),
+		(*ClientMessage_WebProcesses)(nil),
 	}
 	file_hammock_v1_hammock_proto_msgTypes[60].OneofWrappers = []any{
 		(*ServerMessage_HelloReply)(nil),
@@ -35116,7 +35258,7 @@ func file_hammock_v1_hammock_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hammock_v1_hammock_proto_rawDesc), len(file_hammock_v1_hammock_proto_rawDesc)),
 			NumEnums:      41,
-			NumMessages:   328,
+			NumMessages:   330,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
