@@ -19,7 +19,9 @@
 #   /hammock/linux/<file>  hammock-linux-<arch>.tar.gz (fixed names too) and hammock.plg
 #
 # The appcast offers only the newest build (--maximum-versions 1), so every URL in it is in that release
-# (--download-url-prefix). Only Mac tags get a GitHub Release: an iOS one would become Latest.
+# (--download-url-prefix). Only Mac tags get a GitHub Release: an iOS one would become Latest. The iPhone's and
+# Android's notes go on the Mac's release of the same version, each in a section of its own
+# (scripts/ios-testflight github, scripts/android-apk upload).
 #
 # Each release carries the Linux builds of the same commit (scripts/build-linux.sh: tarballs for amd64 and
 # arm64) and the Unraid plugin (unraid/build.sh): hammock.plg is what Unraid's plugin manager installs and

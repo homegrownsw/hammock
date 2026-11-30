@@ -91,7 +91,7 @@ case "$cmd" in
     apk="$out/Hammock-$version.apk"
     [ -f "$apk" ] && [ -f "$out/Hammock-$n.html" ] || { echo "Build $n isn't in $out: build it first." >&2; exit 1; }
     # The Mac's release of the same version, if there is one, is this one's too: the APK goes on it, and its
-    # notes gain an Android section (once), its title and Latest left as they are.
+    # notes gain an Android section (gh_release_section), its title and Latest left as they are.
     # GitHub's 5xx are retried, and the APK counts once the release lists it whole (scripts/lib/gh-release.sh),
     # so run again after a failure it sends only what's missing.
     home="$(git -C "$root" tag --list "Mac-v${version}-r*" | tail -1)"
@@ -103,11 +103,8 @@ case "$cmd" in
     fi
     if [ "$home_found" -eq 0 ]; then
       gh_release_upload "$repo" "$home" "$apk"
-      body="$(gh_retry release view "$home" --repo "$repo" --json body -q .body)"
-      if ! grep -qF '<!-- android -->' <<<"$body"; then
-        { printf '%s\n\n<!-- android -->\n<h2>Android</h2>\n' "$body"; cat "$out/Hammock-$n.html"; } >"$out/Hammock-$n.release.html"
-        gh_retry release edit "$home" --repo "$repo" --notes-file "$out/Hammock-$n.release.html" >/dev/null
-      fi
+      { echo "<h2>Android</h2>"; cat "$out/Hammock-$n.html"; } >"$out/Hammock-$n.release.html"
+      gh_release_section "$repo" "$home" android "$out/Hammock-$n.release.html"
       echo "Hammock for Android build $n: on https://github.com/$repo/releases/tag/$home"
       exit 0
     fi

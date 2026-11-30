@@ -1,5 +1,5 @@
-# GitHub Releases that survive GitHub's bad moments. Sourced by scripts/mac-update and scripts/android-apk;
-# not executable on its own. Tested by scripts/tests/gh-release.
+# GitHub Releases that survive GitHub's bad moments. Sourced by scripts/mac-update, scripts/ios-testflight and
+# scripts/android-apk; not executable on its own. Tested by scripts/tests/gh-release.
 #
 # GitHub answers 500 or 502 now and then, even when its status page says all's well, and an upload's 5xx is
 # often false: the file landed whole. So nothing here trusts an exit status on its own:
@@ -15,6 +15,8 @@
 #                                           failure doesn't make a second draft
 #   gh_release_upload <repo> <tag> <file…>  each file onto the release, under its own name, one at a time:
 #                                           only those the release doesn't already have
+#   gh_release_section <repo> <tag> <name> <file>
+#                                           another app's section of the release's notes, put in or replaced
 #
 # gh_release_upload decides from the release's own list of assets, never from an upload's exit status: a file
 # is up when an asset of its name has state "uploaded" and its SHA-256 (the asset's digest; its size, for
@@ -155,4 +157,38 @@ gh_release_upload() {
       gh release upload "$tag" --repo "$repo" "$f" || true
     done
   done
+}
+
+# A Mac release's notes are the Mac's, then a section for each other app shipped beside it, in this order, each
+# from a `<!-- <name> -->` line to the next (or the end): the iPhone's (scripts/ios-testflight github) and
+# Android's (scripts/android-apk upload).
+GH_RELEASE_SECTIONS="ios android"
+
+# Puts <file> (its heading and notes, HTML) in the release's notes as section <name>, one of
+# GH_RELEASE_SECTIONS: in place of the one there, or where its order puts it. Notes that already read so are
+# left alone, so running it again changes nothing.
+gh_release_section() { # gh_release_section <repo> <tag> <name> <file>
+  local repo="$1" tag="$2" name="$3" file="$4" dir body s rc=0
+  dir="$(mktemp -d)"
+  body="$(gh_retry release view "$tag" --repo "$repo" --json body -q .body)" || { rm -rf "$dir"; return 1; }
+  : >"$dir/_"
+  printf '%s\n' "$body" | awk -v dir="$dir" -v known=" $GH_RELEASE_SECTIONS " '
+    /^<!-- [a-z]+ -->$/ { n = substr($0, 6, length($0) - 9); if (index(known, " " n " ")) { out = dir "/" n; next } }
+    { print > (out == "" ? dir "/_" : out) }'
+  cp "$file" "$dir/$name"
+  # Without its blank lines at the end.
+  trim() { awk 'NF { for (; b > 0; b--) print ""; print; next } { b++ }' "$1"; }
+  {
+    trim "$dir/_"
+    for s in $GH_RELEASE_SECTIONS; do
+      [ -s "$dir/$s" ] || continue
+      printf '\n<!-- %s -->\n' "$s"
+      trim "$dir/$s"
+    done
+  } >"$dir/body.html"
+  if [ "$(cat "$dir/body.html")" != "$(printf '%s\n' "$body" | trim /dev/stdin)" ]; then
+    gh_retry release edit "$tag" --repo "$repo" --notes-file "$dir/body.html" >/dev/null || rc=1
+  fi
+  rm -rf "$dir"
+  return "$rc"
 }

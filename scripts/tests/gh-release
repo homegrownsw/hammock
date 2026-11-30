@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tests for scripts/lib/gh-release.sh, the GitHub Release calls scripts/mac-update and scripts/android-apk
-# make: `just test-release` runs them after scripts/tests/release.
+# Tests for scripts/lib/gh-release.sh, the GitHub Release calls scripts/mac-update, scripts/ios-testflight and
+# scripts/android-apk make: `just test-release` runs them after scripts/tests/release.
 #
 # A stand-in gh on PATH keeps each release as a JSON file and fails the calls it's told to, the ways GitHub
 # does: a 5xx before anything happened, a 5xx after the file landed, an asset left half made, or a copy that
 # isn't the file. The uploads must end with every file up whole, without sending one that already is, and
-# give up cleanly when GitHub never comes back. Then scripts/android-apk and scripts/mac-update upload run
-# against it, from a throwaway repo, twice.
+# give up cleanly when GitHub never comes back. Then scripts/android-apk and scripts/mac-update upload, and
+# scripts/ios-testflight github, run against it, from a throwaway repo, more than once.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -268,6 +268,41 @@ check "…published, not Latest, with the APK once" "false false 1" \
 faults "view fail500 keep"
 check "when GitHub can't say whether the Mac's is there, it stops" failed "$(android)"
 rm "$GH_STATE/faults"
+
+echo "scripts/ios-testflight github:"
+cp "$REPO/scripts/ios-testflight" "$d/scripts/"
+cp "$REPO/scripts/lib/release-notes.sh" "$d/scripts/lib/"
+mkdir -p "$d/release-notes/ios/v1.0.0"
+printf 'tag: NEW\ndate: 2026-01-01\nimage: watch.png A watch\nA watch app.\n' >"$d/release-notes/ios/v1.0.0/watch.md"
+printf 'tag: FIXED\ndate: 2026-01-01\nA <fix>.\n' >"$d/release-notes/ios/v1.0.0/fix.md"
+printf 'tag: INTERNAL\ndate: 2026-01-01\nSecret.\n' >"$d/release-notes/ios/v1.0.0/internal.md"
+git -C "$d" add -A release-notes
+git -C "$d" -c user.email=t@example.com -c user.name=Test commit -q -m notes
+git -C "$d" tag iOS-v1.0.0-r6
+ios() { if "$d/scripts/ios-testflight" github "$1" >/dev/null 2>"$tmp/err"; then echo ok; else echo failed; fi; }
+mac_body() { jq -r .body "$GH_STATE/releases/Mac-v1.0.0-r5.json"; }
+fresh
+mac >/dev/null
+android >/dev/null
+check "the iPhone's notes go on the Mac's release" ok "$(ios 6)"
+check "…between the Mac's and Android's" "<p>Mac things.</p>|<!-- ios -->|<h2>iPhone</h2>|<!-- android -->|<h2>Android</h2>|<p>Android things.</p>" \
+  "$(mac_body | grep -e '^<p>' -e '^<!--' -e '^<h2>' | tr '\n' '|' | sed 's/|$//')"
+check "…New with its picture from the tag, then Fixed, escaped, no Internal" \
+  '<li>A watch app.<br><img src="https://raw.githubusercontent.com/acme/widgets/iOS-v1.0.0-r6/release-notes/ios/v1.0.0/watch.png" alt="A watch" style="max-width: 100%"></li>|<li>A &lt;fix&gt;.</li>|0' \
+  "$(mac_body | grep '^<li>' | tr '\n' '|')$(mac_body | grep -c Secret)"
+printf 'tag: FIXED\ndate: 2026-01-02\nAnother fix.\n' >"$d/release-notes/ios/v1.0.0/later.md"
+git -C "$d" add -A release-notes
+git -C "$d" -c user.email=t@example.com -c user.name=Test commit -q -m later
+git -C "$d" tag iOS-v1.0.0-r7
+calls >/dev/null
+check "a later build replaces the section" "ok 1 1 2" \
+  "$(ios 7) $(mac_body | grep -c '<!-- ios -->') $(mac_body | grep -c 'Another fix') $(mac_body | grep -c '<!-- ')"
+calls >/dev/null
+check "…and again changes nothing" "ok 0" "$(ios 7) $(calls | grep -c '^edit ')"
+check "Android's again leaves the iPhone's" "ok 1" "$(android) $(mac_body | grep -c '<!-- ios -->')"
+calls >/dev/null
+rm "$GH_STATE/releases/Mac-v1.0.0-r5.json"
+check "without the Mac's release, nothing" "ok 0" "$(ios 7) $(calls | grep -c '^edit ')"
 
 echo
 echo "$pass passed, $fail failed"

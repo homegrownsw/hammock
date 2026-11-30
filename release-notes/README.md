@@ -179,6 +179,9 @@ Before 2026.1.0 the version was `0.x.y`, one for both apps, and a version had se
    retry sends only what's missing (the Android upload likewise).
 9. **Uploads the iPhone's build to TestFlight** (`scripts/ios-testflight upload <n>`), with What to Test from
    the tag, and waits for App Store Connect to process it. A failed upload doesn't undo the release either.
+   Then it **puts the iPhone's notes on the Mac's GitHub Release** of the same version, under an iPhone
+   heading (`scripts/ios-testflight github <n>`): all of the version's, so a later TestFlight build updates
+   them. A version the Mac didn't release (a hotfix) goes on none.
 
 `next` is the next patch for one app (`2026.1.0` → `2026.1.1`) and the next joint release for `apple` or `all`
 (→ `2026.2.0`, or `2027.1.0` in a new year). An app whose version in the file hasn't been released yet is

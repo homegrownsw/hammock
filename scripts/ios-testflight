@@ -6,6 +6,8 @@
 #                                        App Store Connect, to dist/testflight/<n>/Hammock.ipa
 #   scripts/ios-testflight upload <n>    upload that build to TestFlight, with What to Test from
 #                                        apple/iOS/TestFlight/WhatToTest.<locale>.txt
+#   scripts/ios-testflight github <n>    put the iPhone's notes for its version (every build of it so far) in the
+#                                        notes of the Mac's GitHub Release of the same version, if there is one
 #   scripts/ios-testflight discard <n>   forget a build n that was made but never uploaded
 #
 # The build number is the release's r<n>, main's commit count, as for the Mac: App Store Connect only asks
@@ -24,13 +26,18 @@
 set -euo pipefail
 shopt -s nullglob
 root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=lib/gh-release.sh
+. "$root/scripts/lib/gh-release.sh"
+# shellcheck source=lib/release-notes.sh
+. "$root/scripts/lib/release-notes.sh"
+repo="${HMK_RELEASE_REPO:-homegrownsw/hammock}"
 relay="${HMK_PUSH_RELAY:-https://push.homegrownsw.com}"
 team="${HMK_TEAM:-2G974K78BH}"
 asc="$root/marketing/scripts/appstore-fastlane"
 
 cmd="${1:-}"
 n="${2:-}"
-[[ "$n" =~ ^[0-9]+$ ]] || { echo "usage: scripts/ios-testflight build <n> | upload <n> | discard <n>" >&2; exit 2; }
+[[ "$n" =~ ^[0-9]+$ ]] || { echo "usage: scripts/ios-testflight build <n> | upload <n> | github <n> | discard <n>" >&2; exit 2; }
 out="$root/dist/testflight/$n"
 ipa="$out/Hammock.ipa"
 
@@ -116,11 +123,34 @@ EOF
     done
     "$asc" ios upload_build "ipa:$ipa" "notes:$notes"
     ;;
+  github)
+    # Only Mac tags get a GitHub Release (scripts/mac-update), so the iPhone's notes go on the Mac's of the
+    # same version, under an iPhone heading: all of the version's, as the tag has them, since a TestFlight
+    # build after the Mac's release adds to them. A version the Mac didn't release (a hotfix) has none.
+    tag="$(release_tag)"
+    version="${tag#iOS-v}" && version="${version%-r*}"
+    home="$(git -C "$root" tag --list "Mac-v${version}-r*" | sort -V | tail -1)"
+    [ -n "$home" ] || { echo "The Mac has no $version release: the iPhone's notes go on no GitHub Release."; exit 0; }
+    rc=0
+    gh_release_exists "$repo" "$home" || rc=$?
+    [ "$rc" -ne 2 ] || exit 1
+    [ "$rc" -eq 0 ] || { echo "$home has no GitHub Release yet: the iPhone's notes go on it once it does (scripts/ios-testflight github $n)."; exit 0; }
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    git -C "$root" archive "$tag" "release-notes/ios/v$version" | tar -x -C "$work"
+    lines="$(render_dir "$work/release-notes/ios/v$version" "ios/v$version")"
+    {
+      echo "<h2>iPhone</h2>"
+      if [ -n "$lines" ]; then lines_to_html "$lines" "$tag"; else echo "<p>Behind-the-scenes improvements.</p>"; fi
+    } >"$work/section.html"
+    gh_release_section "$repo" "$home" ios "$work/section.html"
+    echo "Hammock for iPhone $version (build $n): its notes are on https://github.com/$repo/releases/tag/$home"
+    ;;
   discard)
     rm -rf "$out"
     ;;
   *)
-    echo "usage: scripts/ios-testflight build <n> | upload <n> | discard <n>" >&2
+    echo "usage: scripts/ios-testflight build <n> | upload <n> | github <n> | discard <n>" >&2
     exit 2
     ;;
 esac

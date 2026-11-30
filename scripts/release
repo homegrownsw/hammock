@@ -29,7 +29,9 @@
 #   ios    apple/iOS/TestFlight/WhatToTest.<locale>.txt, tag iOS-v<x.y.z>-r<n>. Before anything is pushed it
 #          archives the tagged commit and exports it signed for App Store Connect (scripts/ios-testflight
 #          build); a failure there takes the release back. After the push it uploads the build to TestFlight
-#          with What to Test (scripts/ios-testflight upload).
+#          with What to Test (scripts/ios-testflight upload), and puts the version's notes in an iPhone
+#          section of the Mac's GitHub Release of the same version, when there is one (scripts/ios-testflight
+#          github).
 #   apple  both, in one release commit carrying both tags.
 #   all    the Mac, iOS and Android, in one release commit carrying the three tags; the APK goes on the Mac's
 #          GitHub Release.
@@ -501,6 +503,7 @@ render_consolidated() { # render_consolidated <platform> <version>
 # ---- do it (or, in a dry run, say what would happen) -------------------------------------------------------
 UPLOAD_RESULT=""
 IOS_RESULT=""
+IOS_GITHUB_RESULT=""
 ANDROID_RESULT=""
 if [ -n "$DRYRUN" ]; then
   for p in $PLATFORMS; do
@@ -533,6 +536,7 @@ if [ -n "$DRYRUN" ]; then
   echo "[dry run] push main and ${TAGS// / and } together"
   if has mac; then echo "[dry run] upload the update (scripts/mac-update upload ${N})"; fi
   if has ios; then echo "[dry run] upload the iPhone's build to TestFlight (scripts/ios-testflight upload ${N})"; fi
+  if has ios; then echo "[dry run] put the iPhone's notes on the Mac's GitHub Release of its version (scripts/ios-testflight github ${N})"; fi
   if has android; then echo "[dry run] publish the APK as a GitHub Release, not Latest (scripts/android-apk upload ${N})"; fi
 else
   if [ "$NONINTERACTIVE" != 1 ]; then
@@ -646,6 +650,13 @@ else
     else
       IOS_RESULT="NOT uploaded (see above); the release is cut. Retry: scripts/ios-testflight upload ${N}"
     fi
+    # Its notes on the Mac's GitHub Release of the version (uploaded above, in a joint release), TestFlight
+    # or not.
+    if "$IOS_TESTFLIGHT" github "$N"; then
+      IOS_GITHUB_RESULT="on the Mac's GitHub Release of its version, if there is one"
+    else
+      IOS_GITHUB_RESULT="NOT on the GitHub Release (see above). Retry: scripts/ios-testflight github ${N}"
+    fi
   fi
   if has android; then
     if "$ANDROID_APK" upload "$N"; then
@@ -681,6 +692,7 @@ for p in $PLATFORMS; do
     ios)
       echo "iOS build:     ${N}"
       if [ -n "$IOS_RESULT" ]; then echo "TestFlight:    ${IOS_RESULT}"; fi
+      if [ -n "$IOS_GITHUB_RESULT" ]; then echo "iPhone notes:  ${IOS_GITHUB_RESULT}"; fi
       ;;
     android)
       echo "Android build: ${N}"

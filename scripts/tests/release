@@ -215,7 +215,7 @@ check "What to Test, New then Fixed" "This build||New|â€¢ A new thing.||Fixed|â€
 check "en-US is the same" "$wtt" "$(cat "$d/apple/iOS/TestFlight/WhatToTest.en-US.txt")"
 check "filed the iOS notes" "0 3" "$(ls "$d/release-notes/ios/pending" | wc -l | tr -d ' ') $(ls "$d/release-notes/ios/v2026.1.0" | wc -l | tr -d ' ')"
 check "left the Mac's pending" "3" "$(ls "$d/release-notes/mac/pending" | wc -l | tr -d ' ')"
-check "built, then uploaded, the iPhone's alone" "ios build 2|ios upload 2|" "$(calls | tr '\n' '|')"
+check "built, then uploaded, the iPhone's alone" "ios build 2|ios upload 2|ios github 2|" "$(calls | tr '\n' '|')"
 check "a second cut needs notes" fails "$(release "$d" ios build && echo passes || echo fails)"
 release "$d" ios build allow-empty
 wtt=$(cat "$d/apple/iOS/TestFlight/WhatToTest.en-GB.txt")
@@ -479,7 +479,7 @@ check "one release commit, with the three tags" "release: v2026.7.0 (r2, Mac, iO
   "$(git -C "$d" log -1 --format=%s)|$(git -C "$d" tag --points-at HEAD | LC_ALL=C sort -f | tr '\n' ' ' | sed 's/ $//')"
 check "every app at the version" "2026.7.0 2026.7.0 2026.7.0" "$(ver "$d" MAC) $(ver "$d" IOS) $(ver "$d" ANDROID)"
 check "each built, then uploaded, the Mac's before the APK goes on its release" \
-  "build 2|ios build 2|android build 2|upload 2|ios upload 2|android upload 2|" "$(calls | tr '\n' '|')"
+  "build 2|ios build 2|android build 2|upload 2|ios upload 2|ios github 2|android upload 2|" "$(calls | tr '\n' '|')"
 check "the APK goes on the Mac's release of the version, though its tag is new" \
   'https://github.com/homegrownsw/hammock/releases/download/Mac-v2026.7.0-r2/Hammock-2026.7.0.apk' \
   "$(git -C "$d" show HEAD:marketing/android.json | jq -r .apk)"
