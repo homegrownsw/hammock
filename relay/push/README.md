@@ -15,7 +15,10 @@ address, and three hints it passes to Apple or Google: a thread and a collapse t
 or request's id, unique to the phone: they say two notifications are about
 the same thing, not what it is) and the category (`join`, `grant` or
 `hammockkey`, which says whether it's someone asking to join, an agent
-asking permission, or a Hammock Key request). The phone takes everything
+asking permission, or a Hammock Key request). Each send also carries a
+sender tag, a keyed hash unique to that Mac and phone, so a phone can
+turn away a Mac it forgot: the relay can tell how many Macs send to a
+phone, but not which, nor match a Mac across phones. The phone takes everything
 it shows, the category included, from the decrypted note, and shows
 nothing of one it can't decrypt or that was sent over an hour ago.
 
@@ -108,15 +111,26 @@ they're forgotten 60 days from when they were created.
   (whoever learnt a phone's token can't cut it off) until it goes unused.
 - `POST /unregister {id, secret}`: a phone dropping an id it no longer
   uses (the one it kept before its credentials moved to the Keychain).
+- `POST /unregister {id, turn_away: {sender, secret}}` → `{turned_away: true}`:
+  a phone turning away one computer it forgot, which may not have heard
+  (it was off, or out of reach). `sender` is the tag that computer sends
+  with each push; its sends then get a 404, as for an unknown phone, and
+  it stops. The phone stays registered for its other computers. The secret
+  goes inside `turn_away` so a relay from before it answers 404 instead of
+  forgetting the phone; the phone tries again until it gets
+  `turned_away`. The latest 64 per phone are kept, and go with the phone.
 
 Rows are never deleted by token, not even when a request proves another
 row's secret: that proves the row, not the token, so anyone who learnt a
 phone's token could register a row of their own for it, prove its secret,
 and cut the phone off. A phone drops its own old row with `/unregister`,
 and the rest age out unused.
-- `POST /send {id, payload, thread?, collapse?, category?}`: a Mac sending
+- `POST /send {id, payload, thread?, collapse?, category?, sender?}`: a Mac sending
   (ciphertext in `payload`), about 60 a minute per phone at most. Any
-  category but `join`, `grant` and `hammockkey` is dropped.
+  category but `join`, `grant` and `hammockkey` is dropped. `sender` (also
+  on Live Activities and `/clear`) is a keyed hash of the push key that
+  Mac and phone share: 404 if the phone turned it away. Macs from before
+  it send none, and are never turned away.
 - `POST /send {id, live: {token, event, state, attributes?, alert?, stale?, dismiss?, priority?}}`:
   an iPhone's Live Activity (above), counted as a send. `event` is
   `start` (to the push-to-start token, with `attributes` and an `alert`),

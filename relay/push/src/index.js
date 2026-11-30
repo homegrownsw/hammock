@@ -30,13 +30,16 @@
 //                    new token or its weekly refresh. A forgotten id, or
 //                    one the relay never made, gets a new one)
 //   POST /unregister {id, secret}           → {}
-//   POST /send       {id, payload, thread?, collapse?, category?} → {}
+//   POST /unregister {id, turn_away: {sender, secret}} → {turned_away: true}
+//                    (only that computer's sends are turned away, as for
+//                    an unknown phone: see below)
+//   POST /send       {id, payload, thread?, collapse?, category?, sender?} → {}
 //                    {id, live: {token, event, state, attributes?, alert?,
 //                    stale?, dismiss?, priority?}} → {} (an iPhone's Live
 //                    Activity: event "start" (with attributes and alert),
 //                    "update" or "end"; 410 if Apple no longer knows the
 //                    token, which leaves the phone registered)
-//   POST /clear      {id, payload}           → {} (a silent push: what a
+//   POST /clear      {id, payload, sender?}  → {} (a silent push: what a
 //                    notification was about is dealt with, so the phone
 //                    takes it down; it says which only in the ciphertext)
 //
@@ -48,6 +51,13 @@
 // per client address), SENDS (per device), REGISTERS (per client address).
 // A daily cron trigger forgets devices nothing has sent to for 60 days.
 //
+// A phone that forgets a computer can't always tell it (it's off, or out
+// of reach), and the relay is the one place both always reach: the phone
+// turns that computer away here (/unregister with its sender tag), and the
+// computer, which sends the same tag with each push, gets a 404 and stops.
+// The tag is a keyed hash of the push key the two share: the relay can
+// match one computer's sends to one phone, and no more.
+//
 // On the free plan every request counts, so whatever can be turned away
 // is, before the database: other paths and methods, big bodies, too many
 // requests from one address (an IPv6 address counts by its /64, which one
@@ -57,6 +67,8 @@
 // That doesn't stop a crowd of addresses: in production, put a Cloudflare
 // WAF rate-limiting rule in front too (README.md).
 
+const MAX_BLOCKED = 64 // senders a phone turns away; the oldest go first
+const SENDER = /^[0-9a-f]{32}$/
 const MAX_PAYLOAD = 3000 // base64 ciphertext; APNs allows 4 KB in all
 const MAX_BODY = 4096 // the payload and the rest of a send
 const ROUTES = new Set(['/register', '/unregister', '/send', '/clear'])
@@ -118,6 +130,7 @@ export async function forgetUnused(env, now = Date.now()) {
   // 0001 and the deploy that sets it) has none: counted from its creation.
   const before = sqlTime(now - FORGET_AFTER)
   await env.DB.prepare('DELETE FROM devices WHERE last_used < ? OR (last_used IS NULL AND created < ?)').bind(before, before).run()
+  await env.DB.prepare('DELETE FROM blocked WHERE id NOT IN (SELECT id FROM devices)').run()
 }
 
 // What a client's requests are counted by: its address, or for IPv6 its
@@ -174,26 +187,43 @@ async function register({ token, sandbox, provider, id, secret }, env, client) {
   return json({ id: newID, secret: newSecret })
 }
 
-async function unregister({ id, secret }, env) {
+async function unregister({ id, secret, turn_away: away }, env) {
   if (!validID(id)) return json({ error: 'unknown device' }, 404)
+  // Turning one computer away carries the secret inside turn_away, never
+  // beside it: a relay from before turn_away sees no secret and answers 404,
+  // rather than forgetting the whole phone.
+  if (away !== undefined) {
+    if (!isObject(away) || !validSender(away.sender)) return json({ error: 'bad sender' }, 400)
+    secret = away.secret
+  }
   const dev = await device(env, id)
   if (!dev || dev.secret !== (await sha256(String(secret)))) return json({ error: 'unknown device' }, 404)
-  await forget(env, id)
-  return json({})
+  if (away === undefined) {
+    await forget(env, id)
+    return json({})
+  }
+  const sender = away.sender
+  // One computer turned away; the phone stays for the rest.
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO blocked (id, sender, created) VALUES (?, ?, ?)').bind(id, sender, sqlTime(Date.now())),
+    env.DB.prepare('DELETE FROM blocked WHERE id = ? AND sender NOT IN (SELECT sender FROM blocked WHERE id = ? ORDER BY created DESC LIMIT ?)').bind(id, id, MAX_BLOCKED),
+  ])
+  return json({ turned_away: true })
 }
 
-async function send({ id, payload, thread, collapse, category, live }, env, clear = false) {
+async function send({ id, payload, thread, collapse, category, live, sender }, env, clear = false) {
   // Everything that needs no database first.
   if (!validID(id)) return json({ error: 'unknown device' }, 404)
-  if (live !== undefined && !clear) return sendLive(id, live, env)
+  if (!validSender(sender)) sender = '' // a computer from before tags: never turned away
+  if (live !== undefined && !clear) return sendLive(id, live, sender, env)
   if (typeof payload !== 'string' || payload.length > MAX_PAYLOAD || !/^[A-Za-z0-9+/=]+$/.test(payload)) {
     return json({ error: 'bad payload' }, 400)
   }
   // At most 60 a minute per id (approximate): a leaked id can't flood a
   // phone, nor a made-up one cost more than that in reads.
   if (env.SENDS && !(await env.SENDS.limit({ key: id })).success) return json({ error: 'slow down' }, 429)
-  const dev = await device(env, id)
-  if (!dev) return json({ error: 'unknown device' }, 404)
+  const dev = await device(env, id, sender)
+  if (!dev || dev.blocked) return json({ error: 'unknown device' }, 404)
   const result = dev.provider === 'fcm' ? await fcmSend(dev, { payload, thread, collapse, category }, env, clear) : await apnsSend(dev, { payload, thread, collapse, category }, env, clear)
   if (result === 'gone') {
     await forget(env, id)
@@ -210,14 +240,14 @@ async function send({ id, payload, thread, collapse, category, live }, env, clea
 // A Live Activity push (see the top): checked, then to Apple with the
 // activity's own token. Apple's turning the token down (the activity's
 // gone, or a new push-to-start token since) is 410, and the phone stays.
-async function sendLive(id, live, env) {
+async function sendLive(id, live, sender, env) {
   if (!live || typeof live !== 'object' || Array.isArray(live)) return json({ error: 'bad live' }, 400)
   const { token, event, state, attributes, alert, stale, dismiss, priority } = live
   if (typeof token !== 'string' || !LIVE_TOKEN.test(token) || !LIVE_EVENTS.has(event) || !isObject(state)) return json({ error: 'bad live' }, 400)
   if (event === 'start' && (!isObject(attributes) || !isObject(alert))) return json({ error: 'bad live' }, 400)
   if (env.SENDS && !(await env.SENDS.limit({ key: id })).success) return json({ error: 'slow down' }, 429)
-  const dev = await device(env, id)
-  if (!dev) return json({ error: 'unknown device' }, 404)
+  const dev = await device(env, id, sender)
+  if (!dev || dev.blocked) return json({ error: 'unknown device' }, 404)
   if (dev.provider !== 'apns') return json({ error: 'bad live' }, 400) // Android's is in its encrypted pushes
   const aps = { timestamp: Math.floor(Date.now() / 1000), event, 'content-state': state }
   if (event === 'start') {
@@ -350,10 +380,17 @@ function validID(id) {
   return typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)
 }
 
-async function device(env, id) {
+function validSender(s) {
+  return typeof s === 'string' && SENDER.test(s)
+}
+
+// A device, and whether it turned the sender away: one row read either way.
+async function device(env, id, sender = '') {
   if (!validID(id)) return null
-  const row = await env.DB.prepare('SELECT token, sandbox, secret, last_used, provider FROM devices WHERE id = ?').bind(id).first()
-  return row ? { token: row.token, sandbox: !!row.sandbox, secret: row.secret, lastUsed: String(row.last_used || ''), provider: row.provider || 'apns' } : null
+  const row = sender
+    ? await env.DB.prepare('SELECT token, sandbox, secret, last_used, provider, EXISTS (SELECT 1 FROM blocked WHERE blocked.id = devices.id AND blocked.sender = ?) AS blocked FROM devices WHERE id = ?').bind(sender, id).first()
+    : await env.DB.prepare('SELECT token, sandbox, secret, last_used, provider FROM devices WHERE id = ?').bind(id).first()
+  return row ? { token: row.token, sandbox: !!row.sandbox, secret: row.secret, lastUsed: String(row.last_used || ''), provider: row.provider || 'apns', blocked: !!row.blocked } : null
 }
 
 // SQLite's datetime() form, in UTC: "2026-11-09 12:34:56".
@@ -362,7 +399,7 @@ function sqlTime(ms) {
 }
 
 async function forget(env, id) {
-  await env.DB.prepare('DELETE FROM devices WHERE id = ?').bind(id).run()
+  await env.DB.batch([env.DB.prepare('DELETE FROM devices WHERE id = ?').bind(id), env.DB.prepare('DELETE FROM blocked WHERE id = ?').bind(id)])
 }
 
 // ---------- APNs auth: an ES256 JWT, reused for up to 50 minutes ----------

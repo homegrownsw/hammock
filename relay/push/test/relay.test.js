@@ -6,16 +6,24 @@ import worker, { apnsJWT, resetJWT, clientKey, forgetUnused, resetFCMToken } fro
 // Enough of D1 for the relay's statements (counting the queries made).
 function fakeD1() {
   const rows = new Map()
+  const blocked = [] // {id, sender, created}
   const db = {
     rows,
+    blocked,
     queries: 0,
     prepare(sql) {
-      return {
+      const stmt = {
         bind(...a) {
           return {
             run: async () => {
               db.queries++
-              if (sql.startsWith('INSERT')) rows.set(a[0], { token: a[1], sandbox: a[2], secret: a[3], last_used: a[4], created: a[4], provider: a[5] })
+              if (sql.startsWith('INSERT OR IGNORE INTO blocked') && !blocked.some((b) => b.id === a[0] && b.sender === a[1])) blocked.push({ id: a[0], sender: a[1], created: a[2] })
+              if (sql.startsWith('DELETE FROM blocked WHERE id = ? AND sender NOT IN')) {
+                const keep = blocked.filter((b) => b.id === a[0]).sort((x, y) => (x.created < y.created ? 1 : -1)).slice(0, a[2])
+                for (let i = blocked.length - 1; i >= 0; i--) if (blocked[i].id === a[0] && !keep.includes(blocked[i])) blocked.splice(i, 1)
+              }
+              if (sql === 'DELETE FROM blocked WHERE id = ?') for (let i = blocked.length - 1; i >= 0; i--) if (blocked[i].id === a[0]) blocked.splice(i, 1)
+              if (sql.startsWith('INSERT INTO devices')) rows.set(a[0], { token: a[1], sandbox: a[2], secret: a[3], last_used: a[4], created: a[4], provider: a[5] })
               if (sql === 'DELETE FROM devices WHERE id = ?') rows.delete(a[0])
               if (sql === 'DELETE FROM devices WHERE token = ?') for (const [id, r] of rows) if (r.token === a[0]) rows.delete(id)
               if (sql === 'DELETE FROM devices WHERE last_used < ? OR (last_used IS NULL AND created < ?)')
@@ -23,10 +31,20 @@ function fakeD1() {
               if (sql === 'UPDATE devices SET last_used = ? WHERE id = ?' && rows.has(a[1])) rows.get(a[1]).last_used = a[0]
               if (sql.startsWith('UPDATE devices SET token') && rows.has(a[4])) Object.assign(rows.get(a[4]), { token: a[0], sandbox: a[1], provider: a[2], last_used: a[3] })
             },
-            first: async () => (db.queries++, rows.get(a[0]) ?? null),
+            first: async () => {
+              db.queries++
+              if (!sql.includes('blocked')) return rows.get(a[0]) ?? null
+              const r = rows.get(a[1])
+              return r ? { ...r, blocked: blocked.some((b) => b.id === a[1] && b.sender === a[0]) ? 1 : 0 } : null
+            },
           }
         },
+        run: async () => {
+          db.queries++
+          if (sql === 'DELETE FROM blocked WHERE id NOT IN (SELECT id FROM devices)') for (let i = blocked.length - 1; i >= 0; i--) if (!rows.has(blocked[i].id)) blocked.splice(i, 1)
+        },
       }
+      return stmt
     },
     async batch(stmts) {
       for (const st of stmts) await st.run()
@@ -572,4 +590,69 @@ test('an Android phone gets no plain Live Activity', async () => {
   globalThis.fetch = async () => assert.fail('sent')
   const r = await worker.fetch(post('/send', { id: reg.id, live: { token: 'ef'.repeat(32), event: 'update', state: {} } }), env)
   assert.equal(r.status, 400)
+})
+
+test('a phone turns one computer away; the others still reach it', async () => {
+  resetJWT()
+  const { env } = await testEnv()
+  const reg = await (await worker.fetch(post('/register', { token: 'b1'.repeat(32) }), env)).json()
+  const sent = []
+  globalThis.fetch = async (url, init) => (sent.push({ url, init }), new Response(null, { status: 200 }))
+  const work = 'a'.repeat(32)
+  const home = 'b'.repeat(32)
+  // Only the phone can, with its secret; a malformed tag is refused.
+  assert.equal((await worker.fetch(post('/unregister', { id: reg.id, turn_away: { secret: 'nope', sender: work } }), env)).status, 404)
+  assert.equal((await worker.fetch(post('/unregister', { id: reg.id, turn_away: { secret: reg.secret, sender: 'work' } }), env)).status, 400)
+  // The secret goes only in turn_away (a relay from before it sees none, and
+  // answers 404 rather than forgetting the phone): beside it, it doesn't count.
+  assert.equal((await worker.fetch(post('/unregister', { id: reg.id, secret: reg.secret, turn_away: { sender: work } }), env)).status, 404)
+  const ok = await worker.fetch(post('/unregister', { id: reg.id, turn_away: { secret: reg.secret, sender: work } }), env)
+  assert.equal(ok.status, 200)
+  assert.deepEqual(await ok.json(), { turned_away: true })
+  assert.ok(env.DB.rows.has(reg.id), 'the phone stays registered')
+  // Again: no harm.
+  assert.equal((await worker.fetch(post('/unregister', { id: reg.id, turn_away: { secret: reg.secret, sender: work } }), env)).status, 200)
+  assert.equal(env.DB.blocked.length, 1)
+
+  // The forgotten computer gets what an unknown phone gets, on every route, and nothing reaches Apple.
+  const r = await worker.fetch(post('/send', { id: reg.id, payload: 'eA==', sender: work }), env)
+  assert.equal(r.status, 404)
+  assert.deepEqual(await r.json(), { error: 'unknown device' })
+  assert.equal((await worker.fetch(post('/clear', { id: reg.id, payload: 'eA==', sender: work }), env)).status, 404)
+  const live = { token: 'cd'.repeat(32), event: 'update', state: { n: 1 } }
+  assert.equal((await worker.fetch(post('/send', { id: reg.id, live, sender: work }), env)).status, 404)
+  assert.equal(sent.length, 0)
+
+  // Another computer, one too old to send a tag, and a junk tag still get through.
+  assert.equal((await worker.fetch(post('/send', { id: reg.id, payload: 'eA==', sender: home }), env)).status, 200)
+  assert.equal((await worker.fetch(post('/send', { id: reg.id, payload: 'eA==' }), env)).status, 200)
+  assert.equal((await worker.fetch(post('/send', { id: reg.id, payload: 'eA==', sender: 'x' }), env)).status, 200)
+  assert.equal(sent.length, 3)
+
+  // Forgetting the phone takes its list with it.
+  assert.equal((await worker.fetch(post('/unregister', { id: reg.id, secret: reg.secret }), env)).status, 200)
+  assert.equal(env.DB.blocked.length, 0)
+})
+
+test('a phone keeps its latest turned-away senders, a few dozen at most', async () => {
+  resetJWT()
+  const { env } = await testEnv()
+  const reg = await (await worker.fetch(post('/register', { token: 'b2'.repeat(32) }), env)).json()
+  for (let i = 0; i < 70; i++) {
+    env.DB.blocked.forEach((b) => (b.created = '0' + b.created)) // older than the next
+    await worker.fetch(post('/unregister', { id: reg.id, turn_away: { secret: reg.secret, sender: i.toString(16).padStart(32, '0') } }), env)
+  }
+  assert.equal(env.DB.blocked.length, 64)
+  assert.ok(env.DB.blocked.some((b) => b.sender === (69).toString(16).padStart(32, '0')))
+  assert.ok(!env.DB.blocked.some((b) => b.sender === '0'.repeat(32)))
+})
+
+test('turned-away senders go with an unused phone', async () => {
+  const { env } = await testEnv()
+  const reg = await (await worker.fetch(post('/register', { token: 'b3'.repeat(32) }), env)).json()
+  await worker.fetch(post('/unregister', { id: reg.id, turn_away: { secret: reg.secret, sender: 'c'.repeat(32) } }), env)
+  assert.equal(env.DB.blocked.length, 1)
+  await forgetUnused(env, Date.now() + 61 * 24 * 60 * 60 * 1000)
+  assert.equal(env.DB.rows.has(reg.id), false)
+  assert.equal(env.DB.blocked.length, 0)
 })

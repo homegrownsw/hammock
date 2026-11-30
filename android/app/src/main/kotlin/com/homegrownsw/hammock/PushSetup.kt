@@ -71,6 +71,7 @@ object PushSetup {
             Log.w(TAG, "relay register: $e")
             return
         }
+        Push.turnAwayForgotten(ctx) // any forgotten while the relay was out of reach
         val app = ctx.applicationContext as HammockApplication
         val m = app.session.model.value ?: return
         val h = app.session.host.value ?: return

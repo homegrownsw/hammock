@@ -31,6 +31,20 @@ enum PushKeys {
         return k
     }
 
+    /// What a Mac calls itself to the relay with each push (the daemon's
+    /// senderTag): a hash keyed by the key it has for this phone, so the
+    /// relay can turn that Mac away once it's forgotten, and can't match it
+    /// across phones. Nil with no key (nothing was pushed from it).
+    static func senderTag(for host: String) -> String? {
+        all()[host].map(senderTag(key:))
+    }
+
+    static func senderTag(key: Data) -> String {
+        let tk = HMAC<SHA256>.authenticationCode(for: Data("hammock push tag".utf8), using: SymmetricKey(data: key))
+        let tag = HMAC<SHA256>.authenticationCode(for: Data("sender\u{0}mac".utf8), using: SymmetricKey(data: Data(tk)))
+        return Data(tag).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
     static func forget(_ host: String) {
         var m = all()
         m[host] = nil

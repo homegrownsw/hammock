@@ -239,8 +239,11 @@ class Session(
             _hosts.value.firstOrNull()?.let { show(it) }
         }
         persist()
+        // The relay turns it away, as it may not hear (below).
+        Push.senderTag(context, h.id)?.let { Push.turnAway(context, it) }
         Push.forget(context, h.id)
         AutomationIntent.forget(context, h.id)
+        scope.launch(Dispatchers.IO) { Push.turnAwayForgotten(context) }
         // Ask it to stop pushing here first, if it answers soon.
         scope.launch {
             val m = shown ?: if (h.deviceID != null) model(h, null).also { it.start() } else null

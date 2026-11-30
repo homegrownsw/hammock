@@ -276,6 +276,8 @@ final class Session {
 
     /// Forgets a Mac (it can be paired again with a new code).
     func forget(_ h: StoredHost) {
+        // The relay turns it away, as the Mac may not hear (stopPushes).
+        if let tag = PushKeys.senderTag(for: h.id) { Push.shared.turnAway(tag) }
         PushKeys.forget(h.id) // it can't send this phone anything readable now
         let shown = h.id == host?.id ? model : nil
         hosts.removeAll { $0.id == h.id }
@@ -291,7 +293,8 @@ final class Session {
     /// Asks a Mac being forgotten to stop pushing to this phone (it would
     /// go on sending notifications nothing here can read), over the
     /// connection to it if it was shown, else a brief one of its own. Only
-    /// if it can be reached soon: forgetting doesn't wait for it.
+    /// if it can be reached soon: forgetting doesn't wait for it. One out
+    /// of reach is turned away by the relay instead (Push.turnAway).
     private func stopPushes(from h: StoredHost, over shown: AppModel?) {
         guard h.deviceID != nil, shown?.standIn == nil else {
             shown?.stop()

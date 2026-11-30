@@ -472,6 +472,104 @@ func TestPushGoesToMovedRelay(t *testing.T) {
 	}
 }
 
+// Each push names this computer to the relay by a tag made from the phone's
+// key; a phone that forgot it has the relay turn that tag away (404), and
+// the computer stops pushing there, Live Activities too, while its other
+// phones go on getting them.
+func TestPushStopsWhenThePhoneForgotThisComputer(t *testing.T) {
+	gone, kept := make([]byte, 32), make([]byte, 32)
+	_, _ = rand.Read(gone)
+	_, _ = rand.Read(kept)
+	blocked := senderTag(gone)
+	sends := make(chan map[string]string, 8)
+	relay := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := relayBody(r)
+		sends <- b
+		if b["sender"] == blocked {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer relay.Close()
+	oldClient, oldRelays := pushClient, pushRelays
+	pushClient, pushRelays = relay.Client(), []string{relayOrigin(relay.URL)}
+	defer func() { pushClient, pushRelays = oldClient, oldRelays }()
+
+	d, err := New(Config{Dir: shortDir(t), HolderPath: holderBin, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Shutdown()
+	regs := map[string]*pb.RegisterPush{
+		"gone": {RelayUrl: relay.URL, RelayId: "gone", Key: gone, Events: []string{liveEvent}},
+		"kept": {RelayUrl: relay.URL, RelayId: "kept", Key: kept},
+	}
+	d.mu.Lock()
+	for id, r := range regs {
+		if err := d.store.PutRecord("push", id, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.livePhones()["gone"] == nil {
+		t.Fatal("no live phone to begin with")
+	}
+	d.mu.Unlock()
+
+	if code := d.postPush("kept", regs["kept"], []byte("sealed"), pushNote{}, "", false); code != http.StatusOK {
+		t.Fatalf("kept: %d", code)
+	}
+	if b := <-sends; b["sender"] != senderTag(kept) || b["sender"] == blocked {
+		t.Fatalf("kept sent as %q", b["sender"])
+	}
+	if code := d.postPush("gone", regs["gone"], []byte("sealed"), pushNote{}, "", false); code != http.StatusNotFound {
+		t.Fatalf("gone: %d", code)
+	}
+	<-sends
+	d.mu.Lock()
+	recs, _ := d.store.Records("push")
+	live := d.livePhones()
+	d.mu.Unlock()
+	if _, ok := recs["gone"]; ok {
+		t.Fatal("still pushing to the phone that forgot this computer")
+	}
+	if _, ok := recs["kept"]; !ok {
+		t.Fatal("stopped pushing to the other phone")
+	}
+	if live["gone"] != nil {
+		t.Fatal("its Live Activity is still sent")
+	}
+
+	// A Live Activity turned away does the same.
+	d.mu.Lock()
+	_ = d.store.PutRecord("push", "gone", regs["gone"])
+	d.live.loaded = false
+	d.mu.Unlock()
+	d.postLive("gone", regs["gone"], map[string]any{"event": "update"})
+	if b := <-sends; b["sender"] != blocked {
+		t.Fatalf("live sent as %q", b["sender"])
+	}
+	d.mu.Lock()
+	recs, _ = d.store.Records("push")
+	d.mu.Unlock()
+	if _, ok := recs["gone"]; ok {
+		t.Fatal("still pushing after a Live Activity was turned away")
+	}
+}
+
+// The tag the phones make for a computer from its key (PushKeys.senderTag
+// on the iPhone, Push.senderTag on Android), which their tests check
+// against the same value.
+func TestSenderTagMatchesPhones(t *testing.T) {
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i)
+	}
+	if got := senderTag(key); got != senderTagVector {
+		t.Fatalf("senderTag = %s", got)
+	}
+}
+
+const senderTagVector = "3a73cc74d49f981290c90e24ccdc4e40"
+
 // Only an agent's permission prompt, with the prompt its screen shows, is
 // sent as one Allow and Deny answer (agentPromptCategory, and the prompt
 // it's for): not a question, another program, a finished or failed agent,

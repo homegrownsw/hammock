@@ -205,6 +205,14 @@ func pushTag(key []byte, kind, id string) string {
 	return hex.EncodeToString(m.Sum(nil)[:16])
 }
 
+// senderTag names this computer to the relay, with each push, as the
+// phone knows it: made from the push key the two share, so a phone that
+// forgets this computer (and couldn't tell it: it was off, or out of
+// reach) can have the relay turn it away. Its sends then get a 404, and
+// it stops pushing there. Phones make the same tag (PushKeys.senderTag on
+// the iPhone, Push.senderTag on Android).
+func senderTag(key []byte) string { return pushTag(key, "sender", "mac") }
+
 // phoneTag stands in for a phone in what linked computers are told of the
 // phones this one pushes to (Computer.push_phones): a hash of where its
 // notifications go (the relay and its id there, the same at every computer
@@ -746,7 +754,7 @@ func (d *Daemon) sendClear(deviceID string, r *pb.RegisterPush, sealed []byte) {
 		return
 	}
 	time.Sleep(clearDelay)
-	body, _ := json.Marshal(map[string]string{"id": r.RelayId, "payload": base64.StdEncoding.EncodeToString(sealed)})
+	body, _ := json.Marshal(map[string]string{"id": r.RelayId, "payload": base64.StdEncoding.EncodeToString(sealed), "sender": senderTag(r.Key)})
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay+"/clear", bytes.NewReader(body))
@@ -817,6 +825,7 @@ func (d *Daemon) postPush(deviceID string, r *pb.RegisterPush, sealed []byte, n 
 		"id": r.RelayId, "payload": base64.StdEncoding.EncodeToString(sealed),
 		"thread":   pushTag(r.Key, "thread", cmpOr(n.Pane, n.Join, n.Grant, n.Key)),
 		"collapse": pushTag(r.Key, "collapse", collapse), "category": relayCategory(n.Category),
+		"sender": senderTag(r.Key),
 	})
 	relay := relayEndpoint(r.RelayUrl)
 	if relay == "" {
@@ -837,11 +846,9 @@ func (d *Daemon) postPush(deviceID string, r *pb.RegisterPush, sealed []byte, n 
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
-		// The phone unregistered (or the app's gone): stop.
-		d.mu.Lock()
-		d.persist(d.store.DeleteRecord("push", deviceID))
-		d.publishComputers()
-		d.mu.Unlock()
+		// The phone unregistered, forgot this computer (senderTag), or
+		// the app's gone: stop.
+		d.forgetPush(deviceID)
 	case resp.StatusCode == http.StatusTooManyRequests && !retry:
 		d.log.Debug("push: relay says slow down, retrying", "device", deviceID, "after", pushRetryAfter)
 	case resp.StatusCode >= 300:
@@ -850,4 +857,16 @@ func (d *Daemon) postPush(deviceID string, r *pb.RegisterPush, sealed []byte, n 
 		d.log.Warn("push", "device", deviceID, "status", resp.StatusCode, "reason", strings.TrimSpace(string(reason)))
 	}
 	return resp.StatusCode
+}
+
+// forgetPush stops pushing to a phone the relay no longer sends to from
+// here. It stays paired: it gets pushes again if it registers when it
+// next connects.
+func (d *Daemon) forgetPush(deviceID string) {
+	d.log.Info("push: the relay no longer sends to this phone from here, stopping", "device", deviceID)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.persist(d.store.DeleteRecord("push", deviceID))
+	d.live.loaded = false // its Live Activity too (livePhones reads the records again)
+	d.publishComputers()
 }

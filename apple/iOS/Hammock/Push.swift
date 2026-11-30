@@ -91,7 +91,45 @@ final class Push: NSObject {
             }
             status = "On"
             await forgetOldID()
+            await turnAwayForgotten()
             await registerWithMac()
+        }
+    }
+
+    /// Macs this phone forgot (their sender tags, PushKeys.senderTag), for
+    /// the relay to turn away: a Mac that was off or out of reach when it
+    /// was forgotten never heard, and would go on pushing what this phone
+    /// can't read. Kept until the relay answers, to try again next launch.
+    private static let forgottenKey = "push.forgottenSenders"
+    private var turningAway = false
+
+    func turnAway(_ tag: String) {
+        let d = UserDefaults.standard
+        let tags = (d.stringArray(forKey: Self.forgottenKey) ?? []).filter { $0 != tag } + [tag]
+        d.set(Array(tags.suffix(64)), forKey: Self.forgottenKey) // as many as the relay keeps
+        Task { await turnAwayForgotten() }
+    }
+
+    private func turnAwayForgotten() async {
+        guard !relayURL.isEmpty, !turningAway, let creds = RelayCredentials.load() else { return }
+        turningAway = true
+        defer { turningAway = false }
+        let d = UserDefaults.standard
+        for tag in d.stringArray(forKey: Self.forgottenKey) ?? [] {
+            var req = URLRequest(url: URL(string: relayURL)!.appendingPathComponent("unregister"))
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "content-type")
+            // The secret inside turn_away: a relay from before it answers 404
+            // rather than forgetting this phone.
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["id": creds.id, "turn_away": ["sender": tag, "secret": creds.secret]])
+            // Done, or a tag it'll never take (400). Otherwise (a relay from
+            // before turn_away, or this id gone until it's registered
+            // again) next time.
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  let code = (resp as? HTTPURLResponse)?.statusCode else { continue }
+            let done = code == 200 && ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["turned_away"] as? Bool == true
+            guard done || code == 400 else { continue }
+            d.set((d.stringArray(forKey: Self.forgottenKey) ?? []).filter { $0 != tag }, forKey: Self.forgottenKey)
         }
     }
 

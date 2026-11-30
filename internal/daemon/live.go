@@ -681,7 +681,7 @@ func (d *Daemon) postLive(deviceID string, r *pb.RegisterPush, live map[string]a
 	if relay == "" {
 		return
 	}
-	body, _ := json.Marshal(map[string]any{"id": r.RelayId, "live": live})
+	body, _ := json.Marshal(map[string]any{"id": r.RelayId, "live": live, "sender": senderTag(r.Key)})
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay+"/send", bytes.NewReader(body))
@@ -700,6 +700,11 @@ func (d *Daemon) postLive(deviceID string, r *pb.RegisterPush, live map[string]a
 	}
 	reason, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	d.log.Warn("live activity", "device", deviceID, "status", resp.StatusCode, "reason", strings.TrimSpace(string(reason)))
+	if resp.StatusCode == http.StatusNotFound {
+		// The phone's gone, or forgot this computer (senderTag): as a send's.
+		d.forgetPush(deviceID)
+		return
+	}
 	if resp.StatusCode != http.StatusGone {
 		return
 	}
