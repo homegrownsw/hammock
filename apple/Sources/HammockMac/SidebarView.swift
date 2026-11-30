@@ -572,6 +572,14 @@ struct SidebarView: View {
             // Reduce Motion, at once, as before.
             .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: NeedsYouView.animationKey(model, finished: showFinished))
         }
+        // Focus on or off changes the list's length under its scroll: once
+        // the rows have moved, back in range, the selected tab in view.
+        .onChange(of: model.focusedGroupID) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                scroller.clamp()
+                if let id = model.selectedTabID { reveal(id, proxy) }
+            }
+        }
         // A new Group (⌘N), or a tab picked from the keyboard or a
         // notification, may be scrolled out of sight: bring it into view.
         .onChange(of: model.selectedTabID ?? model.selectedGroupID.map { "group:" + $0 }) { _, id in
@@ -1242,7 +1250,39 @@ struct HostFooter: View {
 /// count when SwiftUI's scrollTo shows a row.
 @MainActor
 final class SidebarScroller {
-    weak var table: NSTableView?
+    weak var table: NSTableView? {
+        didSet {
+            guard table !== oldValue else { return }
+            if let ended { NotificationCenter.default.removeObserver(ended) }
+            ended = table?.enclosingScrollView.map { s in
+                NotificationCenter.default.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: s, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.clamp() }
+                }
+            }
+        }
+    }
+    private var ended: NSObjectProtocol?
+
+    /// Puts the list back in range if it's scrolled past its end.
+    @MainActor func clamp() { if let table { Self.clamp(table) } }
+
+    /// When Focus takes most of the rows away, the List's table keeps its
+    /// old height (1161pt for 9 rows ending at 315pt, seen), so it scrolls
+    /// into empty space and stays there. The table is told to fit its rows
+    /// again, and the scroll kept within them (the last row's end, not the
+    /// table's).
+    @MainActor static func clamp(_ t: NSTableView) {
+        guard let s = t.enclosingScrollView else { return }
+        let clip = s.contentView, insets = s.contentInsets
+        let end = t.numberOfRows > 0 ? t.rect(ofRow: t.numberOfRows - 1).maxY : 0
+        if t.frame.height > max(end, clip.bounds.height) + 1 { t.noteNumberOfRowsChanged() }
+        let b = clip.bounds
+        let doc = clip.convert(NSPoint(x: 0, y: end), from: t).y
+        let y = min(max(b.minY, -insets.top), max(-insets.top, doc - b.height + insets.bottom))
+        guard abs(y - b.minY) > 0.5 else { return }
+        clip.setBoundsOrigin(NSPoint(x: b.minX, y: y))
+        s.reflectScrolledClipView(clip)
+    }
 
     /// Shows row `i` with the least scrolling, or false when the table
     /// isn't the List's rows one for one (the caller falls back to scrollTo).

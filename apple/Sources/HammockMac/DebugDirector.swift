@@ -31,6 +31,9 @@ import HammockKit
 ///	pins point PANE X Y           a pointer at (X, Y) (fractions of the page), hovering as the mouse does; "pins point PANE" hides it
 ///	pins add PANE X Y NOTE        a pin there with that note, as a click and typing do
 ///	pins send PANE                Send, as the bar's button does
+///	sidebar scroll Y               scrolls the sidebar's Groups list to Y points from its top, as the wheel does
+///	sidebar dump PATH             its scroll view's frame (in the window), insets and scroll, to PATH
+///	sidebar clamp                 fits the list's table to its rows and its scroll within them, as Focus does after it changes
 ///	wait SECONDS
 @MainActor enum DebugDirector {
     /// What the palette's search field should hold, set as it's typed.
@@ -118,6 +121,8 @@ import HammockKit
             case "send": m.sendPins(pane)
             default: break
             }
+        case "sidebar":
+            sidebar(arg)
         case "wait":
             try? await Task.sleep(for: .seconds(Double(arg) ?? 1))
         case "capture":
@@ -167,6 +172,46 @@ import HammockKit
             }
         default:
             FileHandle.standardError.write(Data("HammockDirector: unknown command \(line)\n".utf8))
+        }
+    }
+}
+
+extension DebugDirector {
+    /// The sidebar's Groups list: the visible table nearest the window's
+    /// leading edge (Sessions' sits off to the side while Groups shows).
+    private static var sidebarScroll: NSScrollView? {
+        guard let root = mainWindow?.contentView else { return nil }
+        var found: [NSScrollView] = []
+        func walk(_ v: NSView) {
+            if let t = v as? NSTableView, let s = t.enclosingScrollView, !s.isHiddenOrHasHiddenAncestor { found.append(s) }
+            v.subviews.forEach(walk)
+        }
+        walk(root)
+        return found.min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
+    static func sidebar(_ arg: String) {
+        let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+        guard let verb = p.first, let s = sidebarScroll else { return }
+        let arg = p.count > 1 ? p[1] : ""
+        switch verb {
+        case "scroll":
+            let y = (Double(arg) ?? 0) - s.contentInsets.top
+            s.contentView.setBoundsOrigin(NSPoint(x: 0, y: y))
+            s.reflectScrolledClipView(s.contentView)
+        case "clamp":
+            if let t = s.documentView as? NSTableView { SidebarScroller.clamp(t) }
+        case "dump":
+            let f = s.convert(s.bounds, to: nil)
+            let h = s.window?.contentView?.bounds.height ?? 0
+            var text = "frame(top-left) x=\(f.minX) y=\(h - f.maxY) w=\(f.width) h=\(f.height)\ninsets top=\(s.contentInsets.top) bottom=\(s.contentInsets.bottom) auto=\(s.automaticallyAdjustsContentInsets)\nscroll y=\(s.contentView.bounds.minY) clip h=\(s.contentView.bounds.height)\n"
+            text += "document \(s.documentView.map { "\(type(of: $0)) h=\($0.frame.height)" } ?? "none")\n"
+            if let t = s.documentView as? NSTableView ?? s.documentView?.subviews.compactMap({ $0 as? NSTableView }).first {
+                let last = t.numberOfRows > 0 ? t.rect(ofRow: t.numberOfRows - 1).maxY : 0
+                text += "table rows=\(t.numberOfRows) h=\(t.frame.height) lastRowMaxY=\(last) visibleRows=\(t.rows(in: t.visibleRect))\n"
+            }
+            try? text.write(toFile: arg, atomically: true, encoding: .utf8)
+        default: break
         }
     }
 }
