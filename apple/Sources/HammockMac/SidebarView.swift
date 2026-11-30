@@ -1272,21 +1272,23 @@ final class SidebarScroller {
     /// Puts the list back in range if it's scrolled past its end.
     @MainActor func clamp() { if let table { Self.clamp(table) } }
 
-    /// When Focus takes most of the rows away, the List's table keeps its
+    /// When Focus takes most of the rows away, the List's table can keep its
     /// old height (1161pt for 9 rows ending at 315pt, seen), so it scrolls
-    /// into empty space and stays there. The table is told to fit its rows
-    /// again, and the scroll kept within them (the last row's end, not the
-    /// table's).
+    /// into empty space and stays there. Only then (far taller than its
+    /// rows: a List's own padding and its rows' estimated heights are
+    /// nowhere near), the table is told to fit its rows again and the scroll
+    /// is put within AppKit's own bounds for it. Never tighter than AppKit's
+    /// end, so it doesn't pull against a scroll to the bottom.
     @MainActor static func clamp(_ t: NSTableView) {
         guard let s = t.enclosingScrollView else { return }
-        let clip = s.contentView, insets = s.contentInsets
+        let clip = s.contentView
         let end = t.numberOfRows > 0 ? t.rect(ofRow: t.numberOfRows - 1).maxY : 0
-        if t.frame.height > max(end, clip.bounds.height) + 1 { t.noteNumberOfRowsChanged() }
+        guard t.frame.height > max(end, clip.bounds.height) + 200 else { return }
+        t.noteNumberOfRowsChanged()
         let b = clip.bounds
-        let doc = clip.convert(NSPoint(x: 0, y: end), from: t).y
-        let y = min(max(b.minY, -insets.top), max(-insets.top, doc - b.height + insets.bottom))
-        guard abs(y - b.minY) > 0.5 else { return }
-        clip.setBoundsOrigin(NSPoint(x: b.minX, y: y))
+        let fixed = clip.constrainBoundsRect(b)
+        guard abs(fixed.minY - b.minY) > 0.5 else { return }
+        clip.setBoundsOrigin(fixed.origin)
         s.reflectScrolledClipView(clip)
     }
 
