@@ -156,6 +156,9 @@ public final class AppModel {
     /// Scheduled tasks (Schedules.swift): this computer's and linked
     /// computers', by id.
     public internal(set) var schedules: [String: Schedule] = [:]
+    /// Groups closed on this computer that can come back (ClosedGroups.swift),
+    /// newest first.
+    public internal(set) var closedGroups: [ClosedGroup] = []
     /// This daemon's user (see Person).
     public private(set) var myUserID = ""
     /// Remembered across launches (per device), so the app reopens where you were.
@@ -673,6 +676,7 @@ public final class AppModel {
         // even when nothing changed, and most updates are one pane: only
         // touch what the update does change.
         applySchedules(u)
+        applyClosedGroups(u)
         for p in u.people where people[p.userID] != p { people[p.userID] = p }
         if u.hasUsage, u.usage.agents != usage { usage = u.usage.agents }
         if u.hasTheme, u.theme != hostTheme { hostTheme = u.theme }

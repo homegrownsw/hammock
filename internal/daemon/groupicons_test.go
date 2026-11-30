@@ -141,9 +141,10 @@ func TestGroupPicture(t *testing.T) {
 		t.Fatal("the project's picture won")
 	}
 
-	// Closing the Group forgets its picture.
+	// Closing the Group keeps its picture while it's remembered
+	// (closedgroups.go; TestClosedGroupsKept: forgotten, it goes).
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CloseGroup{CloseGroup: &pb.CloseGroup{GroupId: gid}}})
-	if fileIsRegular(d.storedPicture(gid)) {
-		t.Fatal("kept a closed Group's picture")
+	if !fileIsRegular(d.storedPicture(gid)) {
+		t.Fatal("lost a remembered closed Group's picture")
 	}
 }

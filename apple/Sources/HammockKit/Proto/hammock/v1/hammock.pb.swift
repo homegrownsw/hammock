@@ -1332,11 +1332,50 @@ public nonisolated struct Hammock_V1_StateUpdate: @unchecked Sendable {
   /// Clears the value of `liveActivity`. Subsequent reads from it will return its default value.
   public mutating func clearLiveActivity() {_uniqueStorage()._liveActivity = nil}
 
+  /// Groups closed here that can come back (closedgroups.go), newest
+  /// first by closed_unix_ms (local clients and paired phones only).
+  /// Upserts; a Group reopened or forgotten is in forgotten_closed_group_ids.
+  public var closedGroups: [Hammock_V1_ClosedGroup] {
+    get {_storage._closedGroups}
+    set {_uniqueStorage()._closedGroups = newValue}
+  }
+
+  public var forgottenClosedGroupIds: [String] {
+    get {_storage._forgottenClosedGroupIds}
+    set {_uniqueStorage()._forgottenClosedGroupIds = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// A Group closed here, remembered so it can come back: its name, emoji,
+/// folder and place (group), and its picture and browser logins, kept by
+/// the daemon. The newest few are kept; older ones are forgotten.
+public nonisolated struct Hammock_V1_ClosedGroup: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var group: Hammock_V1_Group {
+    get {_group ?? Hammock_V1_Group()}
+    set {_group = newValue}
+  }
+  /// Returns true if `group` has been explicitly set.
+  public var hasGroup: Bool {self._group != nil}
+  /// Clears the value of `group`. Subsequent reads from it will return its default value.
+  public mutating func clearGroup() {self._group = nil}
+
+  public var closedUnixMs: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _group: Hammock_V1_Group? = nil
 }
 
 /// The Live Activity's content: the same JSON its pushes carry (the
@@ -2758,6 +2797,16 @@ public nonisolated struct Hammock_V1_ClientMessage: Sendable {
     set {msg = .quickReplyCommand(newValue)}
   }
 
+  /// Brings back a closed Group this computer remembers (StateUpdate's
+  /// closed_groups). Replies Created with the Group's id.
+  public var reopenGroup: Hammock_V1_ReopenGroup {
+    get {
+      if case .reopenGroup(let v)? = msg {return v}
+      return Hammock_V1_ReopenGroup()
+    }
+    set {msg = .reopenGroup(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Msg: Equatable, Sendable {
@@ -3026,6 +3075,9 @@ public nonisolated struct Hammock_V1_ClientMessage: Sendable {
     /// phone or app only (never an agent, a guest or another computer).
     /// Replies QuickReplies.
     case quickReplyCommand(Hammock_V1_QuickReplyCommand)
+    /// Brings back a closed Group this computer remembers (StateUpdate's
+    /// closed_groups). Replies Created with the Group's id.
+    case reopenGroup(Hammock_V1_ReopenGroup)
 
   }
 
@@ -3211,6 +3263,24 @@ public nonisolated struct Hammock_V1_ReopenClosed: Sendable {
   public var computerID: String = String()
 
   public var closeID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// group_id: one of closed_groups. It comes back as it was (same id: its
+/// schedules, triggers and browser logins with it), with the tabs Reopen
+/// Closed still keeps of it, else one shell in its folder. computer_id: a
+/// linked computer's closed Group, reopened there.
+public nonisolated struct Hammock_V1_ReopenGroup: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var groupID: String = String()
+
+  public var computerID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -15237,7 +15307,7 @@ nonisolated extension Hammock_V1_AttentionItem: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Hammock_V1_StateUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".StateUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}full\0\u{1}groups\0\u{1}tabs\0\u{1}panes\0\u{3}deleted_group_ids\0\u{3}deleted_tab_ids\0\u{3}deleted_pane_ids\0\u{1}attention\0\u{3}cleared_attention_ids\0\u{1}grants\0\u{3}resolved_grant_ids\0\u{1}people\0\u{3}join_requests\0\u{3}resolved_join_ids\0\u{1}usage\0\u{1}computers\0\u{3}link_requests\0\u{3}resolved_link_ids\0\u{1}schedules\0\u{3}deleted_schedule_ids\0\u{3}hammock_key\0\u{3}hammock_key_requests\0\u{3}resolved_hammock_key_ids\0\u{1}theme\0\u{3}agent_kinds\0\u{3}live_activity\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}full\0\u{1}groups\0\u{1}tabs\0\u{1}panes\0\u{3}deleted_group_ids\0\u{3}deleted_tab_ids\0\u{3}deleted_pane_ids\0\u{1}attention\0\u{3}cleared_attention_ids\0\u{1}grants\0\u{3}resolved_grant_ids\0\u{1}people\0\u{3}join_requests\0\u{3}resolved_join_ids\0\u{1}usage\0\u{1}computers\0\u{3}link_requests\0\u{3}resolved_link_ids\0\u{1}schedules\0\u{3}deleted_schedule_ids\0\u{3}hammock_key\0\u{3}hammock_key_requests\0\u{3}resolved_hammock_key_ids\0\u{1}theme\0\u{3}agent_kinds\0\u{3}live_activity\0\u{3}closed_groups\0\u{3}forgotten_closed_group_ids\0")
 
   fileprivate class _StorageClass {
     var _version: UInt64 = 0
@@ -15267,6 +15337,8 @@ nonisolated extension Hammock_V1_StateUpdate: SwiftProtobuf.Message, SwiftProtob
     var _theme: Hammock_V1_HostTheme? = nil
     var _agentKinds: [Hammock_V1_AgentKind] = []
     var _liveActivity: Hammock_V1_LiveActivity? = nil
+    var _closedGroups: [Hammock_V1_ClosedGroup] = []
+    var _forgottenClosedGroupIds: [String] = []
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -15304,6 +15376,8 @@ nonisolated extension Hammock_V1_StateUpdate: SwiftProtobuf.Message, SwiftProtob
       _theme = source._theme
       _agentKinds = source._agentKinds
       _liveActivity = source._liveActivity
+      _closedGroups = source._closedGroups
+      _forgottenClosedGroupIds = source._forgottenClosedGroupIds
     }
   }
 
@@ -15349,6 +15423,8 @@ nonisolated extension Hammock_V1_StateUpdate: SwiftProtobuf.Message, SwiftProtob
         case 25: try { try decoder.decodeSingularMessageField(value: &_storage._theme) }()
         case 26: try { try decoder.decodeRepeatedMessageField(value: &_storage._agentKinds) }()
         case 27: try { try decoder.decodeSingularMessageField(value: &_storage._liveActivity) }()
+        case 28: try { try decoder.decodeRepeatedMessageField(value: &_storage._closedGroups) }()
+        case 29: try { try decoder.decodeRepeatedStringField(value: &_storage._forgottenClosedGroupIds) }()
         default: break
         }
       }
@@ -15442,6 +15518,12 @@ nonisolated extension Hammock_V1_StateUpdate: SwiftProtobuf.Message, SwiftProtob
       try { if let v = _storage._liveActivity {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
       } }()
+      if !_storage._closedGroups.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._closedGroups, fieldNumber: 28)
+      }
+      if !_storage._forgottenClosedGroupIds.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._forgottenClosedGroupIds, fieldNumber: 29)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -15478,10 +15560,51 @@ nonisolated extension Hammock_V1_StateUpdate: SwiftProtobuf.Message, SwiftProtob
         if _storage._theme != rhs_storage._theme {return false}
         if _storage._agentKinds != rhs_storage._agentKinds {return false}
         if _storage._liveActivity != rhs_storage._liveActivity {return false}
+        if _storage._closedGroups != rhs_storage._closedGroups {return false}
+        if _storage._forgottenClosedGroupIds != rhs_storage._forgottenClosedGroupIds {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_ClosedGroup: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ClosedGroup"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}group\0\u{3}closed_unix_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._group) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.closedUnixMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._group {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if self.closedUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.closedUnixMs, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_ClosedGroup, rhs: Hammock_V1_ClosedGroup) -> Bool {
+    if lhs._group != rhs._group {return false}
+    if lhs.closedUnixMs != rhs.closedUnixMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -15789,7 +15912,7 @@ nonisolated extension Hammock_V1_UsageWindow: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ClientMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{2}\u{9}hello\0\u{1}subscribe\0\u{3}create_group\0\u{3}rename_group\0\u{3}close_group\0\u{3}create_tab\0\u{3}rename_tab\0\u{3}close_tab\0\u{3}create_pane\0\u{3}close_pane\0\u{3}attach_pane\0\u{3}detach_pane\0\u{1}input\0\u{1}resize\0\u{1}focus\0\u{3}read_pane\0\u{3}signal_pane\0\u{1}presence\0\u{3}clear_attention\0\u{3}set_layout\0\u{3}request_grant\0\u{3}respond_grant\0\u{3}move_tab\0\u{3}create_pairing\0\u{3}list_devices\0\u{3}revoke_device\0\u{1}pair\0\u{1}authenticate\0\u{3}set_remote_access\0\u{3}switch_agent\0\u{3}set_colors\0\u{3}set_group_icon\0\u{3}shutdown_daemon\0\u{3}list_audit\0\u{3}browser_navigate\0\u{3}watch_agent\0\u{3}agent_answer\0\u{3}agent_send\0\u{3}read_agent_file\0\u{3}create_invite\0\u{3}revoke_invite\0\u{3}respond_join\0\u{3}set_member\0\u{3}stop_sharing\0\u{4}\u{2}set_profile\0\u{3}join_shared\0\u{3}leave_shared\0\u{3}peer_hello\0\u{3}peer_join\0\u{3}upload_file\0\u{3}move_group\0\u{3}register_push\0\u{3}browser_call\0\u{3}browser_logs\0\u{3}simulator_call\0\u{3}merge_tab\0\u{3}break_out_pane\0\u{3}replace_pane\0\u{3}show_pairing\0\u{3}open_media\0\u{3}close_media\0\u{3}media_ack\0\u{3}browser_input\0\u{3}browser_menu_choice\0\u{3}list_sessions\0\u{3}resume_session\0\u{3}watch_log\0\u{3}read_log\0\u{3}clear_log\0\u{3}start_agent\0\u{3}list_folders\0\u{3}read_session\0\u{3}read_group_icon\0\u{3}set_group_icon_image\0\u{3}session_excerpts\0\u{3}reopen_closed\0\u{3}discover_computers\0\u{3}link_computer\0\u{3}respond_link\0\u{3}unlink_computer\0\u{3}set_computer_tint\0\u{3}create_link_invite\0\u{3}peer_link_hello\0\u{3}peer_link_reveal\0\u{3}peer_link_confirm\0\u{4}\u{2}introduce_computers\0\u{3}peer_intro_link\0\u{3}unlink_request\0\u{3}ssh_agent_call\0\u{3}set_group_folder\0\u{3}list_displays\0\u{3}screen_input\0\u{3}set_media_view\0\u{3}server_status\0\u{3}end_screen_session\0\u{3}screen_snapshot\0\u{3}save_schedule\0\u{3}delete_schedule\0\u{3}run_schedule\0\u{3}set_schedule_paused\0\u{3}skip_schedule_run\0\u{3}show_output\0\u{3}float_pane\0\u{3}hammock_key_command\0\u{3}respond_hammock_key\0\u{3}set_approval_key\0\u{3}ssh_setup\0\u{3}set_remote_networks\0\u{3}editor_push\0\u{3}editor_select\0\u{3}editor_command\0\u{3}read_editor\0\u{3}list_files\0\u{3}config_written\0\u{3}prove_app\0\u{3}read_diff\0\u{3}read_diff_file\0\u{3}diff_command\0\u{3}read_review\0\u{3}list_reviews\0\u{3}review_command\0\u{3}read_repo\0\u{3}hold_pane\0\u{3}sleep_pane\0\u{3}open_window\0\u{3}read_editor_image\0\u{3}restart_pane\0\u{3}list_dir\0\u{3}files_command\0\u{3}resolve_editor_links\0\u{3}restart_remote_access\0\u{3}set_composer_draft\0\u{3}cancel_limit_resume\0\u{4}\u{6}schedule_webhook\0\u{3}calendar_events\0\u{4}\u{13}remove_worktree\0\u{4}\u{5}pin_command\0\u{3}peer_record\0\u{3}mac_app_state\0\u{3}slack_command\0\u{3}quick_reply_command\0\u{b}set_group_agents\0\u{c}6\u{1}\u{c}`\u{1}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{2}\u{9}hello\0\u{1}subscribe\0\u{3}create_group\0\u{3}rename_group\0\u{3}close_group\0\u{3}create_tab\0\u{3}rename_tab\0\u{3}close_tab\0\u{3}create_pane\0\u{3}close_pane\0\u{3}attach_pane\0\u{3}detach_pane\0\u{1}input\0\u{1}resize\0\u{1}focus\0\u{3}read_pane\0\u{3}signal_pane\0\u{1}presence\0\u{3}clear_attention\0\u{3}set_layout\0\u{3}request_grant\0\u{3}respond_grant\0\u{3}move_tab\0\u{3}create_pairing\0\u{3}list_devices\0\u{3}revoke_device\0\u{1}pair\0\u{1}authenticate\0\u{3}set_remote_access\0\u{3}switch_agent\0\u{3}set_colors\0\u{3}set_group_icon\0\u{3}shutdown_daemon\0\u{3}list_audit\0\u{3}browser_navigate\0\u{3}watch_agent\0\u{3}agent_answer\0\u{3}agent_send\0\u{3}read_agent_file\0\u{3}create_invite\0\u{3}revoke_invite\0\u{3}respond_join\0\u{3}set_member\0\u{3}stop_sharing\0\u{4}\u{2}set_profile\0\u{3}join_shared\0\u{3}leave_shared\0\u{3}peer_hello\0\u{3}peer_join\0\u{3}upload_file\0\u{3}move_group\0\u{3}register_push\0\u{3}browser_call\0\u{3}browser_logs\0\u{3}simulator_call\0\u{3}merge_tab\0\u{3}break_out_pane\0\u{3}replace_pane\0\u{3}show_pairing\0\u{3}open_media\0\u{3}close_media\0\u{3}media_ack\0\u{3}browser_input\0\u{3}browser_menu_choice\0\u{3}list_sessions\0\u{3}resume_session\0\u{3}watch_log\0\u{3}read_log\0\u{3}clear_log\0\u{3}start_agent\0\u{3}list_folders\0\u{3}read_session\0\u{3}read_group_icon\0\u{3}set_group_icon_image\0\u{3}session_excerpts\0\u{3}reopen_closed\0\u{3}discover_computers\0\u{3}link_computer\0\u{3}respond_link\0\u{3}unlink_computer\0\u{3}set_computer_tint\0\u{3}create_link_invite\0\u{3}peer_link_hello\0\u{3}peer_link_reveal\0\u{3}peer_link_confirm\0\u{4}\u{2}introduce_computers\0\u{3}peer_intro_link\0\u{3}unlink_request\0\u{3}ssh_agent_call\0\u{3}set_group_folder\0\u{3}list_displays\0\u{3}screen_input\0\u{3}set_media_view\0\u{3}server_status\0\u{3}end_screen_session\0\u{3}screen_snapshot\0\u{3}save_schedule\0\u{3}delete_schedule\0\u{3}run_schedule\0\u{3}set_schedule_paused\0\u{3}skip_schedule_run\0\u{3}show_output\0\u{3}float_pane\0\u{3}hammock_key_command\0\u{3}respond_hammock_key\0\u{3}set_approval_key\0\u{3}ssh_setup\0\u{3}set_remote_networks\0\u{3}editor_push\0\u{3}editor_select\0\u{3}editor_command\0\u{3}read_editor\0\u{3}list_files\0\u{3}config_written\0\u{3}prove_app\0\u{3}read_diff\0\u{3}read_diff_file\0\u{3}diff_command\0\u{3}read_review\0\u{3}list_reviews\0\u{3}review_command\0\u{3}read_repo\0\u{3}hold_pane\0\u{3}sleep_pane\0\u{3}open_window\0\u{3}read_editor_image\0\u{3}restart_pane\0\u{3}list_dir\0\u{3}files_command\0\u{3}resolve_editor_links\0\u{3}restart_remote_access\0\u{3}set_composer_draft\0\u{3}cancel_limit_resume\0\u{4}\u{6}schedule_webhook\0\u{3}calendar_events\0\u{4}\u{13}remove_worktree\0\u{4}\u{5}pin_command\0\u{3}peer_record\0\u{3}mac_app_state\0\u{3}slack_command\0\u{3}quick_reply_command\0\u{3}reopen_group\0\u{b}set_group_agents\0\u{c}6\u{1}\u{c}`\u{1}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -17631,6 +17754,19 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
           self.msg = .quickReplyCommand(v)
         }
       }()
+      case 180: try {
+        var v: Hammock_V1_ReopenGroup?
+        var hadOneofValue = false
+        if let current = self.msg {
+          hadOneofValue = true
+          if case .reopenGroup(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.msg = .reopenGroup(v)
+        }
+      }()
       default: break
       }
     }
@@ -18209,6 +18345,10 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
       guard case .quickReplyCommand(let v)? = self.msg else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 179)
     }()
+    case .reopenGroup?: try {
+      guard case .reopenGroup(let v)? = self.msg else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 180)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -18615,6 +18755,41 @@ nonisolated extension Hammock_V1_ReopenClosed: SwiftProtobuf.Message, SwiftProto
   public static func ==(lhs: Hammock_V1_ReopenClosed, rhs: Hammock_V1_ReopenClosed) -> Bool {
     if lhs.computerID != rhs.computerID {return false}
     if lhs.closeID != rhs.closeID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_ReopenGroup: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReopenGroup"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}group_id\0\u{3}computer_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.groupID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.computerID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.groupID.isEmpty {
+      try visitor.visitSingularStringField(value: self.groupID, fieldNumber: 1)
+    }
+    if !self.computerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.computerID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_ReopenGroup, rhs: Hammock_V1_ReopenGroup) -> Bool {
+    if lhs.groupID != rhs.groupID {return false}
+    if lhs.computerID != rhs.computerID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

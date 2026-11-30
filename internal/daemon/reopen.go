@@ -63,9 +63,16 @@ func (d *Daemon) snapshotTab(t *pb.Tab) *closedTab {
 }
 
 // restoreGroup makes a closed tab's Group again, as it was, in its place in
-// the sidebar if that's free. Callers hold d.mu.
+// the sidebar if that's free. A closed Group remembered (closedgroups.go)
+// comes back as it remembers it, and is forgotten. Callers hold d.mu.
 func (d *Daemon) restoreGroup(was *pb.Group) *pb.Group {
-	g := &pb.Group{Id: was.Id, Name: was.Name, Icon: was.Icon, Folder: was.Folder, Order: was.Order}
+	if cg := d.closedGroups[was.Id]; cg != nil {
+		was = cg.Group
+		u := &pb.StateUpdate{}
+		d.forgetClosedGroup(was.Id, u)
+		d.publish(u)
+	}
+	g := &pb.Group{Id: was.Id, Name: was.Name, Icon: was.Icon, Folder: was.Folder, Order: was.Order, IconImage: was.IconImage}
 	taken := func(order int32) bool {
 		for _, o := range d.groups {
 			if o.Order == order {
@@ -423,6 +430,9 @@ func (d *Daemon) reopen(ct *closedTab) (*pb.Tab, error) {
 	if layout == nil || len(started) == 0 {
 		if restored {
 			d.dropQuietGroup(s.Id) // made for it, and never published
+			u := &pb.StateUpdate{}
+			d.rememberGroup(s, u) // still remembered, if it was
+			d.publish(u)
 		}
 		return nil, errors.New("none of its panes could be opened")
 	}

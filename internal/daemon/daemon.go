@@ -94,6 +94,9 @@ type Daemon struct {
 	// default-agent, as the config file says (defaultagent.go; d.defaultAgent: if installed)
 	defaultAgentSet string
 
+	// Closed Groups that can come back (closedgroups.go), by id.
+	closedGroups map[string]*pb.ClosedGroup
+
 	// focusOrder is each tab's panes in the order they were last focused
 	// (most recent last), so closing the focused one hands focus back to
 	// the one before it rather than the first in the layout. In memory only.
@@ -308,6 +311,7 @@ func (d *Daemon) restore() error {
 	// plain clean exit.
 	d.loadSchedules()
 	d.loadTriggers()
+	d.loadClosedGroups()
 	snap, err := d.store.Load()
 	if err != nil {
 		return err
@@ -746,6 +750,7 @@ func (d *Daemon) fullState() *pb.StateUpdate {
 	for _, s := range d.sched.list {
 		u.Schedules = append(u.Schedules, proto.CloneOf(s))
 	}
+	d.closedGroupsState(u) // (guests' and linked computers' filtered state leaves it out)
 	if d.agentKinds != nil {
 		u.AgentKinds = cloneKinds(d.agentKinds)
 	} else {
@@ -1104,12 +1109,17 @@ func (d *Daemon) closeGroup(id string, remember bool) error {
 			guests[m.UserId] = true
 		}
 	}
+	u := &pb.StateUpdate{DeletedGroupIds: []string{id}}
+	// Remembered, to come back as it was (closedgroups.go): its picture
+	// and browser logins are kept while it is.
+	d.rememberGroup(s, u)
 	delete(d.groups, id)
 	d.persist(d.store.DeleteGroup(id))
-	_ = os.Remove(d.storedPicture(id))
+	if d.closedGroups[id] == nil {
+		_ = os.Remove(d.storedPicture(id))
+	}
 	// Its browsers' logins and cookies go with it once it can't be reopened.
 	d.closedGroupProfile(id)
-	u := &pb.StateUpdate{DeletedGroupIds: []string{id}}
 	// A shared Group's link stops working, and those waiting on it are
 	// turned away.
 	if d.store.Setting(inviteKey(id)) != "" {
@@ -1222,25 +1232,32 @@ func (d *Daemon) paneChanged(p *pane) {
 	d.persist(d.store.PutPane(info))
 	u := &pb.StateUpdate{Panes: []*pb.Pane{info}}
 	// A Group follows its last focused terminal's folder.
+	moved := ""
 	if t := d.tabs[info.TabId]; t != nil && p.isTerminal() {
 		if g := d.groups[t.GroupId]; g != nil && (g.LastFocusedPaneId == p.id || g.Folder == "") {
-			d.noteGroupFolder(g, info.Cwd, u)
+			if d.noteGroupFolder(g, info.Cwd, u) {
+				moved = g.Id
+			}
 		}
 	}
 	d.publish(u)
+	if moved != "" {
+		d.adoptClosedGroup(moved) // a new Group cd'd into a closed one's folder
+	}
 }
 
-// noteGroupFolder records folder as where g works, adding g to u if that
-// changed it. Callers hold d.mu.
-func (d *Daemon) noteGroupFolder(g *pb.Group, folder string, u *pb.StateUpdate) {
+// noteGroupFolder records folder as where g works, adding g to u and
+// reporting true if that changed it. Callers hold d.mu.
+func (d *Daemon) noteGroupFolder(g *pb.Group, folder string, u *pb.StateUpdate) bool {
 	if folder == "" || folder == g.Folder {
-		return
+		return false
 	}
 	g.Folder = folder
 	d.persist(d.store.PutGroup(g))
 	d.files.groupMoved(g)
 	u.Groups = slices.DeleteFunc(u.Groups, func(o *pb.Group) bool { return o.Id == g.Id })
 	u.Groups = append(u.Groups, proto.CloneOf(g))
+	return true
 }
 
 // setGroupFolder sets where a Group's new tabs open (SetGroupFolder): an

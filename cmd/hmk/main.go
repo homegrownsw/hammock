@@ -43,7 +43,10 @@ Usage:
   hmk group folder GROUP [DIR]             show (or set) where a Group's new tabs open; it follows
                                             the folder you last worked in there
   hmk group move GROUP INDEX               move a Group (yours or shared with you) in the sidebar
-  hmk group rm GROUP
+  hmk group rm GROUP                       close a Group; one with a name, emoji or picture is remembered
+  hmk group closed                         list the closed Groups that can come back, newest first
+  hmk group reopen [GROUP]                 bring back a closed Group (by name, folder or id; the last
+                                            closed with none) with its tabs, or a shell in its folder
   hmk grant allow|always|deny ID           answer an agent's permission request
   hmk audit [N]                            show the last N audited agent and remote actions
   hmk key [show|pub]                       this Mac's Hammock Key: an SSH key in its Secure Enclave that
@@ -363,6 +366,7 @@ type world struct {
 	computers *pb.Computers
 	linkReqs  []*pb.LinkRequest // link requests showing a code when this connected
 	schedules []*pb.Schedule    // scheduled tasks, this computer's and linked ones'
+	closed    []*pb.ClosedGroup // Groups closed here that can come back, newest first
 }
 
 func (w *world) group(id string) *pb.Group {
@@ -381,7 +385,7 @@ func fetchWorld(ctx context.Context, c *client.Client) (*world, error) {
 	}
 	st := r.GetState()
 	w := &world{groups: st.Groups, tabs: map[string]*pb.Tab{}, panes: map[string]*pb.Pane{}, attn: st.Attention, grants: st.Grants,
-		joins: st.JoinRequests, people: map[string]*pb.Person{}, computers: st.Computers, linkReqs: st.LinkRequests, schedules: st.Schedules}
+		joins: st.JoinRequests, people: map[string]*pb.Person{}, computers: st.Computers, linkReqs: st.LinkRequests, schedules: st.Schedules, closed: st.ClosedGroups}
 	for _, p := range st.People {
 		w.people[p.UserId] = p
 	}
@@ -424,6 +428,39 @@ func (w *world) resolve(ref, kind string) (string, error) {
 		return matches[0], nil
 	}
 	return "", fmt.Errorf("%q is ambiguous: %s", ref, strings.Join(matches, ", "))
+}
+
+// closedGroupTitle is how a closed Group is shown: its emoji and name, else
+// its folder's name.
+func closedGroupTitle(g *pb.Group) string {
+	name := g.Name
+	if name == "" {
+		name = filepath.Base(g.Folder)
+	}
+	return strings.TrimSpace(g.Icon + " " + name)
+}
+
+// resolveClosed finds a closed Group by id, unique id prefix, name or
+// folder; "" is the one closed last.
+func (w *world) resolveClosed(ref string) (string, error) {
+	if len(w.closed) == 0 {
+		return "", fmt.Errorf("no closed Groups to reopen")
+	}
+	if ref == "" {
+		return w.closed[0].Group.Id, nil
+	}
+	abs, _ := filepath.Abs(ref)
+	var matches []string
+	for _, cg := range w.closed {
+		g := cg.Group
+		if g.Id == ref || strings.HasPrefix(g.Id, ref) || g.Name == ref || closedGroupTitle(g) == ref || g.Folder == abs {
+			matches = append(matches, g.Id)
+		}
+	}
+	if len(matches) == 0 {
+		return "", fmt.Errorf("no closed Group matches %q (hmk group closed lists them)", ref)
+	}
+	return matches[0], nil // the newest of those that match
 }
 
 func runCommand(args []string) error {
@@ -499,7 +536,7 @@ func runCommand(args []string) error {
 
 	case "group":
 		if len(args) < 2 {
-			return fmt.Errorf("usage: hmk group new|rename|rm")
+			return fmt.Errorf("usage: hmk group new|rename|icon|folder|move|rm|closed|reopen")
 		}
 		switch args[1] {
 		case "new":
@@ -622,6 +659,23 @@ func runCommand(args []string) error {
 			}
 			_, err = call(&pb.ClientMessage{Msg: &pb.ClientMessage_CloseGroup{CloseGroup: &pb.CloseGroup{GroupId: id}}})
 			return err
+		case "closed":
+			for _, cg := range w.closed {
+				g := cg.Group
+				fmt.Printf("%s  %s  %s\n", g.Id, closedGroupTitle(g), g.Folder)
+			}
+			return nil
+		case "reopen":
+			id, err := w.resolveClosed(strings.Join(args[2:], " "))
+			if err != nil {
+				return err
+			}
+			r, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_ReopenGroup{ReopenGroup: &pb.ReopenGroup{GroupId: id}}})
+			if err != nil {
+				return err
+			}
+			fmt.Println(client.CreatedID(r))
+			return nil
 		}
 
 	case "tab":

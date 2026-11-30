@@ -49,6 +49,8 @@ data class Workspace(
     val hostTheme: HostTheme? = null,
     val agentKinds: List<AgentKind> = emptyList(),
     val schedules: Map<String, Schedule> = emptyMap(),
+    /** Groups closed on this computer that can come back, newest first. */
+    val closedGroups: List<Hammock.ClosedGroup> = emptyList(),
     val hostName: String = "",
     val myUserID: String = "",
 ) {
@@ -554,6 +556,8 @@ class AppModel private constructor(
             u.deletedScheduleIdsList.forEach { m.remove(it) }
             w = w.copy(schedules = m)
         }
+        // Closed Groups, newest first.
+        if (u.full || u.closedGroupsCount > 0 || u.forgottenClosedGroupIdsCount > 0) w = w.copy(closedGroups = mergeClosedGroups(w.closedGroups, u))
         if (u.peopleCount > 0) w = w.copy(people = w.people + u.peopleList.associateBy { it.userId })
         if (u.hasUsage()) w = w.copy(usage = u.usage.agentsList)
         if (u.hasTheme()) w = w.copy(hostTheme = u.theme)
@@ -853,6 +857,11 @@ class AppModel private constructor(
     fun closeGroup(id: String) = scope.launch {
         if (request { setCloseGroup(Hammock.CloseGroup.newBuilder().setGroupId(id).build()) } == null) showToast("Couldn't close the Group: ${lastError ?: "unknown error"}")
     }
+    /** Reopen Group: brings closed Group [id] back as it was; [then] gets its id. */
+    fun reopenGroup(id: String, then: (String) -> Unit = {}) = scope.launch {
+        val r = request { setReopenGroup(Hammock.ReopenGroup.newBuilder().setGroupId(id).build()) }
+        if (r == null) showToast("Couldn't reopen the Group: ${lastError ?: "unknown error"}") else then(r.created.id)
+    }
     fun renameTab(id: String, name: String) = scope.launch { request { setRenameTab(Hammock.RenameTab.newBuilder().setTabId(id).setName(name).build()) } }
     fun renameGroup(id: String, name: String) = scope.launch { request { setRenameGroup(Hammock.RenameGroup.newBuilder().setGroupId(id).setName(name).build()) } }
     fun setGroupIcon(id: String, icon: String) = scope.launch { request { setSetGroupIcon(Hammock.SetGroupIcon.newBuilder().setGroupId(id).setIcon(icon).build()) } }
@@ -940,3 +949,10 @@ class AppModel private constructor(
 
 /** A message for the bottom of the screen: each one new, even in the same words as the last. */
 class Toast(val text: String)
+
+/** The closed Groups after update [u]: its upserts and forgotten ids applied, newest first. */
+internal fun mergeClosedGroups(old: List<Hammock.ClosedGroup>, u: StateUpdate): List<Hammock.ClosedGroup> {
+    val changed = u.closedGroupsList.map { it.group.id }.toSet() + u.forgottenClosedGroupIdsList
+    val kept = if (u.full) emptyList() else old.filter { it.group.id !in changed }
+    return (kept + u.closedGroupsList).sortedWith(compareByDescending<Hammock.ClosedGroup> { it.closedUnixMs }.thenBy { it.group.id })
+}

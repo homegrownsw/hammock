@@ -119,11 +119,17 @@ func (d *Daemon) startAgent(m *pb.StartAgent, creator string) (*pb.ServerMessage
 	if gid == "" {
 		gid = d.groupUsingDir(cwd)
 	}
-	made := gid == ""
 	if err := d.checkTabID(m.TabId); err != nil {
 		d.mu.Unlock()
 		return nil, err // before a Group is made for it: nothing to show
 	}
+	if gid == "" {
+		if cg := d.closedGroupInFolder(cwd); cg != nil {
+			// A closed Group's folder: it comes back for it (closedgroups.go).
+			gid = d.bringBackGroup(cg).Id
+		}
+	}
+	made := gid == ""
 	if made {
 		// No Group uses that folder: a new one for it (named after it),
 		// shown with its tab (createTab publishes both), or not at all.

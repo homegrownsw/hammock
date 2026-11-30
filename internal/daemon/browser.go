@@ -125,6 +125,9 @@ func (d *Daemon) reopenableGroups() map[string]bool {
 			ids[ct.groupID] = true
 		}
 	}
+	for id := range d.closedGroups {
+		ids[id] = true // remembered (closedgroups.go)
+	}
 	return ids
 }
 

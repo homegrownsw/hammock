@@ -220,6 +220,27 @@ struct NewGroupMenuItems: View {
     }
 }
 
+/// Reopen Group ▸: the Groups closed on this Mac that can come back, newest
+/// first (File menu, the sidebar's New Group menu).
+struct ReopenGroupMenu: View {
+    let model: AppModel
+
+    var body: some View {
+        Menu("Reopen Group") {
+            ForEach(model.closedGroups, id: \.group.id) { closed in
+                let g = closed.group
+                Button {
+                    Task { await model.reopenGroup(g.id) }
+                } label: {
+                    Text(g.icon.isEmpty ? model.title(of: closed) : g.icon + " " + model.title(of: closed))
+                    if !g.folder.isEmpty { Text((g.folder as NSString).abbreviatingWithTildeInPath) }
+                }
+            }
+        }
+        .disabled(model.closedGroups.isEmpty)
+    }
+}
+
 /// One item per simulator.
 struct SimulatorItems: View {
     /// The one a pane shows already, ticked (Show ▸ Simulator).
@@ -1166,12 +1187,12 @@ enum CloseGuard {
         confirm(model, panes: AppModel.paneIDs(of: tab), title: nil, button: "Close Tab", then: then)
     }
 
-    /// Deleting a Group: every pane in its tabs. One of several tabs always
-    /// asks, busy or not: there's no getting them back.
+    /// Closing a Group: every pane in its tabs. One of several tabs always
+    /// asks, busy or not: what runs in them stops.
     static func confirm(_ model: AppModel, group: WorkspaceGroup, then: @escaping () -> Void) {
         let ids = group.tabIds.compactMap { model.tabs[$0] }.flatMap { AppModel.paneIDs(of: $0) }
         let tabs = group.tabIds.count
-        confirm(model, panes: ids, title: "Delete “\(model.title(of: group))”?", button: "Delete Group",
+        confirm(model, panes: ids, title: "Close “\(model.title(of: group))”?", button: "Close Group",
                 always: tabs > 1 ? "Its \(tabs) tabs will be closed." : nil, then: then)
     }
 }

@@ -219,7 +219,7 @@ struct GroupHeader: View {
                 } else {
                     Button("Edit Group…", systemImage: "pencil", action: edit)
                     Divider()
-                    Button("Delete Group", systemImage: "trash", role: .destructive, action: delete)
+                    Button("Close Group", systemImage: "xmark.square", role: .destructive, action: delete)
                 }
             } label: {
                 Image(systemName: "ellipsis.circle").background(alignment: .leading) { HeaderHitArea() }

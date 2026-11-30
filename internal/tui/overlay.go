@@ -432,6 +432,9 @@ func (a *App) groupMenu(id string, x, y int) {
 		{label: "New Group", hint: "⌃B S", run: a.newGroup},
 		{label: "New Group in Directory…", run: a.openNewGroupInFolder},
 	}...)
+	if reopen := a.reopenGroupItems(); len(reopen) > 0 {
+		items = append(append(items, menuItem{sep: true}), reopen...)
+	}
 	switch {
 	case a.sharedWithMe(sp):
 		items = append(items, menuItem{sep: true}, menuItem{label: "Leave Group", danger: true, run: func() { a.leaveGroup(id) }})
@@ -684,6 +687,10 @@ func (a *App) paletteItems() []paletteItem {
 	}
 	a.computerItems(act)
 	act("reopen-closed", "Reopen Closed Tab or Pane", "⌃B T", "undo close restore", a.reopenClosed)
+	for _, cg := range a.closedGroups {
+		id, g := cg.Group.Id, cg.Group
+		act("reopen-group:"+id, "Reopen “"+truncate(closedGroupTitle(g), 40)+"”", "", "closed group reopen restore bring back "+g.Folder, func() { a.reopenGroup(id) })
+	}
 	if len(a.needsYouPanes()) > 0 {
 		act("next-needs-you", "Next Agent That Needs You", "⌃B a", "needs you waiting attention question permission jump go agent queue", func() { a.revealNeedingYou(1) })
 		act("previous-needs-you", "Previous Agent That Needs You", "⌃B A", "needs you waiting attention question permission jump go back agent queue", func() { a.revealNeedingYou(-1) })

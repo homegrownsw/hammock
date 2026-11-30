@@ -86,7 +86,7 @@ func devPairingMsg(msg *pb.ClientMessage) bool {
 // acks), so asking you each time would only teach you to say yes.
 func plainAllowed(msg *pb.ClientMessage) bool {
 	switch msg.Msg.(type) {
-	case *pb.ClientMessage_BrowserInput, *pb.ClientMessage_BrowserMenuChoice, *pb.ClientMessage_ReopenClosed,
+	case *pb.ClientMessage_BrowserInput, *pb.ClientMessage_BrowserMenuChoice, *pb.ClientMessage_ReopenClosed, *pb.ClientMessage_ReopenGroup,
 		*pb.ClientMessage_ResumeSession, *pb.ClientMessage_ReadSession, *pb.ClientMessage_ListDevices,
 		*pb.ClientMessage_DiscoverComputers, *pb.ClientMessage_SetComputerTint, *pb.ClientMessage_ListDisplays,
 		*pb.ClientMessage_MediaAck, *pb.ClientMessage_CloseMedia, *pb.ClientMessage_SetMediaView:

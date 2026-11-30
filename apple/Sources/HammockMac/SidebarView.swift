@@ -345,7 +345,7 @@ struct SidebarView: View {
                     if let c = model.computer(of: group) {
                         Button("Show Only \(c.name)") { withAnimation(.snappy(duration: 0.25)) { model.computerFilter = c.userID } }
                     }
-                    Button("Delete Group", role: .destructive) { CloseGuard.confirm(model, group: group) { Task { await model.deleteGroup(group.id) } } }
+                    Button("Close Group", role: .destructive) { CloseGuard.confirm(model, group: group) { Task { await model.deleteGroup(group.id) } } }
                         .disabled(group.offline)
                 } else if group.isRemote {
                     OpenInNewWindowButton(model: model, subject: .group(group.id))
@@ -376,7 +376,7 @@ struct SidebarView: View {
                     }
                     Button("Resume a Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
                     moveButtons(group)
-                    Button("Delete Group", role: .destructive) { CloseGuard.confirm(model, group: group) { Task { await model.deleteGroup(group.id) } } }
+                    Button("Close Group", role: .destructive) { CloseGuard.confirm(model, group: group) { Task { await model.deleteGroup(group.id) } } }
                 }
             }
     }

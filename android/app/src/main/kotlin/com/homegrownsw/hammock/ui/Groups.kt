@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -52,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -158,6 +159,21 @@ fun GroupsScreen(session: Session, model: AppModel, nav: Nav) {
     CockpitScaffold(session, model, actions = {
         // The iPhone's Edit: reorder and close tabs in place.
         if (w.groups.isNotEmpty()) TextButton(onClick = { editingOrder = !editingOrder }) { Text(if (editingOrder) "Done" else "Edit") }
+        // The Groups closed on the computer that can come back.
+        if (w.closedGroups.isNotEmpty()) Box {
+            var reopening by remember { mutableStateOf(false) }
+            IconButton(onClick = { reopening = true }, enabled = link == Link.Connected) { Icon(Icons.Outlined.History, "Reopen Group") }
+            DropdownMenu(expanded = reopening, onDismissRequest = { reopening = false }) {
+                w.closedGroups.forEach { c ->
+                    val g = c.group
+                    val name = g.name.ifEmpty { g.folder.substringAfterLast('/').ifEmpty { "Group" } }
+                    DropdownMenuItem(
+                        text = { Text(if (g.icon.isEmpty()) name else "${g.icon} $name") },
+                        onClick = { reopening = false; model.reopenGroup(g.id) },
+                    )
+                }
+            }
+        }
         IconButton(onClick = { creating = true }, enabled = link == Link.Connected) { Icon(Icons.Outlined.AddBox, "New Group") }
     }) { padding ->
         if (link == Link.Connected && w.groups.isEmpty()) {
@@ -225,11 +241,11 @@ fun GroupsScreen(session: Session, model: AppModel, nav: Nav) {
         val n = g.tabIdsCount
         if (!LocalAppLocked.current) AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete “${w.title(g)}”?") },
+            title = { Text("Close “${w.title(g)}”?") },
             text = { Text("Everything running in its tabs on your computer is stopped.") },
             confirmButton = {
                 TextButton(onClick = { model.closeGroup(g.id); deleting = null }) {
-                    Text("Delete Group and Close ${if (n == 1) "1 Tab" else "$n Tabs"}", color = ErrorColor)
+                    Text("Close Group and ${if (n == 1) "1 Tab" else "$n Tabs"}", color = ErrorColor)
                 }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
@@ -328,7 +344,7 @@ private fun GroupHeader(
                 } else {
                     DropdownMenuItem(text = { Text("Edit Group…") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { menu = false; edit() })
                     HorizontalDivider()
-                    DropdownMenuItem(text = { Text("Delete Group", color = ErrorColor) }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = ErrorColor) },
+                    DropdownMenuItem(text = { Text("Close Group", color = ErrorColor) }, leadingIcon = { Icon(Icons.Default.Close, null, tint = ErrorColor) },
                         onClick = { menu = false; delete() })
                 }
             }

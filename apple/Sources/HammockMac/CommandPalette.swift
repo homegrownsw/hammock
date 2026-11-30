@@ -179,6 +179,15 @@ struct CommandPalette: View {
                 model.selectGroup(group.id) // its tab you were last on, or the empty Group itself
             })
         }
+        for closed in model.closedGroups {
+            let g = closed.group
+            out.append(PaletteItem(id: "closed-group:" + g.id, title: "Reopen “\(model.title(of: closed))”",
+                                   subtitle: "Closed Group" + (g.folder.isEmpty ? "" : " · " + (g.folder as NSString).abbreviatingWithTildeInPath),
+                                   icon: !g.icon.isEmpty ? .emoji(g.icon) : .symbol("arrow.uturn.backward", .secondary),
+                                   keywords: "closed group reopen restore bring back " + g.folder) {
+                Task { await model.reopenGroup(g.id) }
+            })
+        }
         let focused = model.focusedPaneID ?? model.selectedTab?.focusedPaneID
         let group = model.currentGroup?.id ?? model.groups.first?.id
         let toolsOff = Set(HammockTool.allCases.filter { !$0.on })
@@ -369,7 +378,7 @@ struct CommandPalette: View {
                 }
             }
             if g.isOnLinkedComputer ? !g.offline : !g.isRemote {
-                action("delete-group", "Delete “\(name)”", "trash", .red, "group close remove") { CloseGuard.confirm(model, group: g) { Task { await model.deleteGroup(g.id) } } }
+                action("delete-group", "Close “\(name)”", "xmark.square", .red, "group delete remove") { CloseGuard.confirm(model, group: g) { Task { await model.deleteGroup(g.id) } } }
             } else if g.isRemote && !g.isOnLinkedComputer {
                 action("leave-group", "Leave “\(name)”", "rectangle.portrait.and.arrow.right", .red, "shared group exit") { Task { await model.leave(g.id) } }
             }

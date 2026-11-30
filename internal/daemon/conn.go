@@ -712,12 +712,27 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 	case *pb.ClientMessage_CreateTab:
 		d.mu.Lock()
 		defer d.mu.Unlock()
+		was := d.groups[m.CreateTab.GroupId].GetFolder()
 		t, err := d.createTab(m.CreateTab.GroupId, m.CreateTab.Name, m.CreateTab.Pane, m.CreateTab.TabId, m.CreateTab.AfterTabId)
 		if err != nil {
 			return nil, err
 		}
 		c.madeByAgent(tabPanes(t)...)
+		if g := d.groups[t.GroupId]; g != nil && g.Folder != was {
+			// A new Group opened in a closed one's folder (New Group in
+			// Folder): that one comes back in its place (closedgroups.go).
+			d.adoptClosedGroup(t.GroupId)
+		}
 		return created(t.Id), nil
+
+	case *pb.ClientMessage_ReopenGroup:
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		g, err := d.reopenGroup(m.ReopenGroup.GroupId)
+		if err != nil {
+			return nil, err
+		}
+		return created(g.Id), nil
 
 	case *pb.ClientMessage_RenameTab:
 		d.mu.Lock()

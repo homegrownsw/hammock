@@ -46,17 +46,18 @@ type App struct {
 	h       int
 	th      theme
 
-	groups    []*pb.Group
-	tabs      map[string]*pb.Tab
-	panes     map[string]*pb.Pane
-	attention []*pb.AttentionItem
-	grants    []*pb.GrantRequest
-	computers *pb.Computers           // linked computers (computers.go)
-	me        string                  // this daemon's user id
-	linkReqs  []*pb.LinkRequest       // links showing a code (computers.go)
-	linkShown map[string]bool         // link requests already put in front of you
-	linking   bool                    // this TUI asked to link a computer (computers.go)
-	schedules map[string]*pb.Schedule // scheduled tasks, here and on linked computers (schedules.go)
+	groups       []*pb.Group
+	tabs         map[string]*pb.Tab
+	panes        map[string]*pb.Pane
+	attention    []*pb.AttentionItem
+	grants       []*pb.GrantRequest
+	computers    *pb.Computers           // linked computers (computers.go)
+	me           string                  // this daemon's user id
+	linkReqs     []*pb.LinkRequest       // links showing a code (computers.go)
+	linkShown    map[string]bool         // link requests already put in front of you
+	linking      bool                    // this TUI asked to link a computer (computers.go)
+	schedules    map[string]*pb.Schedule // scheduled tasks, here and on linked computers (schedules.go)
+	closedGroups []*pb.ClosedGroup       // Groups closed here that can come back, newest first (closedgroups.go)
 
 	selTab     string
 	opened     map[string]int64    // when this TUI last showed each tab (Unix ms; not kept across runs): the palette lists recent ones first
@@ -304,6 +305,7 @@ func (a *App) apply(u *pb.StateUpdate) {
 	}
 	a.applyLinkRequests(u)
 	a.applySchedules(u)
+	a.applyClosedGroups(u)
 
 	if a.pendingTab != "" {
 		if t := a.tabs[a.pendingTab]; t != nil {
@@ -723,7 +725,7 @@ func (a *App) reopenClosed() {
 }
 
 // closeGroup closes a Group and its tabs, first asking if it has several
-// (there's no getting them back) and about unsaved edits.
+// (what runs in them stops) and about unsaved edits.
 func (a *App) closeGroup(id string) {
 	var ids []string
 	g := a.group(id)

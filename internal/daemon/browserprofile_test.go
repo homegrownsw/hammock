@@ -261,14 +261,23 @@ func TestBrowserGroupProfiles(t *testing.T) {
 		}
 	}
 
-	// Closed again, and pushed off Reopen Closed: gone for good, so its
-	// profile is dropped.
+	// Closed again, and pushed off Reopen Closed: still remembered as a
+	// closed Group (closedgroups.go), so its profile is kept.
 	closeB()
 	expectHostMsg(t, msgs, "close", "")
 	d.mu.Lock()
 	for range maxClosedTabs {
 		d.pushClosed(&closedTab{panes: map[string]*pb.Pane{"x": {}}})
 	}
+	d.mu.Unlock()
+	if !d.browserProfiles()[b] {
+		t.Fatal("a remembered closed Group's profile isn't kept")
+	}
+	// Forgotten (pushed out of the closed Groups): gone for good, so its
+	// profile is dropped.
+	d.mu.Lock()
+	d.forgetClosedGroup(b, &pb.StateUpdate{})
+	d.dropGoneProfiles()
 	d.mu.Unlock()
 	if m := expectHostMsg(t, msgs, "dropProfile", ""); m["group"] != b {
 		t.Fatalf("dropped %v, want Group b's profile (%s)", m["group"], b)
@@ -277,8 +286,9 @@ func TestBrowserGroupProfiles(t *testing.T) {
 		t.Fatal("a gone Group's profile is kept at the host's start")
 	}
 
-	// A Group nothing can bring back (no tabs to remember) drops at once.
-	empty := group("c")
+	// A Group nothing can bring back (no tabs to remember, and unnamed, so
+	// not a closed Group to remember) drops at once.
+	empty := group("")
 	d.mu.Lock()
 	err = d.closeGroup(empty, true)
 	d.mu.Unlock()

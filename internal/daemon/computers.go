@@ -1854,6 +1854,8 @@ func (d *Daemon) ownerCheck(c *conn, msg *pb.ClientMessage) (ignore bool, err er
 		return false, nil // its own record, from a computer that links out only
 	case *pb.ClientMessage_ReopenClosed:
 		return false, here(&m.ReopenClosed.ComputerId) // its newest close here
+	case *pb.ClientMessage_ReopenGroup:
+		return false, here(&m.ReopenGroup.ComputerId) // a Group closed there
 	case *pb.ClientMessage_SetComputerTint:
 		if m.SetComputerTint.UserId != d.id.me.UserId {
 			return false, errNo // this computer's own colour only
@@ -1907,6 +1909,8 @@ func msgComputer(msg *pb.ClientMessage) string {
 	switch m := msg.Msg.(type) {
 	case *pb.ClientMessage_CreateGroup:
 		return m.CreateGroup.ComputerId
+	case *pb.ClientMessage_ReopenGroup:
+		return m.ReopenGroup.ComputerId
 	case *pb.ClientMessage_StartAgent:
 		if m.StartAgent.GroupId == "" && m.StartAgent.SplitPaneId == "" {
 			return m.StartAgent.ComputerId

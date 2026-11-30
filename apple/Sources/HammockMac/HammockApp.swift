@@ -304,6 +304,7 @@ struct HammockApp: App {
                     }
                 }
                 Button("Reopen Closed Tab or Pane") { Task { await model.reopenClosed() } }.keyboardShortcut(Keys.reopenClosed)
+                ReopenGroupMenu(model: model)
             }
             CommandGroup(after: .sidebar) {
                 Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { sidebarHidden.toggle() }.keyboardShortcut(Keys.toggleSidebar)
@@ -794,6 +795,8 @@ struct ContentView: View {
                     ToolbarItem {
                         Menu {
                             NewGroupMenuItems(model: model)
+                            Divider()
+                            ReopenGroupMenu(model: model)
                         } label: { Label("New Group", systemImage: "plus") }
                             .help(newGroupHelp)
                     }

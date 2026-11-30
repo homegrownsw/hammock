@@ -205,7 +205,7 @@ class DemoDaemon(
             }
             MsgCase.CREATE_GROUP, MsgCase.CREATE_TAB, MsgCase.CREATE_PANE, MsgCase.START_AGENT, MsgCase.CLOSE_TAB, MsgCase.CLOSE_GROUP,
             MsgCase.CLOSE_PANE, MsgCase.RESUME_SESSION, MsgCase.RUN_SCHEDULE, MsgCase.SAVE_SCHEDULE, MsgCase.DELETE_SCHEDULE,
-            MsgCase.UPLOAD_FILE, MsgCase.CREATE_PAIRING, MsgCase.CREATE_INVITE, MsgCase.LINK_COMPUTER, MsgCase.REOPEN_CLOSED,
+            MsgCase.UPLOAD_FILE, MsgCase.CREATE_PAIRING, MsgCase.CREATE_INVITE, MsgCase.LINK_COMPUTER, MsgCase.REOPEN_CLOSED, MsgCase.REOPEN_GROUP,
             MsgCase.RENAME_GROUP, MsgCase.RENAME_TAB, MsgCase.SWITCH_AGENT, MsgCase.SET_GROUP_ICON_IMAGE, MsgCase.SET_GROUP_FOLDER,
             MsgCase.LEAVE_SHARED, MsgCase.RESTART_PANE,
             -> fail(msg, NEEDS_MAC)

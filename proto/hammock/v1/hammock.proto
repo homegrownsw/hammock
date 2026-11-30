@@ -376,6 +376,19 @@ message StateUpdate {
   // only (an iPhone with Hammock open starts or updates its own).
   // Set: replaces what was sent before.
   LiveActivity live_activity = 27;
+  // Groups closed here that can come back (closedgroups.go), newest
+  // first by closed_unix_ms (local clients and paired phones only).
+  // Upserts; a Group reopened or forgotten is in forgotten_closed_group_ids.
+  repeated ClosedGroup closed_groups = 28;
+  repeated string forgotten_closed_group_ids = 29;
+}
+
+// A Group closed here, remembered so it can come back: its name, emoji,
+// folder and place (group), and its picture and browser logins, kept by
+// the daemon. The newest few are kept; older ones are forgotten.
+message ClosedGroup {
+  Group group = 1;
+  int64 closed_unix_ms = 2;
 }
 
 // The Live Activity's content: the same JSON its pushes carry (the
@@ -693,6 +706,9 @@ message ClientMessage {
     // phone or app only (never an agent, a guest or another computer).
     // Replies QuickReplies.
     QuickReplyCommand quick_reply_command = 179;
+    // Brings back a closed Group this computer remembers (StateUpdate's
+    // closed_groups). Replies Created with the Group's id.
+    ReopenGroup reopen_group = 180;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -735,6 +751,11 @@ message CloseTab { string tab_id = 1; bool remember = 2; }
 // its close replied with), so Reopen Closed here follows this computer's
 // order exactly.
 message ReopenClosed { string computer_id = 1; string close_id = 2; }
+// group_id: one of closed_groups. It comes back as it was (same id: its
+// schedules, triggers and browser logins with it), with the tabs Reopen
+// Closed still keeps of it, else one shell in its folder. computer_id: a
+// linked computer's closed Group, reopened there.
+message ReopenGroup { string group_id = 1; string computer_id = 2; }
 
 message PaneSpec {
   repeated string command = 1;  // empty = user's login shell

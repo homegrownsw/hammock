@@ -470,6 +470,26 @@ struct GroupsView: View {
                     if !model.groups.isEmpty { EditButton() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    // The Groups closed on the Mac that can come back.
+                    if !model.closedGroups.isEmpty {
+                        Menu {
+                            Section("Reopen Group") {
+                                ForEach(model.closedGroups, id: \.group.id) { closed in
+                                    let g = closed.group
+                                    Button {
+                                        Task { await model.reopenGroup(g.id) }
+                                    } label: {
+                                        Text(g.icon.isEmpty ? model.title(of: closed) : g.icon + " " + model.title(of: closed))
+                                        if !g.folder.isEmpty { Text((g.folder as NSString).lastPathComponent) }
+                                    }
+                                }
+                            }
+                        } label: { Image(systemName: "clock.arrow.circlepath") }
+                            .accessibilityLabel("Reopen Group")
+                            .disabled(!model.connected)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { creatingGroup = true } label: { Image(systemName: "rectangle.stack.badge.plus") }
                         .accessibilityLabel("New Group")
                         .disabled(!model.connected)
@@ -482,10 +502,10 @@ struct GroupsView: View {
             .sheet(isPresented: $creatingGroup) {
                 GroupEditor(model: model, group: nil) { tabID in path = [tabID] }
             }
-            .confirmationDialog(deleting.map { "Delete “\(model.title(of: $0))”?" } ?? "",
+            .confirmationDialog(deleting.map { "Close “\(model.title(of: $0))”?" } ?? "",
                                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { g in
-                Button("Delete Group and Close \(g.tabIds.count == 1 ? "1 Tab" : "\(g.tabIds.count) Tabs")", role: .destructive) {
+                Button("Close Group and \(g.tabIds.count == 1 ? "1 Tab" : "\(g.tabIds.count) Tabs")", role: .destructive) {
                     Task { await model.closeGroup(g.id) }
                 }
             } message: { _ in
