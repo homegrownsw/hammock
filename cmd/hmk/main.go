@@ -440,8 +440,8 @@ func closedGroupTitle(g *pb.Group) string {
 	return strings.TrimSpace(g.Icon + " " + name)
 }
 
-// resolveClosed finds a closed Group by id, unique id prefix, name or
-// folder; "" is the one closed last.
+// resolveClosed finds a closed Group by id, unique id prefix, name, or
+// folder (its path or name); "" is the one closed last.
 func (w *world) resolveClosed(ref string) (string, error) {
 	if len(w.closed) == 0 {
 		return "", fmt.Errorf("no closed Groups to reopen")
@@ -453,14 +453,21 @@ func (w *world) resolveClosed(ref string) (string, error) {
 	var matches []string
 	for _, cg := range w.closed {
 		g := cg.Group
-		if g.Id == ref || strings.HasPrefix(g.Id, ref) || g.Name == ref || closedGroupTitle(g) == ref || g.Folder == abs {
+		if g.Id == ref {
+			return g.Id, nil
+		}
+		folderName := g.Folder != "" && filepath.Base(g.Folder) == ref
+		if strings.HasPrefix(g.Id, ref) || g.Name == ref || closedGroupTitle(g) == ref || g.Folder == abs || folderName {
 			matches = append(matches, g.Id)
 		}
 	}
-	if len(matches) == 0 {
+	switch len(matches) {
+	case 0:
 		return "", fmt.Errorf("no closed Group matches %q (hmk group closed lists them)", ref)
+	case 1:
+		return matches[0], nil
 	}
-	return matches[0], nil // the newest of those that match
+	return "", fmt.Errorf("%q is ambiguous: %s", ref, strings.Join(matches, ", "))
 }
 
 func runCommand(args []string) error {

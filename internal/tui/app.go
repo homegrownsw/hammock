@@ -634,7 +634,13 @@ func (a *App) openNewGroupInFolder() {
 		a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: filepath.Base(dir)}}}, func(r *pb.ServerMessage) {
 			id := client.CreatedID(r)
 			a.carryGroupFocus(id)
-			a.setGroupFolder(id, dir)
+			a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_SetGroupFolder{SetGroupFolder: &pb.SetGroupFolder{GroupId: id, Folder: dir}}}, func(r *pb.ServerMessage) {
+				if back := client.CreatedID(r); back != "" {
+					// A closed Group of that folder came back in its place.
+					a.carryGroupFocus(back)
+					a.selectGroup(back)
+				}
+			})
 			go func() {
 				for range 50 {
 					found := make(chan bool, 1)

@@ -729,6 +729,8 @@ message RenameGroup { string group_id = 1; string name = 2; }
 message SetGroupIcon { string group_id = 1; string icon = 2; }  // empty icon clears it
 message CloseGroup { string group_id = 1; }
 // folder: an absolute path to a directory on the Group's computer.
+// A new Group given a closed Group's folder (New Group in Directory) is
+// replaced by that one, brought back: the reply is then Created with its id.
 message SetGroupFolder { string group_id = 1; string folder = 2; }
 
 message CreateTab {

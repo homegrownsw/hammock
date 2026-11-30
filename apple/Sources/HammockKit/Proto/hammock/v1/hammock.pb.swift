@@ -3173,6 +3173,8 @@ public nonisolated struct Hammock_V1_CloseGroup: Sendable {
 }
 
 /// folder: an absolute path to a directory on the Group's computer.
+/// A new Group given a closed Group's folder (New Group in Directory) is
+/// replaced by that one, brought back: the reply is then Created with its id.
 public nonisolated struct Hammock_V1_SetGroupFolder: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for

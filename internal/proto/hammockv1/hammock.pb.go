@@ -7670,6 +7670,8 @@ func (x *CloseGroup) GetGroupId() string {
 }
 
 // folder: an absolute path to a directory on the Group's computer.
+// A new Group given a closed Group's folder (New Group in Directory) is
+// replaced by that one, brought back: the reply is then Created with its id.
 type SetGroupFolder struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`

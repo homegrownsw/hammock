@@ -99,7 +99,7 @@ hmk window open tab TAB
 
 ⌘W closes the focused pane, and with it an emptied tab. However you close a pane, tab or Group, on the Mac, in the TUI or on your phone, Hammock asks first if that would stop an agent at work. **Reopen Closed Tab or Pane** (⇧⌘T, or `hmk reopen`) brings it back, and its agent resumes its session.
 
-Close a Group you're not working on, and Hammock remembers its name, icon and folder: the last 20 you closed. **File ▸ Reopen Group** (or the sidebar's **+**, the command palette, or the clock button on your phone's Groups screen) brings one back, with its tabs if Reopen Closed still has them, else a shell in its folder. It also comes back by itself when you open its folder: start an agent there, use New Group in Directory…, or `cd` into it from a new, unnamed Group.
+Close a Group you've named or given an icon, and Hammock remembers its name, icon and folder: the last 20 you closed. **File ▸ Reopen Group** (or the sidebar's **+**, the command palette, or the clock button on your phone's Groups screen) brings one back, with its tabs if Reopen Closed still has them, else a shell in its folder. It also comes back by itself when you open its folder: start an agent there, use New Group in Directory…, or `cd` into it from a Group you've just made.
 
 ```sh
 hmk group reopen api

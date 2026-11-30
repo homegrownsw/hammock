@@ -423,14 +423,15 @@ func TestScheduledAgentRuns(t *testing.T) {
 		t.Fatalf("paused: %v", got)
 	}
 
-	// Its Group closed: the next run brings it back, named as it was.
+	// Its Group closed: the next run brings it back, as it was, with its
+	// id (a closed Group remembered: closedgroups.go).
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CloseGroup{CloseGroup: &pb.CloseGroup{GroupId: gid}}})
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_RunSchedule{RunSchedule: &pb.RunSchedule{ScheduleId: s.Id}}})
 	got = schedOf(d, s.Id)
 	d.mu.Lock()
 	g := d.groups[got.GroupId]
 	d.mu.Unlock()
-	if got.GroupId == gid || g == nil || g.Name != "Assistant" {
+	if got.GroupId != gid || g == nil || g.Name != "Assistant" {
 		t.Fatalf("group back: %v %v", got.GroupId, g)
 	}
 	// Edited while its Group is closed: the Group is kept, to come back.

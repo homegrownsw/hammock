@@ -94,8 +94,11 @@ type Daemon struct {
 	// default-agent, as the config file says (defaultagent.go; d.defaultAgent: if installed)
 	defaultAgentSet string
 
-	// Closed Groups that can come back (closedgroups.go), by id.
+	// Closed Groups that can come back (closedgroups.go), by id, and the
+	// Groups made since the daemon started (a new one can become one of
+	// them: adoptable).
 	closedGroups map[string]*pb.ClosedGroup
+	freshGroups  map[string]bool
 
 	// focusOrder is each tab's panes in the order they were last focused
 	// (most recent last), so closing the focused one hands focus back to
@@ -784,6 +787,10 @@ func (d *Daemon) createGroup(name string) *pb.Group {
 func (d *Daemon) createGroupQuiet(name string) *pb.Group {
 	s := &pb.Group{Id: newID("gp"), Name: name, Order: d.nextOrder()}
 	d.groups[s.Id] = s
+	if d.freshGroups == nil {
+		d.freshGroups = map[string]bool{}
+	}
+	d.freshGroups[s.Id] = true
 	d.persist(d.store.PutGroup(s))
 	return s
 }
@@ -791,6 +798,7 @@ func (d *Daemon) createGroupQuiet(name string) *pb.Group {
 // dropQuietGroup forgets a Group no client was told of. Callers hold d.mu.
 func (d *Daemon) dropQuietGroup(id string) {
 	delete(d.groups, id)
+	delete(d.freshGroups, id)
 	d.persist(d.store.DeleteGroup(id))
 }
 
@@ -1089,7 +1097,10 @@ func (d *Daemon) closeTab(id string) error {
 // it, so its tabs go on the Reopen Closed list, and reopening them brings
 // the Group back (last tab first, so they reopen first to last). The list
 // keeps maxClosedTabs, so a very big Group's first tabs fall off it.
-func (d *Daemon) closeGroup(id string, remember bool) error {
+// keep: closed by you (here or from another of your computers), not an
+// agent, so the Group itself is remembered as a closed Group
+// (closedgroups.go): an agent's closes never push yours out.
+func (d *Daemon) closeGroup(id string, remember, keep bool) error {
 	d.log.Info("close group", "id", id)
 	s, ok := d.groups[id]
 	if !ok {
@@ -1097,7 +1108,9 @@ func (d *Daemon) closeGroup(id string, remember bool) error {
 	}
 	if remember {
 		for _, tid := range slices.Backward(slices.Clone(s.TabIds)) {
-			d.rememberTab(tid, "")
+			if ct := d.rememberTab(tid, ""); ct != nil {
+				ct.withGroup = true
+			}
 		}
 	}
 	for _, tid := range slices.Clone(s.TabIds) {
@@ -1112,8 +1125,11 @@ func (d *Daemon) closeGroup(id string, remember bool) error {
 	u := &pb.StateUpdate{DeletedGroupIds: []string{id}}
 	// Remembered, to come back as it was (closedgroups.go): its picture
 	// and browser logins are kept while it is.
-	d.rememberGroup(s, u)
+	if keep {
+		d.rememberGroup(s, u)
+	}
 	delete(d.groups, id)
+	delete(d.freshGroups, id)
 	d.persist(d.store.DeleteGroup(id))
 	if d.closedGroups[id] == nil {
 		_ = os.Remove(d.storedPicture(id))

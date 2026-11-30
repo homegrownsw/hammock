@@ -123,10 +123,11 @@ func (d *Daemon) startAgent(m *pb.StartAgent, creator string) (*pb.ServerMessage
 		d.mu.Unlock()
 		return nil, err // before a Group is made for it: nothing to show
 	}
+	var back *pb.ClosedGroup
 	if gid == "" {
-		if cg := d.closedGroupInFolder(cwd); cg != nil {
+		if back = d.closedGroupInFolder(cwd); back != nil {
 			// A closed Group's folder: it comes back for it (closedgroups.go).
-			gid = d.bringBackGroup(cg).Id
+			gid = d.bringBackGroup(back).Id
 		}
 	}
 	made := gid == ""
@@ -140,6 +141,9 @@ func (d *Daemon) startAgent(m *pb.StartAgent, creator string) (*pb.ServerMessage
 	if err != nil {
 		if made {
 			d.dropQuietGroup(gid) // the pane couldn't start: never shown
+		}
+		if back != nil {
+			d.putBackClosedGroup(back) // closed again, still remembered
 		}
 		d.mu.Unlock()
 		return nil, err

@@ -1774,10 +1774,15 @@ public final class AppModel {
     }
 
     /// Sets where a Group's new tabs open (a folder on its computer).
-    public func setGroupFolder(_ id: String, _ folder: String) async {
-        if await run({ $0.setGroupFolder = .with { $0.groupID = id; $0.folder = folder } }) == nil {
+    /// Returns the Group it's now: a new Group given a closed Group's folder
+    /// is replaced by that one, brought back (ClosedGroups.swift).
+    @discardableResult
+    public func setGroupFolder(_ id: String, _ folder: String) async -> String {
+        guard let r = await run({ $0.setGroupFolder = .with { $0.groupID = id; $0.folder = folder } }) else {
             showToast("Couldn't change the folder: \(lastError ?? "unknown error")")
+            return id
         }
+        return r.created.id.isEmpty ? id : r.created.id
     }
 
     public func clearAttention(_ id: String) {
@@ -1885,9 +1890,11 @@ extension AppModel {
     /// place among your Groups (a folder dropped between two), else last.
     @discardableResult
     public func newGroup(inFolder folder: String, at index: Int? = nil) async -> String? {
-        guard let id = await createGroup(name: (folder as NSString).lastPathComponent) else { return nil }
-        carryFocus(to: id)
-        await setGroupFolder(id, folder)
+        guard let made = await createGroup(name: (folder as NSString).lastPathComponent) else { return nil }
+        carryFocus(to: made)
+        // A closed Group of that folder comes back in its place.
+        let id = await setGroupFolder(made, folder)
+        if id != made { carryFocus(to: id) }
         for _ in 0..<50 where !groups.contains(where: { $0.id == id }) {
             try? await Task.sleep(for: .milliseconds(40))
         }

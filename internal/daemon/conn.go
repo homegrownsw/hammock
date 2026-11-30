@@ -681,7 +681,19 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 	case *pb.ClientMessage_SetGroupFolder:
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		return nil, d.setGroupFolder(m.SetGroupFolder.GroupId, m.SetGroupFolder.Folder)
+		was := d.groups[m.SetGroupFolder.GroupId].GetFolder()
+		if err := d.setGroupFolder(m.SetGroupFolder.GroupId, m.SetGroupFolder.Folder); err != nil {
+			return nil, err
+		}
+		if g := d.groups[m.SetGroupFolder.GroupId]; g != nil && g.Folder != was {
+			// A new Group given a closed one's folder (New Group in
+			// Directory): that one comes back in its place, and the
+			// reply names it (closedgroups.go).
+			if back := d.adoptClosedGroup(g.Id); back != "" {
+				return created(back), nil
+			}
+		}
+		return nil, nil
 
 	case *pb.ClientMessage_ReadGroupIcon:
 		ic, err := d.readGroupIcon(m.ReadGroupIcon)
@@ -707,7 +719,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 	case *pb.ClientMessage_CloseGroup:
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		return nil, d.closeGroup(m.CloseGroup.GroupId, c.reopenable())
+		return nil, d.closeGroup(m.CloseGroup.GroupId, c.reopenable(), !c.isAgent())
 
 	case *pb.ClientMessage_CreateTab:
 		d.mu.Lock()

@@ -47,6 +47,8 @@ type closedTab struct {
 	by      string              // closed from that linked computer ("" here)
 	on, ref string              // a marker: closed on that linked computer, as its entry ref
 	group   *pb.Group           // its Group as it was (name, icon, folder, place): made again if it's gone since
+	// Closed with its Group (closeGroup): Reopen Group brings it back too.
+	withGroup bool
 }
 
 func (d *Daemon) snapshotTab(t *pb.Tab) *closedTab {
@@ -389,8 +391,9 @@ func neighbour(l *pb.Layout, id string) (string, pb.Split_Direction) {
 func (d *Daemon) reopen(ct *closedTab) (*pb.Tab, error) {
 	s := d.groups[ct.groupID]
 	restored := false
+	remembered := d.closedGroups[ct.groupID] // (restoreGroup forgets it)
 	if s == nil && ct.group != nil {
-		// Its Group closed with it (its last tab, or Delete Group): back too.
+		// Its Group closed with it (its last tab, or Close Group): back too.
 		s, restored = d.restoreGroup(ct.group), true
 	}
 	if s == nil {
@@ -430,9 +433,9 @@ func (d *Daemon) reopen(ct *closedTab) (*pb.Tab, error) {
 	if layout == nil || len(started) == 0 {
 		if restored {
 			d.dropQuietGroup(s.Id) // made for it, and never published
-			u := &pb.StateUpdate{}
-			d.rememberGroup(s, u) // still remembered, if it was
-			d.publish(u)
+			if remembered != nil {
+				d.putBackClosedGroup(remembered) // still remembered, as it was
+			}
 		}
 		return nil, errors.New("none of its panes could be opened")
 	}

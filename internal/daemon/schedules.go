@@ -539,10 +539,17 @@ func (d *Daemon) startRunFor(s *pb.Schedule, due time.Time, manual bool, evs []*
 // schedule's, with r under way in it). Callers hold d.mu.
 func (d *Daemon) openRunTab(s *pb.Schedule, r *pb.ScheduleRun, now time.Time, spec *pb.PaneSpec, typed string) (*pane, error) {
 	g := d.groups[s.GroupId]
+	var back *pb.ClosedGroup // closed since, and remembered (closedgroups.go)
+	if g == nil {
+		if back = d.closedGroups[s.GroupId]; back != nil {
+			g = d.bringBackGroup(back) // as it was, with its id
+		}
+	}
 	made := g == nil
 	if made {
-		// Closed since: brought back, as it was named.
+		// Closed since, and forgotten: made again, as it was named.
 		g = d.createGroupQuiet(s.GroupName)
+		delete(d.freshGroups, g.Id) // not one you made
 		g.Icon, g.Folder = s.GroupIcon, spec.Cwd
 		d.persist(d.store.PutGroup(g))
 		s.GroupId = g.Id
@@ -558,6 +565,9 @@ func (d *Daemon) openRunTab(s *pb.Schedule, r *pb.ScheduleRun, now time.Time, sp
 		if made {
 			d.dropQuietGroup(g.Id)
 			s.GroupId = ""
+		}
+		if back != nil {
+			d.putBackClosedGroup(back)
 		}
 		return nil, err
 	}

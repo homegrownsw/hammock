@@ -224,7 +224,7 @@ func TestBrowserGroupProfiles(t *testing.T) {
 	closeB := func() {
 		t.Helper()
 		d.mu.Lock()
-		err := d.closeGroup(b, true)
+		err := d.closeGroup(b, true, true)
 		d.mu.Unlock()
 		if err != nil {
 			t.Fatal(err)
@@ -290,7 +290,7 @@ func TestBrowserGroupProfiles(t *testing.T) {
 	// not a closed Group to remember) drops at once.
 	empty := group("")
 	d.mu.Lock()
-	err = d.closeGroup(empty, true)
+	err = d.closeGroup(empty, true, true)
 	d.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)

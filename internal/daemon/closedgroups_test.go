@@ -187,9 +187,15 @@ func TestNewGroupInClosedFolder(t *testing.T) {
 	}
 	closeGroupT(t, c, older) // (unnamed: not remembered)
 
-	// Named: kept as it is.
+	setFolder := func(id, folder string) string {
+		return client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SetGroupFolder{SetGroupFolder: &pb.SetGroupFolder{GroupId: id, Folder: folder}}}))
+	}
+
+	// Named (not after the folder) and given the folder: kept as it is.
 	named := newGroupT(t, c, "mine")
-	newTabT(t, c, named, "", work, "/bin/cat")
+	if got := setFolder(named, work); got != "" {
+		t.Fatalf("a named Group given the folder became %q", got)
+	}
 	d.mu.Lock()
 	back, kept = d.groups[g] != nil, d.groups[named] != nil
 	d.mu.Unlock()
@@ -197,24 +203,58 @@ func TestNewGroupInClosedFolder(t *testing.T) {
 		t.Fatalf("a named Group in the folder: closed one back %v, named kept %v; want false, true", back, kept)
 	}
 
-	// Opened in its folder.
-	fresh := newGroupT(t, c, "")
+	// New Group in Directory, as the apps do it: named after the folder,
+	// then given it. The reply names the Group that came back.
+	fresh := newGroupT(t, c, filepath.Base(work))
 	d.mu.Lock()
 	freshOrder := d.groups[fresh].Order
 	d.mu.Unlock()
-	tab := newTabT(t, c, fresh, "", work, "/bin/cat")
+	if got := setFolder(fresh, work); got != g {
+		t.Fatalf("New Group in Directory replied %q, want the closed Group %q", got, g)
+	}
 	d.mu.Lock()
 	sg, gone := d.groups[g], d.groups[fresh] == nil
-	in := d.tabs[tab].GetGroupId()
-	order, remembered := sg.GetOrder(), d.closedGroups[g] != nil
+	order, name, remembered := sg.GetOrder(), sg.GetName(), d.closedGroups[g] != nil
 	d.mu.Unlock()
-	if sg == nil || !gone || in != g || order != freshOrder || remembered {
-		t.Fatalf("opened in its folder: back %v, new one gone %v, tab in %q, order %d (want %d), still remembered %v",
-			sg != nil, gone, in, order, freshOrder, remembered)
+	if sg == nil || !gone || order != freshOrder || name != "proj" || remembered {
+		t.Fatalf("New Group in Directory: back %v (%q), new one gone %v, order %d (want %d), still remembered %v",
+			sg != nil, name, gone, order, freshOrder, remembered)
 	}
 
-	// cd'd there.
+	// Opened in its folder (a new, unnamed Group's first tab there).
 	closeGroupT(t, c, g)
+	fresh = newGroupT(t, c, "")
+	tab := newTabT(t, c, fresh, "", work, "/bin/cat")
+	d.mu.Lock()
+	in, gone := d.tabs[tab].GetGroupId(), d.groups[fresh] == nil
+	d.mu.Unlock()
+	if in != g || !gone {
+		t.Fatalf("a new Group's tab opened in its folder: tab in %q (want %q), new one gone %v", in, g, gone)
+	}
+
+	// Not a Group from before the daemon started: cd'ing there leaves it.
+	closeGroupT(t, c, g)
+	old := newGroupT(t, c, "")
+	oldTab := newTabT(t, c, old, "", elsewhere, "/bin/sh")
+	d.mu.Lock()
+	delete(d.freshGroups, old) // as after a restart
+	oldPane := d.tabs[oldTab].FocusedPaneId
+	d.mu.Unlock()
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: oldPane, Data: []byte("cd '" + work + "'\n")}}})
+	waitFor(t, "the old Group's terminal in the folder", func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.groups[old].GetFolder() == work // noted (and adoption tried) under the same lock
+	})
+	d.mu.Lock()
+	back = d.groups[g] != nil
+	d.mu.Unlock()
+	if back {
+		t.Fatal("an old unnamed Group cd'ing there was taken over")
+	}
+	closeGroupT(t, c, old)
+
+	// cd'd there.
 	fresh = newGroupT(t, c, "")
 	tab = newTabT(t, c, fresh, "", elsewhere, "/bin/sh")
 	d.mu.Lock()
@@ -230,4 +270,62 @@ func TestNewGroupInClosedFolder(t *testing.T) {
 		defer d.mu.Unlock()
 		return d.groups[g] != nil && d.groups[fresh] == nil && d.tabs[tab].GetGroupId() == g
 	})
+}
+
+// TestClosedGroupScheduledRun: a scheduled run in a closed Group brings
+// that Group back, with its id, rather than making another of it.
+func TestClosedGroupScheduledRun(t *testing.T) {
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	defer d.Shutdown()
+	c := dial(t, dir)
+	work, _ := filepath.EvalSymlinks(t.TempDir())
+	g := newGroupT(t, c, "proj")
+	closeGroupT(t, c, g)
+
+	d.mu.Lock()
+	s := &pb.Schedule{Id: "sc_test", Name: "nightly", GroupId: g, GroupName: "proj", Kind: "command"}
+	_, err := d.openRunTab(s, &pb.ScheduleRun{Id: "rn_test"}, time.Now(), &pb.PaneSpec{Command: []string{"/bin/cat"}, Cwd: work}, "")
+	sg, remembered, n := d.groups[g], d.closedGroups[g] != nil, len(d.groups)
+	d.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.GroupId != g || sg == nil || len(sg.TabIds) != 1 || remembered || n != 1 {
+		t.Fatalf("the run: schedule's Group %q (want %q), back %v, still remembered %v, %d Groups (want 1)", s.GroupId, g, sg != nil, remembered, n)
+	}
+
+	// Closed and forgotten since: made again, as it was named.
+	closeGroupT(t, c, g)
+	d.mu.Lock()
+	d.forgetClosedGroup(g, &pb.StateUpdate{})
+	_, err = d.openRunTab(s, &pb.ScheduleRun{Id: "rn_test2"}, time.Now(), &pb.PaneSpec{Command: []string{"/bin/cat"}, Cwd: work}, "")
+	made := d.groups[s.GroupId]
+	d.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.GroupId == g || made.GetName() != "proj" {
+		t.Fatalf("a forgotten Group's run: in %q (%v), want a new Group named proj", s.GroupId, made)
+	}
+}
+
+// TestAgentClosesNotRemembered: a Group an agent closes isn't remembered,
+// so an agent can't push yours out (with their pictures and logins).
+func TestAgentClosesNotRemembered(t *testing.T) {
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	defer d.Shutdown()
+	c := dial(t, dir)
+	g := newGroupT(t, c, "made by an agent")
+	d.mu.Lock()
+	err := d.closeGroup(g, false, false) // as conn.go does for an agent's CloseGroup
+	remembered := d.closedGroups[g] != nil
+	d.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remembered {
+		t.Fatal("remembered a Group an agent closed")
+	}
 }
