@@ -84,7 +84,12 @@ func parseAgentSleep(v string) time.Duration {
 
 // whyAwakeLocked is why p's agent can't be put to sleep now, or "" if it
 // can. Callers hold p.mu.
-func (p *pane) whyAwakeLocked() string {
+func (p *pane) whyAwakeLocked() string { return p.whyNotRestLocked(false) }
+
+// whyNotRestLocked is whyAwakeLocked, or with busy, the same but for what
+// its turn changes (working, waiting for you, running commands or
+// subagents): why it couldn't be put to sleep once its turn ends.
+func (p *pane) whyNotRestLocked(busy bool) string {
 	i, a := p.info, p.info.Agent
 	switch {
 	case i.Kind != pb.PaneKind_PANE_KIND_TERMINAL && i.Kind != pb.PaneKind_PANE_KIND_UNSPECIFIED:
@@ -104,6 +109,9 @@ func (p *pane) whyAwakeLocked() string {
 	}
 	if ag := agents.Get(a.Harness); ag == nil || ag.Resume == nil {
 		return "its sessions can't be resumed"
+	}
+	if busy {
+		return ""
 	}
 	switch {
 	case a.State == pb.AgentState_AGENT_STATE_NEEDS_INPUT:
@@ -161,7 +169,12 @@ func (d *Daemon) sleepIdleAgents() {
 // sleepPane puts p's agent to sleep: it ends the pane's process, keeping
 // its screen and the command that resumes its session. actor is who asked,
 // for the audit log. It runs without d.mu held.
-func (d *Daemon) sleepPane(p *pane, actor string) error {
+func (d *Daemon) sleepPane(p *pane, actor string) error { return d.endAgent(p, actor, false) }
+
+// endAgent is sleepPane, or with restart, the same as the first half of
+// restarting it (restartagent.go): the apps aren't told it's asleep, as it
+// wakes at once.
+func (d *Daemon) endAgent(p *pane, actor string, restart bool) error {
 	p.mu.Lock()
 	if why := p.whyAwakeLocked(); why != "" {
 		p.mu.Unlock()
@@ -232,6 +245,9 @@ func (d *Daemon) sleepPane(p *pane, actor string) error {
 	}
 	d.persist(d.store.DeleteRuntime(p.id))
 	d.persist(d.store.PutPane(info))
+	if restart {
+		return nil
+	}
 	d.audit(actor, "sleep", p.id, harness)
 	d.paneChangedIfLive(p)
 	d.log.Info("put an agent to sleep", "pane", p.id, "harness", harness, "by", actor)
@@ -242,6 +258,11 @@ func (d *Daemon) sleepPane(p *pane, actor string) error {
 // The channel returned closes once it's at its prompt (or wakeWait has
 // passed), nil when p wasn't asleep. It runs without d.mu held.
 func (d *Daemon) wakePane(p *pane, actor string) (<-chan struct{}, error) {
+	return d.wakeAgent(p, actor, "resumed after sleeping")
+}
+
+// wakeAgent is wakePane, with note the line under the screen it had.
+func (d *Daemon) wakeAgent(p *pane, actor, note string) (<-chan struct{}, error) {
 	p.mu.Lock()
 	if p.waking {
 		ch := p.awake
@@ -252,7 +273,7 @@ func (d *Daemon) wakePane(p *pane, actor string) (<-chan struct{}, error) {
 		p.mu.Unlock()
 		return nil, nil
 	}
-	cmd := p.wakeCmd
+	cmd, restart := p.wakeCmd, p.restarting
 	if a := p.info.Agent; cmd == "" && a != nil {
 		if ag := agents.Get(a.Harness); ag != nil && ag.Resume != nil {
 			cmd = ag.Resume(a.SessionId)
@@ -263,7 +284,7 @@ func (d *Daemon) wakePane(p *pane, actor string) (<-chan struct{}, error) {
 	ch := p.awake
 	if p.mirror != nil {
 		// Its screen, ahead of what the new process shows.
-		p.seed, p.seedNote = p.mirror.Snapshot(), "resumed after sleeping"
+		p.seed, p.seedNote = p.mirror.Snapshot(), note
 	}
 	if a := p.info.Agent; a != nil {
 		a.State, a.StateSinceUnixMs, a.Summary, a.Seen = pb.AgentState_AGENT_STATE_STARTING, time.Now().UnixMilli(), "", true
@@ -279,7 +300,7 @@ func (d *Daemon) wakePane(p *pane, actor string) (<-chan struct{}, error) {
 	d.mu.Lock()
 	d.persist(d.store.DeleteRecord(sleepRecord, p.id))
 	d.persist(d.store.DeleteRecord(sleepDraftRecord, p.id))
-	if err == nil {
+	if err == nil && !restart { // a restart has its own
 		d.audit(actor, "wake", p.id, "")
 		d.log.Info("woke a sleeping agent", "pane", p.id, "by", actor)
 	}

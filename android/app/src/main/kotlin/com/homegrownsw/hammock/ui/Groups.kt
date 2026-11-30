@@ -489,6 +489,7 @@ fun TabActions(model: AppModel, w: Workspace, g: Group, tab: Tab, close: () -> U
     if (agent != null && drive) {
         if (agent.asleep) DropdownMenuItem(text = { Text("Wake Agent") }, onClick = { close(); model.sleepPane(agent.id, wake = true) })
         else if (agent.canSleep) DropdownMenuItem(text = { Text("Put Agent to Sleep") }, onClick = { close(); model.sleepPane(agent.id) })
+        if (agent.canSleep) DropdownMenuItem(text = { Text("Restart Agent") }, onClick = { close(); model.restartAgent(agent.id) })
     }
     HorizontalDivider()
     if (canRemoveWorktree(tab, g)) DropdownMenuItem(text = { Text("Remove Worktree…", color = ErrorColor) }, onClick = { close(); closer.removeWorktree(model, w, tab) })

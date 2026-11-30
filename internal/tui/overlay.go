@@ -482,7 +482,8 @@ func (a *App) paneMenu(id string, x, y int) {
 		if p.Asleep {
 			items = append(items, menuItem{label: "Wake Agent", run: func() { a.sleepPane(id, true) }})
 		} else if canSleep(p) {
-			items = append(items, menuItem{label: "Put Agent to Sleep", run: func() { a.sleepPane(id, false) }})
+			items = append(items, menuItem{label: "Put Agent to Sleep", run: func() { a.sleepPane(id, false) }},
+				menuItem{label: "Restart Agent", run: func() { a.restartAgent(id) }})
 		}
 		items = append(items,
 			menuItem{label: "Interrupt (Esc)", run: func() { a.sendTo(id, []byte{0x1b}) }},
@@ -758,6 +759,7 @@ func (a *App) paletteItems() []paletteItem {
 			act("wake-agent", "Wake Agent", "", "sleep sleeping asleep resume agent claude", func() { a.sleepPane(f, true) })
 		} else if canSleep(p) {
 			act("sleep-agent", "Put Agent to Sleep", "", "sleep suspend idle memory ram free agent claude", func() { a.sleepPane(f, false) })
+			act("restart-agent", "Restart Agent", "", "reload relaunch resume mcp server settings agent claude codex", func() { a.restartAgent(f) })
 		}
 		if u := a.panes[f].GetAgent().GetSessionUrl(); u != "" {
 			act("copy-session-link", "Copy Session Link", "", "claude code remote control web url share agent conversation", func() { a.copyText(u) })

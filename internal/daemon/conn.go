@@ -894,6 +894,12 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		}
 		return &pb.ServerMessage{Msg: &pb.ServerMessage_Ok{Ok: &pb.Ok{}}}, nil
 
+	case *pb.ClientMessage_RestartAgent:
+		if err := d.restartAgent(c, m.RestartAgent); err != nil {
+			return nil, err
+		}
+		return &pb.ServerMessage{Msg: &pb.ServerMessage_Ok{Ok: &pb.Ok{}}}, nil
+
 	case *pb.ClientMessage_HoldPane:
 		// The person taking a pane over from agents (agentpresence.go);
 		// agents never get here (agentCheck has no case for it).

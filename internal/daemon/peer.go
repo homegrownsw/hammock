@@ -1218,6 +1218,8 @@ func msgTarget(msg *pb.ClientMessage) string {
 		return m.CancelLimitResume.PaneId
 	case *pb.ClientMessage_RestartPane:
 		return m.RestartPane.PaneId
+	case *pb.ClientMessage_RestartAgent:
+		return m.RestartAgent.PaneId
 	case *pb.ClientMessage_UploadFile:
 		return m.UploadFile.PaneId
 	case *pb.ClientMessage_ClearAttention:

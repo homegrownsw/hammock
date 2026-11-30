@@ -888,6 +888,13 @@ class AppModel private constructor(
         }
     }
 
+    /** Restarts a pane's agent at rest: a new process resumes its session in the same pane (RestartAgent). */
+    fun restartAgent(paneID: String) = scope.launch {
+        if (request { setRestartAgent(Hammock.RestartAgent.newBuilder().setPaneId(paneID).build()) } == null) {
+            showToast((lastError ?: "couldn't restart the agent").replaceFirstChar { it.uppercase() })
+        }
+    }
+
     /** Its agent, stopped at its usage limit, isn't sent "continue" when the limit resets (CancelLimitResume). */
     fun cancelLimitResume(paneID: String) = scope.launch {
         if (request { setCancelLimitResume(Hammock.CancelLimitResume.newBuilder().setPaneId(paneID).build()) } == null) {

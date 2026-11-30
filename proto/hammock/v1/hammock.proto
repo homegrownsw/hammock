@@ -710,6 +710,9 @@ message ClientMessage {
     // Brings back a closed Group this computer remembers (StateUpdate's
     // closed_groups). Replies Created with the Group's id.
     ReopenGroup reopen_group = 180;
+    // Restart the pane's agent: end its process and resume its session in
+    // the same pane (RestartAgent).
+    RestartAgent restart_agent = 181;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -1695,6 +1698,14 @@ message HoldPane { string pane_id = 1; bool held = 2; }
 message SleepPane { string pane_id = 1; bool wake = 2; }
 
 message RestartPane { string pane_id = 1; }
+
+// Restart the pane's agent: its process ends and a new one resumes its
+// session, with the options it was started with, in the same pane (as
+// putting it to sleep and waking it would). message, if any, is sent to it
+// once it's at its prompt. after_turn: when its turn ends, not now (an
+// agent restarting itself, whose turn is the one asking); otherwise only an
+// agent at rest restarts.
+message RestartAgent { string pane_id = 1; string message = 2; bool after_turn = 3; }
 
 // A pane, tab or Group shown in a window of its own (Open in New Window).
 message OpenWindow {

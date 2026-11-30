@@ -1319,6 +1319,7 @@ func (d *Daemon) pollCwds() {
 		}
 		d.detectAgents()
 		d.resumeLimitedAgents()
+		d.restartDueAgents()
 		d.keepAwake()
 		d.refreshTabNames()
 		d.refreshTabGitSoon() // (off the lock: it reads git's files)

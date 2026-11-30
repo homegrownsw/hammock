@@ -185,6 +185,11 @@ Usage:
                                             apps' Wake button, typing in it, or hmk wake); agent-sleep in
                                             the config file does it by itself
   hmk wake [PANE]                          wake a sleeping agent now
+  hmk restart [PANE] [--message TEXT]      restart a pane's agent, by default this pane's: a new process
+                                            resumes its session where it ran, to take in what it only reads
+                                            when it starts (a new MCP server, settings); --message is sent to
+                                            it once it's back. An agent restarting itself does so when its
+                                            turn ends, once until someone types in its pane
   hmk limits                               agents that stopped at their usage limit, and when each carries
                                             on (agent-resume-after-limit in the config file)
   hmk limits cancel [PANE]                 don't have a pane's agent carry on when its limit resets, by
@@ -986,6 +991,37 @@ func runCommand(args []string) error {
 			return fmt.Errorf("usage: hmk %s PANE (or run it inside a Hammock pane)", args[0])
 		}
 		_, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_SleepPane{SleepPane: &pb.SleepPane{PaneId: pid, Wake: args[0] == "wake"}}})
+		return err
+
+	case "restart":
+		rest := args[1:]
+		msg := flagValue(rest, "--message")
+		var pos []string
+		for i := 0; i < len(rest); i++ {
+			switch a := rest[i]; {
+			case a == "--message":
+				i++
+			case strings.HasPrefix(a, "--message="):
+			case strings.HasPrefix(a, "-"):
+				return fmt.Errorf("hmk restart: unknown flag %s", a)
+			default:
+				pos = append(pos, a)
+			}
+		}
+		pid := paneEnv("PANE_ID")
+		if len(pos) > 1 {
+			return errors.New("usage: hmk restart [PANE] [--message TEXT]")
+		}
+		if len(pos) == 1 {
+			var err error
+			if pid, err = w.resolve(pos[0], "pane"); err != nil {
+				return err
+			}
+		}
+		if pid == "" {
+			return errors.New("usage: hmk restart PANE [--message TEXT] (or run it inside a Hammock pane)")
+		}
+		_, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_RestartAgent{RestartAgent: &pb.RestartAgent{PaneId: pid, Message: msg}}})
 		return err
 
 	case "limits":

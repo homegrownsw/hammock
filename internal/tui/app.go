@@ -814,6 +814,14 @@ func (a *App) sleepPane(pane string, wake bool) {
 	})
 }
 
+// restartAgent restarts a pane's agent at rest: a new process resumes its
+// session in the same pane (the daemon's restartagent.go).
+func (a *App) restartAgent(pane string) {
+	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_RestartAgent{RestartAgent: &pb.RestartAgent{PaneId: pane}}}, func(*pb.ServerMessage) {
+		a.flash("Restarting the agent")
+	})
+}
+
 // cancelLimitResume: the pane's agent isn't sent "continue" when its
 // usage limit resets (the daemon's limitresume.go).
 func (a *App) cancelLimitResume(pane string) {

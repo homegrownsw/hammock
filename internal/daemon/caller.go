@@ -795,6 +795,14 @@ func (c *conn) agentCheck(msg *pb.ClientMessage) (err error) {
 		return control(m.CancelLimitResume.PaneId, "send")
 	case *pb.ClientMessage_RestartPane:
 		return control(m.RestartPane.PaneId, "send")
+	case *pb.ClientMessage_RestartAgent:
+		// Its own agent, for what it only takes in when it starts (a new
+		// MCP server), at the end of its turn: not another pane's.
+		if m.RestartAgent.PaneId != self || self == "" {
+			return errors.New("an agent can only restart itself")
+		}
+		m.RestartAgent.AfterTurn = true
+		return nil
 	case *pb.ClientMessage_BreakOutPane:
 		// Moving a pane to a tab of its own leaves it running as it was.
 		if ownGroup(d.groupOfPane(m.BreakOutPane.PaneId)) {

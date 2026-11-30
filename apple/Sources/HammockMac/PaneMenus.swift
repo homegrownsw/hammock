@@ -374,6 +374,9 @@ struct PaneMenuItems: View {
         if let p = model.panes[paneID], p.asleep || p.canSleep {
             SleepAgentButton(model: model, pane: p)
         }
+        if let p = model.panes[paneID], p.canSleep {
+            RestartAgentButton(model: model, pane: p)
+        }
         if let p = model.panes[paneID], p.canRunAgain {
             RunAgainButton(model: model, pane: p)
         }
@@ -390,6 +393,19 @@ struct SleepAgentButton: View {
     var body: some View {
         Button(pane.asleep ? "Wake Agent" : "Put Agent to Sleep") { model.sleepPane(pane.id, wake: pane.asleep) }
             .keyboardShortcut(Keys.sleepAgent)
+    }
+}
+
+/// Restart Agent: an agent at rest ends and a new process resumes its
+/// session in the same pane, for what it only reads when it starts (a new
+/// MCP server, settings): the Pane menu's command (Keys.restartAgent).
+struct RestartAgentButton: View {
+    let model: AppModel
+    let pane: Pane
+
+    var body: some View {
+        Button("Restart Agent") { model.restartAgent(pane.id) }
+            .keyboardShortcut(Keys.restartAgent)
     }
 }
 
@@ -471,6 +487,9 @@ struct TabMenuItems: View {
         // The agent the row stands for, at rest or asleep.
         if let p = model.shownAgentPane(of: tab), p.asleep || p.canSleep {
             SleepAgentButton(model: model, pane: p)
+        }
+        if let p = model.shownAgentPane(of: tab), p.canSleep {
+            RestartAgentButton(model: model, pane: p)
         }
         Menu("Merge into Tab") {
             mergeTargets(in: group, side: true)
@@ -636,6 +655,9 @@ struct PaneKindMenu<Label: View>: View {
                     Button("Interrupt (Esc)") { model.send(paneID, Data([0x1B])) }
                     if pane.asleep || pane.canSleep {
                         SleepAgentButton(model: model, pane: pane)
+                    }
+                    if pane.canSleep {
+                        RestartAgentButton(model: model, pane: pane)
                     }
                 }
             }

@@ -132,6 +132,13 @@ type pane struct {
 	wakeQueue [][]byte
 	awake     chan struct{}
 
+	// Restarting its agent (restartagent.go): one asked for at the end of
+	// its turn, waiting; whether its own agent restarted it since someone
+	// last typed in it; restarting while one is under way.
+	restartDue  *dueRestart
+	selfRestart bool
+	restarting  bool
+
 	// What its programs report of themselves (OSC 7501, programstatus.go):
 	// the records, the reports and prompts its mirror's last Write passed
 	// on, whether the shell was in front at the last poll, and the last
@@ -920,6 +927,9 @@ func (p *pane) input(c *conn, data []byte) (resized bool, err error) {
 	resized = p.setDriverLocked(c)
 	p.typedBy.noteLocked(inputSourceOf(c), time.Now())
 	p.lastIn = time.Now()
+	if c != nil && !c.isAgent() && !c.caller.isAgent() && !onlyReports(data) {
+		p.selfRestart = false // someone's here: its agent may restart itself again
+	}
 	data = append([]byte(nil), data...)
 	if p.waking {
 		// Its agent is starting: typed once it's at its prompt (wakeDone).

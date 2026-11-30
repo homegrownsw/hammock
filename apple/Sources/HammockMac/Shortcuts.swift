@@ -103,6 +103,7 @@ enum Keys {
     static var copySessionLink: KeyboardShortcut? { shortcut("copy_session_link") }
     static var dictate: KeyboardShortcut? { shortcut("dictate") }
     static var sleepAgent: KeyboardShortcut? { shortcut("sleep_agent") }
+    static var restartAgent: KeyboardShortcut? { shortcut("restart_agent") }
     static var runAgain: KeyboardShortcut? { shortcut("run_again") }
     static var cancelLimitResume: KeyboardShortcut? { shortcut("cancel_limit_resume") }
     static var splitBrowserRight: KeyboardShortcut? { shortcut("split_browser_right") }

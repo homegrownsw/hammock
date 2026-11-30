@@ -456,6 +456,13 @@ struct HammockApp: App {
                 }
                     .keyboardShortcut(Keys.sleepAgent)
                     .disabled(!(focusedPane.map { $0.asleep || $0.canSleep } ?? false))
+                // A new process resumes its session: for what it only reads
+                // when it starts (an MCP server added since, settings).
+                Button("Restart Agent") {
+                    if let p = focusedPane { model.restartAgent(p.id) }
+                }
+                    .keyboardShortcut(Keys.restartAgent)
+                    .disabled(!(focusedPane?.canSleep ?? false))
                 RunAgainButton(model: model, pane: focusedPane)
                 CancelLimitResumeButton(model: model, pane: focusedPane)
                 if HammockTool.browser.on {

@@ -416,6 +416,7 @@ struct PaneMenu: View {
                 agent.append(.button("Wake Agent", systemImage: "sun.max") { model.sleepPane(paneID, wake: true) })
             } else if pane.canSleep {
                 agent.append(.button("Put Agent to Sleep", systemImage: "moon.zzz") { model.sleepPane(paneID) })
+                agent.append(.button("Restart Agent", systemImage: "arrow.triangle.2.circlepath") { model.restartAgent(paneID) })
             }
             out.append(.section(agent).disabled(!drive))
             if let url = pane.sessionURL {

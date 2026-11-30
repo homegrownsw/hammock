@@ -96,6 +96,12 @@ Hammock can end an idle agent's process to free its memory, and keep its pane re
 
 Only an agent that has finished its turn sleeps, never one working or waiting for you. To wake it, click **Wake**, type in the pane, or run `hmk wake [PANE]`: its session resumes in a new process.
 
+## Restart an agent
+
+Some things an agent only reads when it starts, like an MCP server added since or changed settings. **Pane ▸ Restart Agent** (or `hmk restart [PANE]`) ends an agent that has finished its turn and resumes its session in a new process, in the same pane.
+
+An agent can also restart itself with the `restart_agent` tool, after adding an MCP server, say. It restarts once its turn ends, then carries on with the message it left itself. It can do that once until you next type in its pane.
+
 ## Keep your Mac awake
 
 Turn on Settings ▸ Agents ▸ **Keep this Mac awake while agents work** (`agent-keep-awake`) and your Mac won't go to sleep while any agent is working, so a long task left running finishes. Once none is (they've finished, or are waiting for you), it sleeps as usual. The display still sleeps, and closing a laptop's lid still puts it to sleep.

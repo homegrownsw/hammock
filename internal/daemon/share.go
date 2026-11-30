@@ -1010,6 +1010,8 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 		return drive(pane(m.CancelLimitResume.PaneId))
 	case *pb.ClientMessage_RestartPane:
 		return drive(pane(m.RestartPane.PaneId))
+	case *pb.ClientMessage_RestartAgent:
+		return drive(pane(m.RestartAgent.PaneId))
 	case *pb.ClientMessage_ClosePane:
 		return drive(pane(m.ClosePane.PaneId))
 	case *pb.ClientMessage_CreatePane:

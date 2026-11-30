@@ -478,6 +478,10 @@ type rerunArgs struct {
 	PaneID string `json:"pane_id" jsonschema:"a terminal pane whose command has exited"`
 }
 
+type restartAgentArgs struct {
+	Message string `json:"message,omitempty" jsonschema:"sent to you once you're back, so you carry on: what you restarted for and what to do next"`
+}
+
 func (s *mcpServer) register(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_panes",
@@ -815,6 +819,24 @@ func (s *mcpServer) register(server *mcp.Server) {
 			return nil, nil, err
 		}
 		return textResult("running again"), nil, nil
+	})
+
+	s.registerRestart(server)
+}
+
+func (s *mcpServer) registerRestart(server *mcp.Server) {
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "restart_agent",
+		Description: "Restart yourself: once this turn ends, your process ends and a new one resumes this session in the same pane, with the options you were started with. For what you only take in when you start: an MCP server added since, a new version of hmk or of yourself, changed settings or environment variables. End your turn straight after calling it. Pass message to be sent to you once you're back, saying what to do next, or you'll wait at your prompt. It waits until your background commands and subagents have finished. You can restart once until the user next types in your pane.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, a restartAgentArgs) (*mcp.CallToolResult, any, error) {
+		if s.self == "" {
+			return nil, nil, errors.New("you're not running in a Hammock pane")
+		}
+		msg := &pb.ClientMessage{Msg: &pb.ClientMessage_RestartAgent{RestartAgent: &pb.RestartAgent{PaneId: s.self, Message: a.Message, AfterTurn: true}}}
+		if _, err := s.call(ctx, msg); err != nil {
+			return nil, nil, err
+		}
+		return textResult("restarting when this turn ends: end your turn now"), nil, nil
 	})
 }
 

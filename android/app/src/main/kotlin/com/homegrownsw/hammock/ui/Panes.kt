@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.PushPin
@@ -319,6 +320,8 @@ fun PaneMenuItems(
             onClick = { close(); model.sleepPane(pane.id, wake = true) })
         else if (pane.canSleep) DropdownMenuItem(text = { Text("Put Agent to Sleep") }, leadingIcon = { Icon(Icons.Outlined.Bedtime, null) },
             onClick = { close(); model.sleepPane(pane.id) })
+        if (pane.canSleep) DropdownMenuItem(text = { Text("Restart Agent") }, leadingIcon = { Icon(Icons.Outlined.RestartAlt, null) },
+            onClick = { close(); model.restartAgent(pane.id) })
     }
     pane.sessionURL?.let { url ->
         DropdownMenuItem(text = { Text("Copy Session Link") }, leadingIcon = { Icon(Icons.Default.Link, null) }, onClick = {

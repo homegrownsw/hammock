@@ -2409,6 +2409,19 @@ extension AppModel {
         }
     }
 
+    /// Restarts a pane's agent at rest: the daemon ends its process and a
+    /// new one resumes its session in the same pane, with the options it
+    /// was started with (RestartAgent). Why it can't shows as a toast.
+    public func restartAgent(_ paneID: String) {
+        Task {
+            guard await run({ $0.restartAgent = .with { $0.paneID = paneID } }) != nil else {
+                let why = lastError ?? "couldn't restart the agent"
+                showToast(why.prefix(1).uppercased() + why.dropFirst())
+                return
+            }
+        }
+    }
+
     /// Its agent, stopped at its usage limit, isn't sent "continue" when the
     /// limit resets (CancelLimitResume): the person carries on themselves.
     public func cancelLimitResume(_ paneID: String) {

@@ -91,6 +91,7 @@ struct TabActions: View {
                 out.append(.button("Wake Agent", systemImage: "sun.max") { model.sleepPane(p.id, wake: true) })
             } else {
                 out.append(.button("Put Agent to Sleep", systemImage: "moon.zzz") { model.sleepPane(p.id) })
+                out.append(.button("Restart Agent", systemImage: "arrow.triangle.2.circlepath") { model.restartAgent(p.id) })
             }
         }
         out.append(.divider)
