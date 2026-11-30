@@ -518,6 +518,9 @@ struct SidebarView: View {
         // takes keyboard focus; clicks still select.
         .background(SidebarRefusesFocus(scroller: scroller))
         // Focused: the Group's banner over its tabs, in place of its header.
+        // The tabs scroll under it and stop at its edge, as under the bottom
+        // bar (not showing through below it).
+        .scrollEdgeEffectStyle(focused != nil ? .hard : nil, for: .top)
         .safeAreaBar(edge: .top, spacing: 0) {
             if let focused {
                 FocusBanner(model: model, group: focused)
