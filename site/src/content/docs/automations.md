@@ -13,7 +13,7 @@ Claude Code by default, or any agent with a tick in the Schedules column of [Sup
 
 ## Making one in the app
 
-Choose File ▸ New Automation… (⌥⇧⌘N), or right-click a tab in the sidebar and choose **Automate This…** to start from what it's doing. It opens in the Automations window, where you edit it in place, then **Save** (⌘S) or **Cancel**. Under its name are the **Group** where its tabs open, what it runs, where each run goes ([a new tab, or a session it continues](#continuing-a-session)), and the **folder** it runs in. Then:
+Choose File ▸ New Automation… (⌥⇧⌘N), or right-click a tab in the sidebar and choose **Automate This…** (on an agent's tab, **Automate ▸ New Automation…**) to start from what it's doing. It opens in the Automations window, where you edit it in place, then **Save** (⌘S) or **Cancel**. Under its name are the **Group** where its tabs open, what it runs, where each run goes ([a new tab, or a session it continues](#continuing-a-session)), and the **folder** it runs in. Then:
 
 - **When:** its times and triggers. **Add Trigger** adds one: **Schedule…** (days and a time, or a cron line) and **Once…** (a date and time) are under Time and Place. Triggers alike but for what they watch (repositories, calendars, apps, drives, displays, Wi-Fi networks, places) share a row: click the token (**16 repositories**) to add or remove one. **At most once every** sets the [cooldown](#triggers).
 - **Only If:** [conditions](#only-if) a run must meet.
@@ -34,7 +34,7 @@ A run that asks you something goes to Needs You, like any agent.
 Instead of a new tab and session each run, an agent's runs can carry on one conversation, so the agent remembers what earlier runs did. Choose it in the pop-up after the agent:
 
 - **Continue this automation's session:** the first run starts a session, and each run after goes into it. It follows its tab to a new session if you `/clear` there.
-- **Continue a Session…:** pick a tab whose agent is open, or a recent session. Right-click a tab and choose **Send Automation Runs to This Tab's Agent…** to start from it.
+- **Continue a Session…:** pick a tab whose agent is open, or a recent session. Right-click a tab and choose **Automate ▸ Send Runs to This Tab's Agent…** to start from it.
 
 Only agents that can resume a session offer these. Each run's prompt is typed into the session's tab, after a line saying which automation sent it. It waits while the agent is working or asking you, or while something's typed in its message box, which it never clears; **Give up after** limits the wait. If the tab's been closed, the session is resumed in a new tab of the automation's Group with the automation's own permissions. A session already open on one of your linked computers isn't opened again here: the run fails and says where it is. A run's turn ends when the agent next finishes, and your tab is marked like any finished agent's.
 

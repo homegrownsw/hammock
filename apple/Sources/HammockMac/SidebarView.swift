@@ -335,12 +335,15 @@ struct SidebarView: View {
                         .disabled(group.offline)
                     OpenInNewWindowButton(model: model, subject: .group(group.id))
                     Divider()
-                    Button("New Tab") { Task { await model.createTab(in: group.id) } }
-                        .disabled(group.offline)
-                    NewAgentTabItems(model: model, groupID: group.id, shortcuts: false)
-                        .disabled(!group.canAddTabs)
-                    Button("Resume a Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
-                        .disabled(group.offline)
+                    Menu("New Tab") {
+                        Button("Terminal Tab") { Task { await model.createTab(in: group.id) } }
+                            .disabled(group.offline)
+                        NewAgentTabItems(model: model, groupID: group.id, short: true, shortcuts: false)
+                            .disabled(!group.canAddTabs)
+                        Divider()
+                        Button("Resume a Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
+                            .disabled(group.offline)
+                    }
                     moveButtons(group)
                     if let c = model.computer(of: group) {
                         Button("Show Only \(c.name)") { withAnimation(.snappy(duration: 0.25)) { model.computerFilter = c.userID } }
@@ -350,10 +353,12 @@ struct SidebarView: View {
                 } else if group.isRemote {
                     OpenInNewWindowButton(model: model, subject: .group(group.id))
                     Divider()
-                    Button("New Tab") { Task { await model.createTab(in: group.id) } }
-                        .disabled(!group.canDrive || group.offline)
-                    NewAgentTabItems(model: model, groupID: group.id, shortcuts: false)
-                        .disabled(!group.canAddTabs)
+                    Menu("New Tab") {
+                        Button("Terminal Tab") { Task { await model.createTab(in: group.id) } }
+                            .disabled(!group.canDrive || group.offline)
+                        NewAgentTabItems(model: model, groupID: group.id, short: true, shortcuts: false)
+                            .disabled(!group.canAddTabs)
+                    }
                     moveButtons(group)
                     Button("Leave Group", role: .destructive) { Task { await model.leave(group.id) } }
                 } else {
@@ -366,15 +371,14 @@ struct SidebarView: View {
                         .keyboardShortcut(Keys.revealGroupInFinder)
                     OpenInNewWindowButton(model: model, subject: .group(group.id))
                     Divider()
-                    Button("New Tab") { Task { await model.createTab(in: group.id) } }
-                    NewAgentTabItems(model: model, groupID: group.id, shortcuts: false)
-                    if HammockTool.log.on {
-                        Button("New Log Tab…") { LogUI.shared.request = LogRequest(groupID: group.id) }
+                    Menu("New Tab") {
+                        NewTabMenuItems(model: model, groupID: group.id)
+                        Divider()
+                        Button("Resume a Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
                     }
                     if HammockTool.schedules.on {
                         Button("New Automation…") { ScheduleUI.shared.new(model, groupID: group.id) }
                     }
-                    Button("Resume a Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
                     moveButtons(group)
                     Button("Close Group", role: .destructive) { CloseGuard.confirm(model, group: group) { Task { await model.deleteGroup(group.id) } } }
                 }
@@ -418,10 +422,12 @@ struct SidebarView: View {
         Divider()
         FocusButton(model: model, group: group)
         GroupCollapseButtons(model: model, group: group)
-        Button("Move Up") { withAnimation(.snappy(duration: 0.25)) { model.moveGroup(group.id, to: i - 1) } }
-            .disabled(i == 0)
-        Button("Move Down") { withAnimation(.snappy(duration: 0.25)) { model.moveGroup(group.id, to: i + 1) } }
-            .disabled(i >= model.groups.count - 1)
+        Menu("Move Group") {
+            Button("Up") { withAnimation(.snappy(duration: 0.25)) { model.moveGroup(group.id, to: i - 1) } }
+                .disabled(i == 0)
+            Button("Down") { withAnimation(.snappy(duration: 0.25)) { model.moveGroup(group.id, to: i + 1) } }
+                .disabled(i >= model.groups.count - 1)
+        }
         Divider()
     }
 

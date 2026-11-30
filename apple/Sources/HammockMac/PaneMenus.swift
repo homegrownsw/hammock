@@ -450,46 +450,36 @@ struct TabMenuItems: View {
         return model.groups.filter { $0.id != tab.groupID && !$0.isRemote }
     }
 
+    /// The agent the row stands for, at rest or asleep.
+    private var agent: Pane? { model.shownAgentPane(of: tab) }
+
     var body: some View {
+        // The tab itself: its name, where it lives.
         Button("Rename Tab…") { TabSheets.shared.rename(tab) }
-        Button("Move Tab Up") { model.moveTab(tab.id, by: -1) }
-            .keyboardShortcut(Keys.moveTabUp)
-            .disabled(model.tabMoveIndex(tab.id, by: -1) == nil)
-        Button("Move Tab Down") { model.moveTab(tab.id, by: 1) }
-            .keyboardShortcut(Keys.moveTabDown)
-            .disabled(model.tabMoveIndex(tab.id, by: 1) == nil)
-        if group?.isRemote != true {
-            Menu("Move to Group") {
-                ForEach(otherGroups) { g in
-                    Button { model.moveTab(tab.id, to: g.id, index: g.tabIds.count) } label: {
-                        // Its emoji, picture or the default, as in the sidebar.
-                        Label { Text(model.title(of: g)) } icon: { model.groupMenuIcon(g) }
+        Menu("Move Tab") {
+            Button("Up") { model.moveTab(tab.id, by: -1) }
+                .keyboardShortcut(Keys.moveTabUp)
+                .disabled(model.tabMoveIndex(tab.id, by: -1) == nil)
+            Button("Down") { model.moveTab(tab.id, by: 1) }
+                .keyboardShortcut(Keys.moveTabDown)
+                .disabled(model.tabMoveIndex(tab.id, by: 1) == nil)
+            if group?.isRemote != true {
+                Divider()
+                Section("To Group") {
+                    ForEach(otherGroups) { g in
+                        Button { model.moveTab(tab.id, to: g.id, index: g.tabIds.count) } label: {
+                            // Its emoji, picture or the default, as in the sidebar.
+                            Label { Text(model.title(of: g)) } icon: { model.groupMenuIcon(g) }
+                        }
                     }
-                }
-                if !otherGroups.isEmpty { Divider() }
-                Button("New Group") {
-                    Task {
-                        guard let g = await model.createGroup(name: "") else { return }
-                        model.moveTab(tab.id, to: g, index: 0)
+                    Button("New Group") {
+                        Task {
+                            guard let g = await model.createGroup(name: "") else { return }
+                            model.moveTab(tab.id, to: g, index: 0)
+                        }
                     }
                 }
             }
-        }
-        if ScheduleUI.canSchedule(model, tab) {
-            Button("Automate This…") { ScheduleUI.shared.scheduleThis(model, tab) }
-        }
-        if ScheduleUI.canSendRuns(model, tab) {
-            Button("Send Automation Runs to This Tab’s Agent…") { ScheduleUI.shared.sendRunsHere(model, tab) }
-        }
-        if let p = linkedPane {
-            Button("Copy Session Link") { SessionLink.copy(model, p) }
-        }
-        // The agent the row stands for, at rest or asleep.
-        if let p = model.shownAgentPane(of: tab), p.asleep || p.canSleep {
-            SleepAgentButton(model: model, pane: p)
-        }
-        if let p = model.shownAgentPane(of: tab), p.canSleep {
-            RestartAgentButton(model: model, pane: p)
         }
         Menu("Merge into Tab") {
             mergeTargets(in: group, side: true)
@@ -498,11 +488,36 @@ struct TabMenuItems: View {
         }
         .disabled((group?.tabIds.count ?? 0) < 2 && otherGroups.isEmpty)
         OpenInNewWindowButton(model: model, subject: .tab(tab.id))
+
+        // What runs in it: its agent, and automating it.
+        if hasAgentSection { Divider() }
+        if let p = agent, p.asleep || p.canSleep {
+            SleepAgentButton(model: model, pane: p)
+        }
+        if let p = agent, p.canSleep {
+            RestartAgentButton(model: model, pane: p)
+        }
+        if let p = linkedPane {
+            Button("Copy Session Link") { SessionLink.copy(model, p) }
+        }
+        if ScheduleUI.canSendRuns(model, tab) {
+            Menu("Automate") {
+                Button("New Automation…") { ScheduleUI.shared.scheduleThis(model, tab) }
+                Button("Send Runs to This Tab’s Agent…") { ScheduleUI.shared.sendRunsHere(model, tab) }
+            }
+        } else if ScheduleUI.canSchedule(model, tab) {
+            Button("Automate This…") { ScheduleUI.shared.scheduleThis(model, tab) }
+        }
+
         Divider()
         if model.canRemoveWorktree(tab) {
             Button("Remove Worktree…", role: .destructive) { WorktreeUI.remove(model, tab) }
         }
         Button("Close Tab", role: .destructive) { CloseGuard.confirm(model, tab: tab) { Task { await model.closeTab(tab.id) } } }
+    }
+
+    private var hasAgentSection: Bool {
+        (agent.map { $0.asleep || $0.canSleep } ?? false) || linkedPane != nil || ScheduleUI.canSchedule(model, tab)
     }
 
     /// The tab's agent with a session link: its focused pane's, else the first.
