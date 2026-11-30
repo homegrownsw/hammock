@@ -1442,8 +1442,8 @@ public final class AppModel {
         return MediaStream(connection: conn, paneID: paneID, maxPixels: maxPixels, maxFPS: maxFPS, inBand: shared)
     }
 
-    /// Simulator panes waiting on their XCTest runner (rotations and pinches:
-    /// the first one on a device starts it, which takes a while).
+    /// Simulator panes waiting on their XCTest runner (rotations: the first
+    /// one on a device starts it, which takes a while).
     public private(set) var simulatorsBusy: Set<String> = []
 
     /// Rotates a simulator: "left" or "right" (a quarter turn), or an orientation.
@@ -1459,11 +1459,6 @@ public final class AppModel {
     /// Opens a closed (or half-open) foldable, or closes an open one.
     public func toggleFold(_ paneID: String) {
         foldSimulator(paneID, (panes[paneID]?.deviceHinge ?? 0) > 120 ? "closed" : "open")
-    }
-
-    /// Two fingers on a simulator's screen (points, ms), e.g. a pinch.
-    public func simulatorGesture(_ paneID: String, paths: [[(x: Double, y: Double, t: Double)]]) {
-        runnerCall(paneID, "gesture", ["paths": paths.map { $0.map { ["x": $0.x, "y": $0.y, "t": $0.t] } }])
     }
 
     private func runnerCall(_ paneID: String, _ op: String, _ args: [String: Any]) {

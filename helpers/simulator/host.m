@@ -68,6 +68,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include <dlfcn.h>
+#include <xpc/xpc.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -175,6 +176,13 @@ static BOOL isTV(id dev) { return [[[dev valueForKey:@"deviceType"] valueForKey:
 // Where its touches go: 0 for the usual touch screen, else a screen's own
 // (SimulatorKit: 0x40000000 | screenID; a foldable's inner screen needs it).
 @property uint32_t touchTarget;
+// Touches through the device's own digitizer service (dtuhidd, as Xcode 27's
+// DeviceHub sends them): nil until the first, or after it failed.
+@property(strong) xpc_connection_t digitizer;
+// Two fingers' paths without the digitizer service (x, y as shown, t ms),
+// for the runner to play when they lift.
+@property(strong) NSArray<NSMutableArray *> *fingers;
+@property double fingersStart;
 // The shown screen's SimScreenProperties.screenID: the display gestures on a
 // foldable's inner screen go to, through the runner.
 @property uint32_t screenID;
@@ -651,6 +659,9 @@ static double lit(id screen) {
   p.hid = ((id(*)(id, SEL, id, NSError **))objc_msgSend)([objc_getClass("_TtC12SimulatorKit24SimDeviceLegacyHIDClient") alloc],
                                                          NSSelectorFromString(@"initWithDevice:error:"), dev, &err);
   if (!p.hid) fprintf(stderr, "simulator-host: no HID for %s: %s\n", p.udid.UTF8String, err.description.UTF8String);
+  // Now, not on the first touch: while dtuhidd starts using it, the first
+  // input it's sent can be lost.
+  [self digitizerFor:p];
   // A foldable's hinge, until it's set: as its lit screen says.
   if (p.foldable && !self.hinges[p.udid]) self.hinges[p.udid] = @([self isInner:screen of:dev] ? 180 : 0);
   [self attach:p screen:screen];
@@ -756,6 +767,8 @@ static double lit(id screen) {
   [self forgetScreen:p];
   p.screen = nil;
   p.hid = nil;
+  if (p.digitizer) xpc_connection_cancel(p.digitizer);
+  p.digitizer = nil;
   p.context.layer = nil;
   [self.panes removeObjectForKey:p.pid];
   for (Pane *other in self.panes.allValues) {
@@ -793,6 +806,8 @@ static double lit(id screen) {
 // The first touch that failed is lost; the next one goes through.
 - (void)reconnectInput:(Pane *)p {
   p.hid = nil;
+  if (p.digitizer) xpc_connection_cancel(p.digitizer);  // the old boot's
+  p.digitizer = nil;
   if (self.panes[p.pid] != p || !p.device || !booted(p.device)) return;
   NSError *err = nil;
   p.hid = ((id(*)(id, SEL, id, NSError **))objc_msgSend)([objc_getClass("_TtC12SimulatorKit24SimDeviceLegacyHIDClient") alloc],
@@ -844,12 +859,123 @@ static CGPoint unturn(CGPoint q, int turn) {
   }
 }
 
-// One finger. (A second point builds a two-finger message, but the legacy
-// HID client's devices ignore it: pinches go through the runner.)
-- (void)touch:(Pane *)p phase:(NSString *)phase x:(double)x y:(double)y {
+// The device's digitizer service: dtuhidd in the device, reached by XPC from
+// the host (the sim2host calls are libxpc's, private). DeviceHub's route on
+// Xcode 27, which takes two fingers; CoreSimulator 1155+ may ignore legacy
+// Indigo touches for a whole boot. Nil when the device doesn't offer it.
+static NSString *const kDigitizerService = @"com.apple.coredevice.feature.remote.hid.digitizer";
+- (xpc_connection_t)digitizerFor:(Pane *)p {
+  // Not an Apple TV (no touch screen; its remote is Indigo's), nor a
+  // foldable: dtuhidd drops its connection (Indigo takes its touches, and
+  // the runner its pinches).
+  if (p.digitizer || !p.device || isTV(p.device) || p.foldable) return p.digitizer;
+  typedef xpc_object_t (*EndpointFn)(mach_port_t, uint64_t, uint64_t);
+  typedef void (*EnableFn)(xpc_connection_t);
+  static EndpointFn endpointFor;
+  static EnableFn sim2host;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    endpointFor = (EndpointFn)dlsym(RTLD_DEFAULT, "xpc_endpoint_create_mach_port_4sim");
+    sim2host = (EnableFn)dlsym(RTLD_DEFAULT, "xpc_connection_enable_sim2host_4sim");
+  });
+  if (!endpointFor || !sim2host || ![p.device respondsToSelector:NSSelectorFromString(@"lookup:error:")]) return nil;
+  NSError *err = nil;
+  mach_port_t port = ((mach_port_t(*)(id, SEL, NSString *, NSError **))objc_msgSend)(p.device, NSSelectorFromString(@"lookup:error:"), kDigitizerService, &err);
+  if (port == MACH_PORT_NULL) return nil;
+  xpc_object_t endpoint = endpointFor(port, 0, 0);
+  if (!endpoint) return nil;
+  xpc_connection_t c = xpc_connection_create_from_endpoint((xpc_endpoint_t)endpoint);
+  if (!c) return nil;
+  sim2host(c);  // else dtuhidd sees the connection but none of its messages
+  __weak Pane *wp = p;
+  xpc_connection_set_event_handler(c, ^(xpc_object_t e) {
+    if (xpc_get_type(e) != XPC_TYPE_ERROR) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      Pane *p = wp;
+      if (p.digitizer != c) return;
+      fprintf(stderr, "simulator-host: %s: the digitizer service went away\n", p.udid.UTF8String);
+      p.digitizer = nil;  // the next touch tries again, or Indigo
+    });
+  });
+  xpc_connection_set_target_queue(c, dispatch_get_main_queue());
+  xpc_connection_resume(c);
+  fprintf(stderr, "simulator-host: %s: touches through the digitizer service\n", p.udid.UTF8String);
+  p.digitizer = c;
+  return c;
+}
+
+// One message to the digitizer service: NO if the device hasn't one.
+- (BOOL)digitizer:(Pane *)p send:(const char *)type payload:(xpc_object_t)payload {
+  xpc_connection_t c = [self digitizerFor:p];
+  if (!c) return NO;
+  xpc_object_t msg = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_string(msg, "messageType", type);
+  xpc_dictionary_set_bool(msg, "isBarrier", false);
+  xpc_dictionary_set_string(msg, "featureIdentifier", kDigitizerService.UTF8String);
+  xpc_dictionary_set_value(msg, "payload", payload);
+  xpc_connection_send_message(c, msg);
+  return YES;
+}
+
+// A keyboard key, down (1) or up (2), through the digitizer service.
+- (BOOL)digitizer:(Pane *)p key:(uint32_t)usage state:(uint64_t)state {
+  if (![self digitizerFor:p]) return NO;
+  xpc_object_t d = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_uint64(d, "usageCode", usage);
+  xpc_dictionary_set_uint64(d, "state", state);
+  return [self digitizer:p send:"IndigoKeyboardButtonEvent" payload:d];
+}
+
+static xpc_object_t digitizerPoint(CGPoint q) {
+  xpc_object_t d = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_double(d, "x", q.x);
+  xpc_dictionary_set_double(d, "y", q.y);
+  return d;
+}
+
+// One finger, or two (x2, y2: a pinch, live). Through the digitizer service
+// when the device has it, else as SimulatorKit's own view sends them
+// (Indigo; a foldable's inner screen always, as it needs its own target).
+- (void)touch:(Pane *)p phase:(NSString *)phase x:(double)x y:(double)y second:(NSDictionary *)m {
   if (p.device && isTV(p.device)) return;  // no touch screen
   NSEventType t = [phase isEqualToString:@"down"] ? NSEventTypeLeftMouseDown : [phase isEqualToString:@"up"] ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDragged;
-  CGPoint pt = unturn(CGPointMake(fmin(fmax(x, 0), 1), fmin(fmax(y, 0), 1)), [self rotationOf:p]);
+  int turn = [self rotationOf:p];
+  CGPoint pt = unturn(CGPointMake(fmin(fmax(x, 0), 1), fmin(fmax(y, 0), 1)), turn);
+  CGPoint pt2 = CGPointZero, *second = NULL;
+  if (m[@"x2"]) {
+    pt2 = unturn(CGPointMake(fmin(fmax([m[@"x2"] doubleValue], 0), 1), fmin(fmax([m[@"y2"] doubleValue], 0), 1)), turn);
+    second = &pt2;
+  }
+  if ([self digitizerFor:p]) {
+    xpc_object_t payload = xpc_dictionary_create(NULL, NULL, 0);
+    xpc_dictionary_set_value(payload, "pointOne", digitizerPoint(pt));
+    if (second) xpc_dictionary_set_value(payload, "pointTwo", digitizerPoint(pt2));
+    xpc_dictionary_set_uint64(payload, "eventType", t == NSEventTypeLeftMouseDown ? 0 : t == NSEventTypeLeftMouseUp ? 2 : 1);
+    xpc_dictionary_set_uint64(payload, "edge", 0);
+    xpc_dictionary_set_uint64(payload, "target", 0);
+    [self digitizer:p send:"IndigoDigitizerEvent" payload:payload];
+    return;
+  }
+  if (second) {
+    // Indigo's two-finger message is ignored: the fingers' paths are kept
+    // and played by the runner once they lift.
+    double now = CACurrentMediaTime() * 1000;
+    if (t == NSEventTypeLeftMouseDown || !p.fingers) {
+      p.fingers = @[ [NSMutableArray array], [NSMutableArray array] ];
+      p.fingersStart = now;
+    }
+    double ms = now - p.fingersStart;
+    [p.fingers[0] addObject:@{@"x" : @(fmin(fmax(x, 0), 1)), @"y" : @(fmin(fmax(y, 0), 1)), @"t" : @(ms)}];
+    [p.fingers[1] addObject:@{@"x" : @(fmin(fmax([m[@"x2"] doubleValue], 0), 1)), @"y" : @(fmin(fmax([m[@"y2"] doubleValue], 0), 1)), @"t" : @(ms)}];
+    if (t == NSEventTypeLeftMouseUp) {
+      NSArray *paths = p.fingers;
+      p.fingers = nil;
+      [self runner:p.udid command:[self gesture:p paths:paths] done:^(NSString *e) {
+        if (e) fprintf(stderr, "simulator-host: gesture: %s\n", e.UTF8String);
+      }];
+    }
+    return;
+  }
   [self sendHID:p message:indigoMouse(&pt, NULL, p.touchTarget ?: kTouchScreen, t, 0, 1.0, 1.0)];
 }
 
@@ -860,6 +986,21 @@ static CGPoint unturn(CGPoint q, int turn) {
   // An Apple TV has none of these: the iPhone's Home message crashes its
   // backboardd. Its buttons are the remote's (below).
   if (!src || (p.device && isTV(p.device))) return;
+  // The digitizer service takes them as consumer-page usages: Home is Menu,
+  // Lock and the side button Power, Siri Voice Command.
+  NSNumber *usage = @{@"home" : @0x40, @"lock" : @0x30, @"side" : @0x30, @"siri" : @0xCF}[name];
+  if (usage && [self digitizerFor:p]) {
+    for (NSNumber *state in @[ @1, @2 ]) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, state.intValue == 1 ? 0 : NSEC_PER_SEC / 20), dispatch_get_main_queue(), ^{
+        xpc_object_t d = xpc_dictionary_create(NULL, NULL, 0);
+        xpc_dictionary_set_uint64(d, "usagePage", 0x0C);  // consumer
+        xpc_dictionary_set_uint64(d, "usageCode", usage.unsignedIntValue);
+        xpc_dictionary_set_uint64(d, "state", state.unsignedIntValue);
+        [self digitizer:p send:"IndigoButtonEvent" payload:d];
+      });
+    }
+    return;
+  }
   [self sendHID:p message:indigoButton(src.unsignedIntValue, kDown, kHardware)];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 20), dispatch_get_main_queue(), ^{
     [self sendHID:p message:indigoButton(src.unsignedIntValue, kUp, kHardware)];
@@ -894,6 +1035,15 @@ static const uint32_t kRemoteTarget = 0x64, kConsumerPage = 0x0C, kEscape = 41;
 static const uint32_t kShift = 225, kCommand = 227, kUsageC = 6, kUsageV = 25;
 
 - (void)key:(Pane *)p usage:(uint32_t)usage shift:(BOOL)shift cmd:(BOOL)cmd {
+  if ([self digitizerFor:p]) {
+    if (cmd) [self digitizer:p key:kCommand state:1];
+    if (shift) [self digitizer:p key:kShift state:1];
+    [self digitizer:p key:usage state:1];
+    [self digitizer:p key:usage state:2];
+    if (shift) [self digitizer:p key:kShift state:2];
+    if (cmd) [self digitizer:p key:kCommand state:2];
+    return;
+  }
   if (cmd) [self sendHID:p message:indigoKey(kCommand, kDown)];
   if (shift) [self sendHID:p message:indigoKey(kShift, kDown)];
   [self sendHID:p message:indigoKey(usage, kDown)];
@@ -1074,6 +1224,34 @@ static NSString *prepareRunner(NSString **error) {
 
 // Sends one command to the device's runner, starting it if need be (the
 // first start takes a while: xcodebuild installs and launches it).
+// The runner's gesture command for fingers' paths as they show (x, y 0–1, t
+// ms), mapped onto the screen's own portrait (its framebuffer), however the
+// device is turned.
+- (NSDictionary *)gesture:(Pane *)p paths:(NSArray *)in {
+  int turn = [self rotationOf:p];
+  NSMutableArray *paths = [NSMutableArray array];
+  for (NSArray *path in [in isKindOfClass:NSArray.class] ? in : @[]) {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSDictionary *s in [path isKindOfClass:NSArray.class] ? path : @[]) {
+      CGPoint q = unturn(CGPointMake([s[@"x"] doubleValue], [s[@"y"] doubleValue]), turn);
+      [out addObject:@{@"x" : @(q.x), @"y" : @(q.y), @"t" : s[@"t"] ?: @0}];
+    }
+    [paths addObject:out];
+  }
+  NSMutableDictionary *g = [@{@"cmd" : @"gesture", @"paths" : paths} mutableCopy];
+  // A foldable's inner screen is a display of its own: XCTest numbers it
+  // by its screenID (the cover is the main display, 0), and takes points
+  // in its framebuffer, which isn't the size of the main screen.
+  IOSurfaceRef surface = surfaceOf(p);
+  if (p.inner && p.screenID && surface) {
+    double k = p.scale ?: 1;
+    g[@"display"] = @(p.screenID);
+    g[@"w"] = @(IOSurfaceGetWidth(surface) / k);
+    g[@"h"] = @(IOSurfaceGetHeight(surface) / k);
+  }
+  return g;
+}
+
 - (void)runner:(NSString *)udid command:(NSDictionary *)cmd done:(RunnerDone)done {
   Runner *r = self.runners[udid];
   if (!r) {
@@ -1596,32 +1774,7 @@ static NSString *prepareRunner(NSString **error) {
       return;
     }
     NSDictionary *cmd = @{@"cmd" : @"orientation", @"value" : m[@"value"] ?: @""};
-    if ([t isEqualToString:@"gesture"]) {
-      // Fingers as they're showing, mapped onto the screen's own portrait (its
-      // framebuffer), however the device is turned.
-      int turn = [self rotationOf:p];
-      NSMutableArray *paths = [NSMutableArray array];
-      for (NSArray *path in [m[@"paths"] isKindOfClass:NSArray.class] ? m[@"paths"] : @[]) {
-        NSMutableArray *out = [NSMutableArray array];
-        for (NSDictionary *s in [path isKindOfClass:NSArray.class] ? path : @[]) {
-          CGPoint q = unturn(CGPointMake([s[@"x"] doubleValue], [s[@"y"] doubleValue]), turn);
-          [out addObject:@{@"x" : @(q.x), @"y" : @(q.y), @"t" : s[@"t"] ?: @0}];
-        }
-        [paths addObject:out];
-      }
-      NSMutableDictionary *g = [@{@"cmd" : @"gesture", @"paths" : paths} mutableCopy];
-      // A foldable's inner screen is a display of its own: XCTest numbers it
-      // by its screenID (the cover is the main display, 0), and takes points
-      // in its framebuffer, which isn't the size of the main screen.
-      IOSurfaceRef surface = surfaceOf(p);
-      if (p.inner && p.screenID && surface) {
-        double k = p.scale ?: 1;
-        g[@"display"] = @(p.screenID);
-        g[@"w"] = @(IOSurfaceGetWidth(surface) / k);
-        g[@"h"] = @(IOSurfaceGetHeight(surface) / k);
-      }
-      cmd = g;
-    }
+    if ([t isEqualToString:@"gesture"]) cmd = [self gesture:p paths:m[@"paths"]];
     [self runner:p.udid command:cmd done:reply];
     return;
   }
@@ -1635,7 +1788,7 @@ static NSString *prepareRunner(NSString **error) {
   } else if ([t isEqualToString:@"detach"]) {
     if (p.viewer == c) p.viewer = nil;
   } else if ([t isEqualToString:@"touch"]) {
-    [self touch:p phase:m[@"phase"] x:[m[@"x"] doubleValue] y:[m[@"y"] doubleValue]];
+    [self touch:p phase:m[@"phase"] x:[m[@"x"] doubleValue] y:[m[@"y"] doubleValue] second:m];
   } else if ([t isEqualToString:@"button"]) {
     [self button:p name:m[@"name"]];
   } else if ([t isEqualToString:@"remote"]) {

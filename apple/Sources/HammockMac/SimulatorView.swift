@@ -555,51 +555,186 @@ final class SimulatorPaneNSView: NSView {
             return
         }
         guard !isTV, screenRect.contains(p) else { return } // an Apple TV has no touch screen
+        if e.modifierFlags.contains(.option) {
+            fingersDown = true
+            twoFingers("down", fingers(screenPoint(e), shift: e.modifierFlags.contains(.shift)))
+            return
+        }
         touching = true
         touch("down", e)
     }
 
-    override func mouseDragged(with e: NSEvent) { if touching { touch("move", e) } }
+    override func mouseDragged(with e: NSEvent) {
+        if fingersDown {
+            twoFingers("move", fingers(screenPoint(e), shift: e.modifierFlags.contains(.shift)))
+        } else if touching {
+            touch("move", e)
+        }
+    }
     override func mouseUp(with e: NSEvent) {
+        if fingersDown {
+            twoFingers("up", fingers(screenPoint(e), shift: e.modifierFlags.contains(.shift)))
+            fingersDown = false
+            showFingers(e)
+        }
         if touching { touch("up", e) }
         touching = false
     }
 
-    // A trackpad pinch becomes two fingers on the device, played once it ends
-    // (XCTest synthesizes whole gestures), around where it started.
-    private var pinch: (center: CGPoint, start: TimeInterval, scale: CGFloat, samples: [(scale: CGFloat, t: Double)])?
-    /// For pinches (through the daemon and the device's XCTest runner).
+    // MARK: Two fingers with the mouse (as in Simulator.app)
+    // Holding ⌥ over the screen shows two fingers, the pointer's and its
+    // mirror through a centre (the screen's): ⌥-drag pinches, and ⇧⌥ moves
+    // the pair (⇧⌥-drag, a two-finger drag). A trackpad pinch is two
+    // fingers too. Both go to the device as they move.
+
+    private let fingerDots: [CAShapeLayer] = (0..<2).map { _ in
+        let l = CAShapeLayer()
+        let d: CGFloat = 26
+        l.path = CGPath(ellipseIn: CGRect(x: -d / 2, y: -d / 2, width: d, height: d), transform: nil)
+        l.fillColor = NSColor(white: 0.85, alpha: 0.55).cgColor
+        l.strokeColor = NSColor(white: 0.35, alpha: 0.8).cgColor
+        l.lineWidth = 1.5
+        l.isHidden = true
+        l.zPosition = 10
+        return l
+    }
+    /// The fingers' centre, in the screen's points (nil: the screen's middle);
+    /// ⇧⌥ moves it, letting go of ⌥ puts it back.
+    private var fingerCentre: CGPoint?
+    /// The pointer's offset from the centre, kept while ⇧⌥ moves the pair.
+    private var fingerOffset: CGPoint?
+    /// Two fingers are on the device (⌥-dragging, or a trackpad pinch).
+    private var fingersDown = false
+    private var fingerTracking: NSTrackingArea?
+    private var flagsMonitor: Any?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let fingerTracking { removeTrackingArea(fingerTracking) }
+        let t = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(t)
+        fingerTracking = t
+    }
+
+    override func mouseEntered(with e: NSEvent) {
+        super.mouseEntered(with: e)
+        // ⌥ pressed or let go with the pointer still: flagsChanged only
+        // reaches the first responder, so watch for it while over the pane.
+        if flagsMonitor == nil {
+            flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] e in
+                self?.showFingers(e)
+                return e
+            }
+        }
+        showFingers(e)
+    }
+
+    override func mouseExited(with e: NSEvent) {
+        super.mouseExited(with: e)
+        if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        flagsMonitor = nil
+        if !fingersDown { hideFingers() }
+    }
+
+    override func mouseMoved(with e: NSEvent) {
+        super.mouseMoved(with: e)
+        showFingers(e)
+    }
+
+    /// The pointer, in the screen's points.
+    private func screenPoint(_ e: NSEvent) -> CGPoint {
+        let p = ratio(e)
+        return CGPoint(x: p.x * size.width, y: p.y * size.height)
+    }
+
+    /// Both fingers for the pointer at `p` (screen points): `p` and its
+    /// mirror through the centre, which ⇧ drags along with the pointer.
+    private func fingers(_ p: CGPoint, shift: Bool) -> (CGPoint, CGPoint) {
+        var c = fingerCentre ?? CGPoint(x: size.width / 2, y: size.height / 2)
+        if shift, let v = fingerOffset {
+            c = CGPoint(x: p.x - v.x, y: p.y - v.y)
+            fingerCentre = c
+        } else {
+            fingerOffset = CGPoint(x: p.x - c.x, y: p.y - c.y)
+        }
+        let clamp = { (q: CGPoint) in CGPoint(x: min(max(q.x, 0), self.size.width), y: min(max(q.y, 0), self.size.height)) }
+        return (clamp(p), clamp(CGPoint(x: 2 * c.x - p.x, y: 2 * c.y - p.y)))
+    }
+
+    private func showFingers(_ e: NSEvent) {
+        guard !fingersDown else { return }
+        let flags = e.modifierFlags
+        guard flags.contains(.option), !isTV, let window,
+              screenRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else {
+            if !flags.contains(.option) { fingerCentre = nil; fingerOffset = nil }
+            hideFingers()
+            return
+        }
+        // A flagsChanged event's location is where the pointer is, too.
+        let r = screenRect, loc = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        let p = CGPoint(x: (loc.x - r.minX) / r.width * size.width, y: (r.maxY - loc.y) / r.height * size.height)
+        place(fingers(p, shift: flags.contains(.shift)))
+    }
+
+    /// Puts the dots on the fingers (screen points) in the view.
+    private func place(_ f: (CGPoint, CGPoint)) {
+        let r = screenRect
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (dot, q) in zip(fingerDots, [f.0, f.1]) {
+            if dot.superlayer == nil { layer?.addSublayer(dot) }
+            dot.position = CGPoint(x: r.minX + q.x / size.width * r.width, y: r.maxY - q.y / size.height * r.height)
+            dot.isHidden = false
+        }
+        CATransaction.commit()
+    }
+
+    private func hideFingers() {
+        for dot in fingerDots where !dot.isHidden { dot.isHidden = true }
+    }
+
+    /// Both fingers down, moved or up on the device, shown as they go.
+    private func twoFingers(_ phase: String, _ f: (CGPoint, CGPoint)) {
+        if phase == "up" { hideFingers() } else { place(f) }
+        if viaDaemon {
+            remote("touch", ["phase": phase, "x": f.0.x, "y": f.0.y, "second": ["x": f.1.x, "y": f.1.y]]) // in points
+            return
+        }
+        host.send(["t": "touch", "id": paneID, "phase": phase, "x": f.0.x / size.width, "y": f.0.y / size.height,
+                   "x2": f.1.x / size.width, "y2": f.1.y / size.height])
+    }
+
+    // A trackpad pinch: two fingers on the device around where it started,
+    // as far apart as the pinch has gone (from 100 points, within the screen).
+    private var pinch: (centre: CGPoint, scale: CGFloat)?
     var model: AppModel?
+
+    private func pinchFingers(_ g: (centre: CGPoint, scale: CGFloat)) -> (CGPoint, CGPoint) {
+        let r = min(max(50 * g.scale, 6), min(size.width, size.height) * 0.7) / 2.squareRoot()
+        let clamp = { (q: CGPoint) in CGPoint(x: min(max(q.x, 0), self.size.width), y: min(max(q.y, 0), self.size.height)) }
+        return (clamp(CGPoint(x: g.centre.x - r, y: g.centre.y - r)), clamp(CGPoint(x: g.centre.x + r, y: g.centre.y + r)))
+    }
 
     override func magnify(with e: NSEvent) {
         guard !isTV else { return }
         switch e.phase {
         case .began:
             let p = ratio(e)
-            guard (0...1).contains(p.x), (0...1).contains(p.y) else { return }
-            pinch = (CGPoint(x: p.x * size.width, y: p.y * size.height), e.timestamp, 1, [(1, 0)])
+            guard !fingersDown, !touching, (0...1).contains(p.x), (0...1).contains(p.y) else { return }
+            let g = (centre: CGPoint(x: p.x * size.width, y: p.y * size.height), scale: max(0.1, 1 + e.magnification))
+            pinch = g
+            fingersDown = true
+            twoFingers("down", pinchFingers(g))
         case .changed:
             guard var g = pinch else { return }
             g.scale = max(0.1, g.scale * (1 + e.magnification))
-            g.samples.append((g.scale, (e.timestamp - g.start) * 1000))
             pinch = g
+            twoFingers("move", pinchFingers(g))
         case .ended, .cancelled:
-            defer { pinch = nil }
-            guard e.phase == .ended, let g = pinch, let model, abs(g.scale - 1) > 0.05 else { return }
-            // Half the fingers' distance: at least 20pt apart, at most within the screen.
-            let lo = g.samples.map(\.scale).min() ?? 1, hi = g.samples.map(\.scale).max() ?? 1
-            let room = min(size.width, size.height) / 2 * 0.9
-            let base = min(20 / lo, room / hi)
-            // Played a little faster than it was made, but never in a blink.
-            let span = max(g.samples.last?.t ?? 0, 1), length = min(max(span, 250), 800)
-            let d = 1 / 2.squareRoot()
-            let fingers = [-1.0, 1.0].map { side in
-                g.samples.map { s in
-                    let r = base * s.scale * side * d
-                    return (x: Double(g.center.x + r), y: Double(g.center.y + r), t: s.t / span * length)
-                }
-            }
-            model.simulatorGesture(paneID, paths: fingers)
+            guard let g = pinch else { return }
+            pinch = nil
+            fingersDown = false
+            twoFingers("up", pinchFingers(g))
         default:
             break
         }
@@ -682,6 +817,10 @@ final class SimulatorPaneNSView: NSView {
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         releaseKeys()
+        if newWindow == nil, let flagsMonitor { // ⌥'s fingers (mouseEntered)
+            NSEvent.removeMonitor(flagsMonitor)
+            self.flagsMonitor = nil
+        }
         if let o = resignObserver { NotificationCenter.default.removeObserver(o) }
         resignObserver = newWindow.map { w in
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: w, queue: .main) { [weak self] _ in
@@ -931,7 +1070,7 @@ struct SimulatorPaneView: View {
                         Text("Booting…").font(.caption).foregroundStyle(.secondary)
                         ProgressView().controlSize(.mini)
                     } else if model.simulatorsBusy.contains(paneID) {
-                        ProgressView().controlSize(.mini).tooltip("Waiting for the simulator (the first rotation or pinch starts its XCTest runner)")
+                        ProgressView().controlSize(.mini).tooltip("Waiting for the simulator (the first rotation starts its XCTest runner)")
                     }
                 }
                 // Room for a few letters of the device's name before the

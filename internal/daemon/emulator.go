@@ -544,6 +544,15 @@ func (d *Daemon) emulatorCall(s *emuSession, op string, args simArgs) (reply any
 		if !slices.Contains([]string{"down", "move", "up"}, args.Phase) {
 			return nil, fmt.Errorf("unknown touch phase %q (down, move, up)", args.Phase)
 		}
+		if f := args.Second; f != nil { // two fingers (a pinch as it's made)
+			pressure := 1
+			if args.Phase == "up" {
+				pressure = 0
+			}
+			ax, ay := at(args.X, args.Y)
+			bx, by := at(f.X, f.Y)
+			return nil, c.Touches(ctx, emulator.Touch{ID: 1, X: ax, Y: ay, Pressure: pressure}, emulator.Touch{ID: 2, X: bx, Y: by, Pressure: pressure})
+		}
 		return nil, touch(args.Phase, args.X, args.Y)
 	case "tap":
 		if err := touch("down", args.X, args.Y); err != nil {

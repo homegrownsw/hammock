@@ -340,7 +340,7 @@ func (s *mcpServer) registerSimulator(server *mcp.Server) {
 
 	addTool(s, server, &mcp.Tool{
 		Name:        "sim_rotate",
-		Description: "Rotate a simulator: a quarter turn left or right, or to an orientation. The first rotation or pinch on a device can take a while (Hammock starts an XCTest runner on it).",
+		Description: "Rotate a simulator: a quarter turn left or right, or to an orientation. The first rotation on a device can take a while (Hammock starts an XCTest runner on it).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a simRotateArgs) (*mcp.CallToolResult, any, error) {
 		if _, err := s.simPane(ctx, a.PaneID, true, "rotate the simulator"); err != nil {
 			return nil, nil, err

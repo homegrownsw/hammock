@@ -472,6 +472,7 @@ func (p *pane) isTerminal() bool {
 // simArgs is what a SimulatorCall's args_json may carry.
 type simArgs struct {
 	X, Y, X2, Y2 float64
+	Second       *struct{ X, Y float64 } // touch: a second finger (a pinch), in points
 	Ms           int
 	Text, Name   string
 	Phase        string   // touch: down, move or up
@@ -599,6 +600,12 @@ func (d *Daemon) simulatorCall(c *conn, reqID uint64, m *pb.SimulatorCall) error
 		rx, ry := ratio(x, y)
 		h.send(map[string]any{"t": "touch", "id": p.id, "phase": phase, "x": rx, "y": ry})
 	}
+	// Two fingers at once, live (a pinch as it's made).
+	touch2 := func(phase string, x, y, x2, y2 float64) {
+		rx, ry := ratio(x, y)
+		rx2, ry2 := ratio(x2, y2)
+		h.send(map[string]any{"t": "touch", "id": p.id, "phase": phase, "x": rx, "y": ry, "x2": rx2, "y2": ry2})
+	}
 	// An Android Emulator: driven here, by gRPC (emulator.go). Its screenshots
 	// are the host's, and shutting it down is as for a simulator.
 	if isEmulatorDevice(p.snapshotInfo().DeviceUdid) && m.Op != "screenshot" && m.Op != "shutdown" {
@@ -627,7 +634,11 @@ func (d *Daemon) simulatorCall(c *conn, reqID uint64, m *pb.SimulatorCall) error
 			return fmt.Errorf("unknown touch phase %q (down, move, up)", args.Phase)
 		}
 		d.simulatorPresence(c, p.id, m.Op, args, size)
-		touch(args.Phase, args.X, args.Y)
+		if f := args.Second; f != nil {
+			touch2(args.Phase, args.X, args.Y, f.X, f.Y)
+		} else {
+			touch(args.Phase, args.X, args.Y)
+		}
 		return nil
 	}
 	if m.Op == "remote" && args.Phase != "" {
@@ -757,18 +768,31 @@ func (d *Daemon) simulatorCall(c *conn, reqID uint64, m *pb.SimulatorCall) error
 				return
 			}
 			time.Sleep(time.Second) // the device swaps screens as it settles
-		case "rotate", "pinch", "gesture":
+		case "pinch":
+			// Two fingers as touches, played as they'd be made.
+			paths := pinchPaths(args.X, args.Y, args.Scale, args.Ms)
+			if paths == nil {
+				c.replyErr(reqID, errors.New("pinch: scale must be above 0 and not 1 (above 1 zooms in)"))
+				return
+			}
+			a, b := paths[0], paths[1]
+			for i := range a {
+				if i > 0 {
+					time.Sleep(time.Duration(a[i].T-a[i-1].T) * time.Millisecond)
+				}
+				phase := "move"
+				if i == 0 {
+					phase = "down"
+				}
+				touch2(phase, a[i].X, a[i].Y, b[i].X, b[i].Y)
+			}
+			last := len(a) - 1
+			touch2("up", a[last].X, a[last].Y, b[last].X, b[last].Y)
+		case "rotate", "gesture":
 			// Through the device's XCTest runner (started on first use).
 			msg := map[string]any{"t": "rotate", "id": p.id, "value": args.Value}
-			if m.Op != "rotate" {
+			if m.Op == "gesture" {
 				paths := args.Paths
-				if m.Op == "pinch" {
-					paths = pinchPaths(args.X, args.Y, args.Scale, args.Ms)
-					if paths == nil {
-						c.replyErr(reqID, errors.New("pinch: scale must be above 0 and not 1 (above 1 zooms in)"))
-						return
-					}
-				}
 				if len(paths) == 0 {
 					c.replyErr(reqID, errors.New("gesture: no paths"))
 					return
