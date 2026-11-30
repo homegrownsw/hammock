@@ -40,7 +40,7 @@ jobs:
             "Chromium's stable updates are mostly security fixes. To update, in a worktree:" \
             "" \
             "1. \`just cef-bump\` (pins it, fetches it and regenerates the Acknowledgements)." \
-            "2. \`just beta\`, then the browser-panes checks in \`.claude/skills/verify-hammock/features/browser-panes.md\`, plus scrolling, pinch, a \`<select>\` and a right-click by hand (they rely on Chromium internals, ADR-0011)." \
+            "2. \`just beta\`, then the browser-panes checks in \`.claude/skills/verify-hammock/features/browser-panes.md\`, plus scrolling, pinch, a \`<select>\` and a right-click by hand on the page \`just browser-by-hand\` opens in β (they rely on Chromium internals, ADR-0011)." \
             "3. A FIXED release note for the Mac, and release." \
             "" \
             "Opened by the weekly \`cef-check\` workflow. An older issue like this one can be closed in favour of this.")"

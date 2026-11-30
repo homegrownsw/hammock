@@ -31,6 +31,10 @@ Preconditions:
 - **Console.** `browser_console` prints `(none)` for that page. A page that logs shows its lines.
 - **CLI entry.** `$S/record.sh "$RUN" 04-cli browser '<URL>' --group verify-browser` prints a tab id. `ls --json` then lists a pane with `"kind":"browser"` and the page's `<title>` as its title.
 
+## By hand
+
+Momentum scrolling and rubber-banding, pinch to zoom, `<select>` menus and right-click menus rely on Chromium internals (ADR-0011) that no recipe here can drive. After a CEF bump, or a change to the browser host's input or menus, `just browser-by-hand` opens [browser-panes-by-hand.html](./browser-panes-by-hand.html) in this checkout's β (`just beta` first): ask the person to work through it. Its header shows the Chromium version and the pinch zoom, and its log what the page saw.
+
 ## Gotchas
 
 - Drive pages only through `mcp.sh`. It runs the MCP calls inside the run's agent pane, because `hmk mcp` offers no tools outside a pane, and panes opened there belong to that agent. The agent may read any pane (`browser_snapshot` on one opened with `hmk browser` works), but clicking or typing in one it didn't open waits for the person's approval.

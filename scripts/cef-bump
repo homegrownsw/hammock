@@ -46,4 +46,4 @@ echo "CEF: $pinned → $want"
 # Fetch and build the new CEF now (checks its checksum), and put its version in the Acknowledgements.
 cd "$root"
 just acknowledgements
-echo "Next: just beta, then the browser-panes checks (.claude/skills/verify-hammock/features/browser-panes.md)."
+echo "Next: just beta, then the browser-panes checks (.claude/skills/verify-hammock/features/browser-panes.md), then just browser-by-hand to try them in β."

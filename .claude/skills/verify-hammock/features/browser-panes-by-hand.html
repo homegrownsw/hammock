@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+  Browser panes, by hand: what a person tries in β after a CEF bump (scripts/cef-bump), because these
+  rely on Chromium internals the automated checks can't reach (ADR-0011). Self-contained: no network.
+  Open it in a worktree's β:  eval "$(just beta-env)" && hmk browser "file://$PWD/.claude/skills/verify-hammock/features/browser-panes-by-hand.html"
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser panes by hand</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fbfaf7; --fg: #1d1d1f; --muted: #6b6b70; --card: #fff; --line: #e2e0da; --accent: #c2613a; --ok: #2f8a4c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1b1b1d; --fg: #ececee; --muted: #9a9aa2; --card: #252528; --line: #38383d; --accent: #e88a5f; --ok: #5cc27e; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 -apple-system, system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; }
+  header h1 { font-size: 16px; margin: 0; }
+  .stat { font: 12px ui-monospace, Menlo, monospace; color: var(--muted); }
+  .stat b { color: var(--fg); font-weight: 600; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0 0 14px; }
+  h2 { font-size: 15px; margin: 0 0 6px; display: flex; gap: 8px; align-items: center; }
+  h2 input { width: 16px; height: 16px; accent-color: var(--ok); }
+  section.done h2 { color: var(--ok); }
+  p, li { margin: 4px 0; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  select { font: inherit; }
+  .hscroll { overflow-x: auto; white-space: nowrap; border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-top: 8px; }
+  .hscroll span { display: inline-block; width: 90px; height: 50px; margin-right: 8px; border-radius: 6px; background: var(--accent); opacity: .25; }
+  .inner { height: 140px; overflow-y: auto; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  textarea { width: 100%; font: inherit; margin-top: 8px; }
+  a { color: var(--accent); }
+  #log { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; max-height: 160px; overflow: auto; margin: 0; color: var(--muted); }
+  .filler p { color: var(--muted); }
+  .end { text-align: center; color: var(--muted); padding: 24px 0 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Browser panes by hand</h1>
+  <span class="stat">Chromium <b id="ver">?</b></span>
+  <span class="stat">scrollY <b id="sy">0</b></span>
+  <span class="stat">zoom <b id="zoom">1.00</b>×</span>
+  <span class="stat">checked <b id="count">0/4</b></span>
+</header>
+<main>
+  <section id="s-scroll">
+    <h2><input type="checkbox"> Scrolling: momentum and rubber-banding</h2>
+    <p>Flick two fingers on the trackpad: the page should keep gliding after you lift them, and ease to a stop.</p>
+    <p>Scroll hard past the top or the bottom of the page: it should stretch a little and spring back.</p>
+    <p class="muted">Also try the boxes below: the inner one should scroll on its own first, then hand off to the page; the strip should scroll sideways (and back/forward swipes shouldn't fire from it).</p>
+    <div class="inner" id="inner"></div>
+    <div class="hscroll" id="hscroll"></div>
+  </section>
+
+  <section id="s-pinch">
+    <h2><input type="checkbox"> Pinch to zoom</h2>
+    <p>Pinch out on the trackpad: the page should magnify smoothly around your fingers, and <b>zoom</b> above should climb past 1.00. Pinch back in to 1.00.</p>
+    <p class="muted">Smart zoom (a two-finger double-tap), if you use it, should zoom in and back too.</p>
+  </section>
+
+  <section id="s-select">
+    <h2><input type="checkbox"> A &lt;select&gt; dropdown</h2>
+    <p>Click each: a native menu should open under it, the keyboard should move through it, and the choice should stick.</p>
+    <div class="row">
+      <select id="sel-short"><option>Apple</option><option>Banana</option><option>Cherry</option></select>
+      <select id="sel-long"></select>
+      <select id="sel-group">
+        <optgroup label="Warm"><option>Red</option><option>Orange</option><option disabled>Yellow (disabled)</option></optgroup>
+        <optgroup label="Cool"><option>Green</option><option>Blue</option></optgroup>
+      </select>
+    </div>
+    <div class="row"><select id="sel-multi" multiple size="4"><option>One</option><option>Two</option><option>Three</option><option>Four</option><option>Five</option></select>
+      <span class="muted">A list box: ⌘-click picks several.</span></div>
+  </section>
+
+  <section id="s-menu">
+    <h2><input type="checkbox"> Right-click menus</h2>
+    <p>Right-click (or two-finger click) each: the page, <a href="https://example.com/">this link</a>, the picture, some selected text, and inside the text box. Each should show a menu that fits it (Open Link, Copy Image, Copy, Paste, spelling suggestions), and its items should work.</p>
+    <div class="row"><img id="pic" alt="A test picture" width="120" height="72" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='72'%3E%3Crect width='120' height='72' rx='8' fill='%23c2613a'/%3E%3Ccircle cx='36' cy='36' r='18' fill='%23fff' opacity='.8'/%3E%3C/svg%3E"></div>
+    <textarea rows="3" spellcheck="true">Rihgt-click a mispeled word here for suggestions.</textarea>
+  </section>
+
+  <section>
+    <h2>What the page saw</h2>
+    <pre id="log"></pre>
+  </section>
+
+  <div class="filler" id="filler"></div>
+  <div class="end">The bottom: scroll past it to rubber-band.</div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const m = navigator.userAgent.match(/Chrome\/([\d.]+)/);
+  $('ver').textContent = m ? m[1] : 'unknown';
+
+  for (let i = 1; i <= 40; i++) $('inner').insertAdjacentHTML('beforeend', `<div>Inner line ${i}</div>`);
+  for (let i = 0; i < 30; i++) $('hscroll').insertAdjacentHTML('beforeend', '<span></span>');
+  for (let i = 1; i <= 100; i++) $('sel-long').insertAdjacentHTML('beforeend', `<option>Option ${i}</option>`);
+  for (let i = 1; i <= 30; i++) $('filler').insertAdjacentHTML('beforeend', `<p>Filler paragraph ${i}: more page to scroll through, so a flick has room to glide.</p>`);
+
+  const log = (s) => { const l = $('log'); l.textContent = `${new Date().toLocaleTimeString()}  ${s}\n` + l.textContent; };
+
+  addEventListener('scroll', () => { $('sy').textContent = Math.round(scrollY); }, { passive: true });
+  const vv = window.visualViewport;
+  let lastZoom = 1;
+  if (vv) vv.addEventListener('resize', () => {
+    $('zoom').textContent = vv.scale.toFixed(2);
+    if (Math.abs(vv.scale - lastZoom) > 0.25) { lastZoom = vv.scale; log(`pinch zoom ${vv.scale.toFixed(2)}×`); }
+  });
+
+  document.querySelectorAll('select').forEach((s) => s.addEventListener('change', () =>
+    log(`${s.id}: ${[...s.selectedOptions].map((o) => o.text).join(', ')}`)));
+  addEventListener('contextmenu', (e) => log(`right-click on <${e.target.tagName.toLowerCase()}>`));
+
+  const sections = document.querySelectorAll('section h2 input');
+  sections.forEach((box) => box.addEventListener('change', () => {
+    box.closest('section').classList.toggle('done', box.checked);
+    $('count').textContent = `${[...sections].filter((b) => b.checked).length}/${sections.length}`;
+  }));
+</script>
+</body>
+</html>

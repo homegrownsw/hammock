@@ -162,6 +162,13 @@ browser:
 cef-bump *args:
     ./scripts/cef-bump {{args}}
 
+# Open the by-hand browser test page (scrolling, pinch, <select>, right-click) in this checkout's β.
+browser-by-hand:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    eval "$(./scripts/beta.sh env)"
+    hmk browser "file://{{justfile_directory()}}/.claude/skills/verify-hammock/features/browser-panes-by-hand.html"
+
 # Build the simulator panes' host into bin/Hammock Simulator.app.
 simulator:
     ./helpers/simulator/build.sh
