@@ -517,16 +517,10 @@ struct SidebarView: View {
         // selection would flash blue (focused) then grey. So the list never
         // takes keyboard focus; clicks still select.
         .background(SidebarRefusesFocus(scroller: scroller))
-        // Focused: the Group's banner over its tabs, in place of its header.
-        // The tabs scroll under it and stop at its edge, as under the bottom
-        // bar (not showing through below it).
-        .scrollEdgeEffectStyle(focused != nil ? .hard : nil, for: .top)
-        .safeAreaBar(edge: .top, spacing: 0) {
-            if let focused {
-                FocusBanner(model: model, group: focused)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
+        // Focused: the Group's banner above its tabs, in place of its header.
+        // Outside the list, not a bar over it: the tabs start below it and
+        // never scroll under it.
+        .modifier(FocusBannerAbove(model: model, group: focused))
         // The other Groups leave and the tabs move out to the edge together.
         .animation(FocusMotion.animation(reduceMotion), value: model.focusedGroupID)
         .modifier(SidebarPage(index: 0))

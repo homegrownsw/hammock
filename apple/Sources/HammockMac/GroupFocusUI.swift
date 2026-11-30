@@ -134,3 +134,20 @@ struct FocusPill: View {
         }
     }
 }
+
+/// The sidebar's list with Focus's banner stacked above it (none: just the
+/// list), so the list's scrolling starts at the banner's edge.
+struct FocusBannerAbove: ViewModifier {
+    let model: AppModel
+    let group: WorkspaceGroup?
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            if let group {
+                FocusBanner(model: model, group: group)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            content
+        }
+    }
+}
