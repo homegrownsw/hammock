@@ -124,12 +124,15 @@ func TestRestartAgent(t *testing.T) {
 	// At the end of its turn: it waits while the agent works.
 	idle(pb.AgentState_AGENT_STATE_WORKING)
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_RestartAgent{RestartAgent: &pb.RestartAgent{PaneId: pid, AfterTurn: true}}})
-	time.Sleep(3 * time.Second) // a tick or so
+	_, err = c.Call(context.Background(), &pb.ClientMessage{Msg: &pb.ClientMessage_RestartAgent{RestartAgent: &pb.RestartAgent{PaneId: pid, AfterTurn: true}}})
+	if err == nil || !strings.Contains(err.Error(), "restarting already") {
+		t.Errorf("restarted twice at once: %v", err)
+	}
+	d.mu.Lock()
+	d.restartDueAgents() // a tick, mid-turn
+	d.mu.Unlock()
 	if now, _ := agent(); now != second {
 		t.Fatal("restarted mid-turn")
-	}
-	if _, err := c.Call(context.Background(), &pb.ClientMessage{Msg: &pb.ClientMessage_RestartAgent{RestartAgent: &pb.RestartAgent{PaneId: pid}}}); err == nil {
-		t.Error("restarted twice at once")
 	}
 	p.mu.Lock()
 	p.info.Agent.State = pb.AgentState_AGENT_STATE_IDLE
@@ -165,7 +168,7 @@ func TestRestartAgentSelfOnce(t *testing.T) {
 		t.Fatal("restarted a pane whose terminal isn't running")
 	}
 	p.mu.Lock()
-	p.ops = make(chan func(*holder.Client), 1)
+	p.ops = make(chan func(*holder.Client), 8)
 	p.mu.Unlock()
 	if err := ask(); err != nil {
 		t.Fatalf("an agent couldn't restart itself: %v", err)
@@ -176,11 +179,39 @@ func TestRestartAgentSelfOnce(t *testing.T) {
 	if err := ask(); err == nil || !strings.Contains(err.Error(), "restarted itself already") {
 		t.Fatalf("restarted itself twice: %v", err)
 	}
+	// A person isn't held to it, running hmk in a shell included.
+	person := &conn{d: d, kind: "cli", fromPane: "pn_shell"}
+	if err := d.restartAgent(person, &pb.RestartAgent{PaneId: p.id, AfterTurn: true}); err != nil {
+		t.Errorf("a person's restart, after the agent's: %v", err)
+	}
+	p.mu.Lock()
+	p.restartDue = nil
+	p.mu.Unlock()
+	// Its own input doesn't count as someone typing.
+	if _, err := p.input(agent, []byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask(); err == nil {
+		t.Error("its own typing let it restart itself again")
+	}
 	if _, err := p.input(&conn{d: d, kind: "mac"}, []byte("hello")); err != nil {
 		t.Fatal(err)
 	}
 	if err := ask(); err != nil {
 		t.Errorf("not again after someone typed: %v", err)
+	}
+	// One that's waited too long is dropped, and it may ask again.
+	p.mu.Lock()
+	p.restartDue.at = time.Now().Add(-restartDueWait - time.Minute)
+	p.mu.Unlock()
+	d.mu.Lock()
+	d.restartDueAgents()
+	d.mu.Unlock()
+	p.mu.Lock()
+	due, again := p.restartDue, !p.selfRestart
+	p.mu.Unlock()
+	if due != nil || !again {
+		t.Errorf("after waiting too long: due %v, may ask again %v", due, again)
 	}
 }
 

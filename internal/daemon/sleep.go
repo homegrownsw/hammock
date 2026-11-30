@@ -175,10 +175,14 @@ func (d *Daemon) sleepPane(p *pane, actor string) error { return d.endAgent(p, a
 // restarting it (restartagent.go): the apps aren't told it's asleep, as it
 // wakes at once.
 func (d *Daemon) endAgent(p *pane, actor string, restart bool) error {
+	cant := "its agent can't sleep now: "
+	if restart {
+		cant = "its agent can't restart now: "
+	}
 	p.mu.Lock()
 	if why := p.whyAwakeLocked(); why != "" {
 		p.mu.Unlock()
-		return errors.New("its agent can't sleep now: " + why)
+		return errors.New(cant + why)
 	}
 	p.sleepBusy = true
 	pid, a := p.pid, proto.CloneOf(p.info.Agent)
@@ -191,7 +195,7 @@ func (d *Daemon) endAgent(p *pane, actor string, restart bool) error {
 
 	harness, apid := findAgentProc(pid)
 	if apid == 0 || harness != a.Harness {
-		return errors.New("its agent can't sleep now: its process isn't running")
+		return errors.New(cant + "its process isn't running")
 	}
 	ag, argv := agents.Get(harness), procinfo.Args(apid)
 	cmd := ag.ResumeWith(a.SessionId, argv)
@@ -215,7 +219,7 @@ func (d *Daemon) endAgent(p *pane, actor string, restart bool) error {
 	}
 	if why != "" {
 		p.mu.Unlock()
-		return errors.New("its agent can't sleep now: " + why)
+		return errors.New(cant + why)
 	}
 	p.info.Asleep = true
 	if cwd != "" && isDir(cwd) {

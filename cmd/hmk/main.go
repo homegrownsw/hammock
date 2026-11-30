@@ -1000,7 +1000,9 @@ func runCommand(args []string) error {
 		for i := 0; i < len(rest); i++ {
 			switch a := rest[i]; {
 			case a == "--message":
-				i++
+				if i++; i >= len(rest) {
+					return errors.New("hmk restart: --message needs a value")
+				}
 			case strings.HasPrefix(a, "--message="):
 			case strings.HasPrefix(a, "-"):
 				return fmt.Errorf("hmk restart: unknown flag %s", a)

@@ -106,6 +106,8 @@ func (d *Daemon) describeAudit(actor, action, target, detail string) (who, summa
 		summary = "switched the agent in " + pane() + " (" + detail + ")"
 	case "restart":
 		summary = "ran " + pane() + " again"
+	case "restart-agent":
+		summary = "restarted the agent in " + pane()
 	case "limit-continue":
 		summary = "sent \"continue\" to " + pane() + " as its usage limit reset"
 	case "limit-cancel":

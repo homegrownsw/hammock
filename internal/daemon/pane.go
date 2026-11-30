@@ -925,9 +925,10 @@ func (p *pane) input(c *conn, data []byte) (resized bool, err error) {
 		return false, errors.New("pane is not running")
 	}
 	resized = p.setDriverLocked(c)
-	p.typedBy.noteLocked(inputSourceOf(c), time.Now())
+	src := inputSourceOf(c)
+	p.typedBy.noteLocked(src, time.Now())
 	p.lastIn = time.Now()
-	if c != nil && !c.isAgent() && !c.caller.isAgent() && !onlyReports(data) {
+	if c != nil && src.kind != "agent" && !onlyReports(data) {
 		p.selfRestart = false // someone's here: its agent may restart itself again
 	}
 	data = append([]byte(nil), data...)
