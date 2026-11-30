@@ -113,6 +113,7 @@ func (a *App) shownGroups() []*pb.Group {
 
 func (a *App) setComputerFilter(id string) {
 	a.prefs.Computer = id
+	a.dropHiddenGroupFocus()
 	a.prefs.save()
 	a.dirty = true
 }

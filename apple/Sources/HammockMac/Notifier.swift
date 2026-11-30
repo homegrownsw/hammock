@@ -127,7 +127,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         updateBadge(model)
         // With computers linked, the one you used last tells you (its
         // sidebar has every computer's agents).
-        guard model.notifiesHere else { return }
+        guard model.notifiesHere, !model.mutedByFocus(paneID: item.paneID) else { return }
         switch item.state {
         case .needsInput: guard NotifyPrefs.on(item.program ? NotifyPrefs.programNeedsInput : NotifyPrefs.needsInput) else { return }
         case .idle: guard NotifyPrefs.on(item.program ? NotifyPrefs.programFinished : NotifyPrefs.finished) else { return }
@@ -183,7 +183,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// An agent replied in, or started, threads on a diff you're reviewing,
     /// while you're not looking at it.
     func notifyReview(_ pane: Pane, new: Int, model: AppModel) {
-        guard model.notifiesHere, NotifyPrefs.on(NotifyPrefs.reviewReplies), new > 0 else { return }
+        guard model.notifiesHere, NotifyPrefs.on(NotifyPrefs.reviewReplies), new > 0, !model.mutedByFocus(paneID: pane.id) else { return }
         if NSApp.isActive, let tab = model.selectedTab, AppModel.shownPaneIDs(of: tab).contains(pane.id) { return }
         let content = UNMutableNotificationContent()
         let tab = model.tab(of: pane)
@@ -201,7 +201,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// one): as its schedule's Notify me says. Questions on the way go
     /// through Needs You, as any agent's.
     func notifyRun(_ run: ScheduleRun, of s: Schedule, model: AppModel) {
-        guard model.notifiesHere, s.notifies(run.status) else { return }
+        guard model.notifiesHere, s.notifies(run.status), !model.mutedByFocus(tabID: run.tabID) else { return }
         // Its tab in front of you: you saw it end.
         if !NotifyPrefs.on(NotifyPrefs.whenVisible), NSApp.isActive, let tab = model.selectedTab, tab.id == run.tabID { return }
         let content = UNMutableNotificationContent()
@@ -238,7 +238,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func notifyGrant(_ grant: GrantRequest, model: AppModel) {
         updateBadge(model)
         // Your other computers' agents ask here too: the one you used last tells you.
-        guard model.notifiesHere, NotifyPrefs.on(NotifyPrefs.grants) else { return }
+        guard model.notifiesHere, NotifyPrefs.on(NotifyPrefs.grants), !model.mutedByFocus(paneID: grant.requesterPaneID) else { return }
         let content = UNMutableNotificationContent()
         content.title = grant.person ? "Allow this?" : "Permission requested"
         if let origin = grant.originText {
@@ -335,7 +335,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func updateBadge(_ model: AppModel) {
-        let n = model.badgeCount
+        // Focus muting the other Groups: only the focused one's count.
+        let n = model.focusMutes
+            ? AppModel.badgeCount(attention: NeedsYouView.attention(model), grants: NeedsYouView.grants(model).count,
+                                  joinRequests: model.joinRequests.count, keyRequests: model.hammockKeyRequests.count)
+            : model.badgeCount
         NSApp.dockTile.badgeLabel = n > 0 && NotifyPrefs.on(NotifyPrefs.badge) ? "\(n)" : nil
     }
 

@@ -22,7 +22,9 @@ type prefs struct {
 	// CollapsedAgents: a collapsed Group also shows its tabs whose agent is
 	// active (agentActive), as the Mac's setting of the same name does.
 	CollapsedAgents bool `json:"collapsedAgents,omitempty"`
-	path            string
+	// FocusGroup: the Group Focus shows alone ("": off; groupfocus.go).
+	FocusGroup string `json:"focusGroup,omitempty"`
+	path       string
 }
 
 func loadPrefs() prefs {
@@ -71,7 +73,7 @@ func (a *App) toolbarRows() int {
 }
 
 func (a *App) sidebarWidth() int {
-	if a.w < 60 {
+	if a.w < 60 || a.focusHidesSidebar() {
 		return 0
 	}
 	if a.prefs.Sidebar > 0 {

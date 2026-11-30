@@ -242,6 +242,8 @@ func (a *App) leftPress(z zone, m mouseEv) {
 		a.closeTab(z.id)
 	case zNewGroup:
 		a.newGroup()
+	case zFocusOff:
+		a.setGroupFocus("")
 	case zComputer:
 		// Again shows them all.
 		if a.prefs.Computer == z.id {
@@ -336,7 +338,7 @@ func (a *App) rightPress(z zone, m mouseEv) {
 	switch z.kind {
 	case zTab, zBarTab:
 		a.tabMenu(z.id, m.x, m.y)
-	case zGroup:
+	case zGroup, zFocusBanner:
 		a.groupMenu(z.id, m.x, m.y)
 	case zPane, zPaneHeader, zPaneMenu, zLive, zFloatEdge, zShelf:
 		a.setFocus(z.id)

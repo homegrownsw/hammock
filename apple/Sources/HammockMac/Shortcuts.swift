@@ -85,6 +85,7 @@ enum Keys {
     static var previousTab: KeyboardShortcut? { shortcut("previous_tab") }
     static var nextGroup: KeyboardShortcut? { shortcut("next_group") }
     static var previousGroup: KeyboardShortcut? { shortcut("previous_group") }
+    static var focusGroup: KeyboardShortcut? { shortcut("focus_group") }
     static var nextNeedsYou: KeyboardShortcut? { shortcut("next_needs_you") }
     static var previousNeedsYou: KeyboardShortcut? { shortcut("previous_needs_you") }
     static var bigger: KeyboardShortcut? { shortcut("bigger") }

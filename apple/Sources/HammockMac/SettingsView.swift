@@ -335,6 +335,9 @@ struct NotificationSettings: View {
                 .settingAnchor("notify.style")
                 Toggle("Also notify for the tab I'm looking at", isOn: prefs.boolBinding(NotifyPrefs.whenVisible))
                     .settingAnchor("notify.visible")
+                Toggle("Mute other Groups while focused", isOn: prefs.boolBinding(FocusPrefs.mutes))
+                    .onChange(of: prefs.bool(FocusPrefs.mutes)) { Notifier.shared.updateBadge(model) }
+                    .settingAnchor("notify.focusMutes")
                 Toggle("Show a count on the Dock icon", isOn: prefs.boolBinding(NotifyPrefs.badge))
                     .onChange(of: prefs.bool(NotifyPrefs.badge)) { Notifier.shared.updateBadge(model) }
                     .settingAnchor("notify.badge")

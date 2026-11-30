@@ -33,7 +33,7 @@ func TestSidebarHintKeysWork(t *testing.T) {
 // Escape, to change your mind, says nothing.
 func TestUnknownPrefixKeyFlashes(t *testing.T) {
 	for key, want := range map[string]string{
-		"g":      "g isn't a shortcut · ⌃B ? lists them",
+		"G":      "G isn't a shortcut · ⌃B ? lists them",
 		"é":      "é isn't a shortcut · ⌃B ? lists them",
 		"\x07":   "⌃G isn't a shortcut · ⌃B ? lists them",
 		"\r":     "Return isn't a shortcut · ⌃B ? lists them",

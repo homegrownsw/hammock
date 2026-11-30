@@ -10,6 +10,7 @@ import HammockKit
 ///
 ///	collapse NAME | expand NAME   a Group, by name, as clicking its header does
 ///	focus PANE                    shows that pane, as clicking its notification does
+///	groupfocus NAME | groupfocus off  Focus on a Group, by name, or off, as its menu does
 ///	zoom N                        zooms (or unzooms) the selected tab's Nth pane
 ///	palette [TEXT]                opens the command palette, typing TEXT into it
 ///	palette close
@@ -76,6 +77,8 @@ import HammockKit
             GroupCollapse.set([g.id], collapsed: verb == "collapse")
         case "focus":
             m.reveal(paneID: arg)
+        case "groupfocus":
+            FocusMotion.set(m, arg == "off" ? nil : m.groups.first { $0.name == arg }?.id)
         case "profile":
             let p = arg.split(separator: "|", maxSplits: 1).map(String.init)
             guard p.count == 2 else { return }

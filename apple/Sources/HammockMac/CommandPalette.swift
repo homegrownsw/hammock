@@ -339,6 +339,11 @@ struct CommandPalette: View {
                     }
                 }
             }
+            if model.focusedGroupID == g.id {
+                action("group-unfocus", "Turn Off Focus", "scope", .purple, "focus show all every group unfocus exit leave", keys: Keys.focusGroup) { FocusMotion.set(model, nil) }
+            } else {
+                action("group-focus", "Focus on “\(name)”", "scope", .purple, "focus only one group hide other groups distraction concentrate", keys: Keys.focusGroup) { FocusMotion.set(model, g.id) }
+            }
             if GroupCollapse.applies, !g.tabIds.isEmpty {
                 if GroupCollapse.isCollapsed(g.id) {
                     action("group-expand", "Expand “\(name)”", "chevron.down", .purple, "group open show tabs sidebar uncollapse") { GroupCollapse.set([g.id], collapsed: false) }

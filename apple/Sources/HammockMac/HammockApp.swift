@@ -13,6 +13,8 @@ struct HammockApp: App {
     init() {
         BundledFonts.register()
         let m = AppModel(clientKind: "mac")
+        // Focus, as you left it (ContentView keeps it).
+        m.focusedGroupID = UserDefaults.standard.string(forKey: ContentView.focusKey)
         _model = State(initialValue: m)
         AppModelRegistry.shared = m
         m.onUnreachable = { DaemonLauncher.launchIfNeeded() }
@@ -371,6 +373,9 @@ struct HammockApp: App {
                 Button("Previous Tab") { cycleTab(by: -1) }.keyboardShortcut(Keys.previousTab)
                 Button("Next Group") { if keyScope == nil { model.cycleGroup(by: 1) } }.keyboardShortcut(Keys.nextGroup)
                 Button("Previous Group") { if keyScope == nil { model.cycleGroup(by: -1) } }.keyboardShortcut(Keys.previousGroup)
+                Button(model.focusedGroup == nil ? "Focus on Group" : "Turn Off Focus") { if keyScope == nil { FocusMotion.toggle(model) } }
+                    .keyboardShortcut(Keys.focusGroup)
+                    .disabled(keyScope != nil || model.focusedGroup == nil && model.currentGroup == nil)
                 Button("Next Agent That Needs You") { model.revealNeedingYou(by: 1) }.keyboardShortcut(Keys.nextNeedsYou)
                     .disabled(model.needsYou.isEmpty)
                 Button("Previous Agent That Needs You") { model.revealNeedingYou(by: -1) }.keyboardShortcut(Keys.previousNeedsYou)
@@ -762,6 +767,11 @@ struct ContentView: View {
     }
     private var layout: SidebarLayout { .current }
     @AppStorage(SidebarHiding.key) private var sidebarHidden = false
+    /// Focus hid the sidebar (Horizontal Tabs), so turning it off shows it again.
+    private static let focusHidKey = "focusHidSidebar"
+    /// The focused Group, remembered across launches.
+    static let focusKey = "focusedGroup"
+    private var focusHidesSidebar: Bool { layout == .horizontal && model.focusedGroupID != nil }
     /// The split view's own state, so showing and hiding slide: it follows
     /// the setting (menu, palette) in an animation, and the setting follows
     /// it (the window's own sidebar button). Bound to the setting directly,
@@ -834,7 +844,8 @@ struct ContentView: View {
         // the whole window lost it).
         // Hidden, it comes in from the window's left edge.
         .overlay(alignment: .leading) {
-            if sidebarHidden { SidebarPeek(model: model) }
+            // Not for Focus with Horizontal Tabs: the other Groups are away.
+            if sidebarHidden, !focusHidesSidebar { SidebarPeek(model: model) }
         }
         .overlay(alignment: .bottom) {
             ToastOverlay(model: model, tint: AppConfig.shared.toolbarTint(dark: colorScheme == .dark).map { Color(nsColor: $0) })
@@ -862,8 +873,25 @@ struct ContentView: View {
         .modifier(SharingHooks(model: model, presence: reportPresence, seed: seedProfile))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in reportPresence(); acknowledgeOnReturn() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in reportPresence() }
-        // The Dock badge follows the live count (it also has to go down).
+        // The Dock badge follows the live count (it also has to go down),
+        // and Focus, when it mutes the other Groups.
         .onChange(of: model.badgeCount) { Notifier.shared.updateBadge(model) }
+        .onChange(of: model.focusedGroupID) { _, id in
+            UserDefaults.standard.set(id, forKey: Self.focusKey)
+            Notifier.shared.updateBadge(model)
+        }
+        // Focus with Horizontal Tabs: the sidebar (only Group headers) goes
+        // while it's on, and comes back after, unless you'd hidden it.
+        .onChange(of: focusHidesSidebar, initial: true) { _, hides in
+            let hid = UserDefaults.standard.bool(forKey: Self.focusHidKey)
+            if hides, !sidebarHidden {
+                UserDefaults.standard.set(true, forKey: Self.focusHidKey)
+                sidebarHidden = true
+            } else if !hides, hid {
+                UserDefaults.standard.set(false, forKey: Self.focusHidKey)
+                sidebarHidden = false
+            }
+        }
     }
 
     private func sendColors() {

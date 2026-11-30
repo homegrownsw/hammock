@@ -481,6 +481,7 @@ enum SettingsIndex {
             e(.notifications, "Notify me when another program", "Hits an error", "notify.program.errored", "alert fail status osc 7501 brew script build deploy"),
             e(.notifications, "How to notify me", "Show notifications", "notify.style", "in-app window banner macos"),
             e(.notifications, "How to notify me", "Also notify for the tab I'm looking at", "notify.visible", "alert"),
+            e(.notifications, "How to notify me", "Mute other Groups while focused", "notify.focusMutes", "focus silence quiet do not disturb other groups"),
             e(.notifications, "How to notify me", "Show a count on the Dock icon", "notify.badge", "badge"),
             e(.notifications, "How to notify me", "Send a test notification", "notify.test"),
             e(.notifications, "Sounds", "Waiting for my input", "notify.sound.needsInput", "sound alert chime kalimba system none mute needs you"),

@@ -96,66 +96,73 @@ struct TabStrip: View {
 
     var body: some View {
         let tabs = shown(model.tabs(in: group))
-        GeometryReader { geo in
-            let track = max(0, geo.size.width - height - gap)
-            // The tabs share the capsule equally, one filling it; at 130pt
-            // each it scrolls instead.
-            let width = max(130, (track - inset * 2) / CGFloat(max(tabs.count, 1)))
-            let selected = tabs.firstIndex { $0.id == selectedTabID }
-            let pinned = selected.map { pinnedX(of: $0, width: width, track: track) }
-            HStack(spacing: gap) {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 0) {
-                            ForEach(Array(tabs.enumerated()), id: \.element.id) { i, tab in
-                                tabView(tab, width: width, divider: divides(after: i, in: tabs))
-                                    // Under the selected tab pinned to an edge: faded out.
-                                    .opacity(i == selected || dragging != nil ? 1 : pinned.map { min(1, abs($0 - CGFloat(i) * width) / width) } ?? 1)
-                                    .offset(x: dragging == tab.id ? dragX - CGFloat(i) * width
-                                        : i == selected && dragging == nil ? (pinned ?? 0) - CGFloat(i) * width : 0)
-                                    .zIndex(dragging == tab.id ? 2 : i == selected ? 1 : 0)
-                                    // The dragged tab stays under the pointer; the rest slide.
-                                    .transaction { if dragging == tab.id { $0.animation = nil } }
-                                    .gesture(
-                                        DragGesture(minimumDistance: 4, coordinateSpace: .named("tabStrip"))
-                                            .onChanged { g in drag(tab.id, by: g.translation.width, in: tabs.map(\.id), width: width) }
-                                            .onEnded { _ in drop() }
-                                    )
-                                    .id(tab.id)
+        HStack(spacing: gap) {
+            // Focused (the main window's sidebar hidden for it): which Group, and the way out.
+            if scope == nil, model.focusedGroupID == group.id {
+                FocusPill(model: model, group: group)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            GeometryReader { geo in
+                let track = max(0, geo.size.width - height - gap)
+                // The tabs share the capsule equally, one filling it; at 130pt
+                // each it scrolls instead.
+                let width = max(130, (track - inset * 2) / CGFloat(max(tabs.count, 1)))
+                let selected = tabs.firstIndex { $0.id == selectedTabID }
+                let pinned = selected.map { pinnedX(of: $0, width: width, track: track) }
+                HStack(spacing: gap) {
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 0) {
+                                ForEach(Array(tabs.enumerated()), id: \.element.id) { i, tab in
+                                    tabView(tab, width: width, divider: divides(after: i, in: tabs))
+                                        // Under the selected tab pinned to an edge: faded out.
+                                        .opacity(i == selected || dragging != nil ? 1 : pinned.map { min(1, abs($0 - CGFloat(i) * width) / width) } ?? 1)
+                                        .offset(x: dragging == tab.id ? dragX - CGFloat(i) * width
+                                            : i == selected && dragging == nil ? (pinned ?? 0) - CGFloat(i) * width : 0)
+                                        .zIndex(dragging == tab.id ? 2 : i == selected ? 1 : 0)
+                                        // The dragged tab stays under the pointer; the rest slide.
+                                        .transaction { if dragging == tab.id { $0.animation = nil } }
+                                        .gesture(
+                                            DragGesture(minimumDistance: 4, coordinateSpace: .named("tabStrip"))
+                                                .onChanged { g in drag(tab.id, by: g.translation.width, in: tabs.map(\.id), width: width) }
+                                                .onEnded { _ in drop() }
+                                        )
+                                        .id(tab.id)
+                                }
+                            }
+                            .padding(inset)
+                            // Drags measured here, not on the tab: it moves as it
+                            // takes each new place, which threw the pointer off it.
+                            .coordinateSpace(.named("tabStrip"))
+                        }
+                        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x + $0.contentInsets.leading }) { _, x in scrollX = x }
+                        .frame(width: track, height: height)
+                        .background(Capsule().fill(trackColor))
+                        .clipShape(Capsule())
+                        // The selected tab kept in view: another in this Group,
+                        // a glide to it; a Group opened (or the strip shown),
+                        // straight there, once its tabs are laid out.
+                        .onChange(of: [group.id, selectedTabID ?? ""], initial: true) { old, new in
+                            let id = new[1]
+                            guard !id.isEmpty else { return }
+                            if old[0] == new[0] && old != new {
+                                withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(id) }
+                            } else {
+                                DispatchQueue.main.async { proxy.scrollTo(id) }
                             }
                         }
-                        .padding(inset)
-                        // Drags measured here, not on the tab: it moves as it
-                        // takes each new place, which threw the pointer off it.
-                        .coordinateSpace(.named("tabStrip"))
                     }
-                    .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x + $0.contentInsets.leading }) { _, x in scrollX = x }
-                    .frame(width: track, height: height)
-                    .background(Capsule().fill(trackColor))
-                    .clipShape(Capsule())
-                    // The selected tab kept in view: another in this Group,
-                    // a glide to it; a Group opened (or the strip shown),
-                    // straight there, once its tabs are laid out.
-                    .onChange(of: [group.id, selectedTabID ?? ""], initial: true) { old, new in
-                        let id = new[1]
-                        guard !id.isEmpty else { return }
-                        if old[0] == new[0] && old != new {
-                            withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(id) }
-                        } else {
-                            DispatchQueue.main.async { proxy.scrollTo(id) }
-                        }
+                    Button { Task { await model.createTab(in: group.id) } } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .medium))
+                            .frame(width: height, height: height)
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: Circle())
+                    .disabled(group.isRemote && (!group.canDrive || group.offline))
+                    .tooltip(Keys.hint("New Tab", "new_tab"), label: "New Tab")
                 }
-                Button { Task { await model.createTab(in: group.id) } } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .medium))
-                        .frame(width: height, height: height)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: Circle())
-                .disabled(group.isRemote && (!group.canDrive || group.offline))
-                .tooltip(Keys.hint("New Tab", "new_tab"), label: "New Tab")
             }
         }
         .frame(height: height)

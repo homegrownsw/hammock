@@ -34,19 +34,21 @@ const (
 	zDivider
 	zBrowserOpen
 	zEmpty
-	zEmptyAgent // an empty Group's Start an Agent… button
-	zWake       // a sleeping agent's Wake button
-	zBarTab     // a tab in the Horizontal Tabs bar
-	zBarClose   // its close button
-	zLive       // a browser or simulator pane's picture
-	zComputer   // a computer in the footer's row (linked computers)
-	zFloatEdge  // a floating pane's border: the top moves it, the others resize it (idx: floatEdge)
-	zFloatMin   // a floating pane's minimise button
-	zFloatDock  // its dock button
-	zShelf      // a minimised floating pane on the tab's shelf
-	zEditorBar  // a button on an editor pane's changed-on-disk bar (idx: which)
-	zNeedsMore  // Needs You's "+N more"
-	zRunAgain   // an ended pane's bar's buttons (idx: 0 Run Again, 1 Close)
+	zEmptyAgent  // an empty Group's Start an Agent… button
+	zWake        // a sleeping agent's Wake button
+	zBarTab      // a tab in the Horizontal Tabs bar
+	zBarClose    // its close button
+	zLive        // a browser or simulator pane's picture
+	zComputer    // a computer in the footer's row (linked computers)
+	zFloatEdge   // a floating pane's border: the top moves it, the others resize it (idx: floatEdge)
+	zFloatMin    // a floating pane's minimise button
+	zFloatDock   // its dock button
+	zShelf       // a minimised floating pane on the tab's shelf
+	zEditorBar   // a button on an editor pane's changed-on-disk bar (idx: which)
+	zNeedsMore   // Needs You's "+N more"
+	zRunAgain    // an ended pane's bar's buttons (idx: 0 Run Again, 1 Close)
+	zFocusBanner // Focus's banner atop the sidebar, or the tab bar's pill
+	zFocusOff    // its × (turns Focus off)
 )
 
 type zone struct {
@@ -556,6 +558,14 @@ func (a *App) drawSidebar() {
 		listBottom-- // the row of computers
 	}
 
+	// Focused: a banner on top, then the Group's tabs alone, out a cell
+	// towards the edge (they're the top level now).
+	focused := a.focusedGroup()
+	listTop, ix := 1, 0
+	if focused != nil {
+		listTop, ix = 3, 1
+	}
+
 	// Lay the rows out.
 	var rows []sideRow
 	type group struct {
@@ -563,12 +573,24 @@ func (a *App) drawSidebar() {
 		top, end int
 	}
 	var groups []group
-	y := 1 - a.sideScroll
-	for _, sp := range a.shownGroups() {
+	y := listTop - a.sideScroll
+	shown := a.shownGroups()
+	if focused != nil {
+		shown = []*pb.Group{focused}
+	}
+	for _, sp := range shown {
 		g := group{id: sp.Id, top: y}
-		rows = append(rows, sideRow{kind: zGroup, id: sp.Id, group: sp.Id, y: y})
-		y++
-		for _, i := range a.visibleTabs(sp) {
+		idxs := a.visibleTabs(sp)
+		if focused != nil {
+			idxs = make([]int, len(sp.TabIds)) // all of them: no collapsing
+			for i := range idxs {
+				idxs[i] = i
+			}
+		} else {
+			rows = append(rows, sideRow{kind: zGroup, id: sp.Id, group: sp.Id, y: y})
+			y++
+		}
+		for _, i := range idxs {
 			rows = append(rows, sideRow{kind: zTab, id: sp.TabIds[i], group: sp.Id, idx: i, y: y})
 			y++
 		}
@@ -576,7 +598,9 @@ func (a *App) drawSidebar() {
 		groups = append(groups, g)
 		y++ // a gap between Groups
 	}
-	rows = append(rows, sideRow{kind: zNewGroup, y: y})
+	if focused == nil {
+		rows = append(rows, sideRow{kind: zNewGroup, y: y})
+	}
 
 	// The selection pill glides to the selected tab.
 	pill := a.anim.get("pill", snappy)
@@ -597,10 +621,10 @@ func (a *App) drawSidebar() {
 		hoverGroup = ""
 	}
 
-	inList := func(y int) bool { return y >= 1 && y < listBottom }
+	inList := func(y int) bool { return y >= listTop && y < listBottom }
 	rowBG := map[int]RGB{}
 	for _, g := range groups {
-		amt := a.hoverAmount("group:"+g.id, g.id == hoverGroup)
+		amt := a.hoverAmount("group:"+g.id, g.id == hoverGroup && focused == nil)
 		for y := g.top; y < g.end; y++ {
 			bg := mix(th.sidebar, th.group, amt)
 			rowBG[y] = bg
@@ -713,15 +737,15 @@ func (a *App) drawSidebar() {
 				fg = th.faint
 			}
 			g, _ := a.tabGlyph(t)
-			s.Text(3, r.y, 1, g.ch, Cell{FG: g.col, HasFG: true, BG: bg, HasBG: true, Bold: g.bold})
+			s.Text(3-ix, r.y, 1, g.ch, Cell{FG: g.col, HasFG: true, BG: bg, HasBG: true, Bold: g.bold})
 			detail := a.tabDetail(t)
 			dw := 0
 			if detail != "" && sw > 24 {
 				dw = textWidth(detail) + 1
-				s.TextRight(5, r.y, sw-8, detail, Cell{FG: th.dim, HasFG: true, BG: bg, HasBG: true})
+				s.TextRight(5-ix, r.y, sw-8+ix, detail, Cell{FG: th.dim, HasFG: true, BG: bg, HasBG: true})
 			}
-			title := truncate(a.tabTitle(t), sw-8-dw)
-			s.Text(5, r.y, sw-8-dw, title, Cell{FG: fg, HasFG: true, BG: bg, HasBG: true, Bold: r.id == a.selTab})
+			title := truncate(a.tabTitle(t), sw-8+ix-dw)
+			s.Text(5-ix, r.y, sw-8+ix-dw, title, Cell{FG: fg, HasFG: true, BG: bg, HasBG: true, Bold: r.id == a.selTab})
 		case zNewGroup:
 			a.addZone(zone{r: rect{1, r.y, sw - 2, 1}, kind: zNewGroup, id: "new-group"})
 			bg := mix(base, th.hover, a.hoverAmount("newspace", a.hovered(zNewGroup, "new-group")))
@@ -734,6 +758,9 @@ func (a *App) drawSidebar() {
 		}
 	}
 	a.drawDropMarker(rows, listBottom)
+	if focused != nil {
+		a.drawFocusBanner(focused, 1, sw)
+	}
 
 	// Needs You.
 	if needs > 0 {

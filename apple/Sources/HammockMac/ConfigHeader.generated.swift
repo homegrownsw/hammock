@@ -83,6 +83,7 @@ extension AppConfig {
         #   notify-program-error = true            (the same, when such a program fails; Mac only)
         #   notify-style = auto | system | in-app   (auto: in the window while it's in front, else as macOS notifications; Mac only)
         #   notify-current-tab = false             (also notify me about the tab I'm looking at; Mac only)
+        #   focus-mutes-other-groups = false       (while I'm focused on a Group, the others don't notify me, count on the Dock or show in Needs You; Mac only)
         #   dock-badge = true                      (count what waits on me on the Dock icon: agents needing input, and permission, join and Hammock Key requests; Mac only)
         #   notify-sound-needs-input = Hammock Chime   (each kind's sound: Hammock Chime, Kalimba, Low, Marimba or Bell, a macOS sound like Glass, or none; Mac only)
         #   notify-sound-permission = Hammock Chime   (Mac only)

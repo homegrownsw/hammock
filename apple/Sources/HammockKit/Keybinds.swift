@@ -296,6 +296,8 @@ public enum Keybinds {
             .init("previous_tab", "Previous Tab", "View", c("[", cs), "switch cycle go back"),
             .init("next_group", "Next Group", "View", c("down", co), "switch cycle go"),
             .init("previous_group", "Previous Group", "View", c("up", co), "switch cycle go back"),
+            // ⌥⌘F: free in macOS (⌃⌘F is full screen) and here (⇧⌘F is New Floating Pane).
+            .init("focus_group", "Focus on Group", "View", c("f", co), "focus only one group hide other groups distraction mode concentrate"),
             // ⌥⌘A, A for agent: free in macOS and here (⇧⌘A is Toggle Agent View).
             .init("next_needs_you", "Next Agent That Needs You", "View", c("a", co), "needs you waiting attention question permission jump go agent queue inbox"),
             .init("previous_needs_you", "Previous Agent That Needs You", "View", c("a", cos), "needs you waiting attention question permission jump go back agent queue"),

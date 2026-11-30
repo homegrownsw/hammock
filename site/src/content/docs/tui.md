@@ -41,6 +41,7 @@ Press ⌃B, let go, then the key. ⌃B ? shows this list in the TUI.
 | ⌃B b | New browser tab |
 | ⌃B S | New Group |
 | ⌃B . | Configure Group |
+| ⌃B g | Focus on this Group, or turn Focus off |
 | ⌃B , | Rename tab |
 | ⌃B s | Settings |
 | ⌃B O | Find a session |

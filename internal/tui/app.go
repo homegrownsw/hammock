@@ -70,6 +70,7 @@ type App struct {
 	dirty      bool
 	actions    chan func()
 	pendingTab string
+	focusCarry string // a Group you just made while focused: Focus moves to it (groupfocus.go)
 	// openingEmpty: an empty state's New Terminal is on its way (asked, not
 	// yet answered), so another Return doesn't open a second.
 	openingEmpty bool
@@ -331,6 +332,7 @@ func (a *App) apply(u *pb.StateUpdate) {
 			}
 		}
 	}
+	a.keepGroupFocus()
 	a.noteOpened()
 	if t := a.tabs[a.selTab]; t != nil && !slices.Contains(shownIDs(t), a.focus) {
 		a.focus = t.FocusedPaneId
@@ -629,6 +631,7 @@ func (a *App) openNewGroupInFolder() {
 		dir := filepath.Clean(expandTilde(v))
 		a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: filepath.Base(dir)}}}, func(r *pb.ServerMessage) {
 			id := client.CreatedID(r)
+			a.carryGroupFocus(id)
 			a.setGroupFolder(id, dir)
 			go func() {
 				for range 50 {
@@ -649,6 +652,7 @@ func (a *App) openNewGroupInFolder() {
 func (a *App) newGroupOn(computer string) {
 	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{ComputerId: computer}}}, func(r *pb.ServerMessage) {
 		id := client.CreatedID(r)
+		a.carryGroupFocus(id)
 		if computer == "" {
 			a.newTab(id, "")
 			return
@@ -857,6 +861,7 @@ func (a *App) selectTab(id string) {
 	} else {
 		a.selTab, a.selGroup = id, ""
 		a.noteOpened()
+		a.keepGroupFocus()
 		a.sel = nil
 		a.setFocus(t.FocusedPaneId)
 		a.syncPanes()
@@ -893,6 +898,7 @@ func (a *App) selectGroup(id string) {
 		return
 	}
 	a.pendingTab, a.selTab, a.selGroup, a.sel = "", "", id, nil
+	a.keepGroupFocus()
 	a.syncPanes()
 	a.dirty = true
 }
@@ -910,6 +916,9 @@ func (a *App) orderedTabs() []string {
 func (a *App) cycleTab(d int) {
 	var all []string
 	for _, sp := range a.shownGroups() {
+		if f := a.focusedGroup(); f != nil && sp.Id != f.Id {
+			continue // focused: its tabs only
+		}
 		all = append(all, sp.TabIds...)
 	}
 	if len(all) == 0 {
@@ -944,6 +953,10 @@ func (a *App) cycleGroup(d int) {
 		i = 0
 	default:
 		i = len(all) - 1
+	}
+	if a.focusedGroup() != nil {
+		a.prefs.FocusGroup = all[i].Id // focused: Focus moves on with you
+		a.prefs.save()
 	}
 	a.selectGroup(all[i].Id)
 }
@@ -1067,6 +1080,8 @@ func (a *App) command(b []byte) int {
 		})
 	case 'S':
 		a.newGroup()
+	case 'g':
+		a.toggleGroupFocus()
 	case 'e':
 		if !toolOff("editor") {
 			a.openQuickOpen()

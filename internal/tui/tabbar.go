@@ -26,9 +26,14 @@ func (a *App) drawTabBar() {
 	if sp == nil {
 		return
 	}
+	// Focused (the sidebar's hidden for it): the Group, and its ×, first.
+	start := m.x
+	if f := a.focusedGroup(); f != nil && f.Id == sp.Id {
+		start += a.drawFocusPill(f, m.x, y, m.w) + 1
+	}
 	plus := 3
 	ids := sp.TabIds
-	room := m.w - plus
+	room := m.w - plus - (start - m.x)
 	w := max(12, min(28, room/max(len(ids), 1)))
 	// Too many to fit: a window of tabs around the selected one.
 	fit := max(1, room/w)
@@ -38,7 +43,7 @@ func (a *App) drawTabBar() {
 		first = max(0, min(sel-fit/2, len(ids)-fit))
 		ids = ids[first : first+fit]
 	}
-	x := m.x
+	x := start
 	selX := -1
 	for i, id := range ids {
 		tab := a.tabs[id]

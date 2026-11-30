@@ -27,6 +27,10 @@ Drag folders from the Finder onto the sidebar: between Groups, each makes a Grou
 hmk group new api --folder ~/Developer/api
 ```
 
+### Focus
+
+To work in one Group for a while, right-click it and choose **Focus on Group** (View ▸ Focus on Group, ⌥⌘F). The sidebar then lists only that Group's tabs, under a banner with **Turn Off**; with the tabs along the top, the sidebar hides and the tab bar starts with the Group's name. ⇧⌘] and ⇧⌘[ stay in the Group, and ⌥⌘↓ and ⌥⌘↑ move Focus to the next Group. Going to another Group from a notification, Needs You or the command palette turns Focus off. To keep the other Groups out of notifications, the Dock badge and Needs You meanwhile, turn on Settings ▸ Notifications ▸ Mute other Groups while focused.
+
 ### A Group's folder
 
 New tabs open in the Group's folder, which follows you: it's the folder you last worked in. Set it yourself with File ▸ Change Group Folder… or `hmk group folder`, and open it with File ▸ Reveal Group in Finder.

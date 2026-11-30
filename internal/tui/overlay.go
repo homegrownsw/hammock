@@ -418,7 +418,14 @@ func (a *App) groupMenu(id string, x, y int) {
 	}
 	i := slices.Index(a.groups, sp)
 	items = append(items, []menuItem{
-		{label: collapse, run: func() { a.toggleGroup(id) }},
+		{label: a.focusLabel(id), hint: "⌃B g", run: func() {
+			if a.prefs.FocusGroup == id {
+				a.setGroupFocus("")
+			} else {
+				a.setGroupFocus(id)
+			}
+		}},
+		{label: collapse, hidden: a.focusedGroup() != nil, run: func() { a.toggleGroup(id) }},
 		{label: "Move Up", disabled: i <= 0, run: func() { a.moveGroup(id, i-1) }},
 		{label: "Move Down", disabled: i < 0 || i >= len(a.groups)-1, run: func() { a.moveGroup(id, i+1) }},
 		{sep: true},
@@ -664,6 +671,13 @@ func (a *App) paletteItems() []paletteItem {
 	act("new-diff-tab", "New Diff Tab…", "", "diff git review compare branch commit range uncommitted choose", func() { a.openPaletteList(a.diffChoices("")) })
 	act("new-group", "New Group", "⌃B S", "create", a.newGroup)
 	act("new-group-in-directory", "New Group in Directory…", "", "create folder project open path", a.openNewGroupInFolder)
+	if g := a.group(a.currentGroup()); g != nil {
+		if a.focusedGroup() != nil {
+			act("group-unfocus", "Turn Off Focus", "⌃B g", "focus show all every group unfocus exit leave", func() { a.setGroupFocus("") })
+		} else {
+			act("group-focus", "Focus on “"+truncate(a.groupTitle(g), 40)+"”", "⌃B g", "focus only one group hide other groups distraction concentrate", func() { a.setGroupFocus(g.Id) })
+		}
+	}
 	if len(a.shownGroups()) > 1 {
 		act("next-group", "Next Group", "", "switch cycle go", func() { a.cycleGroup(1) })
 		act("previous-group", "Previous Group", "", "switch cycle go back", func() { a.cycleGroup(-1) })
@@ -1229,6 +1243,7 @@ func (a *App) openHelp() {
 		"⌃B k   Command palette            ⌃B ?   This list",
 		"⌃B c   New tab                    ⌃B b   New browser tab",
 		"⌃B S   New Group                  ⌃B .   Configure Group",
+		"⌃B g   Focus on this Group (again: off)",
 		"⌃B s   Settings (layout, …)       ⌃B O   Find a session",
 		"⌃B ,   Rename tab                 ⌃B x   Close pane",
 		"⌃B T   Reopen closed tab or pane  ⌃B M   Next computer (linked)",

@@ -22,26 +22,38 @@ struct NeedsYouView: View {
     private var showFinished: Bool { Prefs.shared.bool(FinishedPrefs.pref) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var needs: [AttentionItem] { model.needsYou }
-    private var finished: [AttentionItem] { showFinished ? model.attention.filter { $0.state == .idle } : [] }
+    private var needs: [AttentionItem] { Self.attention(model).filter { $0.state != .idle } }
+    private var finished: [AttentionItem] { showFinished ? Self.attention(model).filter { $0.state == .idle } : [] }
+    private var grants: [GrantRequest] { Self.grants(model) }
+
+    /// The agents it lists: all of them, or, with Focus muting the other
+    /// Groups, the focused one's.
+    static func attention(_ model: AppModel) -> [AttentionItem] {
+        model.focusMutes ? model.attention.filter { !model.outsideFocus(paneID: $0.paneID) } : model.attention
+    }
+
+    /// Permission requests, the same way.
+    static func grants(_ model: AppModel) -> [GrantRequest] {
+        model.focusMutes ? model.grants.filter { !model.outsideFocus(paneID: $0.requesterPaneID) } : model.grants
+    }
 
     /// Whether there's anything to show.
     static func shows(_ model: AppModel, finished: Bool) -> Bool {
-        !model.grants.isEmpty || !model.joinRequests.isEmpty || !Self.incomingLinks(model).isEmpty
-            || model.attention.contains { $0.state != .idle || finished }
+        !grants(model).isEmpty || !model.joinRequests.isEmpty || !Self.incomingLinks(model).isEmpty
+            || attention(model).contains { $0.state != .idle || finished }
     }
 
     /// What the queue shows, sorted (a card only moving to the top doesn't
     /// count), for the bar's animation: a card arriving or leaving animates
     /// whichever update brought it.
     static func animationKey(_ model: AppModel, finished: Bool) -> [String] {
-        let shown = model.attention.filter { $0.state != .idle || finished }
-        return (Self.incomingLinks(model).map(\.id) + model.joinRequests.map(\.id) + model.grants.map(\.id)
+        let shown = attention(model).filter { $0.state != .idle || finished }
+        return (Self.incomingLinks(model).map(\.id) + model.joinRequests.map(\.id) + grants(model).map(\.id)
             + shown.map { $0.id + ($0.state == .idle ? "+done" : "") }).sorted()
     }
 
     private var needsCount: Int {
-        needs.count + model.grants.count + model.joinRequests.count + Self.incomingLinks(model).count
+        needs.count + grants.count + model.joinRequests.count + Self.incomingLinks(model).count
     }
 
     // Always here, with both lists of cards in place even when empty: a card
@@ -58,7 +70,7 @@ struct NeedsYouView: View {
                     .padding(.bottom, 6)
                     .transition(.opacity)
             }
-            FittedCards(ids: Self.incomingLinks(model).map(\.id) + model.joinRequests.map(\.id) + model.grants.map(\.id) + needs.map(\.id),
+            FittedCards(ids: Self.incomingLinks(model).map(\.id) + model.joinRequests.map(\.id) + grants.map(\.id) + needs.map(\.id),
                         maxHeight: 220) {
                 ForEach(Self.incomingLinks(model), id: \.id) { req in
                     LinkRequestCard(model: model, request: req).cardFrame(req.id)
@@ -66,7 +78,7 @@ struct NeedsYouView: View {
                 ForEach(model.joinRequests, id: \.id) { req in
                     JoinCard(model: model, request: req).cardFrame(req.id)
                 }
-                ForEach(model.grants) { grant in
+                ForEach(grants) { grant in
                     GrantCard(model: model, grant: grant).cardFrame(grant.id)
                 }
                 ForEach(needs) { item in

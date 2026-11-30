@@ -93,6 +93,10 @@ struct SidebarView: View {
 
     private var horizontal: Bool { layout == .horizontal }
 
+    /// The Group Focus shows on its own: its tabs are the rows, its banner
+    /// above them. (With Horizontal Tabs the sidebar hides instead.)
+    private var focused: WorkspaceGroup? { horizontal ? nil : model.focusedGroup }
+
     /// Whether a collapsed Group shows this tab: the selected tab (as in
     /// Dia), one being dragged into it, and, if Settings asks, one whose
     /// agent is active (working, waiting, failed, or finished and not yet
@@ -108,6 +112,7 @@ struct SidebarView: View {
 
     /// The Groups as shown: in the order a drag is trying out, else the model's.
     private var shownGroups: [WorkspaceGroup] {
+        if let focused { return [focused] }
         // All your computers' Groups, or the one chosen in the footer.
         let shown = model.shownGroups
         guard let order = previewOrder else { return shown }
@@ -133,10 +138,15 @@ struct SidebarView: View {
         var out: [Row] = []
         for group in shownGroups {
             // Horizontal Tabs: the Group's tabs are in the tab bar, not here.
-            let isCollapsed = horizontal || collapsed.contains(group.id)
+            let isCollapsed = horizontal || focused == nil && collapsed.contains(group.id)
             // Collapsed, a Group still shows some of its tabs (showsCollapsed).
             let all = (tabPreview?[group.id] ?? group.tabIds).compactMap { model.tabs[$0] }
             let tabs = horizontal ? [] : isCollapsed ? all.filter(showsCollapsed) : all
+            if focused != nil {
+                // Focused: the tabs alone, as the sidebar's rows.
+                for t in all { out.append(.tab(t, group: group, last: t.id == all.last?.id, collapsed: false)) }
+                continue
+            }
             out.append(.header(group, collapsed: isCollapsed, tabsShown: !tabs.isEmpty))
             for t in tabs { out.append(.tab(t, group: group, last: t.id == tabs.last?.id, collapsed: isCollapsed)) }
         }
@@ -373,7 +383,8 @@ struct SidebarView: View {
 
     private func tabRow(_ tab: WorkspaceTab, group: WorkspaceGroup, last: Bool) -> some View {
         TabRow(model: model, tab: tab, hovered: hoveredTab == tab.id || TabPreviewHold.shared.tabID == tab.id)
-            .padding(.leading, layout == .compact ? 12 : 14)
+            // Focused, out to the edge: they're the top level now.
+            .padding(.leading, focused != nil ? 0 : layout == .compact ? 12 : 14)
             .opacity(draggingGroup == group.id || draggingTab == tab.id ? 0.3 : 1)
             .modifier(FullRowHover())
             .background { tabPill(tab.id) }
@@ -405,6 +416,7 @@ struct SidebarView: View {
     private func moveButtons(_ group: WorkspaceGroup) -> some View {
         let i = model.groups.firstIndex(where: { $0.id == group.id }) ?? 0
         Divider()
+        FocusButton(model: model, group: group)
         GroupCollapseButtons(model: model, group: group)
         Button("Move Up") { withAnimation(.snappy(duration: 0.25)) { model.moveGroup(group.id, to: i - 1) } }
             .disabled(i == 0)
@@ -463,7 +475,9 @@ struct SidebarView: View {
         }
         .onDrop(of: [.fileURL], delegate: SidebarFolderDrop(
             locate: { p in
-                SidebarModeState.shared.showsSessions ? .insert(shownGroups.count) : FolderDrop.target(y: p.y + listFrame.minY, blocks: dropBlocks)
+                // Focused: onto the Group, if it takes tabs.
+                if let focused, !SidebarModeState.shared.showsSessions, FolderDrop.takesTabs(focused) { return .group(focused.id) }
+                return SidebarModeState.shared.showsSessions ? .insert(shownGroups.count) : FolderDrop.target(y: p.y + listFrame.minY, blocks: dropBlocks)
             },
             show: { t in if t != folderDrop { withAnimation(.snappy(duration: 0.15)) { folderDrop = t } } },
             perform: { folders, target in FolderDropUI.shared.drop(folders, on: target, shown: shownGroups, model: model) }
@@ -503,6 +517,15 @@ struct SidebarView: View {
         // selection would flash blue (focused) then grey. So the list never
         // takes keyboard focus; clicks still select.
         .background(SidebarRefusesFocus(scroller: scroller))
+        // Focused: the Group's banner over its tabs, in place of its header.
+        .safeAreaBar(edge: .top, spacing: 0) {
+            if let focused {
+                FocusBanner(model: model, group: focused)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        // The other Groups leave and the tabs move out to the edge together.
+        .animation(FocusMotion.animation(reduceMotion), value: model.focusedGroupID)
         .modifier(SidebarPage(index: 0))
         if SidebarModeState.shared.applies {
             List {
@@ -637,7 +660,7 @@ struct SidebarView: View {
         // In the theme's colour: folders dragged over it would open tabs
         // here, or a folder dropped just now is this Group's.
         let lit = shownFolderDrop == .group(groupID) || FolderDropUI.shared.flashing == groupID
-        if lit || draggingGroup == nil && draggingTab == nil && (hoveredGroup == groupID || ProcessInfo.processInfo.environment["HMK_DEBUG_HOVER"] != nil) {
+        if lit || focused == nil && draggingGroup == nil && draggingTab == nil && (hoveredGroup == groupID || ProcessInfo.processInfo.environment["HMK_DEBUG_HOVER"] != nil) {
             let r: CGFloat = 10
             let top = position == .single || position == .top ? r : 0
             let bottom = position == .single || position == .bottom ? r : 0

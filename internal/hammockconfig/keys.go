@@ -188,6 +188,8 @@ var Keys = []Key{
 		Doc: "auto: in the window while it's in front, else as macOS notifications", Only: "Mac"},
 	{Name: "notify-current-tab", Group: "Notifications", Value: "false", Default: "false",
 		Doc: "also notify me about the tab I'm looking at", Only: "Mac"},
+	{Name: "focus-mutes-other-groups", Group: "Notifications", Value: "false", Default: "false",
+		Doc: "while I'm focused on a Group, the others don't notify me, count on the Dock or show in Needs You", Only: "Mac"},
 	{Name: "dock-badge", Group: "Notifications", Value: "true", Default: "true",
 		Doc: "count what waits on me on the Dock icon: agents needing input, and permission, join and Hammock Key requests", Only: "Mac"},
 	{Name: "notify-sound-needs-input", Group: "Notifications", Value: "Hammock Chime", Default: "Hammock Chime",

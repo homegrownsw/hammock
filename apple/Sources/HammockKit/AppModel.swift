@@ -131,8 +131,13 @@ public final class AppModel {
     public internal(set) var linkRequests: [LinkRequest] = []
     /// The computer the sidebar shows ("" for all of them), remembered.
     public var computerFilter: String = UserDefaults.standard.string(forKey: "computerFilter") ?? "" {
-        didSet { UserDefaults.standard.set(computerFilter, forKey: "computerFilter") }
+        didSet { UserDefaults.standard.set(computerFilter, forKey: "computerFilter"); dropHiddenFocus() }
     }
+    /// Focus (the Mac's main window): the one Group its sidebar shows; nil
+    /// when off. GroupFocus.swift; the Mac remembers it.
+    public var focusedGroupID: String?
+    /// A Group you just made while focused: Focus moves to it as it's selected.
+    @ObservationIgnored var focusCarry: String?
     /// This Mac's agents' usage limits (Claude's and Codex's 5-hour and
     /// weekly windows), as their CLIs last had them.
     public internal(set) var usage: [Hammock_V1_AgentUsage] = []
@@ -159,6 +164,7 @@ public final class AppModel {
             UserDefaults.standard.set(selectedTabID, forKey: "selectedTab")
             if selectedTabID != nil, selectedGroupID != nil { selectedGroupID = nil }
             if let id = selectedTabID, id != oldValue { noteOpened(id) }
+            keepFocus()
         }
     }
     /// When this device last showed each tab (seconds since 1970), kept
@@ -175,7 +181,7 @@ public final class AppModel {
     /// A Group without tabs, shown in place of a tab (what to open in
     /// it next). Only while no tab is selected: selecting one clears it.
     public private(set) var selectedGroupID: String? = UserDefaults.standard.string(forKey: "selectedEmptyGroup") {
-        didSet { UserDefaults.standard.set(selectedGroupID, forKey: "selectedEmptyGroup") }
+        didSet { UserDefaults.standard.set(selectedGroupID, forKey: "selectedEmptyGroup"); keepFocus() }
     }
     var lastColors: Hammock_V1_SetColors?
     public var focusedPaneID: String?
@@ -830,6 +836,10 @@ public final class AppModel {
             // The sidebar's first tab (on the computer shown), else any.
             selectedTabID = (shownGroups + groups).lazy.compactMap { $0.tabIds.first }.first
         }
+        // The focused Group closed, or what's selected is now elsewhere (a
+        // tab that arrived after it was selected, or moved): Focus follows.
+        if let f = focusedGroupID, u.full || u.deletedGroupIds.contains(f), !groups.contains(where: { $0.id == f }) { focusedGroupID = nil }
+        keepFocus()
         let resolved = u.clearedAttentionIds + u.resolvedGrantIds + u.resolvedJoinIds + u.resolvedLinkIds + u.resolvedHammockKeyIds
         if !resolved.isEmpty { onResolved?(resolved) }
         if u.full {
@@ -1804,7 +1814,7 @@ extension AppModel {
     /// Moves the selection through the tabs the sidebar shows (one
     /// computer's, when it shows one), wrapping.
     public func cycleTab(by delta: Int) {
-        let all = shownGroups.flatMap { tabs(in: $0) }
+        let all = (focusedGroup.map { [$0] } ?? shownGroups).flatMap { tabs(in: $0) }
         guard !all.isEmpty else { return }
         guard let i = all.firstIndex(where: { $0.id == selectedTabID }) else {
             // None of these is selected (it's on a computer not shown): the
@@ -1823,6 +1833,8 @@ extension AppModel {
         let current = currentGroup.flatMap { c in all.firstIndex { $0.id == c.id } }
         let next = current.map { all[($0 + delta + all.count) % all.count] } ?? (delta > 0 ? all.first : all.last)
         guard let g = next else { return }
+        // Focused: Focus moves on with you.
+        if focusedGroup != nil { focusedGroupID = g.id }
         selectGroup(g.id)
     }
 
@@ -1860,6 +1872,7 @@ extension AppModel {
     /// when it shows them all), or on `computer`.
     public func newGroup(on computer: String? = nil) async {
         guard let id = await createGroup(name: "", on: computer ?? computerFilter) else { return }
+        carryFocus(to: id)
         await createTab(in: id)
     }
 
@@ -1869,6 +1882,7 @@ extension AppModel {
     @discardableResult
     public func newGroup(inFolder folder: String, at index: Int? = nil) async -> String? {
         guard let id = await createGroup(name: (folder as NSString).lastPathComponent) else { return nil }
+        carryFocus(to: id)
         await setGroupFolder(id, folder)
         for _ in 0..<50 where !groups.contains(where: { $0.id == id }) {
             try? await Task.sleep(for: .milliseconds(40))
