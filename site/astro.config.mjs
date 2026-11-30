@@ -21,6 +21,8 @@ export default defineConfig({
 			customCss: ['./src/styles/hammock.css'],
 			components: { Footer: './src/components/Footer.astro' },
 			head: [
+				// homegrownsw.com's PostHog analytics (cookieless), shared with the rest of the site; it runs only there.
+				{ tag: 'script', attrs: { src: '/analytics.js', async: true } },
 				{ tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' } },
 				{ tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' } },
 				{
