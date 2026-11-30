@@ -823,6 +823,10 @@ final class AgentWebHost {
     /// The stack's own safe area at the top: the navigation bar, when the
     /// stack runs under it already (the iPhone's).
     var stackTop: CGFloat = 0
+    #if os(iOS)
+    /// Where its page shows (AgentWebTranscript's, given this host).
+    weak var slot: AgentPageSlot?
+    #endif
 
     /// The navigation bar over the page's top (it runs under it), and the
     /// message box (and the keyboard) over its bottom.
@@ -831,6 +835,10 @@ final class AgentWebHost {
         #if os(macOS)
         // Parked, it's not under the bars it measures against.
         guard bridge.webView.superview is AgentPageSlot else { return }
+        #else
+        // The page open in another view too, and showing there: that one's
+        // bars are over it, not this one's.
+        if let slot, !slot.holds { return }
         #endif
         // The web view's own frame: SwiftUI's leaves out what it runs into
         // under the bars (ignoresSafeArea).
@@ -858,6 +866,9 @@ final class AgentWebHost {
 #if os(macOS)
 struct AgentWebTranscript: NSViewRepresentable {
     let bridge: AgentWebBridge
+    /// The iPhone's slot needs it; here a parked page isn't in a slot, so
+    /// isn't measured.
+    var host: AgentWebHost?
     func makeNSView(context: Context) -> AgentPageSlot { AgentPageSlot(bridge: bridge) }
     func updateNSView(_ v: AgentPageSlot, context: Context) {}
 }
@@ -989,8 +1000,54 @@ final class AgentPageView: WKWebView {
 
 struct AgentWebTranscript: UIViewRepresentable {
     let bridge: AgentWebBridge
-    func makeUIView(context: Context) -> WKWebView { bridge.webView }
-    func updateUIView(_ v: WKWebView, context: Context) {}
+    /// The conversation view it's in, which measures the bars over it.
+    var host: AgentWebHost?
+    func makeUIView(context: Context) -> AgentPageSlot {
+        let slot = AgentPageSlot(bridge: bridge)
+        slot.host = host
+        host?.slot = slot
+        return slot
+    }
+    func updateUIView(_ v: AgentPageSlot, context: Context) {}
+}
+
+/// Where a conversation's page shows. A pane open in two places (in
+/// Sessions and in Groups) has one page between them: a tab out of sight
+/// isn't in the window, so the pool gives it to the other. The slot shown
+/// takes it back.
+final class AgentPageSlot: UIView {
+    let bridge: AgentWebBridge
+    weak var host: AgentWebHost?
+    init(bridge: AgentWebBridge) {
+        self.bridge = bridge
+        super.init(frame: .zero)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// Holds the page.
+    var holds: Bool { bridge.webView.superview === self }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        if let host {
+            // Its own bars, not the other view's: they differ (the keyboard's
+            // up under only one of them).
+            bridge.onPlaced = host.measures ? { [weak host] in host?.pushInsets() } : nil
+        }
+        if !holds {
+            let v = bridge.webView
+            v.frame = bounds
+            v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(v)
+        }
+        host?.pushInsets()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if holds { bridge.webView.frame = bounds }
+    }
 }
 #endif
 

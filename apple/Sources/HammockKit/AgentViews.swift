@@ -400,7 +400,7 @@ public struct AgentConversationView: View {
             strips(s)
             ZStack(alignment: .bottom) {
                 // The pane's own page, kept between showings (AgentWebPool).
-                AgentWebTranscript(bridge: web.bridge(s.paneID + "|" + s.subagentID))
+                AgentWebTranscript(bridge: web.bridge(s.paneID + "|" + s.subagentID), host: web)
                     .id(s.paneID + "|" + s.subagentID)
                     .ignoresSafeArea(edges: .vertical)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { web.page = $0; web.pushInsets() }
