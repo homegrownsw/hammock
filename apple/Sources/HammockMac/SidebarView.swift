@@ -529,10 +529,18 @@ struct SidebarView: View {
         .modifier(FocusBannerAbove(model: model, group: focused))
         // The other Groups leave and the tabs move out to the edge together.
         .animation(FocusMotion.animation(reduceMotion), value: model.focusedGroupID)
+        // A computer that connects out only chosen in the footer: why it's empty.
+        .overlay { if focused == nil, let c = model.chosenOutOnly { OutOnlyNotice(model: model, computer: c) } }
         .modifier(SidebarPage(index: 0))
         if SidebarModeState.shared.applies {
             List {
                 SidebarSessionsList(model: model)
+            }
+            .overlay {
+                // Requests to link or join still show (they're no one computer's).
+                if let c = model.chosenOutOnly, model.joinRequests.isEmpty, NeedsYouView.incomingLinks(model).isEmpty {
+                    OutOnlyNotice(model: model, computer: c)
+                }
             }
             .listStyle(.sidebar)
             .environment(\.sidebarRowSize, .small)

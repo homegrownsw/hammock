@@ -480,7 +480,9 @@ struct ComputerChips: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                chip(nil)
+                // Not when every linked computer connects out only: All
+                // would show only this one's Groups.
+                if model.choosesAll { chip(nil) }
                 ForEach(model.computers, id: \.userID) { chip($0) }
             }
             .padding(.horizontal, 16)
@@ -488,8 +490,8 @@ struct ComputerChips: View {
     }
 
     private func chip(_ c: Computer?) -> some View {
-        let id = c.map { $0.thisComputer ? model.myUserID : $0.userID } ?? ""
-        let on = model.computerFilter == id
+        let id = model.filterID(c)
+        let on = model.isChosen(c)
         return Button {
             withAnimation(.snappy(duration: 0.25)) { model.computerFilter = id }
         } label: {
@@ -507,7 +509,8 @@ struct ComputerChips: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 34)
             .background(on ? Color(.label) : Color(.secondarySystemGroupedBackground), in: Capsule())
-            .opacity(c?.online == false ? 0.55 : 1)
+            // Dimmed while asleep, or when its Groups never show here (out only).
+            .opacity(c.map { !$0.online || ($0.outOnly && !$0.thisComputer) } == true ? 0.55 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

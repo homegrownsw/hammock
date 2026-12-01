@@ -47,6 +47,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Schedule
@@ -134,6 +135,9 @@ fun GroupsScreen(session: Session, model: AppModel, nav: Nav) {
     fun newTab(g: Group) = scope.launch { model.createTab(g.id)?.let { nav.open("tab:$it") } }
     fun newFilesTab(g: Group) = scope.launch { model.createFilesTab(g.id)?.let { nav.open("tab:$it") } }
 
+    // A chosen computer that connects out only (its remote access off): its
+    // Groups never show here, so the list says why.
+    val outOnly = w.computers.firstOrNull { !it.thisComputer && it.outOnly && it.userId == computer }
     val shown = w.groups.filter { g ->
         when {
             computer.isEmpty() -> true
@@ -188,6 +192,16 @@ fun GroupsScreen(session: Session, model: AppModel, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (w.computers.any { !it.thisComputer }) {
                 item(key = "computers") { ComputerChips(w, computer) { computer = it } }
+            }
+            outOnly?.let { c ->
+                item(key = "outOnly") {
+                    val here = w.hostName.removeSuffix(".local").ifEmpty { "your computer" }
+                    EmptyState(
+                        "No Groups from ${c.name}",
+                        "Remote access is off on ${c.name}, so its Groups can't be seen from $here or this phone. " +
+                            "Turn it on in Settings ▸ Devices on ${c.name} to see them here.",
+                    )
+                }
             }
             for (g in shown) {
                 val isCollapsed = g.id in collapsed
@@ -269,16 +283,22 @@ fun GroupsScreen(session: Session, model: AppModel, nav: Nav) {
 @Composable
 private fun ComputerChips(w: Workspace, selected: String, select: (String) -> Unit) {
     val me = w.computers.firstOrNull { it.thisComputer }
+    // All, unless every linked computer connects out only: it would show
+    // only this computer's Groups, which this computer's chip then does.
+    val choosesAll = w.computers.any { !it.thisComputer && !it.outOnly }
     androidx.compose.foundation.lazy.LazyRow(
         contentPadding = PaddingValues(horizontal = CardInset, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { FilterChip(selected == "", { select("") }, { Text("All") }) }
+        if (choosesAll) item { FilterChip(selected == "", { select("") }, { Text("All") }) }
         item {
-            FilterChip(selected == w.myUserID, { select(w.myUserID) }, { Text(w.hostName.removeSuffix(".local").ifEmpty { "This Computer" }) },
+            FilterChip(selected == w.myUserID || (selected == "" && !choosesAll), { select(if (choosesAll) w.myUserID else "") },
+                { Text(w.hostName.removeSuffix(".local").ifEmpty { "This Computer" }) },
                 leadingIcon = me?.let { c -> { ComputerIcon(c, 16.dp) } })
         }
         items(w.computers.filter { !it.thisComputer }, key = { it.userId }) { c ->
-            FilterChip(selected == c.userId, { select(c.userId) }, { Text(c.name) }, leadingIcon = { ComputerIcon(c, 16.dp) })
+            // Dimmed when its Groups never show here (out only).
+            FilterChip(selected == c.userId, { select(c.userId) }, { Text(c.name) }, leadingIcon = { ComputerIcon(c, 16.dp) },
+                modifier = if (c.outOnly) Modifier.alpha(0.55f) else Modifier)
         }
     }
 }

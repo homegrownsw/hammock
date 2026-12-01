@@ -440,10 +440,12 @@ struct CommandPalette: View {
             }
         }
         if model.hasLinkedComputers {
-            action("show-all-computers", "Show All Computers", "square.grid.2x2", .secondary, "computers filter sidebar every", keys: Keys.allComputers) { model.computerFilter = "" }
+            if model.choosesAll {
+                action("show-all-computers", "Show All Computers", "square.grid.2x2", .secondary, "computers filter sidebar every", keys: Keys.allComputers) { model.computerFilter = "" }
+            }
             for (i, c) in model.computers.enumerated() {
                 let name = c.thisComputer ? "This Mac" : c.name
-                let id = c.thisComputer ? model.myUserID : c.userID
+                let id = model.filterID(c)
                 action("show-computer:" + c.userID, "Show Only \(name)", c.symbol, c.color, "computer filter sidebar \(c.name)", keys: Keys.showComputer(i), emoji: c.emoji) { model.computerFilter = id }
                 if c.online {
                     action("look:" + c.userID, "Icon of \(name)…", "paintpalette", c.color, "computer icon emoji symbol picture badge color colour tint \(c.name)") {

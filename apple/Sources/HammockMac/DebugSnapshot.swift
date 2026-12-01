@@ -128,7 +128,8 @@ enum DebugSnapshot {
         if env["HMK_DEBUG_FOOTER"] != nil, let prefix = env["HMK_DEBUG_SNAPSHOT"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated {
                 let kinds = [("Studio", "studio"), ("MacBook", "laptop"), ("Server", "server"), ("Mini", "mini"), ("Tower", "tower")]
-                @MainActor func model(_ n: Int, chosen: Bool) -> AppModel {
+                // outOnly: the first linked one connects out only (its remote access off).
+                @MainActor func model(_ n: Int, chosen: Bool, outOnly: Bool = false) -> AppModel {
                     let m = AppModel(socketPath: "/nonexistent", clientKind: "debug")
                     m.debugApply(.with {
                         $0.full = true
@@ -136,21 +137,34 @@ enum DebugSnapshot {
                             $0.list = [.with { $0.userID = "us_here"; $0.name = "This Mac"; $0.kind = "laptop"; $0.os = "macos"; $0.thisComputer = true; $0.online = true }]
                                 + kinds.prefix(n).enumerated().map { i, k in .with {
                                     $0.userID = "us_\(i)"; $0.name = k.0; $0.kind = k.1; $0.os = k.1 == "server" ? "linux" : "macos"; $0.online = i != 2
+                                    $0.outOnly = outOnly && i == 0
                                 } }
                         }
                     })
                     // The filter is kept in defaults: chosen only while drawn.
-                    if chosen, n > 0 { m.computerFilter = "us_0" }
+                    m.computerFilter = chosen && n > 0 ? "us_0" : ""
                     return m
                 }
                 let saved = UserDefaults.standard.string(forKey: "computerFilter")
                 defer { UserDefaults.standard.set(saved, forKey: "computerFilter") }
-                let rows: [(String, AppModel, CGFloat)] = [0, 1, 3, 5].flatMap { n in
+                var rows: [(String, AppModel, CGFloat)] = [0, 1, 3, 5].flatMap { n in
                     [false, true].filter { !$0 || n > 0 }.flatMap { chosen in
                         [CGFloat(220), 272, 380].map { w in ("\(n) linked\(chosen ? ", one chosen" : ""), \(Int(w))pt", model(n, chosen: chosen), w) }
                     }
                 }
+                for n in [1, 3] {
+                    for chosen in [false, true] {
+                        rows.append(("\(n) linked, Studio out only\(chosen ? ", chosen" : ""), 272pt", model(n, chosen: chosen, outOnly: true), 272))
+                    }
+                }
+                let outOnly = model(1, chosen: true, outOnly: true)
                 let content = VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Out only chosen: the sidebar, 272pt").font(.caption).foregroundStyle(.secondary)
+                        OutOnlyNotice(model: outOnly, computer: outOnly.computer("us_0")!)
+                            .frame(width: 272, height: 260)
+                            .overlay(Rectangle().stroke(Color.red.opacity(0.5), lineWidth: 1))
+                    }
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(r.0).font(.caption).foregroundStyle(.secondary)

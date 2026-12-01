@@ -337,11 +337,13 @@ struct HammockApp: App {
                 if model.hasLinkedComputers {
                     Menu("Show Computer") {
                         // ⌃⌘0 and ⌃⌘1…9: free in macOS (its desktops are ⌃1…9) and here (tabs are ⌘1…9).
-                        Button("All Computers") { model.computerFilter = "" }
-                            .keyboardShortcut(Keys.allComputers)
-                        Divider()
+                        if model.choosesAll {
+                            Button("All Computers") { model.computerFilter = "" }
+                                .keyboardShortcut(Keys.allComputers)
+                            Divider()
+                        }
                         ForEach(Array(model.computers.enumerated()), id: \.element.userID) { i, c in
-                            Button(c.thisComputer ? "This Mac" : c.name) { model.computerFilter = c.thisComputer ? model.myUserID : c.userID }
+                            Button(c.thisComputer ? "This Mac" : c.name) { model.computerFilter = model.filterID(c) }
                                 .keyboardShortcut(Keys.showComputer(i))
                         }
                     }

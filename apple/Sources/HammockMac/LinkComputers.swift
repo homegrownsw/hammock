@@ -558,7 +558,9 @@ struct ComputerSwitcher: View {
             if model.hasLinkedComputers, collapsed {
                 popUp
             } else if model.hasLinkedComputers {
-                chip(nil)
+                // All, unless every linked computer connects out only: it
+                // would show only this one's Groups, as This Mac does.
+                if model.choosesAll { chip(nil) }
                 ForEach(model.computers, id: \.userID) { c in chip(c) }
             } else if wide {
                 aloneWide
@@ -574,18 +576,18 @@ struct ComputerSwitcher: View {
     }
 
     private func chip(_ c: Computer?) -> some View {
-        let id = c?.userID ?? ""
-        let on = model.computerFilter == id || (c?.thisComputer == true && model.computerFilter == model.myUserID)
+        let on = model.isChosen(c)
         return Button {
             withAnimation(.snappy(duration: 0.25)) {
-                // Again shows them all.
-                model.computerFilter = (on && c != nil) ? "" : (c?.thisComputer == true ? model.myUserID : id)
+                // Again shows them all (without All, this one's).
+                model.computerFilter = (on && c != nil) ? "" : model.filterID(c)
             }
         } label: {
             HStack(spacing: 5) {
                 if let c {
                     ComputerIcon(c, size: 15)
-                        .opacity(c.online ? 1 : 0.5)
+                        // Dimmed while asleep, or when its Groups never show here (out only).
+                        .opacity(c.online && !(c.outOnly && !c.thisComputer) ? 1 : 0.5)
                         .overlay(alignment: .bottomTrailing) {
                             Circle()
                                 .fill(c.online ? Color.green : Color.clear)
@@ -613,17 +615,17 @@ struct ComputerSwitcher: View {
     /// The computer shown (All, or the chosen one's icon), choosing another
     /// from a menu; right-click for the chosen one's menu.
     private var popUp: some View {
-        let chosen = model.computers.first { c in
-            !model.computerFilter.isEmpty && (model.computerFilter == c.userID || (c.thisComputer && model.computerFilter == model.myUserID))
-        }
+        let chosen = model.computers.first { model.isChosen($0) }
         return Menu {
             Picker("Show", selection: Binding(get: { chosen?.userID ?? "" }, set: { id in
                 withAnimation(.snappy(duration: 0.25)) {
-                    model.computerFilter = model.computer(id)?.thisComputer == true ? model.myUserID : id
+                    model.computerFilter = id.isEmpty ? "" : model.filterID(model.computer(id))
                 }
             })) {
-                Text("All Computers").tag("")
-                Divider()
+                if model.choosesAll {
+                    Text("All Computers").tag("")
+                    Divider()
+                }
                 ForEach(model.computers, id: \.userID) { c in
                     Text(c.thisComputer ? "This Mac" : c.name).tag(c.userID)
                 }
@@ -980,4 +982,20 @@ func hostOnly(_ address: String) -> String {
     }
     let parts = address.split(separator: ":", omittingEmptySubsequences: false)
     return parts.count == 2 ? String(parts[0]) : address
+}
+
+/// The sidebar with a computer that connects out only chosen in the footer:
+/// its Groups never show here, and why.
+struct OutOnlyNotice: View {
+    let model: AppModel
+    let computer: Computer
+
+    var body: some View {
+        ContentUnavailableView {
+            Label { Text("No Groups from \(computer.name)") } icon: { ComputerIcon(computer, size: 28, weight: .regular) }
+        } description: {
+            Text(model.outOnlyExplanation(computer, here: "this Mac"))
+        }
+        .padding(.horizontal, 8)
+    }
 }

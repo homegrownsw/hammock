@@ -127,6 +127,42 @@ extension AppModel {
     /// Whether any computers are linked (the switcher and badges show).
     public var hasLinkedComputers: Bool { computers.contains { !$0.thisComputer && !$0.needsLinking } }
 
+    /// Whether All shows more than this computer's Groups: a linked
+    /// computer's can show here. Not when every linked one connects out
+    /// only (its remote access off), so the switcher leaves All out.
+    public var choosesAll: Bool { computers.contains { !$0.thisComputer && !$0.needsLinking && !$0.outOnly } }
+
+    /// What choosing a computer in the switcher sets the filter to (nil:
+    /// All). Without All, this computer is "", as All was.
+    public func filterID(_ c: Computer?) -> String {
+        guard let c else { return "" }
+        guard c.thisComputer else { return c.userID }
+        return choosesAll ? myUserID : ""
+    }
+
+    /// Whether the switcher shows this computer chosen (nil: All).
+    public func isChosen(_ c: Computer?) -> Bool {
+        guard let c else { return computerFilter.isEmpty }
+        if c.thisComputer {
+            guard !computerFilter.isEmpty else { return !choosesAll }
+            return computerFilter == myUserID || computerFilter == c.userID
+        }
+        return computerFilter == c.userID
+    }
+
+    /// The chosen computer, when its Groups never show here: it connects
+    /// out only, so the sidebar says why it's empty.
+    public var chosenOutOnly: Computer? {
+        guard !computerFilter.isEmpty, let c = computer(computerFilter), !c.thisComputer, c.outOnly else { return nil }
+        return c
+    }
+
+    /// Why a computer that connects out only shows no Groups here (here:
+    /// "this Mac", or the Mac a phone is connected to).
+    public func outOnlyExplanation(_ c: Computer, here: String) -> String {
+        "Remote access is off on \(c.name), so its Groups can't be seen from \(here). Turn it on in Settings ▸ Devices on \(c.name) to see them here."
+    }
+
     public func computer(_ userID: String) -> Computer? { computers.first { $0.userID == userID } }
 
     /// The linked computer a Group is on (nil: this one, or a Group someone shared).

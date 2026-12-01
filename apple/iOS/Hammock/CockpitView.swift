@@ -426,6 +426,17 @@ struct GroupsView: View {
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                         .listRowBackground(Color.clear)
                 }
+                if let c = model.chosenOutOnly {
+                    // A computer that connects out only: why it has no Groups here.
+                    Section {
+                        ContentUnavailableView {
+                            Label { Text("No Groups from \(c.name)") } icon: { ComputerIcon(c, size: 32, weight: .regular) }
+                        } description: {
+                            Text(model.outOnlyExplanation(c, here: model.thisComputer.map { "\($0.name) or this iPhone" } ?? "this iPhone"))
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                }
                 ForEach(model.shownGroups) { group in
                     let isCollapsed = collapsed.contains(group.id)
                     Section {
