@@ -99,6 +99,14 @@ import Testing
     #expect(AgentStatusBar.displayName("Opus 5.5 (1M context)") == "Opus 5.5 (1M context)")
 }
 
+@Test func currentModelAlias() {
+    #expect(AgentStatusBar.currentAlias("claude-opus-5-5") == "opus")
+    #expect(AgentStatusBar.currentAlias("claude-fable-5-2[1m]") == "fable")
+    #expect(AgentStatusBar.currentAlias("Sonnet 5.5 (1M context)") == "sonnet")
+    #expect(AgentStatusBar.currentAlias("gpt-6-luna") == "")
+    #expect(AgentStatusBar.currentAlias("") == "")
+}
+
 @Test func effortNames() {
     #expect(AgentStatusBar.effortName("xhigh") == "Extra high")
     #expect(AgentStatusBar.effortName("max") == "Max")

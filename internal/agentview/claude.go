@@ -108,14 +108,18 @@ func (c *Claude) Context() (model string, tokens, window int64) {
 
 // oneMillionWindow reports whether Claude Code runs model with a 1M context
 // window by default: Opus, Sonnet and Fable from Claude 5 on (not Haiku), or
-// a model asked for with "[1m]".
+// a model asked for with "[1m]". model is an id ("claude-opus-5-5") or, from
+// /model, a name ("Fable 5.2", "Sonnet 4.5 (1M context)").
 func oneMillionWindow(model string) bool {
-	if strings.Contains(model, "[1m]") {
+	if strings.Contains(model, "[1m]") || strings.Contains(model, "(1M context)") {
 		return true
+	}
+	if strings.Contains(model, " ") {
+		model = "claude-" + strings.ToLower(strings.ReplaceAll(model, " ", "-"))
 	}
 	for _, family := range []string{"claude-opus-", "claude-sonnet-", "claude-fable-"} {
 		if rest, ok := strings.CutPrefix(model, family); ok {
-			major, _, _ := strings.Cut(rest, "-")
+			major, _, _ := strings.Cut(strings.ReplaceAll(rest, ".", "-"), "-")
 			n, err := strconv.Atoi(major)
 			return err == nil && n >= 5
 		}
@@ -414,7 +418,9 @@ var (
 	commandName = regexp.MustCompile(`<command-name>([^<]*)</command-name>`)
 	commandArgs = regexp.MustCompile(`<command-args>([^<]*)</command-args>`)
 	localOutput = regexp.MustCompile(`(?s)<local-command-stdout>(.*?)</local-command-stdout>`)
-	imageRef    = regexp.MustCompile(`\[Image #\d+\]`)
+	// /model's reply: "Set model to `Fable 5.2` and saved as your default…".
+	modelSet = regexp.MustCompile("^Set model to `([^`]+)`")
+	imageRef = regexp.MustCompile(`\[Image #\d+\]`)
 )
 
 func (c *Claude) userText(id, s string, imgs []*pb.AgentImage, ms int64) (out []*pb.AgentBlock) {
@@ -451,6 +457,10 @@ func (c *Claude) userText(id, s string, imgs []*pb.AgentImage, ms int64) (out []
 		}
 		if strings.TrimSpace(out) == "" {
 			return nil
+		}
+		// /model switched: the status bar says so now, not at the next reply.
+		if m := modelSet.FindStringSubmatch(out); m != nil {
+			c.model = strings.TrimSuffix(m[1], " (default)")
 		}
 		return c.add(&pb.AgentBlock{Id: id, Kind: pb.AgentBlock_KIND_NOTE, TimeUnixMs: ms, Text: strings.TrimSpace(out)})
 	case strings.HasPrefix(t, "<task-notification>"):

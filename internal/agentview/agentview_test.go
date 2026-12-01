@@ -564,6 +564,7 @@ func TestClaudeContext(t *testing.T) {
 		"claude-opus-5-5": true, "claude-opus-5": true, "claude-fable-5-1": true, "claude-sonnet-5-5": true,
 		"claude-sonnet-4-5[1m]": true, "claude-opus-4-1": false, "claude-sonnet-4-5": false,
 		"claude-haiku-5-5": false, "claude-3-7-sonnet-20250219": false, "": false,
+		"Fable 5.2": true, "Opus 5": true, "Haiku 5.5": false, "Sonnet 4.5": false, "Sonnet 4.5 (1M context)": true,
 	} {
 		if oneMillionWindow(model) != want {
 			t.Errorf("oneMillionWindow(%q) = %v", model, !want)
@@ -579,6 +580,29 @@ func TestClaudeScreenModel(t *testing.T) {
 	}
 	if m, e := ClaudeScreenModel("> run the tests\n\n⏺ Ran 3 tests · /effort\n❯ \n"); m != "" || e != "" {
 		t.Fatalf("read %q %q off a conversation", m, e)
+	}
+}
+
+// /model's reply switches the model straight away, before the next reply
+// says it; that reply then has the last word.
+func TestClaudeModelCommand(t *testing.T) {
+	c := NewClaude("/work")
+	user := func(id, text string) {
+		b, _ := json.Marshal(text)
+		c.Feed([]byte(fmt.Sprintf(`{"type":"user","uuid":"%s","timestamp":"2026-12-01T09:00:00Z","message":{"role":"user","content":%s}}`, id, b)))
+	}
+	c.Feed([]byte(`{"type":"assistant","uuid":"a1","timestamp":"2026-12-01T09:00:00Z","message":{"role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"hi"}]}}`))
+	user("u1", "<local-command-stdout>Set model to `Fable 5.2` and saved as your default for new sessions\x1b[2m\x1b[22m\n\x1b[2m     Managed settings pins \x1b[22m`Opus 5.5`</local-command-stdout>")
+	if m, _, w := c.Context(); m != "Fable 5.2" || w != 1_000_000 {
+		t.Fatalf("after /model fable: %q %d", m, w)
+	}
+	user("u2", "<local-command-stdout>Set model to `Haiku 5.5 (default)` and saved as your default for new sessions</local-command-stdout>")
+	if m, _, w := c.Context(); m != "Haiku 5.5" || w != 200_000 {
+		t.Fatalf("after /model haiku: %q %d", m, w)
+	}
+	user("u3", "<local-command-stdout>Kept model as `Opus 5.5`</local-command-stdout>")
+	if m, _, _ := c.Context(); m != "Haiku 5.5" {
+		t.Fatalf("a kept model changed it: %q", m)
 	}
 }
 

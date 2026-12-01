@@ -48,12 +48,22 @@ object TurnWords {
 
 /** The model and effort names the status bar shows, and Claude's choices. */
 object ModelNames {
-    /** Claude's /model aliases. */
+    /** A /model alias as Claude Code's own picker shows it. */
+    data class Choice(val label: String, val alias: String, val blurb: String)
+
+    /** Claude's /model aliases, in the order and words of Claude Code's picker (Default apart: it's never the current model). */
     val choices = listOf(
-        "Opus" to "opus", "Opus (1M context)" to "opus[1m]",
-        "Sonnet" to "sonnet", "Sonnet (1M context)" to "sonnet[1m]",
-        "Haiku" to "haiku", "Default" to "default",
+        Choice("Opus", "opus", "For complex work and everyday tasks"),
+        Choice("Fable", "fable", "For your toughest challenges"),
+        Choice("Sonnet", "sonnet", "Most efficient for simpler tasks"),
+        Choice("Haiku", "haiku", "Fastest for quick answers"),
     )
+
+    /** The alias of the model running ("claude-opus-5-5" or "Opus 5.5" is "opus"), "" when it's none of them. */
+    fun currentAlias(model: String): String {
+        val family = displayName(model).substringBefore(' ').lowercase()
+        return if (choices.any { it.alias == family }) family else ""
+    }
 
     /** Claude's /effort levels, lowest first. */
     val efforts = listOf("Low" to "low", "Medium" to "medium", "High" to "high", "Extra high" to "xhigh", "Max" to "max")

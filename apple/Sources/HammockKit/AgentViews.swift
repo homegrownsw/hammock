@@ -2838,12 +2838,21 @@ struct AgentStatusBar: View {
     var inline = false
     @Environment(\.agentFonts) private var fonts
 
-    /// Claude's /model aliases.
-    static let choices: [(label: String, alias: String)] = [
-        ("Opus", "opus"), ("Opus (1M context)", "opus[1m]"),
-        ("Sonnet", "sonnet"), ("Sonnet (1M context)", "sonnet[1m]"),
-        ("Haiku", "haiku"), ("Default", "default"),
+    /// Claude's /model aliases, in the order and words of Claude Code's own
+    /// picker (Default first, apart: it's an alias, never the current model).
+    static let choices: [(label: String, alias: String, blurb: String)] = [
+        ("Opus", "opus", "For complex work and everyday tasks"),
+        ("Fable", "fable", "For your toughest challenges"),
+        ("Sonnet", "sonnet", "Most efficient for simpler tasks"),
+        ("Haiku", "haiku", "Fastest for quick answers"),
     ]
+
+    /// The alias of the model running ("claude-opus-5-5" or "Opus 5.5" is
+    /// "opus"), to check it in the menu; "" when it's none of them.
+    static func currentAlias(_ model: String) -> String {
+        let family = displayName(model).split(separator: " ").first.map { $0.lowercased() } ?? ""
+        return choices.contains { $0.alias == family } ? family : ""
+    }
 
     /// Claude's /effort levels, lowest first.
     static let efforts: [(label: String, level: String)] = [
@@ -2888,8 +2897,20 @@ struct AgentStatusBar: View {
                 // own apps have it.
                 Menu {
                     Section("Model") {
+                        Button {
+                            session.switchModel(to: "default")
+                        } label: {
+                            Text("Default (recommended)")
+                            Text("Claude Code's pick for your plan")
+                        }
+                        // Toggles, so the running one is checked; a label's
+                        // second Text is the item's subtitle.
+                        let current = Self.currentAlias(session.agentModel)
                         ForEach(Self.choices, id: \.alias) { c in
-                            Button(c.label) { session.switchModel(to: c.alias) }
+                            Toggle(isOn: Binding(get: { current == c.alias }, set: { _ in session.switchModel(to: c.alias) })) {
+                                Text(c.label)
+                                Text(c.blurb)
+                            }
                         }
                     }
                     // Once a reply has said (models without effort levels don't).

@@ -317,6 +317,15 @@ internal fun Empty(title: String, detail: String?, modifier: Modifier = Modifier
 }
 
 /** The agent's model and effort (a menu to switch them), and how full its context is. */
+/** A model in the status bar's menu: its name, and Claude Code's line about it under. */
+@Composable
+private fun ModelChoiceText(label: String, blurb: String) {
+    Column {
+        Text(label)
+        Text(blurb, style = MaterialTheme.typography.bodySmall, color = LocalAgentColors.current.secondary)
+    }
+}
+
 @Composable
 internal fun AgentStatusBar(session: AgentSession, state: AgentViewState, canDrive: Boolean) {
     val c = LocalAgentColors.current
@@ -334,8 +343,17 @@ internal fun AgentStatusBar(session: AgentSession, state: AgentViewState, canDri
             )
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                 Text("Model", style = MaterialTheme.typography.labelSmall, color = c.secondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                for ((label, alias) in ModelNames.choices) {
-                    DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; session.switchModel(alias) })
+                DropdownMenuItem(
+                    text = { ModelChoiceText("Default (recommended)", "Claude Code's pick for your plan") },
+                    onClick = { menu = false; session.switchModel("default") },
+                )
+                val current = ModelNames.currentAlias(state.model)
+                for (choice in ModelNames.choices) {
+                    DropdownMenuItem(
+                        text = { ModelChoiceText(choice.label, choice.blurb) },
+                        onClick = { menu = false; session.switchModel(choice.alias) },
+                        trailingIcon = if (choice.alias == current) ({ Icon(Icons.Outlined.Check, "Current") }) else null,
+                    )
                 }
                 // Once a reply has said (models without effort levels don't).
                 if (state.effort.isNotEmpty()) {
