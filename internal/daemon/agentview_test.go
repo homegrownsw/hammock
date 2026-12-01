@@ -258,7 +258,11 @@ func TestDecisionNeedsAPromptOnScreen(t *testing.T) {
 // TestRunningSubagents: a subagent counts while its record isn't finished
 // and its transcript is being written; a finished or long-quiet one doesn't.
 func TestRunningSubagents(t *testing.T) {
-	dir := t.TempDir()
+	session := filepath.Join(t.TempDir(), "s.jsonl")
+	dir := filepath.Join(strings.TrimSuffix(session, ".jsonl"), "subagents")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	write := func(name, s string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o600); err != nil {
@@ -275,7 +279,7 @@ func TestRunningSubagents(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(dir, "agent-c.jsonl"), old, old); err != nil {
 		t.Fatal(err)
 	}
-	if n := runningSubagents(dir); n != 1 {
+	if n := runningSubagents(session, nil, time.Time{}); n != 1 {
 		t.Fatalf("running %d, want 1", n)
 	}
 }

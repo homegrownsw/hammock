@@ -491,6 +491,9 @@ type subagentMeta struct {
 	AgentType   string `json:"agentType"`
 	Description string `json:"description"`
 	Finished    bool   `json:"finished"`
+	// ParentAgentID: the subagent that started it, if one did (its
+	// notices are in that one's transcript, not the main one).
+	ParentAgentID string `json:"parentAgentId"`
 }
 
 // listSubagents reads the session's subagents (<session>/subagents/
@@ -504,6 +507,7 @@ func (w *agentWatch) listSubagents(sessionPath string) []*pb.AgentSubagent {
 	if w.subStarts == nil {
 		w.subStarts = map[string]int64{}
 	}
+	alive := w.p.agentAlive()
 	var out []*pb.AgentSubagent
 	for _, e := range entries {
 		name := e.Name()
@@ -520,13 +524,14 @@ func (w *agentWatch) listSubagents(sessionPath string) []*pb.AgentSubagent {
 			started = firstTimestamp(filepath.Join(dir, "agent-"+id+".jsonl"))
 			w.subStarts[id] = started
 		}
-		out = append(out, &pb.AgentSubagent{Id: id, Description: m.Description, AgentType: m.AgentType, Finished: m.Finished, StartedUnixMs: started})
+		out = append(out, &pb.AgentSubagent{Id: id, Description: m.Description, AgentType: m.AgentType, Finished: !subagentRunning(&w.p.subWaits, sessionPath, id, m, alive), StartedUnixMs: started})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].StartedUnixMs < out[j].StartedUnixMs })
 	return out
 }
 
-// subFinished: a subagent's record says it's done.
+// subFinished: a subagent's record says it's done, and it isn't waiting on
+// background work of its own (subagentwait.go).
 func (w *agentWatch) subFinished() bool {
 	main, err := w.mainPath()
 	if err != nil {
@@ -534,7 +539,7 @@ func (w *agentWatch) subFinished() bool {
 	}
 	b, err := os.ReadFile(filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "agent-"+w.sub+".meta.json"))
 	var m subagentMeta
-	return err != nil || json.Unmarshal(b, &m) != nil || m.Finished
+	return err != nil || json.Unmarshal(b, &m) != nil || !subagentRunning(&w.p.subWaits, main, w.sub, m, w.p.agentAlive())
 }
 
 // firstTimestamp is when a transcript began (its first line's timestamp).

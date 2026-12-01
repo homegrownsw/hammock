@@ -78,6 +78,8 @@ type pane struct {
 	// When the pane's agent process began: background shells from before
 	// it (a resumed session's) are gone.
 	agentStart time.Time
+	// Its subagents waiting on background work of their own (subagentwait.go).
+	subWaits   subagentWaits
 	ops        chan func(*holder.Client) // queued writes to hc, drained off-lock
 	connecting bool                      // a holder is starting (spawnAsync): ops waits for it, hc is nil
 	holderPID  int                       // a starting holder's process (its program runs under it), until pid is known
@@ -1146,7 +1148,8 @@ func (p *pane) refreshCwd() bool {
 // refreshSubagents counts the agent's subagents still at work: their records
 // (<session>/subagents/agent-<id>.meta.json) not finished, and their
 // transcripts written lately (a killed session leaves records that never
-// finish). Reports whether it changed.
+// finish), or waiting on background work of their own (subagentwait.go).
+// Reports whether it changed.
 func (p *pane) refreshSubagents() bool {
 	p.mu.Lock()
 	a := p.info.Agent
@@ -1161,7 +1164,7 @@ func (p *pane) refreshSubagents() bool {
 	}
 	n := 0
 	if path != "" {
-		n = runningSubagents(filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents"))
+		n = runningSubagents(path, &p.subWaits, p.agentAlive())
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -1175,7 +1178,19 @@ func (p *pane) refreshSubagents() bool {
 // subagentQuiet: a subagent that hasn't written for this long isn't running.
 const subagentQuiet = 5 * time.Minute
 
-func runningSubagents(dir string) int {
+// agentAlive is when the pane's agent process began, zero if none is
+// running.
+func (p *pane) agentAlive() time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.info.Exited {
+		return time.Time{}
+	}
+	return p.agentStart
+}
+
+func runningSubagents(session string, waits *subagentWaits, alive time.Time) int {
+	dir := filepath.Join(strings.TrimSuffix(session, ".jsonl"), "subagents")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return 0
@@ -1187,7 +1202,15 @@ func runningSubagents(dir string) int {
 			continue
 		}
 		var m subagentMeta
-		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || json.Unmarshal(b, &m) != nil || m.Finished {
+		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || json.Unmarshal(b, &m) != nil {
+			continue
+		}
+		if m.Finished {
+			// Waiting on its own work, it writes nothing meanwhile.
+			id := strings.TrimSuffix(strings.TrimPrefix(name, "agent-"), ".meta.json")
+			if validSubagentID(id) && subagentRunning(waits, session, id, m, alive) {
+				n++
+			}
 			continue
 		}
 		st, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(name, ".meta.json")+".jsonl"))
