@@ -1292,7 +1292,10 @@ struct PromptCard: View {
         .padding(.vertical, 8)
         .background(rowBackground(highlighted: true))
         .id(Field.other)
-        .onAppear { focus = .other }
+        // On the Mac the field isn't in the window yet as it appears, and
+        // focus set then is dropped (pick's too, before it existed): you had
+        // to click it. Set once it's there.
+        .onAppear { DispatchQueue.main.async { if typing { focus = .other } } }
     }
 
     /// A question with previews: the picked option's preview (a mockup,
