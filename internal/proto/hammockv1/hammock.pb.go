@@ -15197,11 +15197,15 @@ func (x *SetComposerDraft) GetWriter() string {
 	return ""
 }
 
-// Fetches an image or a file the session referenced.
+// Fetches an image or a file the session referenced: the pane's agent's, or
+// (with subagent_id or shell_id) the subagent's or background shell's view's,
+// as WatchAgent.
 type ReadAgentFile struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PaneId        string                 `protobuf:"bytes,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
 	Ref           string                 `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	SubagentId    string                 `protobuf:"bytes,3,opt,name=subagent_id,json=subagentId,proto3" json:"subagent_id,omitempty"`
+	ShellId       string                 `protobuf:"bytes,4,opt,name=shell_id,json=shellId,proto3" json:"shell_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15246,6 +15250,20 @@ func (x *ReadAgentFile) GetPaneId() string {
 func (x *ReadAgentFile) GetRef() string {
 	if x != nil {
 		return x.Ref
+	}
+	return ""
+}
+
+func (x *ReadAgentFile) GetSubagentId() string {
+	if x != nil {
+		return x.SubagentId
+	}
+	return ""
+}
+
+func (x *ReadAgentFile) GetShellId() string {
+	if x != nil {
+		return x.ShellId
 	}
 	return ""
 }
@@ -32694,10 +32712,13 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x10SetComposerDraft\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
-	"\x06writer\x18\x03 \x01(\tR\x06writer\":\n" +
+	"\x06writer\x18\x03 \x01(\tR\x06writer\"v\n" +
 	"\rReadAgentFile\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x10\n" +
-	"\x03ref\x18\x02 \x01(\tR\x03ref\"P\n" +
+	"\x03ref\x18\x02 \x01(\tR\x03ref\x12\x1f\n" +
+	"\vsubagent_id\x18\x03 \x01(\tR\n" +
+	"subagentId\x12\x19\n" +
+	"\bshell_id\x18\x04 \x01(\tR\ashellId\"P\n" +
 	"\tAgentFile\x12\x10\n" +
 	"\x03ref\x18\x01 \x01(\tR\x03ref\x12\x1d\n" +
 	"\n" +

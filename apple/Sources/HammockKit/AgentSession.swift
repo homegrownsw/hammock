@@ -481,7 +481,7 @@ public final class AgentSession {
         }
         imageWaiters[ref] = []
         var data: Data?
-        if let conn = model?.connection, let r = try? await conn.call({ $0.readAgentFile = .with { $0.paneID = self.paneID; $0.ref = ref } }) {
+        if let conn = model?.connection, let r = try? await conn.call({ $0.readAgentFile = .with { $0.paneID = self.paneID; $0.subagentID = self.subagentID; $0.shellID = self.shellID; $0.ref = ref } }) {
             data = r.agentFile.data
             images[ref] = data
         }

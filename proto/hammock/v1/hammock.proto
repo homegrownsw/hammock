@@ -1576,8 +1576,10 @@ message AgentAttachment { string name = 1; bytes data = 2; string path = 3; }
 // box knows it for its own.
 message SetComposerDraft { string pane_id = 1; string text = 2; string writer = 3; }
 
-// Fetches an image or a file the session referenced.
-message ReadAgentFile { string pane_id = 1; string ref = 2; }
+// Fetches an image or a file the session referenced: the pane's agent's, or
+// (with subagent_id or shell_id) the subagent's or background shell's view's,
+// as WatchAgent.
+message ReadAgentFile { string pane_id = 1; string ref = 2; string subagent_id = 3; string shell_id = 4; }
 message AgentFile { string ref = 1; string media_type = 2; bytes data = 3; }
 
 // ---------- Multiplayer (ADR-0008) ----------

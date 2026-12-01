@@ -100,19 +100,10 @@ func (d *Daemon) watchAgent(c *conn, m *pb.WatchAgent) error {
 	if d.agentWatches == nil {
 		d.agentWatches = map[string]*agentWatch{}
 	}
-	key := m.PaneId
-	if m.SubagentId != "" {
-		if !validSubagentID(m.SubagentId) {
-			d.mu.Unlock()
-			return fmt.Errorf("bad subagent id %q", m.SubagentId)
-		}
-		key += "#" + m.SubagentId
-	} else if m.ShellId != "" {
-		if !validSubagentID(m.ShellId) {
-			d.mu.Unlock()
-			return fmt.Errorf("bad shell id %q", m.ShellId)
-		}
-		key += "$" + m.ShellId
+	key, err := agentWatchKey(m.PaneId, m.SubagentId, m.ShellId)
+	if err != nil {
+		d.mu.Unlock()
+		return err
 	}
 	w := d.agentWatches[key]
 	if !m.Watch {
@@ -141,6 +132,24 @@ func (d *Daemon) watchAgent(c *conn, m *pb.WatchAgent) error {
 	w.conns[c] = true
 	c.send(&pb.ServerMessage{Msg: &pb.ServerMessage_AgentView{AgentView: w.withComposer(c, w.snapshot())}})
 	return nil
+}
+
+// agentWatchKey is a view's place in d.agentWatches: the pane's agent, or
+// one of its subagents (pane#id) or background shells (pane$id).
+func agentWatchKey(paneID, sub, shell string) (string, error) {
+	switch {
+	case sub != "":
+		if !validSubagentID(sub) {
+			return "", fmt.Errorf("bad subagent id %q", sub)
+		}
+		return paneID + "#" + sub, nil
+	case shell != "":
+		if !validSubagentID(shell) {
+			return "", fmt.Errorf("bad shell id %q", shell)
+		}
+		return paneID + "$" + shell, nil
+	}
+	return paneID, nil
 }
 
 // drop stops c watching; the watch ends with its last viewer.
@@ -1207,11 +1216,17 @@ func copyFile(src, dst string) error {
 var errViewerFile = errors.New("Only people who can drive can open files.")
 
 func (d *Daemon) readAgentFile(c *conn, m *pb.ReadAgentFile) (*pb.ServerMessage, error) {
-	w, _ := d.agentWatchFor(m.PaneId)
-	if w == nil {
-		return nil, errors.New("not watching this pane's agent")
+	// The view the picture is in: a subagent's are its own parser's.
+	key, err := agentWatchKey(m.PaneId, m.SubagentId, m.ShellId)
+	if err != nil {
+		return nil, err
 	}
 	d.mu.Lock()
+	w := d.agentWatches[key]
+	if w == nil {
+		d.mu.Unlock()
+		return nil, errors.New("not watching this pane's agent")
+	}
 	peer := c.peer
 	role := d.scope(peer)[d.groupOfPane(m.PaneId)]
 	viewer := peer != "" && role != pb.Role_ROLE_DRIVER && role != pb.Role_ROLE_OWNER

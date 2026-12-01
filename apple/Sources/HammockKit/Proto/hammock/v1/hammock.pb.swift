@@ -6543,7 +6543,9 @@ public nonisolated struct Hammock_V1_SetComposerDraft: Sendable {
   public init() {}
 }
 
-/// Fetches an image or a file the session referenced.
+/// Fetches an image or a file the session referenced: the pane's agent's, or
+/// (with subagent_id or shell_id) the subagent's or background shell's view's,
+/// as WatchAgent.
 public nonisolated struct Hammock_V1_ReadAgentFile: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -6552,6 +6554,10 @@ public nonisolated struct Hammock_V1_ReadAgentFile: Sendable {
   public var paneID: String = String()
 
   public var ref: String = String()
+
+  public var subagentID: String = String()
+
+  public var shellID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -24305,7 +24311,7 @@ nonisolated extension Hammock_V1_SetComposerDraft: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Hammock_V1_ReadAgentFile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReadAgentFile"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}ref\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}ref\0\u{3}subagent_id\0\u{3}shell_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -24315,6 +24321,8 @@ nonisolated extension Hammock_V1_ReadAgentFile: SwiftProtobuf.Message, SwiftProt
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.paneID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.ref) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.subagentID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.shellID) }()
       default: break
       }
     }
@@ -24327,12 +24335,20 @@ nonisolated extension Hammock_V1_ReadAgentFile: SwiftProtobuf.Message, SwiftProt
     if !self.ref.isEmpty {
       try visitor.visitSingularStringField(value: self.ref, fieldNumber: 2)
     }
+    if !self.subagentID.isEmpty {
+      try visitor.visitSingularStringField(value: self.subagentID, fieldNumber: 3)
+    }
+    if !self.shellID.isEmpty {
+      try visitor.visitSingularStringField(value: self.shellID, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hammock_V1_ReadAgentFile, rhs: Hammock_V1_ReadAgentFile) -> Bool {
     if lhs.paneID != rhs.paneID {return false}
     if lhs.ref != rhs.ref {return false}
+    if lhs.subagentID != rhs.subagentID {return false}
+    if lhs.shellID != rhs.shellID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

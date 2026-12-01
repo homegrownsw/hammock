@@ -184,7 +184,10 @@ func TestSubagents(t *testing.T) {
 	write(filepath.Join(subs, "agent-abc123.meta.json"), `{"agentType":"general-purpose","description":"Review the diff","finished":false}`)
 	write(filepath.Join(subs, "agent-abc123.jsonl"),
 		`{"type":"user","isSidechain":true,"uuid":"s1","timestamp":"2026-10-31T10:00:01Z","message":{"role":"user","content":"Look at the diff"}}`+"\n"+
-			`{"type":"assistant","isSidechain":true,"uuid":"s2","timestamp":"2026-10-31T10:00:02Z","message":{"role":"assistant","content":[{"type":"text","text":"It looks fine."}]}}`+"\n")
+			`{"type":"assistant","isSidechain":true,"uuid":"s2","timestamp":"2026-10-31T10:00:02Z","message":{"role":"assistant","content":[{"type":"text","text":"It looks fine."}]}}`+"\n"+
+			// A screenshot it read: the picture is in its view, not the main one.
+			`{"type":"assistant","isSidechain":true,"uuid":"s3","timestamp":"2026-10-31T10:00:03Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"r1","name":"Read","input":{"file_path":"/tmp/shot.png"}}]}}`+"\n"+
+			`{"type":"user","isSidechain":true,"uuid":"s4","timestamp":"2026-10-31T10:00:04Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"r1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]}]}}`+"\n")
 	sendHook(t, dir, HookEvent{PaneID: paneID, Harness: "claude", Payload: json.RawMessage(`{"hook_event_name":"UserPromptSubmit","session_id":"s","prompt":"go","transcript_path":"` + main + `"}`)})
 
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_WatchAgent{WatchAgent: &pb.WatchAgent{PaneId: paneID, Watch: true}}})
@@ -194,18 +197,31 @@ func TestSubagents(t *testing.T) {
 			v.Subagents[0].Description == "Review the diff" && !v.Subagents[0].Finished
 	})
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_WatchAgent{WatchAgent: &pb.WatchAgent{PaneId: paneID, Watch: true, SubagentId: "abc123"}}})
+	var shot string
 	waitEvent(t, c, func(ev *pb.ServerMessage) bool {
 		v := ev.GetAgentView()
 		if v == nil || v.SubagentId != "abc123" || !v.Working {
 			return false
 		}
+		said := false
 		for _, b := range v.Blocks {
-			if b.Kind == pb.AgentBlock_KIND_TEXT && b.Text == "It looks fine." {
-				return true
+			said = said || b.Kind == pb.AgentBlock_KIND_TEXT && b.Text == "It looks fine."
+			if len(b.Images) > 0 {
+				shot = b.Images[0].Ref
 			}
 		}
-		return false
+		return said && shot != ""
 	})
+	// Its screenshot is read from its own view; the main one hasn't it.
+	read := func(sub string) (*pb.ServerMessage, error) {
+		return c.Call(context.Background(), &pb.ClientMessage{Msg: &pb.ClientMessage_ReadAgentFile{ReadAgentFile: &pb.ReadAgentFile{PaneId: paneID, SubagentId: sub, Ref: shot}}})
+	}
+	if r, err := read("abc123"); err != nil || r.GetError() != nil || string(r.GetAgentFile().GetData()) != "\x89PNG\r\n\x1a\n" {
+		t.Fatalf("subagent's picture: %v %v", r, err)
+	}
+	if r, err := read(""); err == nil && r.GetError() == nil {
+		t.Fatal("the main view served a subagent's picture")
+	}
 	// A path out of the folder isn't a subagent.
 	if r, err := c.Call(context.Background(), &pb.ClientMessage{Msg: &pb.ClientMessage_WatchAgent{WatchAgent: &pb.WatchAgent{PaneId: paneID, Watch: true, SubagentId: "../x"}}}); err == nil && r.GetError() == nil {
 		t.Fatal("../x accepted as a subagent id")

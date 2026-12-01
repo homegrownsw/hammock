@@ -492,7 +492,7 @@ class AgentSession(
         val running = fetching.putIfAbsent(ref, mine)
         if (running != null) return running.await()
         val data = try {
-            model.call { setReadAgentFile(Hammock.ReadAgentFile.newBuilder().setPaneId(paneID).setRef(ref).build()) }.agentFile.data.toByteArray()
+            model.call { setReadAgentFile(Hammock.ReadAgentFile.newBuilder().setPaneId(paneID).setSubagentId(subagentID).setShellId(shellID).setRef(ref).build()) }.agentFile.data.toByteArray()
         } catch (e: Exception) {
             null
         }
