@@ -535,6 +535,9 @@ extension ScheduleRun {
         return manual ? "Run Now" : nil
     }
 
+    /// Its tab stays when newer runs come: you sent its agent a message.
+    public var keptOpen: Bool { kept && !tabClosed && !tabID.isEmpty }
+
     /// When it started (or was due), for a list of runs.
     public var whenUnixMs: Int64 { startedUnixMs > 0 ? startedUnixMs : dueUnixMs > 0 ? dueUnixMs : endedUnixMs }
 

@@ -822,9 +822,21 @@ func (d *Daemon) scheduleCommandExited(p *pane, status int32) (keepOpen bool) {
 	return false
 }
 
+// agentAsking: p's agent is waiting on your answer (a permission prompt,
+// a question), so what you type next answers it.
+func agentAsking(p *pane) bool {
+	a := p.snapshotInfo().Agent
+	return a != nil && a.State == pb.AgentState_AGENT_STATE_NEEDS_INPUT
+}
+
 // keepRun marks a run you've typed into: its tab stays when newer runs
-// come. Callers hold d.mu.
-func (d *Daemon) keepRun(p *pane) {
+// come. Answering its agent's question (asking: it was asking when you
+// pressed Return) is the run going on, not you taking it over, so it
+// still closes as usual. Callers hold d.mu.
+func (d *Daemon) keepRun(p *pane, asking bool) {
+	if asking {
+		return
+	}
 	tab := p.tabID()
 	for _, s := range d.sched.list {
 		for _, r := range s.Runs {

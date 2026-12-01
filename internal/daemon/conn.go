@@ -1029,7 +1029,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 	case *pb.ClientMessage_AgentSend:
 		d.mu.Lock()
 		if p := d.panes[m.AgentSend.PaneId]; p != nil {
-			d.keepRun(p) // a scheduled run you've talked to stays
+			d.keepRun(p, agentAsking(p)) // a scheduled run you've talked to stays
 		}
 		d.mu.Unlock()
 		return nil, d.sendAgent(c, msg.Id, m.AgentSend)
@@ -1272,6 +1272,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		if esc { // before it goes in: Claude redraws at once
 			watch = d.agentHub.watchEsc(p)
 		}
+		asking := agentAsking(p) // before it goes in: the answer ends the asking
 		resized, err := p.input(c, m.Input.Data)
 		if resized {
 			c.paneResized(p)
@@ -1284,7 +1285,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		d.typed(cmp.Or(c.peer, d.id.me.UserId), p.id)
 		d.sshHub.noteTyped(c, p.id)
 		if strings.ContainsAny(string(m.Input.Data), "\r\n") {
-			d.keepRun(p) // a scheduled run you've typed into stays
+			d.keepRun(p, asking) // a scheduled run you've typed into stays
 		}
 		if esc {
 			d.agentHub.interrupted(p, watch)

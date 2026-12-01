@@ -471,6 +471,7 @@ struct RunRow: View {
         if run.whenUnixMs > 0 { parts.append(Schedule.dateText(run.whenUnixMs)) }
         if let d = run.durationText() { parts.append(d) }
         if run.catchUp, run.marker() != nil { parts.append("caught up") }
+        if run.keptOpen { parts.append("kept open: you replied") }
         parts.append(note)
         return parts.joined(separator: " · ")
     }

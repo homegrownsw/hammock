@@ -744,6 +744,9 @@ func printSchedule(w *world, s *pb.Schedule) {
 			} else {
 				extra = append(extra, "tab "+r.TabId)
 			}
+			if r.Kept {
+				extra = append(extra, "kept open: you replied")
+			}
 		}
 		if r.Output != "" {
 			extra = append(extra, "showed "+r.Output)

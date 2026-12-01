@@ -925,6 +925,9 @@ func (v *scheduleView) draw(a *App) {
 			open := ""
 			if a.runTab(run) != "" {
 				open = "● open"
+				if run.Kept {
+					open = "● kept open"
+				}
 				oc := dc
 				oc.FG = a.th.green
 				if isSel {

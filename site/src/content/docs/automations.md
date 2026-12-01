@@ -23,7 +23,7 @@ Under **Options**:
 
 - **If still running:** skip the new run (the default), stop the last one, or run both.
 - **Give up after** (agents): stop a run that's waited on you this long.
-- **Keep the last** few runs' tabs; older ones close, unless you've typed in them.
+- **Keep the last** few runs' tabs; older ones close, unless you've sent the agent a message of your own there (answering its questions doesn't count): those runs say **kept open**.
 - **Notify me:** when a run is ready, only about problems, or never.
 - For Claude Code, **Remembered tools**, allowed in every run: **Always Allow for This Automation** in Needs You adds to them (a command by its first word or two, but never one that runs whatever follows it, like `bash -c`, `python3 -c`, `sudo`, `find` or `awk`: allow those once). For Codex, its sandbox and approval policy.
 

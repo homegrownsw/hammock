@@ -641,6 +641,7 @@ struct RunRowIOS: View {
                         .lineLimit(1)
                     if let m = run.marker() { marker(m) }
                     if run.catchUp { marker("catch-up") }
+                    if run.keptOpen { marker("kept open") }
                     Spacer(minLength: 4)
                     if let d = run.durationText(now: now) {
                         Text(d).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
