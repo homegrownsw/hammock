@@ -1,21 +1,16 @@
 This build
 
-Fixed
-• Sessions show when a resting agent still has shells or subagents running, as Groups do.
-
-Earlier 2026.11 builds
-
 New
-• Apple Watch: see which agents need you, read what they said, answer their questions and permissions, and reply by voice or with a quick reply, all from your wrist.
-• Sessions: a Finished section shows the agents that finished since you last looked.
-• Automations: run one from the Run Hammock Automation action in Shortcuts, and see its Only If conditions and new triggers in its details.
-• Default Tab: choose in Settings whether Sessions or Groups comes first in the tab bar, and opens when you launch Hammock.
-• Reply to an agent straight from its notification when it finishes or waits on you.
+• Reopen Group: bring back a Group you closed, with its name, icon and folder, from the clock button on the Groups screen.
+• Restart Agent: touch and hold an agent's pane to restart it, picking up a new MCP server or settings on your Mac.
+• Apple Watch: an agent's notification shows more of its reply.
 
 Fixed
-• An agent's request to add an automation is easier to read: what runs, when, where, its allowed tools and its prompt each get their own line.
-• Moving on to the next question in Claude's questions no longer leaves it cut off at the top.
-• Profile pictures are no longer cropped tighter than your account picture.
-• Selected text in your own messages is now easy to see.
-• Swiping between a tab's panes no longer shows a pill's name twice as the mark moves.
-• Typing into a Mac's screen you've opened again from its bar now goes to the Mac, not the agent behind it.
+• A computer you forget no longer sends you “Something needs you” notifications, even if it was off or out of reach when you forgot it.
+• Agent questions: you can go back to a question from the review of your answers.
+• Apple Watch: an agent's notification marks it only when it needs you, so it no longer shows it still working once it has finished.
+• Artifact chips above the composer now appear as soon as Claude creates a design or deck, and keep their icon when it's updated.
+• Automations: answering a run's questions no longer keeps its tab open past Keep the last; only runs you've sent your own message to stay, and they say kept open.
+• Choosing a computer whose remote access is off in the Groups tab now says why its Groups don't show, and All is left out when it would show nothing more.
+• Pinching a simulator zooms straight away, instead of waiting a while the first time.
+• The conversation no longer jumps as you type when it's open in both Sessions and Groups.
