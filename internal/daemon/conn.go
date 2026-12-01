@@ -1735,6 +1735,8 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		return nil, d.takeIntroductions(c, m.IntroduceComputers)
 	case *pb.ClientMessage_SshAgentCall:
 		return d.sshAgentCall(c, msg.Id, m.SshAgentCall)
+	case *pb.ClientMessage_SshAgentAnswer:
+		return nil, d.takeSSHAnswer(c, m.SshAgentAnswer)
 	case *pb.ClientMessage_PeerRecord:
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -2131,7 +2133,7 @@ func (c *conn) handleRemoteAuth(msg *pb.ClientMessage) (*pb.ServerMessage, error
 	case *pb.ClientMessage_DiscoverComputers, *pb.ClientMessage_LinkComputer, *pb.ClientMessage_RespondLink,
 		*pb.ClientMessage_UnlinkComputer, *pb.ClientMessage_CreateLinkInvite:
 		return nil, errors.New("only available on this computer"), true
-	case *pb.ClientMessage_SetComputerTint, *pb.ClientMessage_SshAgentCall:
+	case *pb.ClientMessage_SetComputerTint, *pb.ClientMessage_SshAgentCall, *pb.ClientMessage_SshAgentAnswer:
 		// From a linked computer (its person picked this one's colour or icon), not a phone.
 		d.mu.Lock()
 		peer := c.peer

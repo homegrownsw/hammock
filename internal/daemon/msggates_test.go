@@ -31,7 +31,7 @@ var gateExempt = map[string][]string{
 		"SetColors", "SetComputerTint", "SetGroupFolder", "SetGroupIcon", "SetGroupIconImage", "SetProfile",
 		"SetRemoteAccess", "SetRemoteNetworks", "SetSchedulePaused", "ShowOutput", "ShowPairing", "ShutdownDaemon",
 		"SkipScheduleRun", "SshAgentCall", "SshSetup", "StopSharing", "UnlinkComputer",
-		"PeerRecord", // a linked computer's (ownerCheck), never a guest's
+		"PeerRecord", "SshAgentAnswer", // a linked computer's (ownerCheck), never a guest's
 		"QuickReplyCommand",
 	},
 	// peer.go: the group, tab or pane a message is about, so a guest's daemon sends it to the host. Not named:
@@ -46,7 +46,7 @@ var gateExempt = map[string][]string{
 		"RespondLink", "RestartRemoteAccess", "ResumeSession", "RevokeDevice", "RevokeInvite", "ScreenInput", "ScreenSnapshot",
 		"ServerStatus", "SessionExcerpts", "SetApprovalKey", "SetColors", "SetComputerTint", "SetMediaView",
 		"SetMember", "SetProfile", "SetRemoteAccess", "SetRemoteNetworks", "ShowPairing", "ShutdownDaemon",
-		"SshAgentCall", "SshSetup", "Subscribe", "UnlinkComputer", "UnlinkRequest", "PeerRecord",
+		"SshAgentCall", "SshAgentAnswer", "SshSetup", "Subscribe", "UnlinkComputer", "UnlinkRequest", "PeerRecord",
 		"QuickReplyCommand", // this computer's config
 	},
 	// caller.go: what an agent in a pane may do. Not named: refused to agents.
@@ -62,7 +62,7 @@ var gateExempt = map[string][]string{
 		"SetProfile", "SetRemoteAccess", "SetRemoteNetworks", "ShowPairing", "SshAgentCall", "SshSetup",
 		"SetComposerDraft", "StopSharing", "UnlinkComputer", "UnlinkRequest", "UploadFile",
 		"PinCommand", // design notes are you telling an agent something
-		"PeerRecord",
+		"PeerRecord", "SshAgentAnswer",
 		"QuickReplyCommand", // your phone's Settings
 	},
 	// computers.go: what your other computers may ask of this one. Not named: refused to them.

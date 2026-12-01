@@ -41,8 +41,10 @@ import (
 //
 // A computer with remote access off links out only (Computer.out_only): it
 // dials the computers it's linked with and sees their Groups, and they never
-// dial it, nor see its Groups, nor ask it for anything (its SSH keys, an
-// introduction, an unlink). Its record goes up its own link (peer_record).
+// dial it, nor see its Groups, nor ask it for anything (an introduction,
+// an unlink) but its SSH keys, down its own link (SshAgentRequest), which
+// it lends only with ssh-agent-forwarding on. Its record goes up its own
+// link (peer_record).
 
 // linkPalette is the badge colours given to computers as they're linked.
 var linkPalette = []string{"#2563EB", "#7C3AED", "#15803D", "#C2410C", "#DB2777", "#0891B2", "#A16207", "#4F46E5"}
@@ -316,8 +318,7 @@ func (d *Daemon) outOnly() bool {
 }
 
 // linksOutOnly: linked computer uid links out only (Computer.out_only): this
-// one never dials it, and it may not ask this one for its SSH keys. Callers
-// hold d.mu.
+// one never dials it. Callers hold d.mu.
 func (d *Daemon) linksOutOnly(uid string) bool {
 	return d.comp.links[uid].GetRecord().GetOutOnly()
 }
@@ -1846,10 +1847,9 @@ func (d *Daemon) ownerCheck(c *conn, msg *pb.ClientMessage) (ignore bool, err er
 		// (that one doesn't let its agents answer: agentCheck).
 		return false, nil
 	case *pb.ClientMessage_SshAgentCall:
-		if d.linksOutOnly(c.peer) {
-			return false, errors.New("not over a link out only") // neither way
-		}
 		return false, nil // this computer's SSH keys, for a pane there (sshagent.go)
+	case *pb.ClientMessage_SshAgentAnswer:
+		return false, nil // one that links out only answering this one's SshAgentRequest
 	case *pb.ClientMessage_PeerRecord:
 		return false, nil // its own record, from a computer that links out only
 	case *pb.ClientMessage_ReopenClosed:

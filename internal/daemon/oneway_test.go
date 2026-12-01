@@ -1,17 +1,20 @@
 package daemon
 
 import (
-	"context"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/homegrownsw/hammock/internal/client"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
+	"github.com/homegrownsw/hammock/internal/state"
 )
 
 // startOutOnly is a computer with remote access off: it listens nowhere.
@@ -69,8 +72,9 @@ func waitNoLink(t *testing.T, tc *testComputer, uid string) {
 }
 
 // A computer with remote access off links out only: it sees the other's
-// Groups, and the other never dials it, sees none of its Groups, can't use
-// its SSH keys nor lend it its own, and doesn't introduce it to anyone.
+// Groups, and the other never dials it, sees none of its Groups, uses its
+// SSH keys (and lends it its own) only with forwarding on, and doesn't
+// introduce it to anyone.
 func TestOutOnlyLink(t *testing.T) {
 	a, b := startOutOnly(t), startComputer(t)
 	aGroup := client.CreatedID(call(t, a.c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "On A"}}}))
@@ -96,22 +100,54 @@ func TestOutOnlyLink(t *testing.T) {
 	}
 	b.d.mu.Unlock()
 
-	// SSH keys, neither way: a doesn't ask, and b refuses it if it does.
-	if _, err := a.d.sshCall(b.uid, &pb.SshAgentCall{List: true}, 2*time.Second); err == nil {
-		t.Fatal("a asked b for its SSH keys")
+	// SSH keys: neither way while forwarding is off (its default).
+	aSock, aKey := testAgent(t, "a-key")
+	bSock, _ := testAgent(t, "b-key")
+	for _, x := range []struct {
+		c    *testComputer
+		sock string
+	}{{a, aSock}, {b, bSock}} {
+		x.c.d.mu.Lock()
+		x.c.d.sshHub.own = x.sock
+		x.c.d.comp.self.LastInputUnixMs = time.Now().UnixMilli() // (you're at each)
+		x.c.d.mu.Unlock()
 	}
-	a.d.mu.Lock()
-	l := a.d.linkOf(b.uid)
-	a.d.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	cl, err := l.connected(ctx, 5*time.Second)
+	if _, err := a.d.sshCall(b.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err == nil || !strings.Contains(err.Error(), "forwarding is off") {
+		t.Fatalf("b lent a its keys with forwarding off: %v", err)
+	}
+	if _, err := b.d.sshCall(a.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err == nil || !strings.Contains(err.Error(), "forwarding is off") {
+		t.Fatalf("a lent b its keys with forwarding off: %v", err)
+	}
+	// Turned on: both ways. b asks a down a's own link (nothing dials a).
+	sshConfig(t, "ssh-agent-forwarding = true\n")
+	if r, err := a.d.sshCall(b.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err != nil || len(r.Keys) != 1 || r.Keys[0].Comment != "b-key" {
+		t.Fatalf("b's keys on a: %v %v", r, err)
+	}
+	if r, err := b.d.sshCall(a.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err != nil || len(r.Keys) != 1 || r.Keys[0].Comment != "a-key" {
+		t.Fatalf("a's keys on b: %v %v", r, err)
+	}
+	r, err := b.d.sshCall(a.uid, &pb.SshAgentCall{KeyBlob: aKey.Marshal(), Data: []byte("hello"), PaneLabel: "Web ▸ api"}, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cl.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_SshAgentCall{SshAgentCall: &pb.SshAgentCall{List: true}}}); err == nil ||
-		!strings.Contains(err.Error(), "out only") {
-		t.Fatalf("b lent its SSH keys over a link out only: %v", err)
+	if err := aKey.Verify([]byte("hello"), &ssh.Signature{Format: r.SigFormat, Blob: r.SigBlob, Rest: r.SigRest}); err != nil {
+		t.Fatalf("a's signature for b: %v", err)
+	}
+	a.d.mu.Lock()
+	aLog, _ := a.d.store.RecentAudit(50)
+	l := a.d.linkOf(b.uid)
+	a.d.mu.Unlock()
+	if !slices.ContainsFunc(aLog, func(e state.AuditEvent) bool { return e.Action == "ssh-lent" }) {
+		t.Fatalf("a's audit: %v", aLog)
+	}
+	// An answer for a request b never sent is refused.
+	if _, err := l.call(&pb.ClientMessage{Msg: &pb.ClientMessage_SshAgentAnswer{SshAgentAnswer: &pb.SshAgentAnswer{Id: 999}}}); err == nil {
+		t.Fatal("b took an answer it never asked for")
+	}
+	// Off on a again: it stops lending.
+	sshConfig(t, "")
+	if _, err := b.d.sshCall(a.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err == nil {
+		t.Fatal("a lent b its keys after forwarding was turned off")
 	}
 
 	// A third computer linked with b isn't introduced to a.

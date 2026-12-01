@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
+	"github.com/homegrownsw/hammock/internal/client"
 	"github.com/homegrownsw/hammock/internal/hammockconfig"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
@@ -38,8 +39,9 @@ import (
 // phone), and every signature made elsewhere goes in the audit log, here
 // and on the computer whose key it was.
 //
-// Never over a link out only (Computer.out_only), either way: a computer
-// with remote access off neither lends its keys nor borrows the others'.
+// Over a link out only (Computer.out_only) too, either way: a computer with
+// remote access off is asked down its own link (SshAgentRequest, answered
+// by SshAgentAnswer), as nothing dials it.
 //
 // Off unless ssh-agent-forwarding = true in ~/.config/hammock/config, on
 // both computers: off, panes get no keys from elsewhere, and this computer
@@ -481,10 +483,10 @@ func (d *Daemon) computerName(uid string) string {
 func (d *Daemon) sshCall(uid string, m *pb.SshAgentCall, timeout time.Duration) (*pb.SshAgentReply, error) {
 	d.mu.Lock()
 	l := d.linkOf(uid)
-	out := d.outOnly() || d.linksOutOnly(uid)
+	out := d.linksOutOnly(uid)
 	d.mu.Unlock()
 	if out {
-		return nil, errors.New("not over a link out only") // neither way (ADR-0013)
+		return d.sshAsk(uid, m, timeout) // nothing dials it: down its link here
 	}
 	if l == nil {
 		return nil, errors.New("not linked")
@@ -507,6 +509,97 @@ func (d *Daemon) sshCall(uid string, m *pb.SshAgentCall, timeout time.Duration) 
 		return nil, errors.New("no reply")
 	}
 	return rep, nil
+}
+
+// sshAsk is an SshAgentRequest sent down a link out only, waiting for its
+// SshAgentAnswer from that computer, on that connection.
+type sshAsk struct {
+	peer string
+	c    *conn
+	ch   chan *pb.SshAgentAnswer
+}
+
+// sshAsk asks a linked computer that links out only for its keys or a
+// signature, down its own link here (nothing dials it).
+func (d *Daemon) sshAsk(uid string, m *pb.SshAgentCall, timeout time.Duration) (*pb.SshAgentReply, error) {
+	d.mu.Lock()
+	var to *conn
+	for c := range d.conns {
+		if c.peer == uid && c.subscribed && c.ctx.Err() == nil {
+			to = c
+			break
+		}
+	}
+	if to == nil {
+		d.mu.Unlock()
+		return nil, errors.New("not connected")
+	}
+	if d.sshAsks == nil {
+		d.sshAsks = map[uint64]sshAsk{}
+	}
+	d.sshAskSeq++
+	id := d.sshAskSeq
+	ch := make(chan *pb.SshAgentAnswer, 1)
+	d.sshAsks[id] = sshAsk{peer: uid, c: to, ch: ch}
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		delete(d.sshAsks, id)
+		d.mu.Unlock()
+	}()
+	to.send(&pb.ServerMessage{Msg: &pb.ServerMessage_SshAgentRequest{SshAgentRequest: &pb.SshAgentRequest{Id: id, Call: m}}})
+	t := time.NewTimer(timeout)
+	defer t.Stop()
+	select {
+	case a := <-ch:
+		if a.Reply == nil {
+			return nil, errors.New(cmpOr(a.Error, "refused"))
+		}
+		return a.Reply, nil
+	case <-t.C:
+		return nil, errors.New("no answer")
+	case <-to.ctx.Done():
+		return nil, errors.New("disconnected")
+	}
+}
+
+// takeSSHAnswer is a computer that links out only answering an
+// SshAgentRequest this one sent it, on the connection it was sent down.
+func (d *Daemon) takeSSHAnswer(c *conn, a *pb.SshAgentAnswer) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ask, ok := d.sshAsks[a.GetId()]
+	if !ok || c.peer == "" || ask.peer != c.peer || ask.c != c {
+		return errors.New("no such request")
+	}
+	select {
+	case ask.ch <- a:
+	default: // (answered already)
+	}
+	return nil
+}
+
+// answerSSH answers the host asking for this computer's SSH keys down this
+// link: this one links out only, so the host can't dial it to ask.
+func (l *peerLink) answerSSH(cl *client.Client, r *pb.SshAgentRequest) {
+	d := l.d
+	d.mu.Lock()
+	host, ok := l.tok.HostUserId, l.linked && l.current() && d.outOnly()
+	d.mu.Unlock()
+	a := &pb.SshAgentAnswer{Id: r.GetId()}
+	switch {
+	case !ok || r.GetCall() == nil:
+		a.Error = "only asked of a computer that links out only"
+	default:
+		if rep, err := d.lendSSH(host, r.Call); err != nil {
+			a.Error = err.Error()
+		} else {
+			a.Reply = rep
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_SshAgentAnswer{SshAgentAnswer: a}})
 }
 
 // askSSHGrant asks you whether an agent may sign with a key on another of
@@ -542,51 +635,83 @@ func (d *Daemon) askSSHGrant(paneID, key, computer string) bool {
 // sshAgentCall answers a linked computer asking for this computer's keys
 // (you're here) or a signature with one: off d.mu, as the agent may ask
 // you first (a hardware key, 1Password). Only from a linked computer's
-// daemon (ownerCheck lets nothing else through; this checks again).
+// daemon (ownerCheck lets nothing else through; lendSSH checks again).
 func (d *Daemon) sshAgentCall(c *conn, id uint64, m *pb.SshAgentCall) (*pb.ServerMessage, error) {
-	own := d.sshHub.upstream() // (reads files: not under d.mu)
 	d.mu.Lock()
 	peer := c.peer
-	linked := peer != "" && d.isLinked(peer) && !d.linksOutOnly(peer)
-	name := d.computerName(peer)
+	d.mu.Unlock()
+	own, name, err := d.mayLendSSH(peer, m)
+	if err != nil {
+		return nil, err
+	}
+	go func() {
+		reply := &pb.ServerMessage{ReplyTo: id}
+		if r, err := d.lendSSHTo(own, peer, name, m); err != nil {
+			reply.Msg = &pb.ServerMessage_Error{Error: &pb.Error{Message: err.Error()}}
+		} else {
+			reply.Msg = &pb.ServerMessage_SshAgentReply{SshAgentReply: r}
+		}
+		c.send(reply)
+	}()
+	return nil, errDeferred
+}
+
+// lendSSH lends this computer's keys to linked computer peer, asked by
+// SshAgentCall or, down a link out only, SshAgentRequest. Off d.mu.
+func (d *Daemon) lendSSH(peer string, m *pb.SshAgentCall) (*pb.SshAgentReply, error) {
+	own, name, err := d.mayLendSSH(peer, m)
+	if err != nil {
+		return nil, err
+	}
+	return d.lendSSHTo(own, peer, name, m)
+}
+
+// mayLendSSH: whether this computer lends its keys to linked computer peer
+// now (forwarding on here, and you're here to sign), and its own agent and
+// peer's name if so.
+func (d *Daemon) mayLendSSH(peer string, m *pb.SshAgentCall) (own, name string, err error) {
+	own = d.sshHub.upstream() // (reads files: not under d.mu)
+	d.mu.Lock()
+	linked := peer != "" && d.isLinked(peer)
+	name = d.computerName(peer)
 	me := cmpOr(d.id.me.DeviceName, "that computer")
 	lastUsed := time.UnixMilli(d.comp.self.LastInputUnixMs)
 	d.mu.Unlock()
 	if !linked {
-		return nil, errors.New("only for your other computers")
+		return "", "", errors.New("only for your other computers")
 	}
 	if !sshForwarding() {
-		return nil, errors.New("SSH agent forwarding is off on " + me)
+		return "", "", errors.New("SSH agent forwarding is off on " + me)
 	}
 	// This computer checks too that you're at it (a Mac knows; elsewhere
 	// nothing says): a computer that's lost or taken can't sign with your
 	// keys while you're away from this one.
 	if !m.List && hardware().os == "macos" && time.Since(lastUsed) > awayAfter {
-		return nil, errors.New("you're not at " + me)
+		return "", "", errors.New("you're not at " + me)
 	}
 	if own == "" {
-		return nil, errNoOwnAgent
+		return "", "", errNoOwnAgent
 	}
-	go func() {
-		reply := &pb.ServerMessage{ReplyTo: id}
-		r, err := d.ownAgentDo(own, m)
-		if err != nil {
-			reply.Msg = &pb.ServerMessage_Error{Error: &pb.Error{Message: err.Error()}}
-		} else {
-			reply.Msg = &pb.ServerMessage_SshAgentReply{SshAgentReply: r}
-			if !m.List {
-				key := "a key"
-				if pk, err := ssh.ParsePublicKey(m.KeyBlob); err == nil {
-					key = ssh.FingerprintSHA256(pk)
-				}
-				d.mu.Lock()
-				d.audit("computer:"+peer, "ssh-lent", "", key+" for "+cmpOr(m.PaneLabel, "a pane")+" on "+name)
-				d.mu.Unlock()
-			}
+	return own, name, nil
+}
+
+// lendSSHTo lists or signs with this computer's own agent for peer (name),
+// logging each signature.
+func (d *Daemon) lendSSHTo(own, peer, name string, m *pb.SshAgentCall) (*pb.SshAgentReply, error) {
+	r, err := d.ownAgentDo(own, m)
+	if err != nil {
+		return nil, err
+	}
+	if !m.List {
+		key := "a key"
+		if pk, err := ssh.ParsePublicKey(m.KeyBlob); err == nil {
+			key = ssh.FingerprintSHA256(pk)
 		}
-		c.send(reply)
-	}()
-	return nil, errDeferred
+		d.mu.Lock()
+		d.audit("computer:"+peer, "ssh-lent", "", key+" for "+cmpOr(m.PaneLabel, "a pane")+" on "+name)
+		d.mu.Unlock()
+	}
+	return r, nil
 }
 
 // ownAgentDo lists this computer's own agent's keys, or signs with one.

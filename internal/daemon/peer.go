@@ -627,6 +627,10 @@ func (l *peerLink) serve(cl *client.Client) {
 			} else {
 				l.dismissMenus([]*pb.BrowserMenu{m.BrowserMenu})
 			}
+		case *pb.ServerMessage_SshAgentRequest:
+			// This computer links out only: the host asks for its SSH keys
+			// down this link, as it can't dial it (sshagent.go).
+			go l.answerSSH(cl, m.SshAgentRequest)
 		case *pb.ServerMessage_ScreenCursor:
 			l.d.media.relayCursor(l, m.ScreenCursor)
 		case *pb.ServerMessage_ScreenState:

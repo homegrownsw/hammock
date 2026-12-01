@@ -76,7 +76,7 @@ A linked computer has full control of yours, and you of it: anything you can do 
 
 For a computer nothing may connect to, such as a work laptop. With remote access off there, link from it and answer **No** when it asks whether the other computer may see its Groups (or `hmk link COMPUTER --out-only`). Remote access stays off: it sees the other computer's Groups and has full control of them, and the other never connects to it, sees none of its Groups, and lists it as *connects out only*.
 
-Over a link out only, SSH keys aren't used either way, and the computer isn't linked with your others automatically: link it with each. Turning remote access off on a linked computer makes all its links out only; turning it on makes them two-way again. Two computers that both connect out only can't reach each other until one turns it on. A computer that connects out only can't be asked to unlink another: unlink it there too.
+A computer that connects out only isn't linked with your others automatically: link it with each. Turning remote access off on a linked computer makes all its links out only; turning it on makes them two-way again. Two computers that both connect out only can't reach each other until one turns it on. A computer that connects out only can't be asked to unlink another: unlink it there too.
 
 ### Your SSH keys on linked computers
 

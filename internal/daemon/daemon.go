@@ -115,7 +115,9 @@ type Daemon struct {
 	conns        map[*conn]struct{}
 	webProcs     map[*conn]map[string][]int32 // the Mac app's web views' processes, by pane (webprocs.go)
 	agentHub     *agentHub
-	sshHub       *sshHub        // panes' SSH agent (sshagent.go)
+	sshHub       *sshHub           // panes' SSH agent (sshagent.go)
+	sshAsks      map[uint64]sshAsk // SshAgentRequests sent down links out only, waiting (sshagent.go)
+	sshAskSeq    uint64
 	hammockKey   *hammockKeyHub // the Hammock Key (hammockkey.go)
 	browsers     *browserHub
 	simulators   *simHub

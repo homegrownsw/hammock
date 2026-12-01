@@ -722,6 +722,11 @@ message ClientMessage {
     // (webprocs.go): all of them each time, as they change. The Mac app
     // only; no reply.
     WebProcesses web_processes = 182;
+    // A computer that links out only answering SshAgentRequest, up its
+    // own link: its keys, a signature, or why not. Only from a linked
+    // computer's daemon (ownerCheck), for a request this one sent it. No
+    // reply.
+    SshAgentAnswer ssh_agent_answer = 183;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -1035,6 +1040,10 @@ message ServerMessage {
     TriggerReply trigger_reply = 91;                // reply to RunSchedule with trigger and status_reply
     SlackReply slack_reply = 92;                    // reply to SlackCommand
     QuickReplies quick_replies = 93;                // reply to QuickReplyCommand
+    // To a linked computer that links out only, down its link here: a
+    // pane here wants its SSH keys (this one can't dial it to ask with
+    // SshAgentCall). It answers with ClientMessage.ssh_agent_answer.
+    SshAgentRequest ssh_agent_request = 94;
   }
 }
 
@@ -2731,6 +2740,19 @@ message SshAgentCall {
   bytes data = 3;         // sign: what to sign
   uint32 flags = 4;       // sign: SSH_AGENT_RSA_SHA2_256 and the like
   string pane_label = 5;  // where it's asked from ("Web ▸ api"), for the audit log
+}
+
+// SshAgentCall, sent the other way: down the link of a computer that
+// links out only (nothing dials it), answered by SshAgentAnswer.
+message SshAgentRequest {
+  uint64 id = 1;
+  SshAgentCall call = 2;
+}
+
+message SshAgentAnswer {
+  uint64 id = 1;               // the SshAgentRequest's
+  SshAgentReply reply = 2;     // unset: refused (error says why)
+  string error = 3;
 }
 
 message SshAgentReply {
