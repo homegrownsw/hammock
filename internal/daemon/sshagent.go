@@ -39,9 +39,12 @@ import (
 // phone), and every signature made elsewhere goes in the audit log, here
 // and on the computer whose key it was.
 //
-// Over a link out only (Computer.out_only) too, either way: a computer with
-// remote access off is asked down its own link (SshAgentRequest, answered
-// by SshAgentAnswer), as nothing dials it.
+// Over a link out only (Computer.out_only), one way only, as ssh -A from
+// it would go: a computer with remote access off lends its keys (asked down
+// its own link, SshAgentRequest, answered by SshAgentAnswer, as nothing
+// dials it), and never borrows another's: that would be the other
+// computer's keys acting on it, as if it had connected in. Its panes use
+// its own keys.
 //
 // Off unless ssh-agent-forwarding = true in ~/.config/hammock/config, on
 // both computers: off, panes get no keys from elsewhere, and this computer
@@ -253,6 +256,10 @@ type remoteKey struct {
 }
 
 var errNoOwnAgent = errors.New("no SSH agent on this computer")
+
+// errOutOnlyBorrows: a computer that links out only never uses another's
+// keys (it lends its own).
+var errOutOnlyBorrows = errors.New("a computer with remote access off uses only its own SSH keys")
 
 // List offers your keys in the order ssh should try them (it gives up
 // after a few: servers' MaxAuthTries): at this Mac, this computer's own
@@ -483,8 +490,11 @@ func (d *Daemon) computerName(uid string) string {
 func (d *Daemon) sshCall(uid string, m *pb.SshAgentCall, timeout time.Duration) (*pb.SshAgentReply, error) {
 	d.mu.Lock()
 	l := d.linkOf(uid)
-	out := d.linksOutOnly(uid)
+	out, borrowsOut := d.linksOutOnly(uid), d.outOnly()
 	d.mu.Unlock()
+	if borrowsOut {
+		return nil, errOutOnlyBorrows // its panes use its own keys
+	}
 	if out {
 		return d.sshAsk(uid, m, timeout) // nothing dials it: down its link here
 	}
@@ -673,12 +683,16 @@ func (d *Daemon) mayLendSSH(peer string, m *pb.SshAgentCall) (own, name string, 
 	own = d.sshHub.upstream() // (reads files: not under d.mu)
 	d.mu.Lock()
 	linked := peer != "" && d.isLinked(peer)
+	borrowsOut := d.linksOutOnly(peer)
 	name = d.computerName(peer)
 	me := cmpOr(d.id.me.DeviceName, "that computer")
 	lastUsed := time.UnixMilli(d.comp.self.LastInputUnixMs)
 	d.mu.Unlock()
 	if !linked {
 		return "", "", errors.New("only for your other computers")
+	}
+	if borrowsOut {
+		return "", "", errOutOnlyBorrows // (it asked anyway: never lent)
 	}
 	if !sshForwarding() {
 		return "", "", errors.New("SSH agent forwarding is off on " + me)

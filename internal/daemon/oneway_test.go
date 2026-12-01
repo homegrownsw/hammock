@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -73,7 +74,7 @@ func waitNoLink(t *testing.T, tc *testComputer, uid string) {
 
 // A computer with remote access off links out only: it sees the other's
 // Groups, and the other never dials it, sees none of its Groups, uses its
-// SSH keys (and lends it its own) only with forwarding on, and doesn't
+// SSH keys only with forwarding on and never lends it its own, and doesn't
 // introduce it to anyone.
 func TestOutOnlyLink(t *testing.T) {
 	a, b := startOutOnly(t), startComputer(t)
@@ -112,16 +113,21 @@ func TestOutOnlyLink(t *testing.T) {
 		x.c.d.comp.self.LastInputUnixMs = time.Now().UnixMilli() // (you're at each)
 		x.c.d.mu.Unlock()
 	}
-	if _, err := a.d.sshCall(b.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err == nil || !strings.Contains(err.Error(), "forwarding is off") {
-		t.Fatalf("b lent a its keys with forwarding off: %v", err)
-	}
 	if _, err := b.d.sshCall(a.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err == nil || !strings.Contains(err.Error(), "forwarding is off") {
 		t.Fatalf("a lent b its keys with forwarding off: %v", err)
 	}
-	// Turned on: both ways. b asks a down a's own link (nothing dials a).
+	// Turned on: a lends its keys (b asks down a's own link: nothing dials
+	// a), and never borrows b's: a doesn't ask, and b refuses if it does.
 	sshConfig(t, "ssh-agent-forwarding = true\n")
-	if r, err := a.d.sshCall(b.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err != nil || len(r.Keys) != 1 || r.Keys[0].Comment != "b-key" {
-		t.Fatalf("b's keys on a: %v %v", r, err)
+	if _, err := a.d.sshCall(b.uid, &pb.SshAgentCall{List: true}, 5*time.Second); !errors.Is(err, errOutOnlyBorrows) {
+		t.Fatalf("a asked for b's keys: %v", err)
+	}
+	a.d.mu.Lock()
+	l := a.d.linkOf(b.uid)
+	a.d.mu.Unlock()
+	if _, err := l.call(&pb.ClientMessage{Msg: &pb.ClientMessage_SshAgentCall{SshAgentCall: &pb.SshAgentCall{List: true}}}); err == nil ||
+		!strings.Contains(err.Error(), "own SSH keys") {
+		t.Fatalf("b lent a its keys: %v", err)
 	}
 	if r, err := b.d.sshCall(a.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err != nil || len(r.Keys) != 1 || r.Keys[0].Comment != "a-key" {
 		t.Fatalf("a's keys on b: %v %v", r, err)
@@ -135,7 +141,6 @@ func TestOutOnlyLink(t *testing.T) {
 	}
 	a.d.mu.Lock()
 	aLog, _ := a.d.store.RecentAudit(50)
-	l := a.d.linkOf(b.uid)
 	a.d.mu.Unlock()
 	if !slices.ContainsFunc(aLog, func(e state.AuditEvent) bool { return e.Action == "ssh-lent" }) {
 		t.Fatalf("a's audit: %v", aLog)

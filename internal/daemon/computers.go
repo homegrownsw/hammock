@@ -43,8 +43,8 @@ import (
 // dials the computers it's linked with and sees their Groups, and they never
 // dial it, nor see its Groups, nor ask it for anything (an introduction,
 // an unlink) but its SSH keys, down its own link (SshAgentRequest), which
-// it lends only with ssh-agent-forwarding on. Its record goes up its own
-// link (peer_record).
+// it lends only with ssh-agent-forwarding on; it never uses theirs. Its
+// record goes up its own link (peer_record).
 
 // linkPalette is the badge colours given to computers as they're linked.
 var linkPalette = []string{"#2563EB", "#7C3AED", "#15803D", "#C2410C", "#DB2777", "#0891B2", "#A16207", "#4F46E5"}
@@ -1847,6 +1847,9 @@ func (d *Daemon) ownerCheck(c *conn, msg *pb.ClientMessage) (ignore bool, err er
 		// (that one doesn't let its agents answer: agentCheck).
 		return false, nil
 	case *pb.ClientMessage_SshAgentCall:
+		if d.linksOutOnly(c.peer) {
+			return false, errOutOnlyBorrows // it lends its keys, never borrows (sshagent.go)
+		}
 		return false, nil // this computer's SSH keys, for a pane there (sshagent.go)
 	case *pb.ClientMessage_SshAgentAnswer:
 		return false, nil // one that links out only answering this one's SshAgentRequest
