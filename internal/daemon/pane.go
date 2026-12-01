@@ -1299,8 +1299,10 @@ func (p *pane) refreshProcesses() bool {
 		changed = true
 	}
 	if a := p.info.Agent; a != nil {
-		// A shell begun after the agent went idle is a command you ran (!).
-		running := a.State == pb.AgentState_AGENT_STATE_IDLE && agentShells > 0 && newest.UnixMilli() > a.StateSinceUnixMs
+		// A shell begun after the agent went idle is a command you ran (!),
+		// unless its subagents are still at work: their commands run in
+		// the agent's shells too, after its turn has ended.
+		running := a.State == pb.AgentState_AGENT_STATE_IDLE && agentShells > 0 && newest.UnixMilli() > a.StateSinceUnixMs && a.Subagents == 0
 		if a.Shells != int32(agentShells) || a.RunningCommand != running {
 			a.Shells, a.RunningCommand = int32(agentShells), running
 			changed = true

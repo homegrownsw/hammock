@@ -1149,8 +1149,14 @@ func TestCloseFocusesPrevious(t *testing.T) {
 }
 
 // TestAgentRunningCommand: a shell the agent starts after going idle (a !
-// command) shows as a running command; its shells are counted.
+// command) shows as a running command; its shells are counted. While its
+// subagents are at work, such a shell is theirs: the agent stays resting.
 func TestAgentRunningCommand(t *testing.T) {
+	t.Run("command", func(t *testing.T) { testAgentRunningCommand(t, false) })
+	t.Run("subagent", func(t *testing.T) { testAgentRunningCommand(t, true) })
+}
+
+func testAgentRunningCommand(t *testing.T, subagent bool) {
 	// A program by the agent's name that runs a shell (macOS won't run a
 	// renamed copy of a system shell).
 	bin := t.TempDir()
@@ -1175,12 +1181,33 @@ func TestAgentRunningCommand(t *testing.T) {
 	for _, p := range call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}}).GetState().Panes {
 		paneID = p.Id
 	}
-	sendHook(t, dir, HookEvent{PaneID: paneID, Harness: "claude", Payload: json.RawMessage(`{"hook_event_name":"Stop"}`)})
+	stop := `{"hook_event_name":"Stop"}`
+	if subagent {
+		session := filepath.Join(allowTranscripts(t), "s")
+		subs := filepath.Join(session, "subagents")
+		if err := os.MkdirAll(subs, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{"agent-a.meta.json": `{"finished":false}`, "agent-a.jsonl": "{}\n"} {
+			if err := os.WriteFile(filepath.Join(subs, name), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(session+".jsonl", []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stop = `{"hook_event_name":"Stop","session_id":"s","transcript_path":"` + session + `.jsonl"}`
+	}
+	sendHook(t, dir, HookEvent{PaneID: paneID, Harness: "claude", Payload: json.RawMessage(stop)})
 	time.Sleep(50 * time.Millisecond)
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: paneID, Data: []byte(fake + "\r")}}})
 	waitEvent(t, c, func(ev *pb.ServerMessage) bool {
 		for _, p := range ev.GetState().GetPanes() {
-			if p.Id == paneID && p.GetAgent().GetRunningCommand() && p.GetAgent().GetShells() == 1 {
+			a := p.GetAgent()
+			if p.Id == paneID && a.GetShells() == 1 && (!subagent || a.GetSubagents() == 1) {
+				if a.GetRunningCommand() == subagent {
+					t.Fatalf("running a command: %v, subagent at work: %v", a.GetRunningCommand(), subagent)
+				}
 				return true
 			}
 		}

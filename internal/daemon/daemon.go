@@ -1314,7 +1314,7 @@ func (d *Daemon) pollCwds() {
 			return
 		}
 		for _, p := range d.panes {
-			if c, r, g, s := p.refreshCwd(), p.refreshProcesses(), p.refreshProgram(), p.refreshSubagents(); c || r || g || s {
+			if c, s, r, g := p.refreshCwd(), p.refreshSubagents(), p.refreshProcesses(), p.refreshProgram(); c || s || r || g {
 				d.paneChanged(p)
 			}
 			d.pollStatus(p)
