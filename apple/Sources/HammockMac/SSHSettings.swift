@@ -53,7 +53,7 @@ struct SSHSettings: View {
             Section {
                 Toggle("Use the SSH keys of the computer you're at", isOn: Binding(
                     get: { AppConfig.shared.sshAgentForwarding },
-                    set: { AppConfig.shared.set("ssh-agent-forwarding", $0 ? nil : "false") }))
+                    set: { AppConfig.shared.set("ssh-agent-forwarding", $0 ? "true" : nil) }))
                     .settingAnchor("ssh.forwarding")
                 Text("Like ssh -A, between your computers. Agents ask first. Applies to new panes.")
                     .font(.callout)

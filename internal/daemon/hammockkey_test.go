@@ -298,7 +298,7 @@ func waitKeyRequest(t *testing.T, d *Daemon) *pb.HammockKeyRequest {
 // lists it; a phone's approval (its signature over the request) gets a
 // signature that checks out, and the Touch ID prompt here is withdrawn.
 func TestHammockKeyPhoneApproval(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	useFakeKeyHelper(t, "wait")
 	d := startDaemon(t, shortDir(t))
 	phone := addPhone(t, d, "dv_phone")
@@ -392,7 +392,7 @@ func TestHammockKeyPhoneApproval(t *testing.T) {
 // Touch ID here: "Don't Allow" refuses; an approval of a person's own
 // program opens a window its pane's next signature uses without asking.
 func TestHammockKeyTouchID(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	useFakeKeyHelper(t, "allow")
 	d := startDaemon(t, shortDir(t))
 	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
@@ -522,7 +522,7 @@ func TestRedactURLs(t *testing.T) {
 // A phone may approve an agent's request for a while: 5 minutes, the
 // agent's window, not yours.
 func TestHammockKeyPhoneAgentWindow(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	useFakeKeyHelper(t, "wait")
 	d := startDaemon(t, shortDir(t))
 	phone := addPhone(t, d, "dv_phone")
@@ -569,7 +569,7 @@ func TestHammockKeyPhoneAgentWindow(t *testing.T) {
 // approve for a while what offers no window (a request from outside
 // Hammock's panes).
 func TestHammockKeyAgentsAndScope(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	useFakeKeyHelper(t, "allow")
 	d := startDaemon(t, shortDir(t))
 	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
@@ -600,7 +600,7 @@ func TestHammockKeyAgentsAndScope(t *testing.T) {
 // Away from the Mac, the Hammock Key comes first and an agent that asks you
 // (1Password) isn't offered; here, it's last.
 func TestHammockKeyListOrder(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	useFakeKeyHelper(t, "allow")
 	d := startDaemon(t, shortDir(t))
 	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
@@ -743,7 +743,7 @@ Host 10.10.10.10
 	old := sshConfigPath
 	sshConfigPath = func() string { return path }
 	t.Cleanup(func() { sshConfigPath = old })
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	d := startDaemon(t, shortDir(t))
 	r, err := d.sshSetup(&pb.SshSetup{})
 	if err != nil || r.Routed || r.AgentName != "1Password" {
@@ -772,7 +772,7 @@ Host 10.10.10.10
 // A request goes to your phones only once you're away from the Mac: at it,
 // its Touch ID prompt is enough.
 func TestHammockKeyPushWhenAway(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	useFakeKeyHelper(t, "allow")
 	var idle atomic.Int64
 	var locked atomic.Bool

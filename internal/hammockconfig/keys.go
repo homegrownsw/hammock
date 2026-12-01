@@ -282,7 +282,7 @@ var Keys = []Key{
 		Doc: "one line per extra address given out in pairing codes and links: a DNS name, a VPN endpoint, a forwarded port"},
 	{Name: "screen-sharing", Group: "Remote access and linked computers", Value: "false", Default: "false",
 		Doc: "your phone and other Macs may see and control this Mac's screen", Only: "Mac"},
-	{Name: "ssh-agent-forwarding", Group: "Remote access and linked computers", Value: "true", Default: "true",
+	{Name: "ssh-agent-forwarding", Group: "Remote access and linked computers", Value: "false", Default: "false",
 		Doc: "panes on your linked computers use the SSH keys of the one you're at"},
 	{Name: "ssh-upstream-agent", Group: "Remote access and linked computers", Value: "PATH",
 		Doc: "the SSH agent Hammock's passes requests on to; unset: ~/.ssh/config's IdentityAgent for every host, else SSH_AUTH_SOCK"},

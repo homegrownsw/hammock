@@ -138,7 +138,7 @@ extension AppConfig {
         #   remote-network = tailscale             (one line per network remote access listens on: tailscale, or a subnet like 192.168.1.0/24; none set: Tailscale only)
         #   remote-address = HOST[:PORT]           (one line per extra address given out in pairing codes and links: a DNS name, a VPN endpoint, a forwarded port)
         #   screen-sharing = false                 (your phone and other Macs may see and control this Mac's screen; Mac only)
-        #   ssh-agent-forwarding = true            (panes on your linked computers use the SSH keys of the one you're at)
+        #   ssh-agent-forwarding = false           (panes on your linked computers use the SSH keys of the one you're at)
         #   ssh-upstream-agent = PATH              (the SSH agent Hammock's passes requests on to; unset: ~/.ssh/config's IdentityAgent for every host, else SSH_AUTH_SOCK)
         #
         # Usage limits

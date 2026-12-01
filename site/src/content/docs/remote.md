@@ -80,9 +80,9 @@ Over a link out only, SSH keys aren't used either way, and the computer isn't li
 
 ### Your SSH keys on linked computers
 
-Like `ssh -A`, panes on a linked computer use the SSH keys of the computer you're at: `git push` on your server signs with your laptop's key, which never leaves the laptop. An agent asks you before using a key from another computer, each signature is logged on both, and shared Groups never use your keys.
+Like `ssh -A`, panes on a linked computer can use the SSH keys of the computer you're at: `git push` on your server signs with your laptop's key, which never leaves the laptop. An agent asks you before using a key from another computer, each signature is logged on both, and shared Groups never use your keys.
 
-Turn it off in Settings ▸ SSH (**Use the SSH keys of the computer you're at**), or with `ssh-agent-forwarding = false` in the config file, for new panes.
+It's off until you turn it on, on both computers: Settings ▸ SSH ▸ **Use the SSH keys of the computer you're at**, or `ssh-agent-forwarding = true` in the config file. It applies to new panes.
 
 ## Sharing a Group with other people
 

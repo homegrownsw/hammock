@@ -108,7 +108,7 @@ final class AppConfig {
     /// SSH agent forwarding between your linked computers: new panes use
     /// Hammock's agent, which adds the keys of the computer you're at (the
     /// daemon reads the key; this is for Settings).
-    private(set) var sshAgentForwarding = true
+    private(set) var sshAgentForwarding = false
     /// Screen sharing (ADR-0014): your paired phones and linked computers
     /// may see and control this Mac's screen (the daemon reads the key).
     private(set) var screenSharing = false
@@ -356,7 +356,7 @@ final class AppConfig {
         simulatorShutdown = ours["simulator-shutdown"] != "false"
         browserNewTabExternal = ours["browser-new-tab"] != "hammock"
         linkOpen = ours["link-open"].flatMap { LinkTarget(rawValue: $0.lowercased()) } ?? .browser
-        sshAgentForwarding = ours["ssh-agent-forwarding"] != "false"
+        sshAgentForwarding = ours["ssh-agent-forwarding"] == "true"
         screenSharing = ours["screen-sharing"] == "true"
         usageLive = ours["usage-live"] == "true"
         claudeUsageLive = ours["claude-usage-live"] == "true"

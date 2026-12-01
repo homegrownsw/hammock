@@ -118,7 +118,7 @@ var configChecks = []configCheck{
 		}
 		return ""
 	}},
-	{"ssh-agent-forwarding", parseBool(true), func(old, now []string) string {
+	{"ssh-agent-forwarding", parseBool(false), func(old, now []string) string {
 		if turnedOn(old, now) {
 			return "SSH agent forwarding was turned on: panes on your linked computers use the keys of the one you're at"
 		}

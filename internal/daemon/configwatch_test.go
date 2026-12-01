@@ -90,7 +90,7 @@ func TestConfigLoosenedIsSaid(t *testing.T) {
 		t.Fatalf("said: %q", s)
 	}
 	// Turned on by hand: said.
-	write("screen-sharing = false\nclipboard-paste-protection = false\nremote-network = 192.168.7.0/24\nremote-network = 10.0.0.0/8")
+	write("screen-sharing = false\nclipboard-paste-protection = false\nssh-agent-forwarding = true\nremote-network = 192.168.7.0/24\nremote-network = 10.0.0.0/8")
 	check()
 	if s := said("ssh-agent-forwarding"); !strings.Contains(s, "forwarding was turned on") {
 		t.Fatalf("forwarding: %q", s)

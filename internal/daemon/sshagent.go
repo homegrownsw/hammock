@@ -41,17 +41,17 @@ import (
 // Never over a link out only (Computer.out_only), either way: a computer
 // with remote access off neither lends its keys nor borrows the others'.
 //
-// ssh-agent-forwarding = false in ~/.config/hammock/config turns it off:
-// panes get no keys from elsewhere, and this computer doesn't lend its
-// keys. (Panes still use Hammock's agent: your own agent's keys pass through,
+// Off unless ssh-agent-forwarding = true in ~/.config/hammock/config, on
+// both computers: off, panes get no keys from elsewhere, and this computer
+// doesn't lend its keys. (Panes still use Hammock's agent: your own agent's keys pass through,
 // and the Hammock Key is there, hammockkey.go.)
 
 // SSHAgentSocketPath is the agent socket panes are given.
 func SSHAgentSocketPath(dir string) string { return filepath.Join(dir, "run", "ssh-agent.sock") }
 
-// sshForwarding reads ssh-agent-forwarding from the config file (on unless
-// it says false). Read each time: Settings changes it while the daemon runs.
-func sshForwarding() bool { return hammockconfig.Bool("ssh-agent-forwarding", true) }
+// sshForwarding reads ssh-agent-forwarding from the config file (off unless
+// it says true). Read each time: Settings changes it while the daemon runs.
+func sshForwarding() bool { return hammockconfig.Bool("ssh-agent-forwarding", false) }
 
 // sshHub is the agent socket's listener and what it knows.
 type sshHub struct {

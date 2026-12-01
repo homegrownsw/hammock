@@ -67,7 +67,7 @@ func sshConfig(t *testing.T, body string) {
 // A's own: listed by ssh-add in the pane, signed with over the link; an
 // agent there asks you first, and you answer from B.
 func TestSSHAgentForwarding(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	a, b := startComputer(t), startComputer(t)
 	aSock, _ := testAgent(t, "a-key")
 	bSock, bKey := testAgent(t, "b-key")
@@ -291,12 +291,20 @@ func TestSSHAgentForwarding(t *testing.T) {
 	if _, err := a.d.sshCall(b.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err == nil {
 		t.Fatal("b lent its keys with forwarding off")
 	}
+	// Unset is off too: nothing's lent until it's turned on.
+	sshConfig(t, "")
+	if keys, err := conn.List(); err != nil || len(keys) != 1 {
+		t.Fatalf("unset: %v %v", keys, err)
+	}
+	if _, err := a.d.sshCall(b.uid, &pb.SshAgentCall{List: true}, 5*time.Second); err == nil {
+		t.Fatal("b lent its keys with forwarding unset")
+	}
 }
 
 // Where you are: the computer that typed into the pane lately, else the
 // one used last, else nowhere.
 func TestSSHKeySource(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	d := startComputer(t).d
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -357,7 +365,7 @@ func TestSSHKeySource(t *testing.T) {
 // Only a linked computer's daemon may ask for this computer's keys: not a
 // guest's, a phone, an agent or a local client.
 func TestSSHAgentCallRefused(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	tc := startComputer(t)
 	d := tc.d
 	msg := &pb.ClientMessage{Msg: &pb.ClientMessage_SshAgentCall{SshAgentCall: &pb.SshAgentCall{List: true}}}
@@ -398,7 +406,7 @@ func TestSSHAgentCallRefused(t *testing.T) {
 // asks here (1Password, jj's op-ssh-sign) would wait on a prompt nobody
 // sees, so its twin from where you are signs, or the Hammock Key.
 func TestSSHAwayAtAnotherComputer(t *testing.T) {
-	sshConfig(t, "")
+	sshConfig(t, "ssh-agent-forwarding = true\n")
 	d := startComputer(t).d
 	oldLocked, oldIdle := screenLocked, idleTime
 	t.Cleanup(func() { screenLocked, idleTime = oldLocked, oldIdle })
