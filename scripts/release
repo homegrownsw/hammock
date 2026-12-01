@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Cuts a release (release-notes/README.md): of the Mac app (a Sparkle update), the iOS app (a TestFlight
 # build), both at once, the Android app (an APK on a GitHub Release), or all three at once. `just
-# release-mac`, `just release-ios`, `just release-apple`, `just release-android` and `just release-all` run it.
+# release-mac`, `just release-ios`, `just release-apple`, `just release-android` and `just release-all` run it,
+# from a worktree of its own at origin/main (scripts/release-worktree).
 #
 #   scripts/release <mac|ios|apple|android|all>                     prompts with gum
 #   scripts/release <mac|ios|apple|android|all> next [allow-empty]  the app's next version (below)

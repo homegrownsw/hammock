@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Tests for scripts/privacy-check (and so .githooks/pre-commit) against a throwaway repo: each kind of
+# private detail is refused, placeholders and what's already committed aren't. `just test-release` runs it.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+CHECK="$PWD/scripts/privacy-check"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+check() { # check <name> <want> <got>
+  if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: want [$2], got [$3]"; fails=$((fails + 1)); fi
+}
+
+d="$tmp/repo"
+git init -q "$d"
+git -C "$d" config user.email sam@example.org
+git -C "$d" config user.name Sam
+git -C "$d" config commit.gpgsign false
+printf 'old /Users/sam line\n' >"$d/old.txt"
+git -C "$d" add -A && git -C "$d" commit -q -m init
+
+# run <file> <content>: stages it, prints what the check said (exit status first).
+run() {
+  printf '%s\n' "$2" >"$d/$1"
+  git -C "$d" add -- "$1"
+  local out status=0
+  out="$(cd "$d" && "$CHECK" 2>&1)" || status=$?
+  git -C "$d" reset -q
+  rm -f "$d/$1"
+  printf '%s %s' "$status" "$(printf '%s\n' "$out" | grep -c '^  ' || true)"
+}
+
+check "placeholders pass" "0 0" "$(run a.go 'path := "/Users/me/Developer/app" // you@example.com')"
+check "a home folder" "1 1" "$(run a.go 'path := "/Users/sam/Developer/app"')"
+check "the git email" "1 1" "$(run a.md 'Mail SAM@example.org')"
+check "a Slack token" "1 1" "$(run a.txt 'token=xoxp-1234-5678-abcdefghijk')"
+check "a token's prefix alone passes" "0 0" "$(run a.txt 'give the User OAuth Token (xoxp-…)')"
+check "a private key" "1 1" "$(run a.txt '-----BEGIN OPENSSH PRIVATE KEY-----')"
+check "a UDID" "1 1" "$(run a.txt 'device 00008110-001A2B3C4D5E6F70')"
+check "privacy-check: ok passes" "0 0" "$(run a.txt '/Users/sam # privacy-check: ok')"
+check "third-party notices pass" "0 0" "$(run THIRD_PARTY_NOTICES.md 'Copyright /Users/sam')"
+
+printf '# a comment\n\nacme\n' >"$(git -C "$d" rev-parse --git-common-dir | sed "s|^\.git|$d/.git|")/hammock-private-words"
+check "a private word" "1 1" "$(run a.go '// Built at Acme.')"
+check "part of a private word passes" "0 0" "$(run a.go '// acmeish')"
+
+check "an edit beside an old line passes" "0 0" "$(printf 'old /Users/sam line\nnew line\n' >"$d/old.txt"; git -C "$d" add old.txt; out=0; (cd "$d" && "$CHECK" >/dev/null 2>&1) || out=$?; git -C "$d" checkout -q -- old.txt; git -C "$d" reset -q; printf '%s 0' "$out")"
+
+head -c 6000000 /dev/zero >"$d/big.bin"
+git -C "$d" add big.bin
+status=0; (cd "$d" && "$CHECK" >/dev/null 2>&1) || status=$?
+check "a big file" "1" "$status"
+git -C "$d" reset -q; rm "$d/big.bin"
+
+printf '\xcf\xfa\xed\xfe rest' >"$d/hmk"
+git -C "$d" add hmk
+status=0; (cd "$d" && "$CHECK" >/dev/null 2>&1) || status=$?
+check "a Mach-O binary" "1" "$status"
+git -C "$d" reset -q; rm "$d/hmk"
+
+printf 'x /Users/sam\n' >"$d/c.txt"
+git -C "$d" add c.txt && git -C "$d" commit -q --no-verify -m c
+status=0; (cd "$d" && "$CHECK" HEAD~1..HEAD >/dev/null 2>&1) || status=$?
+check "a range of commits" "1" "$status"
+
+[ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }
+echo "all passed"

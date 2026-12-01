@@ -56,6 +56,12 @@ test *args: deps
 test-quick *args: deps
     go test -tags {{tags}} "$@" $(go list ./... | grep -v '/internal/daemon$')
 
+# The Swift package's tests (HammockKit's, shared by the Mac and iPhone), as CI runs them: `just swift-test`,
+# or one with `just swift-test --filter KeybindTests`.
+[positional-arguments]
+swift-test *args: deps
+    cd apple && swift test "$@"
+
 [positional-arguments]
 race *args: deps
     #!/usr/bin/env bash
@@ -69,6 +75,7 @@ vet: deps
     go vet -tags {{tags}} ./...
     @files="$(gofmt -l cmd internal)"; [ -z "$files" ] || { echo "gofmt would change:"; echo "$files"; exit 1; } >&2
     @scripts/accent-check
+    @scripts/intent-check
 
 proto:
     PATH="$PATH:$(go env GOPATH)/bin" protoc -I proto --go_out=. --go_opt=module=github.com/homegrownsw/hammock proto/hammock/v1/hammock.proto
@@ -271,30 +278,30 @@ version *args:
 # and uploads it. Versions: release-notes/README.md.
 [positional-arguments]
 release-mac *args:
-    scripts/release mac "$@"
+    scripts/release-worktree mac "$@"
 
 # Cut a TestFlight build, built here and uploaded (scripts/ios-testflight): `just release-ios build` (another build of the
 # iPhone's version), `next` (a hotfix's new patch, which App Review sees again) or a version (+ allow-empty).
 [positional-arguments]
 release-ios *args:
-    scripts/release ios "$@"
+    scripts/release-worktree ios "$@"
 
 # Cut both apps' joint release in one release commit: `just release-apple next` (2026.1.x → 2026.2.0) or a version.
 [positional-arguments]
 release-apple *args:
-    scripts/release apple "$@"
+    scripts/release-worktree apple "$@"
 
 # Cut an Android release (an APK on a GitHub Release, signed with the key in 1Password; scripts/android-apk):
 # `just release-android next` (the next patch) or a version (+ allow-empty).
 [positional-arguments]
 release-android *args:
-    scripts/release android "$@"
+    scripts/release-worktree android "$@"
 
 # Cut every app's joint release in one release commit, with one read of all their notes: `just release-all next`
 # (→ 2026.2.0) or a version. The APK goes on the Mac's GitHub Release.
 [positional-arguments]
 release-all *args:
-    scripts/release all "$@"
+    scripts/release-worktree all "$@"
 
 # The iPhone app's App Store listing and TestFlight test information come from marketing/appstore/ (its README).
 # Install Fastlane and Playwright (for the marketing images) into marketing/, once per machine (Ruby 3.3, Node 24).
@@ -427,10 +434,11 @@ docs-comments:
     @[ -s site/.comments.jsonl ] && jq -r 'select(.status == "open") | "[\(.id)] \(.source) \(.context)\n  page:    \(.page)\n  passage: \(.quote | gsub("\n"; " ") | .[0:300])\n  comment: \(.comment)\n"' site/.comments.jsonl || echo "No comments."
 
 # The release scripts' tests: notes, the check, and cutting releases against a throwaway repo; then the
-# GitHub Release uploads against a stand-in gh that fails like GitHub does.
+# GitHub Release uploads against a stand-in gh that fails like GitHub does; and the pre-commit privacy check.
 test-release:
     scripts/tests/release
     scripts/tests/gh-release
+    scripts/tests/privacy-check
 
 # Dev build "Hammock β" with its own daemon and state, for working on
 # Hammock without touching the prod app you use day to day. In a worktree it's
@@ -509,11 +517,56 @@ render-bench out="": mac-dev
     HMK_DEBUG_RENDER_BENCH="$out" "$beta_app/Contents/MacOS/Hammock" -appearance light
     echo "results: $out"
 
-# Generate the iOS Xcode project and build it for the simulator.
+# Build the iOS app (Debug) for the simulator: the compile check, printing only its errors (all of it in
+# dist/ios/build.log). Each checkout builds into its own dist/ios. ARCHS=arm64: libghostty-vt has no x86_64
+# simulator slice.
 ios: deps
-    xcodebuild -project apple/iOS/HammockIOS.xcodeproj -scheme Hammock -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath /tmp/hmk-ios-build CODE_SIGNING_ALLOWED=NO build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p dist/ios
+    if xcodebuild -project apple/iOS/HammockIOS.xcodeproj -scheme Hammock -destination 'generic/platform=iOS Simulator' -derivedDataPath dist/ios/sim ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build >dist/ios/build.log 2>&1; then
+        echo "Built dist/ios/sim/Build/Products/Debug-iphonesimulator/Hammock.app"
+    else
+        grep -E '(error|fatal error): ' dist/ios/build.log | sort -u | head -50 >&2 || true
+        echo "The iOS build failed: all of it is in dist/ios/build.log." >&2
+        exit 1
+    fi
 
-# Build the iOS app for an iPhone and install it (Release, signed for the team, HMK_TEAM, by default ours;
+# Build the iOS app and run it in this checkout's own simulator ("Hammock <checkout>", an iPhone on the newest
+# iOS, made the first time): boots it, installs, launches, and prints its UDID (for simctl and simulator panes).
+# The app's debug hooks go through SIMCTL_CHILD_ (docs/debug-hooks.md): `SIMCTL_CHILD_HMK_DEBUG_SAMPLE=1 just
+# ios-sim` opens the demo. `just ios-sim-clean` deletes the simulator.
+ios-sim: ios
+    #!/usr/bin/env bash
+    set -euo pipefail
+    eval "$(scripts/beta-identity.sh)"
+    name="Hammock ${beta_slug:-main}"
+    udid="$(xcrun simctl list devices -j | jq -r --arg n "$name" '[.devices[][] | select(.name == $n)][0].udid // empty')"
+    if [ -z "$udid" ]; then
+        runtime="$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier // empty')"
+        type="$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.productFamily == "iPhone")] as $p | ([$p[] | select(.name | test("^iPhone [0-9]+ Pro$"))] | last) // ($p | last) | .identifier')"
+        [ -n "$runtime" ] || { echo "No iOS simulator runtime: xcodebuild -downloadPlatform iOS" >&2; exit 1; }
+        udid="$(xcrun simctl create "$name" "$type" "$runtime")"
+        echo "Made the simulator $name"
+    fi
+    xcrun simctl bootstatus "$udid" -b >/dev/null
+    xcrun simctl install "$udid" dist/ios/sim/Build/Products/Debug-iphonesimulator/Hammock.app
+    xcrun simctl launch --terminate-running-process "$udid" com.homegrownsw.hammock >/dev/null
+    echo "Running in $name: $udid"
+
+# Delete this checkout's simulator (just ios-sim's).
+ios-sim-clean:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    eval "$(scripts/beta-identity.sh)"
+    name="Hammock ${beta_slug:-main}"
+    udid="$(xcrun simctl list devices -j | jq -r --arg n "$name" '[.devices[][] | select(.name == $n)][0].udid // empty')"
+    if [ -z "$udid" ]; then echo "No simulator named $name."; exit 0; fi
+    xcrun simctl shutdown "$udid" 2>/dev/null || true
+    xcrun simctl delete "$udid"
+    echo "Deleted $name"
+
+# Build the iOS app for an iPhone, install it and open it (Release, signed for the team, HMK_TEAM, by default ours;
 # with DevLog's timings: HMK_DEV). The iPhone: `just ios-device <udid>`, else HMK_IOS_DEVICE, else the one
 # real iPhone paired with this Mac (`xcrun devicectl list devices`). HMK_PUSH_RELAY is the push relay's URL
 # (relay/push); it defaults to ours.
@@ -535,3 +588,4 @@ ios-device device="": deps
     fi
     xcodebuild -project apple/iOS/HammockIOS.xcodeproj -scheme Hammock -configuration Release -destination "id=$device" -derivedDataPath /tmp/hmk-ios-device DEVELOPMENT_TEAM="${HMK_TEAM:-2G974K78BH}" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HMK_DEV' HMK_PUSH_RELAY="${HMK_PUSH_RELAY:-https://push.homegrownsw.com}" -allowProvisioningUpdates build
     xcrun devicectl device install app --device "$device" /tmp/hmk-ios-device/Build/Products/Release-iphoneos/Hammock.app
+    xcrun devicectl device process launch --terminate-existing --device "$device" com.homegrownsw.hammock

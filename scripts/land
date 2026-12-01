@@ -36,7 +36,9 @@ if [ -n "$ahead" ]; then
 fi
 git -C "$main" merge -q --ff-only origin/main
 
-git -C "$wt" rebase -q origin/main || {
+# No directory-rename detection: a release moves pending/'s notes into v<version>/, and git would then file the
+# branch's new pending notes under the released version too.
+git -C "$wt" -c merge.directoryRenames=false rebase -q origin/main || {
   echo "land: rebasing $branch onto origin/main stopped on a conflict: resolve it in $wt, then rerun." >&2
   exit 1
 }

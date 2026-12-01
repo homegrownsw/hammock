@@ -178,7 +178,8 @@ final class KeybindTests: XCTestCase {
 
     func testSearchUsesKeywordsAndSynonyms() {
         XCTAssertEqual(top("maximize"), "zoom_pane")
-        XCTAssertTrue(ids("iphone").allSatisfy { Keybinds.byID[$0]!.group == "Simulator" || $0.contains("simulator") || $0 == "pair_device" })
+        // Pin Notes works on simulator panes too.
+        XCTAssertTrue(ids("iphone").allSatisfy { Keybinds.byID[$0]!.group == "Simulator" || $0.contains("simulator") || ["pair_device", "pin_notes"].contains($0) })
         XCTAssertTrue(ids("search").contains("find_in_page"))
         XCTAssertTrue(ids("claude").contains("new_agent_tab"))
     }

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Refuses private details and build output in what's about to be committed (AGENTS.md, "This repository is
+# public"). Run by .githooks/pre-commit on the staged change; give a range (origin/main..HEAD) to check commits.
+# Only added lines are read, so what's already in the repo doesn't trip it. It looks for:
+#   - a home folder (/Users/<name>) other than the placeholders (/Users/me, /Users/you, …);
+#   - your git email address;
+#   - what looks like a secret (Slack, GitHub, Anthropic and AWS tokens, private keys) or a device's UDID;
+#   - a word in the private-words list: $(git rev-parse --git-common-dir)/hammock-private-words, one a line
+#     (names, employers, host names, domains), matched as whole words, ignoring case. It lives in the git
+#     directory, so every worktree shares it and it's never committed;
+#   - a file over 5 MB, or a Mach-O binary (a build left in the tree).
+# A line that must stay as it is says "privacy-check: ok"; third-party notices and its own tests aren't checked.
+set -euo pipefail
+
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+if [ $# -gt 0 ]; then
+  diff_args=("$1")
+  end="${1##*..}"; end="${end:-HEAD}"
+  [ "$end" != "$1" ] || end=HEAD
+  rev="$end:"
+else
+  diff_args=(--cached)
+  rev=":"
+fi
+exempt='^(internal/acknowledgements/|THIRD_PARTY_NOTICES\.md$|scripts/tests/privacy-check$)'
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+problems="$tmp/problems"
+: >"$problems"
+
+# Files: too big, or a binary built in the tree.
+while IFS= read -r -d '' f; do
+  size="$(git cat-file -s "$rev$f" 2>/dev/null || echo 0)"
+  if [ "$size" -gt 5000000 ]; then
+    echo "$f: $((size / 1000000)) MB: build output? Leave it out (.gitignore)" >>"$problems"
+  elif [ "$(git cat-file blob "$rev$f" 2>/dev/null | head -c 4 | xxd -p)" = cffaedfe ]; then
+    echo "$f: a Mach-O binary: build output? Leave it out (.gitignore)" >>"$problems"
+  fi
+done < <(git diff "${diff_args[@]}" --name-only --diff-filter=ACMR -z)
+
+# Added lines, as "<file>:<line>\t<text>", checked as they go.
+git diff "${diff_args[@]}" -U0 --no-color --no-ext-diff --diff-filter=ACMR |
+  LC_ALL=C awk -v exempt="$exempt" -v email="$(git config user.email | tr 'A-Z' 'a-z')" -v lines="$tmp/lines" '
+    BEGIN { split("me you someone a x name example shared runner ..", al, " "); for (i in al) allow[al[i]] = 1 }
+    /^diff --git / { hdr = 1; next }
+    hdr && /^\+\+\+ / { file = substr($0, 7); next }
+    /^@@ / { hdr = 0; split($3, h, ","); ln = substr(h[1], 2) + 0; next }
+    hdr { next }
+    /^\+/ {
+      text = substr($0, 2); here = file ":" ln; ln++
+      if (file ~ exempt || index(text, "privacy-check: ok")) next
+      print here "\t" text > lines
+      s = text
+      while (match(s, /\/Users\/[A-Za-z0-9._-]+/)) {
+        name = substr(s, RSTART + 7, RLENGTH - 7)
+        if (!(tolower(name) in allow)) { print here ": a home folder (/Users/" name "): use /Users/me"; break }
+        s = substr(s, RSTART + RLENGTH)
+      }
+      if (email != "" && index(tolower(text), email)) print here ": your git email address: use you@example.com"
+      if (match(text, /xox[abprs]-[0-9]+-[A-Za-z0-9-]{8,}|xapp-[0-9]-[A-Z0-9]+-[0-9]+-[a-f0-9]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/))
+        print here ": what looks like a secret (" substr(text, RSTART, 10) "…)"
+      if (match(text, /(^|[^0-9A-Fa-f-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}([^0-9A-Fa-f-]|$)/))
+        print here ": what looks like a device UDID"
+    }' >>"$problems"
+
+words="$common/hammock-private-words"
+if [ -s "$words" ] && [ -s "$tmp/lines" ]; then
+  grep -vE '^[[:space:]]*(#|$)' "$words" >"$tmp/words" || true
+  if [ -s "$tmp/words" ]; then
+    while IFS=$'\t' read -r here text; do
+      w="$(printf '%s\n' "$text" | grep -oiwFf "$tmp/words" | head -1 || true)"
+      [ -z "$w" ] || echo "$here: \"$w\" is on the private-words list" >>"$problems"
+    done < <(grep -iwFf "$tmp/words" "$tmp/lines" || true)
+  fi
+fi
+
+if [ -s "$problems" ]; then
+  echo "privacy-check: this repository is public, and this change adds:" >&2
+  sed 's/^/  /' "$problems" >&2
+  echo "Use placeholders instead (AGENTS.md, \"This repository is public\"). A line that must stay as it is can" >&2
+  echo "say \"privacy-check: ok\"." >&2
+  exit 1
+fi

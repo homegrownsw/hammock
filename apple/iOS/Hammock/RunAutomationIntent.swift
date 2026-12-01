@@ -119,9 +119,9 @@ enum PhoneAutomations {
     /// that Mac's, else a brief one (stop it after, if made).
     private static func connection(to hostID: String) async throws -> (model: AppModel, brief: Bool) {
         guard let session = Push.shared.session,
-              let h = session.hosts.first(where: { $0.id == hostID }) else { throw Failure("That Mac isn't paired with this iPhone") }
+              let h = session.hosts.first(where: { $0.id == hostID }) else { throw Failure("That Mac isn't paired with this iPhone") } // intent-check: ok (a result, not metadata)
         if session.host?.id == hostID, let m = session.model, m.connected, m.hasFullState { return (m, false) }
-        guard let m = session.briefConnection(to: h) else { throw Failure("That Mac isn't paired with this iPhone") }
+        guard let m = session.briefConnection(to: h) else { throw Failure("That Mac isn't paired with this iPhone") } // intent-check: ok
         for _ in 0..<75 where !(m.connected && m.hasFullState) { try? await Task.sleep(for: .milliseconds(200)) }
         guard m.connected, m.hasFullState else {
             m.stop()

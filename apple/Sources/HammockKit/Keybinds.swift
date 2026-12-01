@@ -340,7 +340,7 @@ public enum Keybinds {
             .init("rotate_split", "Rotate Split", "Pane", c("d", cos), "turn flip orientation direction horizontal vertical side by side stacked layout"),
             .init("move_pane_to_new_tab", "Move Pane to New Tab", "Pane", nil, "break out detach"),
             .init("close_pane", "Close Pane", "Pane", nil),
-            // Floating panes (⌘M is the window's Minimize, ⌥⌘F the simulator's fold)
+            // Floating panes (⌘M is the window's Minimize, ⌥⌘F Focus on Group)
             .init("new_floating_pane", "New Floating Pane", "Floating Panes", c("f", cs), "float overlay popup window"),
             .init("toggle_floats", "Show or Hide Floating Panes", "Floating Panes", c("j"), "float overlay toggle"),
             .init("float_or_dock", "Float or Dock Pane", "Floating Panes", c("j", cs), "float overlay"),
@@ -367,7 +367,7 @@ public enum Keybinds {
             // Simulator.app's old Send Pasteboard and Get Pasteboard: the clipboard, not pasted.
             .init("sim_clipboard_send", "Send Clipboard to Device", "Simulator", c("v", cs), "ios iphone android emulator paste pasteboard text"),
             .init("sim_clipboard_get", "Copy Device Clipboard", "Simulator", c("c", cs), "ios iphone android emulator get pasteboard text"),
-            .init("sim_fold", "Open or Close Phone", "Simulator", c("f", co), "ios iphone fold foldable duo hinge"),
+            .init("sim_fold", "Open or Close Phone", "Simulator", c("f", cos), "ios iphone fold foldable duo hinge"),
             .init("sim_half_open", "Half Open Phone", "Simulator", nil, "ios iphone fold foldable duo hinge"),
             .init("sim_shut_down", "Shut Down Simulator", "Simulator", nil, "ios iphone stop quit"),
             // An Android phone's Back (Esc too, with its pane focused) and Recents.

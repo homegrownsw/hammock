@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
-# Refuses a commit whose staged Go files gofmt would change, as `just vet` (and so CI) does.
+# Refuses a commit that:
+#   - lands on main while a release runs (scripts/release, its lock in the git dir with a live PID): the
+#     release commit sits on main unpushed until its build is done, and a commit on top of it strands it;
+#   - has staged Go files gofmt would change, as `just vet` (and so CI) does;
+#   - adds private details or a large file (scripts/privacy-check).
 # Installed by `just deps` and `just worktree` (core.hooksPath = .githooks).
 set -euo pipefail
+
+if [ "${HMK_RELEASING:-}" != 1 ] && [ "$(git symbolic-ref --short -q HEAD || true)" = main ]; then
+  lock="$(git rev-parse --git-common-dir)/hammock-release.lock"
+  pid="$(cat "$lock" 2>/dev/null || true)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    echo "pre-commit: a release is running (scripts/release, PID $pid): commit on a branch, not main, until it's done." >&2
+    exit 1
+  fi
+fi
 
 bad=()
 while IFS= read -r -d '' f; do
@@ -15,3 +28,6 @@ if [ ${#bad[@]} -gt 0 ]; then
   echo "Run gofmt -w on them and stage them again." >&2
   exit 1
 fi
+
+check="$(git rev-parse --show-toplevel)/scripts/privacy-check"
+[ ! -x "$check" ] || exec "$check"

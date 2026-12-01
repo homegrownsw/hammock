@@ -51,6 +51,8 @@ jobs:
         run: |
           just apple-deps
           cd apple && swift build
+      - name: Swift tests
+        run: just swift-test
 
   android:
     # The Android app: libghostty-vt and libhmkquic (Go: its QUIC video) for Android, the app's build, its

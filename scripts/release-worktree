@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Runs scripts/release from a worktree of its own, .claude/worktrees/release, detached at origin/main: other
+# sessions committing on main in the main checkout can't strand the release commit, and a release never builds
+# anyone's uncommitted work. The `just release-*` recipes go through it. The worktree is kept between runs, so
+# a release's second run (approved) finds the notes as the person edited them in its first; it starts again
+# from origin/main once that moves on. It gets the main checkout's .signing-identity, AGENTS.local.md and
+# .release.env (git-ignored, so a new worktree has none).
+#   HMK_RELEASE_IN_PLACE=1  release from this checkout instead (as running scripts/release does)
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+[ "${HMK_RELEASE_IN_PLACE:-}" != 1 ] || exec "$here/scripts/release" "$@"
+
+main="$(dirname "$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)")"
+wt="$main/.claude/worktrees/release"
+git -C "$main" fetch -q origin main
+want="$(git -C "$main" rev-parse origin/main)"
+if [ ! -d "$wt" ]; then
+  git -C "$main" worktree add -q --detach "$wt" "$want"
+elif [ "$(git -C "$wt" rev-parse HEAD)" != "$want" ]; then
+  if [ -n "$(git -C "$wt" status --porcelain)" ]; then
+    echo "release-worktree: origin/main has moved on since $wt was last used, and it has uncommitted changes" >&2
+    echo "(notes edited for a release that wasn't cut?):" >&2
+    git -C "$wt" status --short | sed 's/^/  /' >&2
+    echo "Keep what you need from them, then: git -C '$wt' checkout -- . && git -C '$wt' clean -fd" >&2
+    exit 1
+  fi
+  git -C "$wt" checkout -q --detach "$want"
+fi
+for f in .signing-identity AGENTS.local.md .release.env; do
+  if [ -f "$main/$f" ]; then cp "$main/$f" "$wt/"; fi
+done
+(cd "$wt" && ./scripts/ghostty-deps.sh >/dev/null)
+
+echo "Releasing from $wt (origin/main, ${want:0:9})."
+status=0
+(cd "$wt" && scripts/release "$@") || status=$?
+echo "(This ran in $wt: run any Retry it printed from there.)"
+exit "$status"

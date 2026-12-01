@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Fails on an Apple product's name in the iPhone app's App Intents: App Store Connect refuses a build whose
+# Siri metadata (an intent's title, description, parameters, entities and phrases) names one (ITMS-90626).
+# Say "computer", "phone" and so on. Reads every string literal in the iOS targets' Swift files that declare
+# an intent, an entity or shortcuts; a line that must name one (a result, not metadata) says so with a
+# "// intent-check: ok" comment. Run by `just vet`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+files="$(git grep -l -E ':[[:space:]]*(AppIntent|LiveActivityIntent|AudioPlaybackIntent|ForegroundContinuableIntent|AppEntity|AppEnum|AppShortcutsProvider|WidgetConfigurationIntent)([^A-Za-z]|$)' -- 'apple/iOS/*.swift' || true)"
+[ -n "$files" ] || exit 0
+# shellcheck disable=SC2086
+hits="$(grep -nE '"[^"]*\b(Mac|MacBook|iMac|iPhone|iPad|iPod|Apple ?Watch|Apple ?TV|Vision Pro|AirPods|HomePod)\b[^"]*"' $files |
+    grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' | grep -v '// intent-check: ok' || true)"
+if [ -n "$hits" ]; then
+    {
+        echo "An Apple product named in an App Intent's strings, which App Store Connect refuses (ITMS-90626): say"
+        echo "\"computer\" or \"phone\" (a line that isn't Siri metadata can say \"// intent-check: ok\"):"
+        echo "$hits"
+    } >&2
+    exit 1
+fi
