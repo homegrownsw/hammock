@@ -50,12 +50,14 @@ type simHub struct {
 	size  map[string][2]float64 // pane -> screen size in points
 
 	media *hostMedia // video (hostmedia.go)
-	// Devices Hammock booted (a pane saw them off, then on): shut down a
-	// while after their last pane closes, unless one opens again first.
-	// Devices already running (Xcode's, yours) are left alone.
+	// Devices Hammock booted (a pane saw them off, then on), kept in the
+	// store with their boot: shut down a while after their last pane closes,
+	// unless one opens again first or something else uses them
+	// (simowner.go). Devices already running (Xcode's, yours) are left alone.
 	seenOff  map[string]bool
-	started  map[string]bool
+	owned    map[string]int // UDID -> the boot's launchd_sim pid (0 not yet known)
 	shutdown map[string]*time.Timer
+	inUse    map[string]string // what was last found using an owned device without a pane (logged once)
 }
 
 // simulatorShutdownDelay: long enough that closing and reopening a pane (or
@@ -89,8 +91,9 @@ type simMsg struct {
 
 func newSimHub(d *Daemon) *simHub {
 	h := &simHub{d: d, path: simulatorHostPath(), kick: make(chan struct{}, 1), calls: map[int]chan simMsg{}, size: map[string][2]float64{},
-		seenOff: map[string]bool{}, started: map[string]bool{}, shutdown: map[string]*time.Timer{}}
+		seenOff: map[string]bool{}, owned: map[string]int{}, shutdown: map[string]*time.Timer{}, inUse: map[string]string{}}
 	h.media = &hostMedia{d: d, name: "simulator", socket: func() string { return SimulatorSocketPath(d.cfg.Dir) }, ensure: h.ensure}
+	h.loadOwned()
 	return h
 }
 
@@ -164,11 +167,8 @@ func (h *simHub) close(id, udid string) {
 	}
 	h.mu.Lock()
 	delete(h.size, id)
-	if udid != "" && h.started[udid] && simulatorAutoShutdown() {
-		if t := h.shutdown[udid]; t != nil {
-			t.Stop()
-		}
-		h.shutdown[udid] = time.AfterFunc(simulatorShutdownDelay, func() { h.shutDownIfUnused(udid) })
+	if _, ok := h.owned[udid]; ok && udid != "" && simulatorAutoShutdown() {
+		h.scheduleLocked(udid, simulatorShutdownDelay)
 	}
 	h.mu.Unlock()
 	h.send(map[string]any{"t": "close", "id": id})
@@ -182,37 +182,29 @@ func (h *simHub) booted(udid string, on bool) {
 	if !on {
 		h.seenOff[udid] = true
 	} else if h.seenOff[udid] {
-		h.started[udid] = true
+		delete(h.seenOff, udid)
+		h.ownLocked(udid)
 	}
-}
-
-// shutDownIfUnused shuts a device Hammock booted down once no pane shows it.
-func (h *simHub) shutDownIfUnused(udid string) {
-	h.d.mu.Lock()
-	for _, p := range h.d.panes {
-		if p.isSimulator() && p.snapshotInfo().DeviceUdid == udid {
-			h.d.mu.Unlock()
-			return
-		}
-	}
-	h.d.mu.Unlock()
-	h.shutDown(udid)
 }
 
 // shutDown shuts a device down now.
 func (h *simHub) shutDown(udid string) {
 	h.mu.Lock()
-	if t := h.shutdown[udid]; t != nil {
-		t.Stop()
-	}
-	delete(h.shutdown, udid)
-	delete(h.started, udid)
+	h.disownLocked(udid)
 	delete(h.seenOff, udid)
 	h.mu.Unlock()
 	h.d.log.Info("shutting simulator down", "udid", udid)
-	if out, err := exec.Command("xcrun", "simctl", "shutdown", udid).CombinedOutput(); err != nil {
-		h.d.log.Warn("simulator shutdown", "udid", udid, "err", err, "out", strings.TrimSpace(string(out)))
+	if err := simShutdownDevice(udid); err != nil {
+		h.d.log.Warn("simulator shutdown", "udid", udid, "err", err)
 	}
+}
+
+// simShutdownDevice shuts a device down (simctl). A variable, for tests.
+var simShutdownDevice = func(udid string) error {
+	if out, err := exec.Command("xcrun", "simctl", "shutdown", udid).CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // simPasteboardGet and simPasteboardSet read and write a simulator's
@@ -675,6 +667,12 @@ func (d *Daemon) simulatorCall(c *conn, reqID uint64, m *pb.SimulatorCall) error
 			}
 			if isEmulatorDevice(udid) {
 				d.emulators.shutDown(emulatorAVD(udid))
+			} else if h.shown(udid) {
+				// Another pane shows it too: that one keeps it running, and it
+				// shuts down (if Hammock booted it) once that one closes.
+				d.log.Info("simulator shutdown: another pane shows it; closed only this one", "pane", p.id, "udid", udid)
+				reply(map[string]any{"ok": true, "kept": "another pane shows it"}, nil)
+				return
 			} else {
 				h.shutDown(udid)
 			}

@@ -17,6 +17,16 @@ Everything here is private API, written against Xcode 27 and iOS 27 runtimes. Ex
 - **Loading the frameworks.** Library validation is off, since the host loads Xcode's private frameworks. So it loads only code signed by Apple (`anchor apple`), checked before `dlopen`: CoreSimulator from `/Library/Developer/PrivateFrameworks`, SimulatorKit from the Xcode `xcode-select` chose (read from `/var/db/xcode_select_link` without running it), else `/Applications/Xcode.app`. Never from `DEVELOPER_DIR`: whoever could set the host's environment could have it load their code.
 - A device that isn't booted is booted with `xcrun simctl boot`, and the host waits for its display to come up.
 
+## Shutting devices down
+
+The daemon shuts down the devices Hammock booted once nothing needs them ([`internal/daemon/simowner.go`](../../internal/daemon/simowner.go)). Killing a device someone is mid-test on is worse than leaving one running, so each rule errs towards keeping it.
+
+- **Hammock's devices:** a pane that saw its device off, then on (the host booted it). Kept in the store (setting `simulators-booted`) with that boot's `launchd_sim` pid, so a restarted daemon still knows; once a device isn't that boot (shut down, or booted again by something else), it isn't Hammock's. Devices already running when a pane opens (Xcode's, `simctl`'s, another Hammock's) are never shut down by a pane closing.
+- **When:** a minute after its last pane closes (any pane in this daemon keeps it), and a minute after the daemon starts for each with no pane. Not while something else uses it, by `ps`: Simulator.app (it shows every booted device), a process outside the device naming its UDID (`xcodebuild -destination id=…`, `simctl`, another Hammock's runner, a log stream), or an XCTest runner inside it (`xcodebuild` found it by name). Then it's looked at again every five minutes. Apps of its own left running don't count. If `ps` fails, it's kept.
+- **`sim_shutdown`** closes its pane and shuts the device down at once, whoever booted it, unless another pane shows it.
+- **`hmk stop --panes`** (and `scripts/beta.sh clean`, removing a worktree's β) shuts down Hammock's devices with their panes, unless something else uses them.
+- `simulator-shutdown = false` in the config file turns all but `sim_shutdown` off. Android Emulators have their own bookkeeping (`emulator.go`), not yet kept across restarts.
+
 ## Display
 
 - A device's IO ports (`-[SimDevice io]`, `ioPorts`) include descriptors conforming to `SimDisplayIOSurfaceRenderable`, one per screen. The screens are the ones whose `framebufferSurface` isn't nil. It's the live IOSurface at full resolution, updated in place as the device renders.

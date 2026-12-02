@@ -118,7 +118,7 @@ extension AppConfig {
         # Simulator panes
         #   simulator-frame = true                 (draw the device around the screen; Mac only)
         #   simulator-remote = true                (show an Apple TV's Siri Remote beside its screen; Mac only)
-        #   simulator-shutdown = true              (simulators (and Android emulators) Hammock booted shut down a minute after their last pane closes)
+        #   simulator-shutdown = true              (simulators (and Android emulators) Hammock booted shut down a minute after their last pane closes, once nothing else (Simulator.app, xcodebuild) uses them)
         #   android-sdk = ~/Library/Android/sdk    (the Android SDK, for Android emulators in simulator panes; unset: $ANDROID_HOME, else where Android Studio puts it)
         #
         # Tools

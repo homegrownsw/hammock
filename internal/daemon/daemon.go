@@ -656,10 +656,15 @@ func (d *Daemon) shutdown() {
 	d.hammockKey.close()
 	d.mu.Lock()
 	var ending []<-chan struct{}
+	var sims []string
+	endPanes := d.endPanes
 	for _, p := range d.panes {
 		p.saveScrollback(true)
 		if d.endPanes {
 			ending = append(ending, p.endHolder())
+			if p.isSimulator() && !isEmulatorDevice(p.snapshotInfo().DeviceUdid) {
+				sims = append(sims, p.id)
+			}
 		} else {
 			p.detachHolder()
 		}
@@ -668,6 +673,9 @@ func (d *Daemon) shutdown() {
 		}
 	}
 	d.mu.Unlock()
+	if endPanes {
+		d.simulators.endAll(sims) // the simulators Hammock booted end with their panes
+	}
 	if len(ending) > 0 {
 		d.log.Info("ending pane holders", "count", len(ending))
 		// Until each holder has been asked: the process may exit right after.

@@ -102,6 +102,12 @@ case "${1:-info}" in
     # The app first, so it doesn't start the daemon again.
     # shellcheck disable=SC2046
     stop $(pids Contents/MacOS/Hammock)
+    # Its daemon ends its panes, and shuts down the simulators it booted
+    # that nothing else uses: killed, it would leave them running.
+    hmk="$app/Contents/Helpers/hmk"
+    if [ -x "$hmk" ] && [ -n "$(daemon_pid)" ]; then
+      env -u HMK_SOCKET -u HMK_HOOK_SOCKET -u HMK_PANE_ID HMK_DIR="$state" HMK_CONFIG_DIR="$state" "$hmk" stop --panes >/dev/null 2>&1 || true
+    fi
     # shellcheck disable=SC2046
     stop $(state_pids "$state") $(pids)
     launchctl bootout "gui/$(id -u)/$beta_label" 2>/dev/null || true

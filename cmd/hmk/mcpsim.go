@@ -407,13 +407,19 @@ func (s *mcpServer) registerSimulator(server *mcp.Server) {
 
 	addTool(s, server, &mcp.Tool{
 		Name:        "sim_shutdown",
-		Description: "Close a simulator pane and shut its simulator down (when you're done with it). Simulators Hammock booted also shut down a minute after their last pane closes.",
+		Description: "Close a simulator pane and shut its simulator down (when you're done with it), unless another pane shows it. Simulators Hammock booted also shut down a minute after their last pane closes, once nothing else (xcodebuild, Simulator.app) uses them.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a simPaneArgs) (*mcp.CallToolResult, any, error) {
 		if _, err := s.simPane(ctx, a.PaneID, true, "shut down the simulator"); err != nil {
 			return nil, nil, err
 		}
-		if _, err := s.sim(ctx, a.PaneID, "shutdown", nil); err != nil {
+		r, err := s.sim(ctx, a.PaneID, "shutdown", nil)
+		if err != nil {
 			return nil, nil, err
+		}
+		var res struct{ Kept string }
+		_ = json.Unmarshal([]byte(r.GetJson()), &res)
+		if res.Kept != "" {
+			return textResult("Closed the pane; the simulator keeps running: " + res.Kept), nil, nil
 		}
 		return textResult("Shut the simulator down and closed its pane"), nil, nil
 	})
