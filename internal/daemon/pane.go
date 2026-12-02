@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -1279,22 +1278,22 @@ func (p *pane) agentAlive() time.Time {
 
 func runningSubagents(session string, waits *subagentWaits, alive time.Time) int {
 	dir := filepath.Join(strings.TrimSuffix(session, ".jsonl"), "subagents")
-	entries, err := os.ReadDir(dir)
+	names, err := waits.names(dir)
 	if err != nil {
 		return 0
 	}
+	defer waits.pass()()
 	n := 0
-	for _, e := range entries {
-		name := e.Name()
+	for _, name := range names {
 		if !strings.HasPrefix(name, "agent-") || !strings.HasSuffix(name, ".meta.json") {
 			continue
 		}
-		var m subagentMeta
-		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || json.Unmarshal(b, &m) != nil {
+		id := strings.TrimSuffix(strings.TrimPrefix(name, "agent-"), ".meta.json")
+		if !validSubagentID(id) {
 			continue
 		}
-		id := strings.TrimSuffix(strings.TrimPrefix(name, "agent-"), ".meta.json")
-		if !validSubagentID(id) || !subagentRunning(waits, session, id, m, alive) {
+		m, ok := waits.meta(filepath.Join(dir, name))
+		if !ok || !subagentRunning(waits, session, id, m, alive) {
 			continue
 		}
 		if m.Finished {
@@ -1474,6 +1473,20 @@ func (p *pane) saveScrollback(force bool) {
 		// leaves an offset that isn't this screen's, which savedSnapshot
 		// then doesn't use (it would replay output the screen has).
 		_ = replaceFile(path+".offset", fmt.Appendf(nil, "%d %08x", off, crc32.ChecksumIEEE(data)))
+	}
+}
+
+// compressQuiet is how long a pane's program has written nothing before
+// its scrollback is compressed.
+const compressQuiet = 30 * time.Second
+
+// compressScrollback frees the memory a pane at rest's scrollback holds
+// (vt.Mirror.Compress): most of the daemon's, with many panes open.
+func (p *pane) compressScrollback() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.mirror != nil && !p.closed && time.Since(p.lastOut) >= compressQuiet {
+		p.mirror.Compress()
 	}
 }
 

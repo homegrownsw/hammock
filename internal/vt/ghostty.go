@@ -30,6 +30,23 @@ type ghosttyMirror struct {
 	scheme    libghostty.ColorScheme
 	hasScheme bool
 	pngs      pngCache // Kitty images re-sent in snapshots (kitty_snapshot.go)
+	// gen counts changes to what's on screen (writes, resizes): the
+	// screen's text, read several times a second for agents' panes, is
+	// kept until it changes.
+	gen    uint64
+	text   cachedText
+	bottom cachedText
+	// compressed is the gen the scrollback was last compressed at, and
+	// inflated whether a read of all of it has since decompressed it.
+	compressed uint64
+	inflated   bool
+}
+
+// cachedText is a read of the screen, as of a gen (0: none yet).
+type cachedText struct {
+	gen uint64
+	n   int // BottomText's rows
+	s   string
 }
 
 func newMirror(cols, rows int) Mirror {
@@ -48,7 +65,7 @@ func newMirror(cols, rows int) Mirror {
 	// about a page of scrollback, and so did every attach's snapshot.
 	noLimit := ^uint(0)
 	_ = t.SetScrollbackMaxBytes(&noLimit)
-	m := &ghosttyMirror{t: t, rows: rows, cols: cols}
+	m := &ghosttyMirror{t: t, rows: rows, cols: cols, gen: 1}
 	t.SetEffectWritePty(func(_ *libghostty.Terminal, data []byte) {
 		if m.resp != nil {
 			m.resp(append([]byte(nil), data...))
@@ -74,14 +91,19 @@ func newMirror(cols, rows int) Mirror {
 	return m
 }
 
-func (m *ghosttyMirror) Write(p []byte) { _, _ = m.t.Write(p) }
+func (m *ghosttyMirror) Write(p []byte) {
+	m.gen++
+	_, _ = m.t.Write(p)
+}
 
 func (m *ghosttyMirror) Resize(cols, rows int) {
+	m.gen++
 	m.rows, m.cols = rows, cols
 	_ = m.t.Resize(uint16(cols), uint16(rows), uint32(m.cellW), uint32(m.cellH))
 }
 
 func (m *ghosttyMirror) SetCellSize(w, h int) {
+	m.gen++
 	if w == m.cellW && h == m.cellH {
 		return
 	}
@@ -147,6 +169,7 @@ var ghosttyKinds = map[libghostty.ProgramStatusKind]string{
 }
 
 func (m *ghosttyMirror) Snapshot() []byte {
+	m.inflated = true // (formatting all of it decompresses it)
 	f, err := libghostty.NewFormatter(m.t,
 		libghostty.WithFormatterFormat(libghostty.FormatterFormatVT),
 		libghostty.WithFormatterTrim(false),
@@ -186,10 +209,46 @@ func (m *ghosttyMirror) KittyKeyboard() bool {
 }
 
 func (m *ghosttyMirror) Text(scrollback bool) string {
-	f, err := libghostty.NewFormatter(m.t,
+	if !scrollback && m.text.gen == m.gen {
+		return m.text.s
+	}
+	s := m.format(scrollback)
+	if scrollback {
+		m.inflated = true
+	} else {
+		m.text = cachedText{gen: m.gen, s: s}
+	}
+	return s
+}
+
+// Compress compresses the scrollback's pages (libghostty keeps the screen's
+// own as they are), when there's anything new since it last did: ten
+// thousand lines of it take a twentieth of the memory, for a millisecond
+// or two.
+func (m *ghosttyMirror) Compress() {
+	if m.compressed == m.gen && !m.inflated {
+		return
+	}
+	if _, err := m.t.Compress(libghostty.TerminalCompressionFull); err == nil { // (or it can't here: nothing to do again)
+		m.compressed, m.inflated = m.gen, false
+	}
+}
+
+func (m *ghosttyMirror) format(scrollback bool) string {
+	opts := []libghostty.FormatterOption{
 		libghostty.WithFormatterFormat(libghostty.FormatterFormatPlain),
 		libghostty.WithFormatterTrim(true),
-	)
+	}
+	if !scrollback {
+		// The screen's last screenful of lines, once blank ones at the
+		// bottom are dropped, so formatted from a screenful of scrollback
+		// above it: not all of it (10,000 lines), which took milliseconds,
+		// and the screen is read several times a second.
+		if sel := m.lastScreens(2); sel != nil {
+			opts = append(opts, libghostty.WithFormatterSelection(sel))
+		}
+	}
+	f, err := libghostty.NewFormatter(m.t, opts...)
 	if err != nil {
 		return ""
 	}
@@ -203,6 +262,26 @@ func (m *ghosttyMirror) Text(scrollback bool) string {
 		lines = lines[len(lines)-m.rows:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// lastScreens selects the bottom n screenfuls of lines (the screen and the
+// scrollback above it), whole lines; nil if it can't.
+func (m *ghosttyMirror) lastScreens(n int) *libghostty.Selection {
+	history, err := m.t.ScrollbackRows()
+	if err != nil || m.rows <= 0 || m.cols <= 0 {
+		return nil
+	}
+	total := int(history) + m.rows
+	top := max(0, total-n*m.rows)
+	start, err := m.t.GridRef(libghostty.Point{Tag: libghostty.PointTagScreen, X: 0, Y: uint32(top)})
+	if err != nil {
+		return nil
+	}
+	end, err := m.t.GridRef(libghostty.Point{Tag: libghostty.PointTagScreen, X: uint16(m.cols - 1), Y: uint32(total - 1)})
+	if err != nil {
+		return nil
+	}
+	return &libghostty.Selection{Start: *start, End: *end}
 }
 
 func (m *ghosttyMirror) Engine() string { return "libghostty-vt@" + GhosttyCommit[:12] }
@@ -257,6 +336,15 @@ func xterm256(i int, ansi []uint32) uint32 {
 }
 
 func (m *ghosttyMirror) BottomText(n int) string {
+	if m.bottom.gen == m.gen && m.bottom.n == n {
+		return m.bottom.s
+	}
+	s := m.bottomText(n)
+	m.bottom = cachedText{gen: m.gen, n: n, s: s}
+	return s
+}
+
+func (m *ghosttyMirror) bottomText(n int) string {
 	var b strings.Builder
 	for y := max(0, m.rows-n); y < m.rows; y++ {
 		var line []rune

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/homegrownsw/hammock/internal/agents"
 )
@@ -68,6 +69,33 @@ var agentRoots = func(harness string) []string {
 	return dirs
 }
 
+// rootEvery is how long a session folder's resolved path is kept.
+const rootEvery = 10 * time.Second
+
+type resolvedRoot struct {
+	real string
+	at   time.Time
+}
+
+var resolvedRoots sync.Map // root → resolvedRoot
+
+// resolveRoot is filepath.EvalSymlinks(root), kept a while: transcripts
+// are checked against every root each time an agent view polls, and
+// resolving one is a stat of each folder in its path. (The transcript
+// itself, the hook's claim, is resolved every time.)
+func resolveRoot(root string) (string, error) {
+	if v, ok := resolvedRoots.Load(root); ok {
+		if r := v.(resolvedRoot); time.Since(r.at) < rootEvery {
+			return r.real, nil
+		}
+	}
+	real, err := filepath.EvalSymlinks(root)
+	if err == nil { // one not made yet is looked for again next time
+		resolvedRoots.Store(root, resolvedRoot{real, time.Now()})
+	}
+	return real, err
+}
+
 // transcriptRoots are every agent's session folders.
 func transcriptRoots() []string {
 	var dirs []string
@@ -101,7 +129,7 @@ func agentOfFile(path, real string) *agents.Agent {
 			continue
 		}
 		for _, root := range agentRoots(a.ID) {
-			if r, err := filepath.EvalSymlinks(root); err == nil && within(real, r) || within(path, root) {
+			if r, err := resolveRoot(root); err == nil && within(real, r) || within(path, root) {
 				return a
 			}
 		}
@@ -153,7 +181,7 @@ func safeTranscriptOf(harness, path string) string {
 			continue
 		}
 		for _, root := range agentRoots(a.ID) {
-			if r, err := filepath.EvalSymlinks(root); err == nil && within(real, r) {
+			if r, err := resolveRoot(root); err == nil && within(real, r) {
 				return real
 			}
 		}

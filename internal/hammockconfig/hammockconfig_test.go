@@ -205,3 +205,36 @@ func TestTools(t *testing.T) {
 		}
 	}
 }
+
+// Values read from what was last read follow every change to the file: a
+// same-size edit with its time put back, a file renamed over it, its removal.
+func TestValueFollowsChanges(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HMK_CONFIG_DIR", dir)
+	path := filepath.Join(dir, "config")
+	write := func(s string) {
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("screen-sharing = false\n")
+	if Bool("screen-sharing", true) {
+		t.Fatal("read true")
+	}
+	fi, _ := os.Stat(path)
+	write("screen-sharing =  true\n")
+	os.Chtimes(path, fi.ModTime(), fi.ModTime())
+	if !Bool("screen-sharing", false) {
+		t.Error("a same-size edit with its time put back went unseen")
+	}
+	if err := Set("screen-sharing", "false"); err != nil {
+		t.Fatal(err)
+	}
+	if Bool("screen-sharing", true) {
+		t.Error("a file renamed over it went unseen")
+	}
+	os.Remove(path)
+	if _, ok := Value("screen-sharing"); ok {
+		t.Error("still set once the file's gone")
+	}
+}

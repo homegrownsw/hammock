@@ -6,13 +6,13 @@
 package hammockconfig
 
 import (
-	"bufio"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/homegrownsw/hammock/internal/appbundle"
 )
@@ -72,17 +72,58 @@ func seed(dir string) {
 	}
 }
 
+// read is the config file's contents, read again only when the file has
+// changed: keys are asked for often (each agent message a tool gates, the
+// daemon's pollers, every hmk mcp), and a stat is far cheaper than reading
+// and scanning it.
+func read() ([]byte, error) {
+	path := Path()
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	id := stamp{path, st.Size(), st.ModTime(), changed(st), inode(st)}
+	cached.Lock()
+	if cached.stamp == id {
+		data := cached.data
+		cached.Unlock()
+		return data, nil
+	}
+	cached.Unlock()
+	// Stamped as of before reading: a change meanwhile is read again next time.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	cached.Lock()
+	cached.stamp, cached.data = id, data
+	cached.Unlock()
+	return data, nil
+}
+
+// stamp tells one version of the config file from another.
+type stamp struct {
+	path     string
+	size     int64
+	mod, chg time.Time
+	ino      uint64
+}
+
+var cached struct {
+	sync.Mutex
+	stamp
+	data []byte
+}
+
 // Value is key's value (the first one set, as the Mac app reads it), and
 // whether it's set.
 func Value(key string) (string, bool) {
-	f, err := os.Open(Path())
+	data, err := read()
 	if err != nil {
 		return "", false
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -108,7 +149,7 @@ func Bool(key string, def bool) bool {
 // Values is every key's first value, as Value reads them, in one read of
 // the file (nil when there's none).
 func Values() map[string]string {
-	data, err := os.ReadFile(Path())
+	data, err := read()
 	if err != nil {
 		return nil
 	}
@@ -225,10 +266,17 @@ func SetAll(changes ...Change) error {
 // Repeated is a repeatable key's values, in order, and whether it's set at
 // all (a key set to nothing, `key =`, is set, with no values).
 func Repeated(key string) ([]string, bool) {
-	data, err := os.ReadFile(Path())
+	data, err := read()
 	if err != nil {
 		return nil, false
 	}
+	return RepeatedIn(data, key)
+}
+
+// RepeatedIn is Repeated, of the config file's contents data: for a reader
+// that must see exactly what it read (the daemon's check of the security
+// settings, which reads the file whole every time).
+func RepeatedIn(data []byte, key string) ([]string, bool) {
 	var out []string
 	set := false
 	for _, line := range strings.Split(string(data), "\n") {

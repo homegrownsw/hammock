@@ -235,7 +235,7 @@ func (d *Daemon) checkConfig() {
 	if changed {
 		w.digest = digest
 		for _, c := range configChecks {
-			now := c.parse(hammockconfig.Repeated(c.key))
+			now := c.parse(hammockconfig.RepeatedIn(b, c.key))
 			old := w.seen[c.key]
 			w.seen[c.key] = now
 			if first {

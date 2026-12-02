@@ -7,12 +7,26 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
 )
+
+// infos are the keys read so far: a running binary's app is the one it
+// started in, and the config's folder (hammockconfig.Dir) asks on every read.
+var infos sync.Map // key → string
 
 // Info is a string key from the enclosing app's Info.plist
 // (Contents/MacOS/x or Contents/Helpers/x -> Contents/Info.plist), or ""
 // outside an app.
 func Info(key string) string {
+	if v, ok := infos.Load(key); ok {
+		return v.(string)
+	}
+	v := info(key)
+	infos.Store(key, v)
+	return v
+}
+
+func info(key string) string {
 	exe, err := os.Executable()
 	if err != nil {
 		return ""

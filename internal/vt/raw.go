@@ -53,6 +53,8 @@ func (m *rawMirror) SetCellSize(int, int) {}
 
 func (m *rawMirror) Close() {}
 
+func (m *rawMirror) Compress() {}
+
 func (m *rawMirror) SetResponder(fn func([]byte)) {}
 
 func (m *rawMirror) SetStatusHandler(func(StatusReport), func()) {}

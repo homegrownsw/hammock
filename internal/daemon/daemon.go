@@ -1360,7 +1360,10 @@ func (d *Daemon) pollCwds() {
 		}
 		if ticks%15 == 0 { // every 30s
 			for _, p := range d.panes {
-				go p.saveScrollback(false)
+				go func() {
+					p.saveScrollback(false)
+					p.compressScrollback() // (after saving: that read all of it)
+				}()
 			}
 		}
 		if ticks%1800 == 0 { // hourly: closed Groups and their logins expire (closedgroups.go)

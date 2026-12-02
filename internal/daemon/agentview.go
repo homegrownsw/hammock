@@ -516,7 +516,7 @@ type subagentMeta struct {
 // agent-<id>.meta.json), oldest first. Callers hold w.mu.
 func (w *agentWatch) listSubagents(sessionPath string) []*pb.AgentSubagent {
 	dir := filepath.Join(strings.TrimSuffix(sessionPath, ".jsonl"), "subagents")
-	entries, err := os.ReadDir(dir)
+	names, err := w.p.subWaits.names(dir)
 	if err != nil {
 		return nil
 	}
@@ -524,15 +524,18 @@ func (w *agentWatch) listSubagents(sessionPath string) []*pb.AgentSubagent {
 		w.subStarts = map[string]int64{}
 	}
 	alive := w.p.agentAlive()
+	defer w.p.subWaits.pass()()
 	var out []*pb.AgentSubagent
-	for _, e := range entries {
-		name := e.Name()
+	for _, name := range names {
 		if !strings.HasPrefix(name, "agent-") || !strings.HasSuffix(name, ".meta.json") {
 			continue
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(name, "agent-"), ".meta.json")
-		var m subagentMeta
-		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || json.Unmarshal(b, &m) != nil || !validSubagentID(id) {
+		if !validSubagentID(id) {
+			continue
+		}
+		m, ok := w.p.subWaits.meta(filepath.Join(dir, name))
+		if !ok {
 			continue
 		}
 		started, ok := w.subStarts[id]
@@ -553,9 +556,8 @@ func (w *agentWatch) subFinished() bool {
 	if err != nil {
 		return true
 	}
-	b, err := os.ReadFile(filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "agent-"+w.sub+".meta.json"))
-	var m subagentMeta
-	return err != nil || json.Unmarshal(b, &m) != nil || !subagentRunning(&w.p.subWaits, main, w.sub, m, w.p.agentAlive())
+	m, ok := readSubagentMeta(&w.p.subWaits, filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents"), w.sub)
+	return !ok || !subagentRunning(&w.p.subWaits, main, w.sub, m, w.p.agentAlive())
 }
 
 // firstTimestamp is when a transcript began (its first line's timestamp).
@@ -636,6 +638,10 @@ func (w *agentWatch) newParser() {
 func (w *agentWatch) readNew() []*pb.AgentBlock {
 	if strings.HasSuffix(w.path, ".zst") || agents.Get(w.harness).GetWhole() {
 		return w.readWhole()
+	}
+	// Mostly nothing's new: a stat says so without opening the file.
+	if st, err := os.Stat(w.path); err != nil || st.Size() == w.off {
+		return nil
 	}
 	f, err := os.Open(w.path)
 	if err != nil {

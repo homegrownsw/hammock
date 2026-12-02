@@ -53,6 +53,10 @@ type Mirror interface {
 	// during Write. Support is only answered to a program that asks while a
 	// handler is set: set it once any replayed output has been written.
 	SetStatusHandler(report func(StatusReport), prompt func())
+	// Compress frees memory the scrollback holds, for a terminal at rest:
+	// it's kept compressed until read whole (Snapshot, Text(true)), and new
+	// output isn't, until it's called again.
+	Compress()
 	// Close releases resources.
 	Close()
 }

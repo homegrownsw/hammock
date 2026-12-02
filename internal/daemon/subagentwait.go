@@ -28,6 +28,33 @@ import (
 type subagentWaits struct {
 	mu    sync.Mutex
 	files map[string]*noticeFollow
+	metas map[string]metaEntry // subagents' records, by path (meta)
+	dirs  map[string]dirNames  // subagents folders' file names (names)
+	// The transcripts read during the passes running (pass), and how many are.
+	fresh  map[string]bool
+	passes int
+}
+
+// pass begins a look at all of a session's subagents, until done is
+// called: each transcript is read for notices at most once meanwhile
+// (lastNotice is asked once per subagent, mostly of the same transcript).
+// s may be nil.
+func (s *subagentWaits) pass() (done func()) {
+	if s == nil {
+		return func() {}
+	}
+	s.mu.Lock()
+	if s.passes++; s.passes == 1 {
+		s.fresh = map[string]bool{}
+	}
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		if s.passes--; s.passes == 0 {
+			s.fresh = nil
+		}
+		s.mu.Unlock()
+	}
 }
 
 type noticeFollow struct {
@@ -57,7 +84,12 @@ func (s *subagentWaits) lastNotice(transcript, id string) subNotice {
 		f = &noticeFollow{last: map[string]subNotice{}}
 		s.files[transcript] = f
 	}
-	f.read(transcript)
+	if !s.fresh[transcript] {
+		f.read(transcript)
+		if s.fresh != nil {
+			s.fresh[transcript] = true
+		}
+	}
 	return f.last[id]
 }
 
@@ -68,6 +100,10 @@ var (
 
 // read takes in what's been appended since it last read, whole lines only.
 func (f *noticeFollow) read(path string) {
+	// A stat says whether there's anything new without opening the file.
+	if st, err := os.Stat(path); err != nil || st.Size() == f.off {
+		return
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return
@@ -188,13 +224,101 @@ func subRunning(waits *subagentWaits, session, id string, m subagentMeta, alive 
 	if m.ParentAgentID == "" {
 		return true
 	}
-	pm, ok := readSubagentMeta(subs, m.ParentAgentID)
+	pm, ok := readSubagentMeta(waits, subs, m.ParentAgentID)
 	return ok && depth < 8 && subRunning(waits, session, m.ParentAgentID, pm, alive, depth+1)
 }
 
 // readSubagentMeta reads a subagent's record (agent-<id>.meta.json).
-func readSubagentMeta(subs, id string) (subagentMeta, bool) {
+func readSubagentMeta(waits *subagentWaits, subs, id string) (subagentMeta, bool) {
+	return waits.meta(filepath.Join(subs, "agent-"+id+".meta.json"))
+}
+
+// metaEntry is a subagent's record as last read, and the file's size and
+// time then.
+type metaEntry struct {
+	size int64
+	mod  time.Time
+	m    subagentMeta
+	ok   bool
+}
+
+// dirNames is a folder's file names as last listed, and its time then.
+type dirNames struct {
+	mod   time.Time
+	names []string
+}
+
+// names lists a subagents folder's files, again only when the folder has
+// changed (a file added, removed or renamed): opening a folder to list it
+// costs far more than a stat. s may be nil (nothing kept).
+func (s *subagentWaits) names(dir string) ([]string, error) {
+	list := func() ([]string, error) {
+		entries, err := os.ReadDir(dir)
+		names := make([]string, len(entries))
+		for i, e := range entries {
+			names[i] = e.Name()
+		}
+		return names, err
+	}
+	if s == nil {
+		return list()
+	}
+	st, err := os.Stat(dir)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	e, hit := s.dirs[dir]
+	s.mu.Unlock()
+	if hit && e.mod.Equal(st.ModTime()) {
+		return e.names, nil
+	}
+	names, err := list()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if s.dirs == nil || len(s.dirs) >= maxMetas {
+		s.dirs = map[string]dirNames{}
+	}
+	s.dirs[dir] = dirNames{mod: st.ModTime(), names: names}
+	s.mu.Unlock()
+	return names, nil
+}
+
+// maxMetas bounds the records kept: a pane's sessions come and go.
+const maxMetas = 4096
+
+// meta reads a subagent's record at path, from what was last read while the
+// file hasn't changed since: a session's are all read every poll, of every
+// pane and agent view, and a long one has hundreds (a stat is far cheaper
+// than an open). s may be nil (nothing kept).
+func (s *subagentWaits) meta(path string) (subagentMeta, bool) {
 	var m subagentMeta
-	b, err := os.ReadFile(filepath.Join(subs, "agent-"+id+".meta.json"))
-	return m, err == nil && json.Unmarshal(b, &m) == nil
+	if s == nil {
+		b, err := os.ReadFile(path)
+		return m, err == nil && json.Unmarshal(b, &m) == nil
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return m, false
+	}
+	s.mu.Lock()
+	e, hit := s.metas[path]
+	s.mu.Unlock()
+	if hit && e.size == st.Size() && e.mod.Equal(st.ModTime()) {
+		return e.m, e.ok
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return m, false
+	}
+	ok := json.Unmarshal(b, &m) == nil
+	s.mu.Lock()
+	if s.metas == nil || len(s.metas) >= maxMetas {
+		s.metas = map[string]metaEntry{}
+	}
+	s.metas[path] = metaEntry{size: st.Size(), mod: st.ModTime(), m: m, ok: ok}
+	s.mu.Unlock()
+	return m, ok
 }
