@@ -86,6 +86,8 @@ func (a *App) paneName(p *pb.Pane) string {
 	switch {
 	case p == nil:
 		return "Pane"
+	case p.Name != "":
+		return p.Name // named by you or an agent
 	case isEditor(p) && p.GetEditor().GetName() != "":
 		return p.GetEditor().GetName()
 	case p.Agent != nil && p.Agent.Harness != "":

@@ -25,7 +25,8 @@ type simOpenArgs struct {
 	Device    string `json:"device,omitempty" jsonschema:"device name, UDID, or avd:NAME for an Android Virtual Device (see sim_list_devices); default: a running one, else the newest iPhone"`
 	Direction string `json:"direction,omitempty" jsonschema:"'right' (default) or 'down' — where to split relative to split_pane_id"`
 	SplitPane string `json:"split_pane_id,omitempty" jsonschema:"pane to split; defaults to your own pane"`
-	NewTab    bool   `json:"new_tab,omitempty" jsonschema:"open in a new tab instead of splitting"`
+	NewTab    bool   `json:"new_tab,omitempty" jsonschema:"open in a new tab instead of splitting: only for a device unrelated to your work beside it; a second device for the same work goes beside the first"`
+	Name      string `json:"name,omitempty" jsonschema:"what to call the pane (and its tab, with new_tab), e.g. 'Apple TV'; by default the device's name"`
 }
 
 type simPaneArgs struct {
@@ -186,7 +187,7 @@ func (s *mcpServer) registerSimulator(server *mcp.Server) {
 		if err != nil {
 			return nil, nil, err
 		}
-		spec := &pb.PaneSpec{Simulator: dev.UDID, CreatedByPaneId: s.self}
+		spec := &pb.PaneSpec{Simulator: dev.UDID, CreatedByPaneId: s.self, Name: a.Name}
 		var id string
 		if a.NewTab || s.self == "" {
 			group := w.groupOfPane(s.self)
@@ -196,7 +197,7 @@ func (s *mcpServer) registerSimulator(server *mcp.Server) {
 				}
 				group = w.groups[0].Id
 			}
-			r, err := s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: group, Pane: spec}}})
+			r, err := s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: group, Name: a.Name, Pane: spec}}})
 			if err != nil {
 				return nil, nil, err
 			}

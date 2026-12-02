@@ -786,6 +786,15 @@ func (c *conn) agentCheck(msg *pb.ClientMessage) (err error) {
 	case *pb.ClientMessage_AgentAnswer:
 		return control(m.AgentAnswer.PaneId, "send")
 	case *pb.ClientMessage_AgentSend:
+		// An agent another agent started may write back to it, as a
+		// subagent reports to its parent: the one pane it didn't open that
+		// it may message unasked.
+		if me := d.panes[self]; me != nil && m.AgentSend.PaneId != "" && me.snapshotInfo().CreatedByPaneId == m.AgentSend.PaneId && !m.AgentSend.SendNow {
+			if err := gone(m.AgentSend.PaneId); err != nil {
+				return err
+			}
+			return nil
+		}
 		return control(m.AgentSend.PaneId, "send")
 	case *pb.ClientMessage_SwitchAgent:
 		return control(m.SwitchAgent.PaneId, "send")
@@ -864,6 +873,12 @@ func (c *conn) agentCheck(msg *pb.ClientMessage) (err error) {
 
 	case *pb.ClientMessage_RenameTab:
 		if ownTab(m.RenameTab.TabId) {
+			return nil
+		}
+		return errAgentScope
+	case *pb.ClientMessage_RenamePane:
+		// Naming is organising, as a tab's name: any pane in your Groups.
+		if ownGroup(d.groupOfPane(m.RenamePane.PaneId)) {
 			return nil
 		}
 		return errAgentScope

@@ -29,7 +29,7 @@ struct TabDetailView: View {
             .overlay { FloatLayer(model: model, tab: tab, focusedPaneID: currentFocus) }
             .overlay { PaneSwapChip(model: model) }
             .coordinateSpace(paneSpace)
-            FloatShelf(model: model, tab: tab)
+            FloatShelf(model: model, tab: tab, sidebarHidden: sidebarHidden)
         }
         .coordinateSpace(tabSpace)
         .animation(PaneMotion.when(.snappy(duration: 0.2)), value: tab.floating.filter(\.minimised).count)

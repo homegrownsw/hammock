@@ -252,6 +252,9 @@ message Pane {
   // Monitor can be traced to its pane. Not saved: gone when the app
   // disconnects.
   repeated int32 web_processes = 61;
+  // What it's called, set by you or an agent (RenamePane, PaneSpec.name):
+  // wins over title wherever the pane is named. Empty: unnamed.
+  string name = 62;
 }
 
 enum AgentState {
@@ -727,6 +730,7 @@ message ClientMessage {
     // computer's daemon (ownerCheck), for a request this one sent it. No
     // reply.
     SshAgentAnswer ssh_agent_answer = 183;
+    RenamePane rename_pane = 184;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -763,6 +767,8 @@ message CreateTab {
   string after_tab_id = 5;
 }
 message RenameTab { string tab_id = 1; string name = 2; }
+// Names a pane (empty: unnamed again, going by its title).
+message RenamePane { string pane_id = 1; string name = 2; }
 // remember (from a linked computer): a person closed it there, so it goes
 // on this one's Reopen Closed list for that computer; the reply is then
 // Created with the entry's id.
@@ -790,6 +796,7 @@ message PaneSpec {
   EditorOpen editor = 10;         // set: an editor pane on this file (path empty: untitled)
   DiffOpen diff = 11;             // set: a diff pane on this repository
   FilesOpen files = 12;           // set: a files pane
+  string name = 13;               // what to call it (Pane.name)
 }
 
 message CreatePane {
@@ -806,6 +813,9 @@ message CreatePane {
   // before are ignored); frame is where (unset: the tab's bottom right).
   bool floating = 6;
   Frame frame = 7;
+  // Floating: start it minimised, on its tab's shelf (a dev server or build
+  // that runs out of the way), without taking focus.
+  bool minimised = 8;
 }
 message ClosePane { string pane_id = 1; bool remember = 2; }  // remember: as CloseTab's
 

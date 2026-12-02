@@ -916,6 +916,8 @@ public final class AppModel {
     /// the number stays current as tabs move or close.
     public func title(of tab: WorkspaceTab) -> String {
         if !tab.name.isEmpty { return tab.name }
+        // A tab of one named pane goes by its name.
+        if let p = panes[tab.focusedPaneID], !p.name.isEmpty, Self.paneIDs(tab.layout).count == 1 { return p.name }
         // What the tab's work looks like (an agent's session title, the
         // branch), even with a browser or simulator beside it focused.
         if !tab.autoName.isEmpty { return tab.autoName }
@@ -1757,6 +1759,11 @@ public final class AppModel {
 
     public func renameTab(_ id: String, _ name: String) async {
         _ = await run { $0.renameTab = .with { $0.tabID = id; $0.name = name } }
+    }
+
+    /// Names a pane ("": unnamed, going by its title again).
+    public func renamePane(_ id: String, _ name: String) async {
+        _ = await run { $0.renamePane = .with { $0.paneID = id; $0.name = name } }
     }
 
     /// Sets a Group's emoji icon ("" restores the default).

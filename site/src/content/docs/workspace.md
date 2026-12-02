@@ -64,6 +64,7 @@ At the bottom of Groups, **Needs You** lists agents waiting on you, and **Finish
 - Move between panes with ⌘] and ⌘[, and drag the line between them to resize; double-click it to make both sides the same size.
 - **Rotate Split** (⌥⇧⌘D) turns the split the focused pane is in from side by side to stacked, or back.
 - **Zoom Pane** (⇧⌘↩) fills the tab with the focused pane, and puts it back.
+- **Rename Pane…**, in the Pane menu or a pane's right-click menu, names a pane in place of its title, there and on the shelf. A tab with only that pane takes its name too.
 
 ```sh
 hmk split PANE --down -- npm run dev
@@ -75,10 +76,11 @@ A floating pane sits over the tab's splits, handy for a dev server's output or a
 
 - **New Floating Pane** (⇧⌘F), or **Float or Dock Pane** (⇧⌘J) to lift the focused pane out or put it back.
 - Drag one by its header to move it; hold ⌥ to dock it into the split under the pointer.
-- **Minimise Floating Pane** (⌃⌘M) puts it, still running, on the tab's **shelf** along the bottom. **Show or Hide Floating Panes** (⌘J) does it for them all.
+- **Minimise Floating Pane** (⌃⌘M) puts it, still running, on the tab's **shelf**, a short pane along the bottom. Click it there to bring it back. **Show or Hide Floating Panes** (⌘J) does it for them all.
 
 ```sh
 hmk split PANE --float -- tail -f server.log
+hmk split PANE --float --minimised --name Metro -- npx react-native start
 ```
 
 ## Windows of their own

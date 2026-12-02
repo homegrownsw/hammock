@@ -60,8 +60,22 @@ class Closer {
         }
     }
 
+    private class Rename(val pane: Pane, val go: (String) -> Unit)
+    private var renaming by mutableStateOf<Rename?>(null)
+
+    /** Rename Pane: asks for its name (empty: named after what's running again). */
+    fun renamePane(model: AppModel, pane: Pane) {
+        renaming = Rename(pane) { model.renamePane(pane.id, it.trim()) }
+    }
+
     @Composable
     fun Dialog() {
+        renaming?.let { r ->
+            if (!LocalAppLocked.current) TextPrompt("Rename Pane", r.pane.name, "Name", confirm = "Rename", onDismiss = { renaming = null }) {
+                renaming = null
+                r.go(it)
+            }
+        }
         val a = asking ?: return
         if (!LocalAppLocked.current) AlertDialog(
             onDismissRequest = { asking = null },

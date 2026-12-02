@@ -61,6 +61,7 @@ val Pane.isTerminal: Boolean get() = kind == PaneKind.PANE_KIND_TERMINAL || kind
 
 /** The pane's process for people: the agent's harness if known, else its title. */
 val Pane.displayName: String get() {
+    if (name.isNotEmpty()) return name // named by you or an agent
     if (kind == PaneKind.PANE_KIND_EDITOR) return editor.name.ifEmpty { "Untitled" }
     if (kind == PaneKind.PANE_KIND_FILES) return title.ifEmpty { "Files" }
     if (hasAgent() && agent.harness.isNotEmpty()) return agent.harness

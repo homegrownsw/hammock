@@ -938,6 +938,27 @@ func (d *Daemon) hasViewerLocked() bool {
 
 // startPane creates and spawns a pane for tab t (not yet placed in its layout).
 func (d *Daemon) startPane(t *pb.Tab, spec *pb.PaneSpec) (*pane, error) {
+	p, err := d.startPaneOfKind(t, spec)
+	if err != nil || spec.GetName() == "" {
+		return p, err
+	}
+	p.mu.Lock()
+	p.info.Name = paneName(spec.Name)
+	p.mu.Unlock()
+	d.persist(d.store.PutPane(p.snapshotInfo()))
+	return p, nil
+}
+
+// paneName is a name as kept: one line, trimmed, not overlong.
+func paneName(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 80 {
+		s = string(r[:80])
+	}
+	return s
+}
+
+func (d *Daemon) startPaneOfKind(t *pb.Tab, spec *pb.PaneSpec) (*pane, error) {
 	if spec == nil {
 		spec = &pb.PaneSpec{}
 	}

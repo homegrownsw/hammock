@@ -13,7 +13,7 @@ Once Hammock's [MCP server is registered](/hammock/docs/agents/setup/#registerin
 
 > Start the dev server and check the sign-up page renders without errors.
 
-**What happens:** the agent starts the server in a pane of its own with `create_pane` and waits for it with `wait_for_pane`. It opens the page with `browser_open`, reads it with `browser_snapshot` and checks `browser_console` for errors. The browser pane is beside the agent, for you to use too.
+**What happens:** the agent starts the server with `create_pane` in a minimised floating pane named after it, on its tab's shelf, and waits for it with `wait_for_pane`. It opens the page with `browser_open`, reads it with `browser_snapshot` and checks `browser_console` for errors. The browser pane is beside the agent, for you to use too.
 
 ## Fix a broken flow by clicking through it
 
@@ -30,6 +30,14 @@ Once Hammock's [MCP server is registered](/hammock/docs/agents/setup/#registerin
 > Build the app, run it in the simulator and check the settings screen opens from the profile tab.
 
 **What happens:** the agent builds the app, opens a simulator pane with `sim_open`, and installs and launches it with `sim_install_app` and `sim_launch_app`. It looks with `sim_screenshot`, taps with `sim_tap`, and reads the app's log with `sim_logs` if something goes wrong. `sim_shutdown` closes it when it's done.
+
+## Hand off work in another project
+
+**You say:**
+
+> The app and the website both leave old build caches behind. Get an agent going on each.
+
+**What happens:** the agent starts one with `start_agent` in each project's Group, with what it found as the prompt. They appear as tabs there, for you to follow and talk to. Each tells the first agent how it went with `message_agent`, and the first can message them back. Work that's part of the agent's own task stays with its subagents.
 
 ## Watch a log for an error
 

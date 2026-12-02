@@ -737,6 +737,11 @@ struct CommandPalette: View {
                     }
                 }
                 action("break-out", "Move Pane to New Tab", "rectangle.badge.plus", .teal, "pane tab break out", keys: Keys.movePaneToNewTab) { Task { await model.breakOut(focused) } }
+                if let p = model.panes[focused] {
+                    action("rename-pane", "Rename Pane…", "pencil", .teal, "pane name title label", keys: Keys.renamePane) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { TabSheets.shared.rename(p) }
+                    }
+                }
             }
             // Floating panes.
             action("new-floating", "New Floating Pane", "macwindow.on.rectangle", .teal, "float floating popup overlay scratch terminal pane", keys: Keys.newFloatingPane) {

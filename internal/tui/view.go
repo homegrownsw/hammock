@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"math"
@@ -1069,7 +1070,7 @@ func (a *App) drawPaneHeader(id string, p *pb.Pane, r rect, focused bool) {
 	if p == nil {
 		return
 	}
-	name, detail := p.Title, shortPath(p.Cwd)
+	name, detail := cmp.Or(p.Name, p.Title), shortPath(p.Cwd)
 	editorStatus := ""
 	if isEditor(p) {
 		name, detail, editorStatus = a.editorHeader(p)
@@ -1086,7 +1087,7 @@ func (a *App) drawPaneHeader(id string, p *pb.Pane, r rect, focused bool) {
 		x += 2
 	}
 	if p.Agent != nil && p.Agent.Harness != "" {
-		label := p.Agent.Harness + " ▾"
+		label := cmp.Or(p.Name, p.Agent.Harness) + " ▾"
 		on := a.hovered(zPaneMenu, id)
 		lbg := mix(bg, th.hover, a.hoverAmount("agent:"+id, on))
 		n := s.Text(x, r.y, r.w-2, label, Cell{FG: th.fg, HasFG: true, BG: lbg, HasBG: true, Bold: true})
@@ -1169,7 +1170,7 @@ func (a *App) drawAsleep(id string, body rect) {
 func (a *App) drawBrowserPlaceholder(p *pb.Pane, r rect) {
 	th, s := a.th, a.scr
 	cy := r.y + r.h/2 - 2
-	title := p.Title
+	title := cmp.Or(p.Name, p.Title)
 	if title == "" {
 		title = "Browser"
 	}
@@ -1198,7 +1199,7 @@ func (a *App) drawSimulatorPlaceholder(p *pb.Pane, r rect) {
 	if p.DeviceBooted {
 		state = "Running"
 	}
-	line(cy, "▯ "+p.Title, Cell{FG: th.fg, HasFG: true, Bold: true})
+	line(cy, "▯ "+cmp.Or(p.Name, p.Title), Cell{FG: th.fg, HasFG: true, Bold: true})
 	line(cy+1, state, Cell{FG: th.dim, HasFG: true})
 	line(cy+2, "Simulators show in the Hammock app.", Cell{FG: th.faint, HasFG: true})
 }

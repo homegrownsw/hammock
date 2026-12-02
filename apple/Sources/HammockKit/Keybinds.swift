@@ -339,6 +339,7 @@ public enum Keybinds {
             // ⌥⇧⌘D: beside the splits' ⌘D and ⇧⌘D, and free in macOS (⌥⌘D is the Dock's).
             .init("rotate_split", "Rotate Split", "Pane", c("d", cos), "turn flip orientation direction horizontal vertical side by side stacked layout"),
             .init("move_pane_to_new_tab", "Move Pane to New Tab", "Pane", nil, "break out detach"),
+            .init("rename_pane", "Rename Pane…", "Pane", nil, "name title label"),
             .init("close_pane", "Close Pane", "Pane", nil),
             // Floating panes (⌘M is the window's Minimize, ⌥⌘F Focus on Group)
             .init("new_floating_pane", "New Floating Pane", "Floating Panes", c("f", cs), "float overlay popup window"),

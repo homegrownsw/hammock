@@ -760,6 +760,21 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		d.nameSessions(t)
 		return nil, nil
 
+	case *pb.ClientMessage_RenamePane:
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		p, ok := d.panes[m.RenamePane.PaneId]
+		if !ok {
+			return nil, errors.New("no such pane")
+		}
+		p.mu.Lock()
+		p.info.Name = paneName(m.RenamePane.Name)
+		p.mu.Unlock()
+		info := p.snapshotInfo()
+		d.persist(d.store.PutPane(info))
+		d.publish(&pb.StateUpdate{Panes: []*pb.Pane{info}})
+		return nil, nil
+
 	case *pb.ClientMessage_CloseTab:
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -793,7 +808,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			return nil, errors.New("split_pane_id is required (use CreateTab for a tab's first pane)")
 		}
 		if m.CreatePane.Floating {
-			p, err := d.createFloating(m.CreatePane.SplitPaneId, m.CreatePane.Spec, m.CreatePane.Frame)
+			p, err := d.createFloating(m.CreatePane.SplitPaneId, m.CreatePane.Spec, m.CreatePane.Frame, m.CreatePane.Minimised)
 			if err != nil {
 				return nil, err
 			}

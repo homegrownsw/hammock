@@ -103,10 +103,13 @@ Usage:
   hmk tab name NAME                        name the tab this runs in (for agents; unnamed tabs are named automatically)
   hmk tab merge TAB INTO [--down]          put a tab's panes beside (or below) another tab's
   hmk tab break PANE                       move a pane out into a tab of its own
-  hmk split PANE [--down|--left|--up] [--cwd DIR] [--wait] [-- CMD...]
+  hmk split PANE [--down|--left|--up] [--name N] [--cwd DIR] [--wait] [-- CMD...]
                                             split a pane (to the right by default); --wait as for tab new
-  hmk split PANE --float [--cwd DIR] [--wait] [-- CMD...]
-                                            open a pane floating over PANE's tab
+  hmk split PANE --float [--minimised] [--name N] [--cwd DIR] [--wait] [-- CMD...]
+                                            open a pane floating over PANE's tab; --minimised: on its
+                                            shelf, out of the way (a dev server, a build)
+  hmk pane rename PANE NAME                name a pane ("": unnamed, going by its title)
+  hmk pane name NAME                       name the pane this runs in
   hmk rotate PANE                          turn the split PANE is in from side by side to stacked, or back
   hmk float PANE [--at X,Y,W,H]            lift a pane out of its tab's splits to float over them
                                             (--at: where, in fractions of the tab, e.g. 0.5,0.5,0.45,0.45)
@@ -814,9 +817,10 @@ func runCommand(args []string) error {
 			}
 			return waitForExit(c, id)
 		}
+		spec := &pb.PaneSpec{Command: cmd, Cwd: absDir(flagValue(flags, "--cwd")), Name: flagValue(flags, "--name")}
 		if hasFlag(flags, "--float") {
 			r, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{
-				SplitPaneId: pid, Floating: true, Spec: &pb.PaneSpec{Command: cmd, Cwd: absDir(flagValue(flags, "--cwd"))},
+				SplitPaneId: pid, Floating: true, Minimised: hasFlag(flags, "--minimised") || hasFlag(flags, "--minimized"), Spec: spec,
 			}}})
 			if err != nil {
 				return err
@@ -829,12 +833,32 @@ func runCommand(args []string) error {
 		}
 		before := hasFlag(flags, "--left") || hasFlag(flags, "--up")
 		r, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{
-			SplitPaneId: pid, Direction: dir, Before: before, Spec: &pb.PaneSpec{Command: cmd, Cwd: absDir(flagValue(flags, "--cwd"))},
+			SplitPaneId: pid, Direction: dir, Before: before, Spec: spec,
 		}}})
 		if err != nil {
 			return err
 		}
 		return done(r)
+
+	case "pane":
+		switch {
+		case len(args) >= 3 && args[1] == "name":
+			// For agents: name the pane you're running in.
+			id := paneEnv("PANE_ID")
+			if w.panes[id] == nil {
+				return fmt.Errorf("not inside a Hammock pane (HMK_PANE_ID isn't set)")
+			}
+			_, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_RenamePane{RenamePane: &pb.RenamePane{PaneId: id, Name: strings.Join(args[2:], " ")}}})
+			return err
+		case len(args) >= 3 && args[1] == "rename":
+			id, err := w.resolve(args[2], "pane")
+			if err != nil {
+				return err
+			}
+			_, err = call(&pb.ClientMessage{Msg: &pb.ClientMessage_RenamePane{RenamePane: &pb.RenamePane{PaneId: id, Name: strings.Join(args[3:], " ")}}})
+			return err
+		}
+		return fmt.Errorf("usage: hmk pane rename PANE NAME | hmk pane name NAME")
 
 	case "browser":
 		if len(args) < 2 {
@@ -1473,7 +1497,7 @@ func printWorld(w *world) {
 					focus = "*"
 				}
 				if p.Kind == pb.PaneKind_PANE_KIND_BROWSER {
-					printfSafe("   %s%s  %s browser  %s%s\n", focus, p.Id, cell(p.Title, 24), p.Url, status)
+					printfSafe("   %s%s  %s browser  %s%s\n", focus, p.Id, cell(cmp.Or(p.Name, p.Title), 24), p.Url, status)
 					continue
 				}
 				if ed := p.GetEditor(); p.Kind == pb.PaneKind_PANE_KIND_EDITOR {
@@ -1483,15 +1507,15 @@ func printWorld(w *world) {
 					if ed.GetConflict() {
 						status += "  (changed on disk)"
 					}
-					printfSafe("   %s%s  %s editor  %s%s\n", focus, p.Id, cell(p.Title, 24), ed.GetPath(), status)
+					printfSafe("   %s%s  %s editor  %s%s\n", focus, p.Id, cell(cmp.Or(p.Name, p.Title), 24), ed.GetPath(), status)
 					continue
 				}
 				if p.Kind == pb.PaneKind_PANE_KIND_DIFF {
-					printfSafe("   %s%s  %s diff  %s%s\n", focus, p.Id, cell(p.Title, 24), p.GetDiff().GetRepo(), status)
+					printfSafe("   %s%s  %s diff  %s%s\n", focus, p.Id, cell(cmp.Or(p.Name, p.Title), 24), p.GetDiff().GetRepo(), status)
 					continue
 				}
 				if p.Kind == pb.PaneKind_PANE_KIND_SIMULATOR {
-					printfSafe("   %s%s  %s simulator  %s%s\n", focus, p.Id, cell(p.Title, 24), p.DeviceUdid, status)
+					printfSafe("   %s%s  %s simulator  %s%s\n", focus, p.Id, cell(cmp.Or(p.Name, p.Title), 24), p.DeviceUdid, status)
 					continue
 				}
 				if src := p.GetLog(); kindJSON(p) == "log" {
@@ -1499,10 +1523,10 @@ func printWorld(w *world) {
 					if src.GetPath() != "" {
 						what += "  " + src.GetPath()
 					}
-					printfSafe("   %s%s  %s log  %s%s\n", focus, p.Id, cell(p.Title, 24), what, status)
+					printfSafe("   %s%s  %s log  %s%s\n", focus, p.Id, cell(cmp.Or(p.Name, p.Title), 24), what, status)
 					continue
 				}
-				printfSafe("   %s%s  %s %dx%d  %s%s\n", focus, p.Id, cell(p.Title, 24), p.Cols, p.Rows, p.Cwd, status)
+				printfSafe("   %s%s  %s %dx%d  %s%s\n", focus, p.Id, cell(cmp.Or(p.Name, p.Title), 24), p.Cols, p.Rows, p.Cwd, status)
 			}
 		}
 	}

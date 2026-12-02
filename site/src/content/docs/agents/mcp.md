@@ -17,6 +17,7 @@ Hammock decides what an agent may do from the pane it runs in, whether it uses M
 
 - **Read your Groups.** An agent can read every pane in your own Groups and on your [linked computers](/hammock/docs/remote/), but not Groups shared with you, unless you allow it.
 - **Fully control the panes it opens**, and panes those started, without asking.
+- **Message the agent that started it.** An agent started with `start_agent` can write back to the one that started it, as a subagent reports to its parent, but to no other agent without asking.
 - **Ask before touching your other panes:** typing into, interrupting or closing them, driving their browsers or simulators, or acting on a linked computer's pane.
 - **Ask before saving or deleting an automation.** Running or pausing one asks unless the agent saved it.
 - **Edit files, not your editor.** It points at lines in an editor pane, but changes files on disk, and the pane reloads them.

@@ -86,7 +86,7 @@ func origin(l *pb.Layout, id string) (string, pb.Split_Direction, bool) {
 }
 
 // createFloating starts a pane floating over targetID's tab. Callers hold d.mu.
-func (d *Daemon) createFloating(targetID string, spec *pb.PaneSpec, frame *pb.Frame) (*pane, error) {
+func (d *Daemon) createFloating(targetID string, spec *pb.PaneSpec, frame *pb.Frame, minimised bool) (*pane, error) {
 	target, ok := d.panes[targetID]
 	if !ok {
 		return nil, fmt.Errorf("no such pane %q", targetID)
@@ -108,10 +108,13 @@ func (d *Daemon) createFloating(targetID string, spec *pb.PaneSpec, frame *pb.Fr
 	if frame == nil {
 		frame = newFloatFrame(t)
 	}
-	t.Floating = append(t.Floating, &pb.FloatingPane{PaneId: p.id, Frame: clampFrame(frame)})
-	d.noteFocus(t.Id, targetID)
-	d.noteFocus(t.Id, p.id)
-	t.FocusedPaneId = p.id
+	t.Floating = append(t.Floating, &pb.FloatingPane{PaneId: p.id, Frame: clampFrame(frame), Minimised: minimised})
+	if !minimised {
+		// Minimised, it starts on the shelf, out of the way: focus stays.
+		d.noteFocus(t.Id, targetID)
+		d.noteFocus(t.Id, p.id)
+		t.FocusedPaneId = p.id
+	}
 	d.persist(d.store.PutTab(t))
 	d.publish(&pb.StateUpdate{Tabs: []*pb.Tab{proto.CloneOf(t)}, Panes: []*pb.Pane{p.snapshotInfo()}})
 	return p, nil

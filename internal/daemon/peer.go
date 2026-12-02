@@ -1121,6 +1121,8 @@ func msgTarget(msg *pb.ClientMessage) string {
 		return m.StopSharing.GroupId
 	case *pb.ClientMessage_RenameTab:
 		return m.RenameTab.TabId
+	case *pb.ClientMessage_RenamePane:
+		return m.RenamePane.PaneId
 	case *pb.ClientMessage_CloseTab:
 		return m.CloseTab.TabId
 	case *pb.ClientMessage_RemoveWorktree:

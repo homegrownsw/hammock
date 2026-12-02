@@ -105,7 +105,7 @@ func (d *Daemon) startAgent(m *pb.StartAgent, creator string) (*pb.ServerMessage
 		var p *pane
 		var err error
 		if m.Floating {
-			p, err = d.createFloating(m.SplitPaneId, spec, nil)
+			p, err = d.createFloating(m.SplitPaneId, spec, nil, false)
 		} else {
 			p, err = d.splitPane(m.SplitPaneId, m.Direction, spec, m.Before)
 		}

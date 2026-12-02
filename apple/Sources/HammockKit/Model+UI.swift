@@ -29,6 +29,7 @@ extension Hammock_V1_AttentionItem {
 extension Hammock_V1_Pane {
     /// Display name for the pane's process: the agent harness if known, else the title.
     public var displayName: String {
+        if !name.isEmpty { return name } // named by you or an agent
         if kind == .editor { return editor.name.isEmpty ? "Untitled" : editor.name }
         if hasAgent, !agent.harness.isEmpty { return agent.harness }
         // A program reporting its status (OSC 7501): its label for itself,

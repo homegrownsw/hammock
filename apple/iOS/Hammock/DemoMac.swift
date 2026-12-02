@@ -204,7 +204,7 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
             update { $0.panes = [p] }
         case .createGroup, .createTab, .createPane, .startAgent, .closeTab, .closeGroup, .closePane, .resumeSession,
              .runSchedule, .saveSchedule, .deleteSchedule, .uploadFile, .createPairing, .createInvite, .linkComputer,
-             .reopenClosed, .reopenGroup, .renameGroup, .renameTab, .switchAgent, .setGroupIconImage, .setGroupFolder, .leaveShared, .restartPane, .restartAgent:
+             .reopenClosed, .reopenGroup, .renameGroup, .renameTab, .renamePane, .switchAgent, .setGroupIconImage, .setGroupFolder, .leaveShared, .restartPane, .restartAgent:
             answer(msg) { $0.error = .with { $0.message = Self.needsMac } }
         default:
             // Everything else (sizes, focus, presence, lists) is fine as it is.

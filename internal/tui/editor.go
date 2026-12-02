@@ -8,6 +8,7 @@ package tui
 // syntax colours.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -1519,7 +1520,7 @@ func (a *App) drawFindBar(v *editorView, r rect) (int, int) {
 // unsaved), where it is, and the cursor's line and column.
 func (a *App) editorHeader(p *pb.Pane) (name, detail, status string) {
 	ed := p.GetEditor()
-	name = ed.GetName()
+	name = cmp.Or(p.Name, ed.GetName())
 	if name == "" {
 		name = p.Title
 	}

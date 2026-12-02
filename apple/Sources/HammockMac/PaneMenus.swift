@@ -308,6 +308,9 @@ struct PaneMenuItems: View {
             .disabled(!model.canRotateSplit(paneID))
         Button("Move to New Tab") { Task { await model.breakOut(paneID) } }
             .disabled(tabPaneCount < 2)
+        if let p = model.panes[paneID] {
+            Button("Rename Pane…") { TabSheets.shared.rename(p) }
+        }
         OpenInNewWindowButton(model: model, subject: .pane(paneID))
         if model.isTVSimulator(paneID) {
             Button(Prefs.shared.bool(.simulatorRemote) ? "Hide Remote" : "Show Remote") { Prefs.shared.toggle(.simulatorRemote) }
@@ -682,6 +685,9 @@ struct PaneKindMenu<Label: View>: View {
                 .disabled(!model.canRotateSplit(paneID))
             Button("Move to New Tab") { Task { await model.breakOut(paneID) } }
                 .disabled(tabPaneCount < 2)
+            if let p = model.panes[paneID] {
+                Button("Rename Pane…") { TabSheets.shared.rename(p) }
+            }
             Button("Close Pane", role: .destructive) {
                 CloseGuard.confirm(model, panes: [paneID]) { Task { await model.closePane(paneID) } }
             }

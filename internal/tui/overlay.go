@@ -531,6 +531,7 @@ func (a *App) paneMenu(id string, x, y int) {
 		menuItem{sep: true},
 		menuItem{label: "Rotate Split", hint: "⌃B r", disabled: !a.canRotateSplit(id), run: func() { a.rotateSplit(id) }},
 		menuItem{label: "Move to New Tab", disabled: a.paneCount(p.TabId) < 2, run: func() { a.breakOut(id) }},
+		menuItem{label: "Rename Pane…", run: func() { a.promptRenamePane(id) }},
 		menuItem{label: "Close Pane", hint: "⌃B x", danger: true, run: func() { a.closePane(id) }},
 	)
 	a.openMenu(x, y, items)
@@ -771,6 +772,7 @@ func (a *App) paletteItems() []paletteItem {
 				}
 			}
 		}
+		act("rename-pane", "Rename Pane…", "", "pane name title label", func() { a.promptRenamePane(f) })
 		act("close-pane", "Close Pane", "⌃B x", "", func() { a.closePane(f) })
 		act("new-floating-pane", "New Floating Pane", "⌃B f", "float floating popup overlay scratch pane", func() { a.newFloating(f) })
 		if a.isFloating(f) {

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -288,7 +289,7 @@ private fun PaneMenu(model: AppModel, w: Workspace, pane: Pane, drive: Boolean, 
 }
 
 /** What a pane goes by (the iPhone's stripName): an agent by its name, a browser by its page, an editor by its file. */
-fun stripName(p: Pane, w: Workspace): String = when (p.kind) {
+fun stripName(p: Pane, w: Workspace): String = if (p.name.isNotEmpty()) p.name else when (p.kind) {
     PaneKind.PANE_KIND_BROWSER -> p.title.ifEmpty { "Browser" }
     PaneKind.PANE_KIND_SIMULATOR -> p.title.ifEmpty { "Simulator" }
     PaneKind.PANE_KIND_EDITOR -> p.editor.name.ifEmpty { p.displayName }
@@ -340,6 +341,10 @@ fun PaneMenuItems(
     }
     if (drive) {
         val closer = LocalCloser.current
+        DropdownMenuItem(text = { Text("Rename Pane") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = {
+            close()
+            closer.renamePane(model, pane)
+        })
         DropdownMenuItem(text = { Text("Close Pane", color = ErrorColor) }, leadingIcon = { Icon(Icons.Default.Close, null, tint = ErrorColor) }, onClick = {
             close()
             closer.closePane(model, w, pane) { if (popAfterClose) nav.pop() }

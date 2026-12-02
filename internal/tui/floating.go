@@ -262,6 +262,9 @@ func (a *App) drawShelf(t *pb.Tab) {
 			if p.Agent != nil && p.Agent.Harness != "" {
 				name = p.Agent.Harness
 			}
+			if p.Name != "" {
+				name = p.Name
+			}
 		}
 		icon := "▭"
 		var icol RGB = th.dim

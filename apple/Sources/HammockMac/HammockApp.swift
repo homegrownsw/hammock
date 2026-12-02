@@ -606,6 +606,9 @@ struct HammockApp: App {
                 Button("Move Pane to New Tab") { if let id = focused { Task { await model.breakOut(id) } } }
                     .keyboardShortcut(Keys.movePaneToNewTab)
                     .disabled(shownTab.map { AppModel.paneIDs(of: $0).count < 2 } ?? true)
+                Button("Rename Pane…") { if let p = focused.flatMap({ model.panes[$0] }) { TabSheets.shared.rename(p) } }
+                    .keyboardShortcut(Keys.renamePane)
+                    .disabled(focused.flatMap { model.panes[$0] } == nil)
                 Divider()
                 FloatCommands(model: model, paneID: focused)
                 Button("Close Pane") { if let id = focused { CloseGuard.confirm(model, panes: [id]) { Task { await model.closePane(id) } } } }

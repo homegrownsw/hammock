@@ -13,6 +13,48 @@ extension View {
     }
 }
 
+extension View {
+    /// Renames the pane PaneRenaming holds, when a pane's menu asks.
+    func renamePaneAlert(model: AppModel) -> some View {
+        modifier(RenamePaneAlert(model: model))
+    }
+}
+
+/// The pane a pane's menu asked to rename (its menus are built as entries,
+/// away from any view to present from).
+@MainActor @Observable
+final class PaneRenaming {
+    static let shared = PaneRenaming()
+    var pane: Pane?
+}
+
+struct RenamePaneAlert: ViewModifier {
+    let model: AppModel
+    @State private var renaming = PaneRenaming.shared
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Rename Pane", isPresented: Binding(get: { renaming.pane != nil }, set: { if !$0 { renaming.pane = nil } }), presenting: renaming.pane) { p in
+                TextField(automaticName(p), text: $name)
+                Button("Cancel", role: .cancel) {}
+                Button("Rename") {
+                    let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Task { await model.renamePane(p.id, n) }
+                }
+            } message: { _ in
+                Text("Leave it empty to name it after what's running.")
+            }
+            .onChange(of: renaming.pane?.id) { name = renaming.pane?.name ?? "" }
+    }
+
+    private func automaticName(_ p: Pane) -> String {
+        var unnamed = p
+        unnamed.name = ""
+        return stripName(unnamed)
+    }
+}
+
 struct RenameTabAlert: ViewModifier {
     let model: AppModel
     @Binding var tab: WorkspaceTab?

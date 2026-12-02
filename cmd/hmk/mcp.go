@@ -81,6 +81,11 @@ func runMCP(args []string) error {
 func mcpInstructions(values map[string]string) string {
 	parts := []string{"Hammock manages the terminal workspace you are running in: Groups contain tabs, tabs contain panes. " +
 		"Use these tools to run long-lived processes (dev servers, test watchers, logs) in their own panes, watch their output, and clean them up. " +
+		"Keep your work in your own tab: a process supporting it that the user needn't watch (a dev server, Metro, a build, a watcher) goes in a minimised floating pane over your tab " +
+		"(create_pane with floating and minimised), and what the user watches with you (a simulator, a browser, a log) in a split beside your pane, a second device beside the first. " +
+		"Open a new tab only for something separate from your task. Name each pane you open after what it is (name, or rename_pane): 'Metro', 'iOS build', not the command. " +
+		"To hand off separate work (another problem, or a change another project needs), start an agent for it with start_agent, in that project's Group, rather than a subagent: " +
+		"the user can follow and talk to it, and it reports back to you with message_agent. Work that's part of your own task stays with your subagents. " +
 		"To hand the user a TUI and carry on when they quit it (a diff reviewer, an editor), run it with --wait as a background shell command instead of create_pane: " +
 		"`hmk tab new --name NAME --wait -- CMD` for a new tab, or `hmk split \"$HMK_PANE_ID\" --wait -- CMD` beside your pane. " +
 		"The pane closes when CMD exits cleanly and the command returns with its exit status, with no time limit, so you're woken without blocking. " +
@@ -314,6 +319,7 @@ type paneView struct {
 	Group      string `json:"group"`
 	Computer   string `json:"computer,omitempty"` // another of your computers (linked) it runs on
 	Kind       string `json:"kind"`               // "terminal", "log", "browser", "simulator", "editor", "diff" or "files"
+	Name       string `json:"name,omitempty"`     // what it's called (rename_pane), over its title
 	Title      string `json:"title"`
 	URL        string `json:"url,omitempty"`
 	Path       string `json:"path,omitempty"`     // an editor pane's file
@@ -347,7 +353,7 @@ type paneView struct {
 
 func (s *mcpServer) view(w *world, p *pb.Pane) paneView {
 	v := paneView{
-		ID: p.Id, Kind: "terminal", Title: p.Title, Cwd: p.Cwd, Size: fmt.Sprintf("%dx%d", p.Cols, p.Rows),
+		ID: p.Id, Kind: "terminal", Name: p.Name, Title: p.Title, Cwd: p.Cwd, Size: fmt.Sprintf("%dx%d", p.Cols, p.Rows),
 		Running: !p.Exited, CreatedBy: p.CreatedByPaneId, You: p.Id == s.self, YoursToUse: s.owns(w, p.Id),
 		WebProcesses: p.WebProcesses,
 	}
@@ -443,8 +449,10 @@ type createArgs struct {
 	Cwd       string `json:"cwd,omitempty" jsonschema:"working directory; defaults to your current pane's directory"`
 	Direction string `json:"direction,omitempty" jsonschema:"'right' (default), 'down', 'left' or 'up' — where to split relative to split_pane_id"`
 	SplitPane string `json:"split_pane_id,omitempty" jsonschema:"pane to split; defaults to your own pane"`
-	NewTab    string `json:"new_tab_name,omitempty" jsonschema:"if set, create a new tab with this name instead of splitting"`
+	NewTab    string `json:"new_tab_name,omitempty" jsonschema:"if set, create a new tab with this name instead of splitting: only for something separate from your task, not a process supporting it"`
+	Name      string `json:"name,omitempty" jsonschema:"what to call the pane where the user sees it (its header, tab and shelf), e.g. 'Metro' or 'iOS build': say what it is, not the command"`
 	Floating  bool   `json:"floating,omitempty" jsonschema:"float the new pane over split_pane_id's tab (a card the user can move, minimise or dock) instead of splitting"`
+	Minimised bool   `json:"minimised,omitempty" jsonschema:"with floating: start it minimised, on its tab's shelf, without taking focus: for a process supporting your work that the user needn't watch (a dev server, Metro, a build, a watcher)"`
 	Close     bool   `json:"close_on_exit,omitempty" jsonschema:"close the pane (and its tab, if alone there) when the command exits cleanly, as tmux new-window does: for a TUI the user quits (a diff viewer, an editor). A failure stays open with its output. By default a shell stays behind so the output can be read"`
 }
 
@@ -538,13 +546,13 @@ func (s *mcpServer) register(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_pane",
-		Description: "Start a command in a new pane (split next to your pane, or in a new tab) so it keeps running visibly in the user's workspace. It runs as the user, outside any sandbox you have. Returns the new pane id. When the command ends, a shell stays behind in the pane unless close_on_exit; wait_for_pane with until_exit waits for it to end. For a TUI the user works in for a while, prefer its hmk --wait form (hmk tab new or hmk split; see the server's instructions) as a background shell command: you're woken when they quit, without blocking or a time limit.",
+		Description: "Start a command in a new pane (split next to your pane, floating over your tab, or in a new tab) so it keeps running visibly in the user's workspace. A process supporting your work (a dev server, Metro, a build) goes floating and minimised, out of the way in your tab; a new tab is for something separate from your task. Name it after what it is. It runs as the user, outside any sandbox you have. Returns the new pane id. When the command ends, a shell stays behind in the pane unless close_on_exit; wait_for_pane with until_exit waits for it to end. For a TUI the user works in for a while, prefer its hmk --wait form (hmk tab new or hmk split; see the server's instructions) as a background shell command: you're woken when they quit, without blocking or a time limit.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a createArgs) (*mcp.CallToolResult, any, error) {
 		w, err := s.world(ctx)
 		if err != nil {
 			return nil, nil, err
 		}
-		spec := &pb.PaneSpec{Cwd: a.Cwd, CreatedByPaneId: s.self}
+		spec := &pb.PaneSpec{Cwd: a.Cwd, CreatedByPaneId: s.self, Name: a.Name}
 		if spec.Cwd == "" {
 			if me := w.panes[s.self]; me != nil {
 				spec.Cwd = me.Cwd
@@ -593,7 +601,7 @@ func (s *mcpServer) register(server *mcp.Server) {
 				dir = pb.Split_DIRECTION_VERTICAL
 			}
 			before := a.Direction == "left" || a.Direction == "up"
-			r, err = s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{SplitPaneId: target, Direction: dir, Before: before, Floating: a.Floating, Spec: spec}}})
+			r, err = s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{SplitPaneId: target, Direction: dir, Before: before, Floating: a.Floating || a.Minimised, Minimised: a.Minimised, Spec: spec}}})
 		}
 		if err != nil {
 			return nil, nil, err
@@ -826,6 +834,7 @@ func (s *mcpServer) register(server *mcp.Server) {
 	})
 
 	s.registerRestart(server)
+	s.registerAgents(server)
 }
 
 func (s *mcpServer) registerRestart(server *mcp.Server) {

@@ -496,6 +496,7 @@ struct RootView: View {
             RemovedView(session: session)
         } else if let model = session.model, session.host?.deviceID != nil || model.connected {
             CockpitView(model: model, session: session)
+                .renamePaneAlert(model: model)
                 // In the demo, what would change the Mac says it needs one.
                 .alert("This Needs Your Mac", isPresented: Binding(
                     get: { session.isDemo && model.lastError == DemoMac.needsMac },

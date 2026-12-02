@@ -145,13 +145,16 @@ final class FloatMotion {
             return
         }
         // New chips go after those there; the shelf sits along the tab's
-        // bottom, 32 high, with its chips 24 high in it.
+        // bottom (FloatShelf.height high, then the inset), with its chips 24
+        // high in it, the first 4 in.
         let onShelf = tab.floating.filter(\.minimised).compactMap { chips[$0.paneID] }
-        let tabHeight = area.height + (onShelf.isEmpty ? 0 : 32)
-        var x = (onShelf.map(\.maxX).max() ?? 2) + 6
+        // The splits' area takes in their bottom inset, the gap above the
+        // shelf; a shelf yet to show takes its height (and an inset) from it.
+        let shelfTop = area.height - (onShelf.isEmpty ? FloatShelf.height + PaneLook.inset : 0)
+        var x = (onShelf.map(\.maxX).max() ?? -2) + 6
         var targets: [String: CGRect] = [:]
         for id in ids {
-            targets[id] = CGRect(x: x, y: tabHeight - 28, width: 150, height: 24)
+            targets[id] = CGRect(x: x, y: shelfTop + (FloatShelf.height - 24) / 2, width: 150, height: 24)
             x += 156
         }
         DispatchQueue.main.async {
@@ -450,15 +453,24 @@ private struct ResizeHandles: View {
 }
 
 /// The shelf along the bottom of a tab: its minimised floats, each a chip
-/// with its kind or agent state; click one to bring it back.
+/// with its kind or agent state; click one to bring it back. It's drawn as
+/// a very short pane of its own below the splits: spacious, a card with the
+/// panes' gap, outline and corners (the bottom ones the window's); compact,
+/// a strip under a hairline, as compact panes meet.
 struct FloatShelf: View {
     let model: AppModel
     let tab: WorkspaceTab
+    var sidebarHidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// Its height: the chips', and a little either side.
+    static let height: CGFloat = 32
 
     var body: some View {
         let minimised = tab.floating.filter(\.minimised)
         if !minimised.isEmpty {
+            let shape = Self.shape(sidebarHidden: sidebarHidden)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(minimised, id: \.paneID) { f in
@@ -466,15 +478,33 @@ struct FloatShelf: View {
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: tabSpace) } action: { FloatMotion.shared.chips[f.paneID] = $0 }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 4)
             }
-            .frame(height: 32)
+            .frame(height: Self.height)
             .frame(maxWidth: .infinity)
+            .background(Color.primary.opacity(0.04))
             .background(Color(nsColor: .windowBackgroundColor))
-            .overlay(alignment: .top) { Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1) }
+            .clipShape(shape)
+            .overlay {
+                if PaneLook.spacious {
+                    shape.inset(by: PaneLook.outlineWidth / 2).stroke(PaneLook.outlineColor(dark: colorScheme == .dark), lineWidth: PaneLook.outlineWidth)
+                }
+            }
+            .overlay(alignment: .top) {
+                if !PaneLook.spacious { Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1) }
+            }
+            .padding(EdgeInsets(top: 0, leading: sidebarHidden ? PaneLook.inset : 0, bottom: PaneLook.inset, trailing: PaneLook.inset))
             // Reduce Motion: a fade, not a slide.
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
+    }
+
+    /// A pane's shape, its bottom corners the window's (as a split pane's
+    /// along the bottom: PaneLook.shape(at:in:sidebarHidden:)).
+    static func shape(sidebarHidden: Bool) -> UnevenRoundedRectangle {
+        let r = PaneLook.radius
+        let outer = PaneLook.spacious ? PaneLook.windowCornerRadius - PaneLook.inset : r
+        return UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: sidebarHidden ? outer : r, bottomTrailingRadius: outer, topTrailingRadius: r, style: .continuous)
     }
 }
 
@@ -486,6 +516,7 @@ private struct ShelfChip: View {
     private var pane: Pane? { model.panes[paneID] }
     private var name: String {
         guard let p = pane else { return "Pane" }
+        if !p.name.isEmpty { return p.name }
         if p.kind == .browser || p.kind == .simulator { return p.title.isEmpty ? (p.url.isEmpty ? "Pane" : p.url) : p.title }
         return p.displayName
     }
@@ -513,6 +544,9 @@ private struct ShelfChip: View {
         .contextMenu {
             Button("Restore") { FloatMotion.shared.restore(model, paneID) }
             Button("Dock Pane") { model.arrange(paneID, .dock) } // from the shelf: no card to move
+            if let p = pane {
+                Button("Rename Pane…") { TabSheets.shared.rename(p) }
+            }
             Divider()
             Button("Close Pane", role: .destructive) { CloseGuard.confirm(model, panes: [paneID]) { Task { await model.closePane(paneID) } } }
         }

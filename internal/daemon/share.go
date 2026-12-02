@@ -1028,6 +1028,8 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 		return drive(tab(m.CloseTab.TabId))
 	case *pb.ClientMessage_RenameTab:
 		return drive(tab(m.RenameTab.TabId))
+	case *pb.ClientMessage_RenamePane:
+		return drive(pane(m.RenamePane.PaneId))
 	case *pb.ClientMessage_SetLayout:
 		return drive(tab(m.SetLayout.TabId))
 	case *pb.ClientMessage_FloatPane:

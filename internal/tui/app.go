@@ -474,6 +474,12 @@ func (a *App) syncPanes() {
 // session title, the branch); failing those, a browser tab is named after its
 // page and a simulator after its device.
 func (a *App) tabTitle(t *pb.Tab) string {
+	if t.Name == "" {
+		// A tab of one named pane goes by its name.
+		if p := a.panes[t.FocusedPaneId]; p != nil && p.Name != "" && len(layoutIDs(t.Layout)) == 1 {
+			return p.Name
+		}
+	}
 	if t.Name == "" && t.AutoName == "" {
 		if p := a.panes[t.FocusedPaneId]; p != nil && !isTerm(p) {
 			if p.Title != "" {
@@ -787,6 +793,20 @@ func (a *App) sharedWithMe(g *pb.Group) bool { return g.HostUserId != "" && a.co
 
 func (a *App) renameTab(id, name string) {
 	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_RenameTab{RenameTab: &pb.RenameTab{TabId: id, Name: name}}}, nil)
+}
+
+// renamePane names a pane ("": unnamed, going by its title again).
+func (a *App) renamePane(id, name string) {
+	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_RenamePane{RenamePane: &pb.RenamePane{PaneId: id, Name: name}}}, nil)
+}
+
+// promptRenamePane asks for a pane's name.
+func (a *App) promptRenamePane(id string) {
+	cur := ""
+	if p := a.panes[id]; p != nil {
+		cur = p.Name
+	}
+	a.openPrompt("Rename Pane", "Name", cur, func(v string) { a.renamePane(id, v) })
 }
 
 func (a *App) configureGroup(id, name, icon string) {

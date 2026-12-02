@@ -26,7 +26,7 @@ type logOpenArgs struct {
 	Level     string `json:"level,omitempty" jsonschema:"macos, simulator: 'default' (the default), 'info' or 'debug'"`
 	Device    string `json:"device,omitempty" jsonschema:"simulator: its UDID (default: the booted one, or a simulator pane's, see pane_id); logcat: the device's serial"`
 	PaneID    string `json:"pane_id,omitempty" jsonschema:"simulator: a simulator pane whose device to read"`
-	Name      string `json:"name,omitempty" jsonschema:"the pane's title"`
+	Name      string `json:"name,omitempty" jsonschema:"what to call the pane, e.g. 'App log'"`
 	Direction string `json:"direction,omitempty" jsonschema:"'right' (default) or 'down' — where to split relative to split_pane_id"`
 	SplitPane string `json:"split_pane_id,omitempty" jsonschema:"pane to split; defaults to your own pane"`
 	NewTab    string `json:"new_tab_name,omitempty" jsonschema:"if set, open it in a new tab with this name instead of splitting"`
@@ -84,7 +84,7 @@ func (s *mcpServer) registerLog(server *mcp.Server) {
 		default:
 			return nil, nil, fmt.Errorf("source %q: file, macos, simulator, logcat or command", a.Source)
 		}
-		spec := &pb.PaneSpec{Log: src, Cwd: cwd, CreatedByPaneId: s.self}
+		spec := &pb.PaneSpec{Log: src, Cwd: cwd, CreatedByPaneId: s.self, Name: a.Name}
 		what := "open a log pane (" + a.Source + ")"
 		if a.NewTab != "" {
 			group := w.groupOfPane(s.self)

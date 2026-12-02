@@ -122,6 +122,7 @@ enum Keys {
     static var zoomPane: KeyboardShortcut? { shortcut("zoom_pane") }
     static var rotateSplit: KeyboardShortcut? { shortcut("rotate_split") }
     static var movePaneToNewTab: KeyboardShortcut? { shortcut("move_pane_to_new_tab") }
+    static var renamePane: KeyboardShortcut? { shortcut("rename_pane") }
     static var closePane: KeyboardShortcut? { shortcut("close_pane") }
     // Floating panes
     static var newFloatingPane: KeyboardShortcut? { shortcut("new_floating_pane") }

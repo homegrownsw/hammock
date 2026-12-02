@@ -737,15 +737,15 @@ private struct GroupSliceOutline: Shape {
 }
 
 enum RenameTarget: Identifiable {
-    case group(String, String), tab(String, String)
+    case group(String, String), tab(String, String), pane(String, String)
     var id: String {
         switch self {
-        case .group(let id, _), .tab(let id, _): return id
+        case .group(let id, _), .tab(let id, _), .pane(let id, _): return id
         }
     }
     var current: String {
         switch self {
-        case .group(_, let n), .tab(_, let n): return n
+        case .group(_, let n), .tab(_, let n), .pane(_, let n): return n
         }
     }
 }
@@ -760,6 +760,7 @@ final class TabSheets {
     var configuring: WorkspaceGroup?
 
     func rename(_ tab: WorkspaceTab) { renaming = .tab(tab.id, tab.name) }
+    func rename(_ pane: Pane) { renaming = .pane(pane.id, pane.name) }
 
     /// Your own Groups, and those on your other computers while they're
     /// online; not a Group someone shared with you.
@@ -787,6 +788,7 @@ final class TabSheets {
                             switch target {
                             case .group(let id, _): await model.renameGroup(id, name)
                             case .tab(let id, _): await model.renameTab(id, name)
+                            case .pane(let id, _): await model.renamePane(id, name)
                             }
                         }
                     }

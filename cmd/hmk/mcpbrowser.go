@@ -32,6 +32,7 @@ type browserOpenArgs struct {
 	Direction string `json:"direction,omitempty" jsonschema:"'right' (default) or 'down' — where to split relative to split_pane_id"`
 	SplitPane string `json:"split_pane_id,omitempty" jsonschema:"pane to split; defaults to your own pane"`
 	NewTab    string `json:"new_tab_name,omitempty" jsonschema:"if set, open in a new tab with this name instead of splitting"`
+	Name      string `json:"name,omitempty" jsonschema:"what to call the pane, e.g. 'Dev server'; by default the page's title"`
 }
 
 type browserPaneArgs struct {
@@ -340,7 +341,7 @@ func (s *mcpServer) registerBrowser(server *mcp.Server) {
 		if err != nil {
 			return nil, nil, err
 		}
-		spec := &pb.PaneSpec{Url: a.URL, CreatedByPaneId: s.self}
+		spec := &pb.PaneSpec{Url: a.URL, CreatedByPaneId: s.self, Name: a.Name}
 		if page, ok := daemon.DevToolsPage(a.URL); ok {
 			// As much as controlling the page: asked for as that.
 			if err := s.ensure(ctx, s.owns(w, page), "browse", page, "open DevTools for it"); err != nil {

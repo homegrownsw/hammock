@@ -64,6 +64,8 @@ data class Workspace(
     /** The tab's name, else its work's, else a browser's page, else "Tab N". */
     fun title(tab: Tab): String {
         if (tab.name.isNotEmpty()) return tab.name
+        // A tab of one named pane goes by its name.
+        panes[tab.focusedPaneId]?.takeIf { it.name.isNotEmpty() && tab.layout.paneIDs().size == 1 }?.let { return it.name }
         if (tab.autoName.isNotEmpty()) return tab.autoName
         val p = panes[tab.focusedPaneId]
         if (p != null && p.kind == PaneKind.PANE_KIND_BROWSER) {
@@ -863,6 +865,8 @@ class AppModel private constructor(
         if (r == null) showToast("Couldn't reopen the Group: ${lastError ?: "unknown error"}") else then(r.created.id)
     }
     fun renameTab(id: String, name: String) = scope.launch { request { setRenameTab(Hammock.RenameTab.newBuilder().setTabId(id).setName(name).build()) } }
+    /** Names a pane ("": unnamed, going by its title again). */
+    fun renamePane(id: String, name: String) = scope.launch { request { setRenamePane(Hammock.RenamePane.newBuilder().setPaneId(id).setName(name).build()) } }
     fun renameGroup(id: String, name: String) = scope.launch { request { setRenameGroup(Hammock.RenameGroup.newBuilder().setGroupId(id).setName(name).build()) } }
     fun setGroupIcon(id: String, icon: String) = scope.launch { request { setSetGroupIcon(Hammock.SetGroupIcon.newBuilder().setGroupId(id).setIcon(icon).build()) } }
     fun moveTab(tabID: String, groupID: String, index: Int) = scope.launch {

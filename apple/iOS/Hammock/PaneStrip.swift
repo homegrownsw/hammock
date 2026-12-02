@@ -105,6 +105,7 @@ final class PaneShowRequest {
 @MainActor
 func stripName(_ p: Pane?) -> String {
     guard let p else { return "" }
+    if !p.name.isEmpty { return p.name } // named by you or an agent
     switch p.kind {
     case .browser: return p.title.isEmpty ? "Browser" : p.title
     case .simulator: return p.title.isEmpty ? "Simulator" : p.title
@@ -443,6 +444,9 @@ struct PaneMenu: View {
         } else if let tab = pane.flatMap({ model.tab(of: $0) }), model.panes(in: tab).count > 1 {
             place.append(.button("Move to New Tab", systemImage: "rectangle.badge.plus") { Task { await model.breakOut(paneID) } })
         }
+        if let pane {
+            place.append(.button("Rename Pane", systemImage: "pencil") { PaneRenaming.shared.pane = pane })
+        }
         place.append(.button("Close Pane", systemImage: "xmark", destructive: true) {
             if let pane, closeWarning(pane) != nil { confirmClose(pane) } else { Task { await model.closePane(paneID) } }
         })
@@ -548,6 +552,8 @@ struct ExposeScreen: View {
         }
         // The tab closed meanwhile (here or on the Mac).
         .onChange(of: tab == nil) { _, gone in if gone { dismiss() } }
+        // Over the tab's screen: its own, as the root's can't show over it.
+        .renamePaneAlert(model: model)
     }
 
     private func summary(_ tab: WorkspaceTab) -> String {
