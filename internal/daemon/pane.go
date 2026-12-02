@@ -1235,7 +1235,8 @@ func (p *pane) refreshCwd() bool {
 // refreshSubagents counts the agent's subagents still at work: their records
 // (<session>/subagents/agent-<id>.meta.json) not finished, and their
 // transcripts written lately (a killed session leaves records that never
-// finish), or waiting on background work of their own (subagentwait.go).
+// finish) and not stopped, or waiting on background work of their own
+// (subagentwait.go).
 // Reports whether it changed.
 func (p *pane) refreshSubagents() bool {
 	p.mu.Lock()
@@ -1292,15 +1293,15 @@ func runningSubagents(session string, waits *subagentWaits, alive time.Time) int
 		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || json.Unmarshal(b, &m) != nil {
 			continue
 		}
-		if m.Finished {
-			// Waiting on its own work, it writes nothing meanwhile.
-			id := strings.TrimSuffix(strings.TrimPrefix(name, "agent-"), ".meta.json")
-			if validSubagentID(id) && subagentRunning(waits, session, id, m, alive) {
-				n++
-			}
+		id := strings.TrimSuffix(strings.TrimPrefix(name, "agent-"), ".meta.json")
+		if !validSubagentID(id) || !subagentRunning(waits, session, id, m, alive) {
 			continue
 		}
-		st, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(name, ".meta.json")+".jsonl"))
+		if m.Finished {
+			n++ // waiting on its own work, it writes nothing meanwhile
+			continue
+		}
+		st, err := os.Stat(filepath.Join(dir, "agent-"+id+".jsonl"))
 		if err == nil && time.Since(st.ModTime()) < subagentQuiet {
 			n++
 		}

@@ -19,6 +19,9 @@ import (
 // parent gets (in the main transcript, or in its parent subagent's): "Agent
 // … is waiting on its own background work". The same task id notifies again
 // when it resumes or is done.
+//
+// One stopped (TaskStop, or Esc on it) is never recorded as finished at
+// all: its parent's notice says it was killed, and nothing else does.
 
 // subagentWaits follows transcripts for those notices, reading each only as
 // it grows (the main one runs to megabytes).
@@ -29,15 +32,21 @@ type subagentWaits struct {
 
 type noticeFollow struct {
 	off int64
-	// The latest notice's time, per task id, when it says the subagent is
-	// waiting on its own work; absent once a later notice says otherwise.
-	waiting map[string]time.Time
+	// The latest notice per task id.
+	last map[string]subNotice
 }
 
-// waitingSince is when a subagent's latest notice, in its parent's
-// transcript, said it's waiting on its own background work (zero if it
-// didn't, or there's none).
-func (s *subagentWaits) waitingSince(transcript, id string) time.Time {
+// subNotice is a subagent's latest task notification: when, and whether it
+// said the subagent is waiting on its own work (else it's ended: done,
+// failed or killed).
+type subNotice struct {
+	at      time.Time
+	waiting bool
+}
+
+// lastNotice is a subagent's latest notice in its parent's transcript (zero
+// if there's none).
+func (s *subagentWaits) lastNotice(transcript, id string) subNotice {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.files == nil {
@@ -45,11 +54,11 @@ func (s *subagentWaits) waitingSince(transcript, id string) time.Time {
 	}
 	f := s.files[transcript]
 	if f == nil {
-		f = &noticeFollow{waiting: map[string]time.Time{}}
+		f = &noticeFollow{last: map[string]subNotice{}}
 		s.files[transcript] = f
 	}
 	f.read(transcript)
-	return f.waiting[id]
+	return f.last[id]
 }
 
 var (
@@ -69,7 +78,7 @@ func (f *noticeFollow) read(path string) {
 		return
 	}
 	if st.Size() < f.off { // rewritten
-		f.off, f.waiting = 0, map[string]time.Time{}
+		f.off, f.last = 0, map[string]subNotice{}
 	}
 	if st.Size() == f.off {
 		return
@@ -131,32 +140,61 @@ func (f *noticeFollow) line(line []byte) {
 		if m == nil {
 			continue
 		}
-		if strings.Contains(n, noticeWaiting) {
-			f.waiting[m[1]] = l.Timestamp
-		} else {
-			delete(f.waiting, m[1])
-		}
+		f.last[m[1]] = subNotice{at: l.Timestamp, waiting: strings.Contains(n, noticeWaiting)}
 	}
 }
 
-// subagentRunning: a subagent at work, by its record (meta) and, when that
-// says it's finished, its parent's last word on it. A wait counts only while
-// the agent that started it is still running (alive: since when; zero if
-// it isn't): Claude Code ending ends its subagents.
+// subagentRunning: a subagent at work, by its record (meta) and its parent's
+// last word on it. Unfinished, it runs unless that word says it ended (it
+// was stopped) and it hasn't written since. Finished, it runs only while
+// that word says it's waiting on its own work, the agent that got the word
+// still runs (alive: since when; zero if it isn't: Claude Code ending ends
+// its subagents), and so does its parent, when that's a subagent: one that
+// finished with nothing left of its own has heard the last of its children.
 func subagentRunning(waits *subagentWaits, session, id string, m subagentMeta, alive time.Time) bool {
+	return subRunning(waits, session, id, m, alive, 0)
+}
+
+// subNoticeSlack: how long after its ending notice a subagent may still
+// write (the notice follows its last line), and not have been resumed.
+const subNoticeSlack = 5 * time.Second
+
+func subRunning(waits *subagentWaits, session, id string, m subagentMeta, alive time.Time, depth int) bool {
+	subs := filepath.Join(strings.TrimSuffix(session, ".jsonl"), "subagents")
+	parent := session
+	if m.ParentAgentID != "" {
+		if !validSubagentID(m.ParentAgentID) {
+			return !m.Finished
+		}
+		parent = filepath.Join(subs, "agent-"+m.ParentAgentID+".jsonl")
+	}
 	if !m.Finished {
-		return true
+		if waits == nil {
+			return true
+		}
+		n := waits.lastNotice(parent, id)
+		if n.at.IsZero() || n.waiting {
+			return true
+		}
+		st, err := os.Stat(filepath.Join(subs, "agent-"+id+".jsonl"))
+		return err == nil && st.ModTime().After(n.at.Add(subNoticeSlack))
 	}
 	if waits == nil || alive.IsZero() {
 		return false
 	}
-	parent := session
-	if m.ParentAgentID != "" {
-		if !validSubagentID(m.ParentAgentID) {
-			return false
-		}
-		parent = filepath.Join(strings.TrimSuffix(session, ".jsonl"), "subagents", "agent-"+m.ParentAgentID+".jsonl")
+	if n := waits.lastNotice(parent, id); !n.waiting || n.at.Before(alive) {
+		return false
 	}
-	since := waits.waitingSince(parent, id)
-	return !since.IsZero() && !since.Before(alive)
+	if m.ParentAgentID == "" {
+		return true
+	}
+	pm, ok := readSubagentMeta(subs, m.ParentAgentID)
+	return ok && depth < 8 && subRunning(waits, session, m.ParentAgentID, pm, alive, depth+1)
+}
+
+// readSubagentMeta reads a subagent's record (agent-<id>.meta.json).
+func readSubagentMeta(subs, id string) (subagentMeta, bool) {
+	var m subagentMeta
+	b, err := os.ReadFile(filepath.Join(subs, "agent-"+id+".meta.json"))
+	return m, err == nil && json.Unmarshal(b, &m) == nil
 }

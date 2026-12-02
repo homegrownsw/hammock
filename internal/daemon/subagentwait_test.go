@@ -98,6 +98,9 @@ func TestSubagentWaiting(t *testing.T) {
 	}
 
 	// A fork's parent is a subagent: its notices are in that one's transcript.
+	if err := os.WriteFile(filepath.Join(subs, "agent-p1.meta.json"), []byte(`{"finished":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	appendTo(t, filepath.Join(subs, "agent-p1.jsonl"), notice(t, "attachment", "f1", `Agent "Kit models" is waiting on its own background work`, at))
 	if running("f1", finished, start) {
 		t.Fatal("looked for a nested subagent's notice in the main transcript")
@@ -116,7 +119,68 @@ func TestSubagentWaiting(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(subs, "agent-a1.meta.json"), []byte(`{"finished":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if n := runningSubagents(session, waits, start); n != 1 {
-		t.Fatalf("running %d, want 1", n)
+	if n := runningSubagents(session, waits, start); n != 2 {
+		t.Fatalf("running %d, want 2 (f1 and its parent)", n)
+	}
+}
+
+// TestStoppedSubagent: one stopped (TaskStop) keeps an unfinished record;
+// its parent's notice says it ended, and it isn't running unless it wrote
+// after that (resumed). A nested subagent's wait ends with its parent: a
+// parent that finished with nothing of its own left isn't waiting on it.
+func TestStoppedSubagent(t *testing.T) {
+	session := filepath.Join(t.TempDir(), "s.jsonl")
+	subs := filepath.Join(strings.TrimSuffix(session, ".jsonl"), "subagents")
+	if err := os.MkdirAll(subs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, s string, mod time.Time) {
+		t.Helper()
+		p := filepath.Join(subs, name)
+		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mod, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := time.Now().Add(-time.Hour)
+	stopped := time.Now().Add(-10 * time.Minute)
+	waits := &subagentWaits{}
+
+	// Stopped: its last line written just before the notice.
+	write("agent-s1.meta.json", `{"description":"Board view"}`, stopped)
+	write("agent-s1.jsonl", "{}\n", stopped.Add(-time.Second))
+	if !subagentRunning(waits, session, "s1", subagentMeta{}, start) {
+		t.Fatal("unfinished, with no notice: not running")
+	}
+	appendTo(t, session, notice(t, "queue-operation", "s1", `Agent "Board view" was stopped`, stopped))
+	if subagentRunning(waits, session, "s1", subagentMeta{}, start) {
+		t.Fatal("stopped: still running")
+	}
+	// Resumed (SendMessage) since: running again.
+	write("agent-s1.jsonl", "{}\n{}\n", time.Now())
+	if !subagentRunning(waits, session, "s1", subagentMeta{}, start) {
+		t.Fatal("resumed after it stopped: not running")
+	}
+	write("agent-s1.jsonl", "{}\n", stopped.Add(-time.Second))
+
+	// A nested one, waiting, whose parent has since finished for good.
+	write("agent-p1.meta.json", `{"finished":true}`, start)
+	write("agent-k1.meta.json", `{"finished":true,"parentAgentId":"p1"}`, start)
+	appendTo(t, filepath.Join(subs, "agent-p1.jsonl"), notice(t, "attachment", "k1", `Agent "Kit models" is waiting on its own background work`, start.Add(time.Minute)))
+	kit := subagentMeta{Finished: true, ParentAgentID: "p1"}
+	if subagentRunning(waits, session, "k1", kit, start) {
+		t.Fatal("waiting under a parent that finished: running")
+	}
+	// While its parent is itself waiting, it is too.
+	appendTo(t, session, notice(t, "queue-operation", "p1", `Agent "Planes" is waiting on its own background work`, start.Add(2*time.Minute)))
+	if !subagentRunning(waits, session, "k1", kit, start) {
+		t.Fatal("waiting under a waiting parent: not running")
+	}
+	appendTo(t, session, notice(t, "queue-operation", "p1", `Agent "Planes" completed`, start.Add(3*time.Minute)))
+
+	if n := runningSubagents(session, waits, start); n != 0 {
+		t.Fatalf("running %d, want 0", n)
 	}
 }
