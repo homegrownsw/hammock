@@ -8929,6 +8929,9 @@ func (x *Input) GetData() []byte {
 }
 
 // Size from this client. The pane resizes to the active driver's size.
+// 0×0: this client stopped showing the pane's terminal (it shows its agent
+// view, or nothing); the pane takes the size of another client showing it,
+// or with none, and its agent view open, a roomy one for the agent view.
 // cell_*_px: the client's cell size in device pixels (0: unknown), reported
 // to programs that ask (Kitty graphics, XTWINOPS).
 type Resize struct {

@@ -1088,11 +1088,18 @@ public final class AppModel {
     /// Returns the pane's terminal session, attaching on first use.
     public func acquireSession(_ paneID: String) -> PaneSession {
         let pane = panes[paneID]
-        let s = sessions[paneID] ?? PaneSession(paneID: paneID, cols: Int(pane?.cols ?? 80), rows: Int(pane?.rows ?? 24))
+        let lingering = sessions[paneID]
+        let s = lingering ?? PaneSession(paneID: paneID, cols: Int(pane?.cols ?? 80), rows: Int(pane?.rows ?? 24))
         sessions[paneID] = s
         s.refs += 1
         if s.refs == 1 {
-            conn?.send { $0.attachPane = .with { $0.paneID = paneID } }
+            if lingering != nil, let d = s.desired {
+                // Still attached, its size forgotten when it was let go
+                // (releaseSession): showing it again says it.
+                resize(paneID, cols: d.cols, rows: d.rows)
+            } else {
+                conn?.send { $0.attachPane = .with { $0.paneID = paneID } }
+            }
         }
         return s
     }
@@ -1112,6 +1119,10 @@ public final class AppModel {
         s.refs -= 1
         guard s.refs <= 0 else { return }
         s.refs = 0
+        // Not showing its terminal now (the agent view, another tab): 0×0
+        // says so, and the daemon sizes it to whoever else shows it, or for
+        // its agent view.
+        conn?.send { $0.resize = .with { $0.paneID = paneID } }
         // Keep it attached for a while: switching back to a tab then reuses an
         // up-to-date terminal instead of drawing an empty one while a fresh
         // snapshot arrives.

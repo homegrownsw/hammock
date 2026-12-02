@@ -639,6 +639,9 @@ class AppModel private constructor(
         val list = sinks.getOrPut(paneID) { ArrayList() }
         if (sink in list) return@launch
         list.add(sink)
+        // Its size, forgotten when it was last let go (detach), unless its
+        // view says it again.
+        if (list.size == 1) desiredSize[paneID]?.let { (c, r) -> connection?.send { resize = resizeMsg(paneID, c, r) } }
         connection?.send { setAttachPane(Hammock.AttachPane.newBuilder().setPaneId(paneID).build()) }
     }
 
@@ -647,6 +650,10 @@ class AppModel private constructor(
         val list = sinks[paneID] ?: return@launch
         list.remove(sink)
         if (list.isNotEmpty()) return@launch
+        // Not showing its terminal now (the agent view, another screen): 0×0
+        // says so, and the daemon sizes it to whoever else shows it, or for
+        // its agent view.
+        connection?.send { resize = Hammock.Resize.newBuilder().setPaneId(paneID).build() }
         detachJobs[paneID] = scope.launch {
             delay(30_000)
             if (sinks[paneID].isNullOrEmpty()) {

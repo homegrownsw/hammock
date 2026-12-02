@@ -47,14 +47,18 @@ type pane struct {
 	kitty     vt.KittyFiles
 	outOffset uint64
 	attached  map[*conn]struct{}
-	sizes     map[*conn][2]uint32
+	sizes     map[*conn]viewSize // each client showing the terminal: its viewport
+	sizeSeq   uint64
 	driver    *conn
-	pid       int
-	gen       int // bumps on every holder (re)connection; stale readers exit
-	closed    bool
-	hookAt    time.Time      // last hook event; heuristics stand down while fresh
-	asking    *pb.AgentBlock // a question from a PreToolUse hook, until answered (often not yet in the transcript)
-	composer  composerDraft  // the agent view's message box, as your devices last had it (composer.go)
+	// The agent view watches open on it (agentWatch keys): showing in no
+	// terminal, it then takes agentViewCols×agentViewRows (refitLocked).
+	agentViews map[string]bool
+	pid        int
+	gen        int // bumps on every holder (re)connection; stale readers exit
+	closed     bool
+	hookAt     time.Time      // last hook event; heuristics stand down while fresh
+	asking     *pb.AgentBlock // a question from a PreToolUse hook, until answered (often not yet in the transcript)
+	composer   composerDraft  // the agent view's message box, as your devices last had it (composer.go)
 	// The agent's state before it last asked for you (agents.go): what a
 	// subagent's tool going ahead returns it to.
 	beforeAsk struct {
@@ -157,7 +161,7 @@ func newPane(d *Daemon, info *pb.Pane) *pane {
 	p := &pane{
 		d: d, id: info.Id, info: info,
 		socket:   filepath.Join(d.cfg.Dir, "run", "panes", info.Id+".sock"),
-		attached: map[*conn]struct{}{}, sizes: map[*conn][2]uint32{},
+		attached: map[*conn]struct{}{}, sizes: map[*conn]viewSize{},
 	}
 	p.restoreStatus()
 	return p
@@ -907,9 +911,8 @@ func (p *pane) detach(c *conn) {
 	}
 	defer p.mu.Unlock()
 	delete(p.attached, c)
-	delete(p.sizes, c)
-	if p.driver == c {
-		p.driver = nil
+	if p.unsizeLocked(c) {
+		p.d.sizeChanged(p)
 	}
 }
 
@@ -953,34 +956,62 @@ func (p *pane) focus(c *conn) bool {
 	return p.setDriverLocked(c)
 }
 
+// setDriverLocked makes c the active driver, if it shows the pane's
+// terminal: a client showing only its agent view (or none, like hmk send)
+// typing into it doesn't take its size from one that does.
 func (p *pane) setDriverLocked(c *conn) bool {
 	if c == nil || p.driver == c {
 		return false
 	}
-	p.driver = c
-	if sz, ok := p.sizes[c]; ok {
-		return p.applySizeLocked(sz[0], sz[1])
-	}
-	return false
-}
-
-// resize records c's viewport size and applies it if c is the active driver
-// (or there is none). Reports whether the pane's size changed.
-func (p *pane) resize(c *conn, cols, rows uint32) bool {
-	if cols == 0 || rows == 0 {
+	sz, ok := p.sizes[c]
+	if !ok {
 		return false
 	}
+	p.driver = c
+	return p.applySizeLocked(sz.cols, sz.rows)
+}
+
+// viewSize is a client's viewport on a pane's terminal; seq orders them, the
+// latest last.
+type viewSize struct {
+	cols, rows uint32
+	seq        uint64
+}
+
+// The size a pane takes while its agent view is open and no client shows its
+// terminal: roomy, so the agent's menus, footers and previews don't wrap,
+// and a long prompt stays on screen to be read whole.
+const agentViewCols, agentViewRows = 160, 50
+
+// resize records c's viewport size and applies it if c is the active driver
+// (or there is none). 0×0: c no longer shows the terminal (it shows the
+// agent view, or nothing), and another client's size, or the agent view's,
+// takes over. Reports whether the pane's size changed.
+func (p *pane) resize(c *conn, cols, rows uint32) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if cols == 0 || rows == 0 {
+		if c == nil {
+			return false
+		}
+		return p.unsizeLocked(c)
+	}
 	if c != nil {
-		p.sizes[c] = [2]uint32{cols, rows}
+		p.sizeSeq++
+		p.sizes[c] = viewSize{cols, rows, p.sizeSeq}
 		if p.driver != nil && p.driver != c {
 			return false
 		}
 		p.driver = c
 	}
+	return p.takeSizeLocked(cols, rows, c != nil)
+}
+
+// takeSizeLocked applies a size; from a client (or the agent view's), the
+// first after the pane started is its holder's go-ahead (awaitSize).
+func (p *pane) takeSizeLocked(cols, rows uint32, goAhead bool) bool {
 	changed := p.applySizeLocked(cols, rows)
-	if c != nil && p.awaitingSize {
+	if goAhead && p.awaitingSize {
 		p.awaitingSize = false
 		if !changed && !p.info.Exited {
 			// Started at the right size: its holder still waits to hear it.
@@ -988,6 +1019,62 @@ func (p *pane) resize(c *conn, cols, rows uint32) bool {
 		}
 	}
 	return changed
+}
+
+// unsizeLocked forgets c's size (it stopped showing the terminal) and
+// refits the pane. Reports whether its size changed.
+func (p *pane) unsizeLocked(c *conn) bool {
+	if _, ok := p.sizes[c]; !ok {
+		return false
+	}
+	delete(p.sizes, c)
+	if p.driver == c {
+		p.driver = nil
+	}
+	return p.refitLocked()
+}
+
+// refitLocked sizes a pane with no driver: to the client that most recently
+// sized its terminal, which drives it now; with none showing it and its
+// agent view open, to agentViewCols×agentViewRows. Otherwise it keeps its
+// size. Reports whether it changed.
+func (p *pane) refitLocked() bool {
+	if p.driver != nil {
+		return false
+	}
+	var last *conn
+	for c, sz := range p.sizes {
+		if last == nil || sz.seq > p.sizes[last].seq {
+			last = c
+		}
+	}
+	if last != nil {
+		p.driver = last
+		return p.applySizeLocked(p.sizes[last].cols, p.sizes[last].rows)
+	}
+	if len(p.agentViews) > 0 {
+		return p.takeSizeLocked(agentViewCols, agentViewRows, true)
+	}
+	return false
+}
+
+// agentViewing notes an agent view watch on the pane opening or closing
+// (its last viewer gone) and refits it. Reports whether its size changed.
+func (p *pane) agentViewing(key string, open bool) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if open == p.agentViews[key] {
+		return false
+	}
+	if open {
+		if p.agentViews == nil {
+			p.agentViews = map[string]bool{}
+		}
+		p.agentViews[key] = true
+	} else {
+		delete(p.agentViews, key)
+	}
+	return p.refitLocked()
 }
 
 func (p *pane) applySizeLocked(cols, rows uint32) bool {

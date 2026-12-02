@@ -1761,6 +1761,16 @@ func (d *Daemon) breakOutPane(paneID string) (*pb.Tab, error) {
 
 // paneChangedIfLive publishes a pane change unless the pane has been closed
 // meanwhile (which would otherwise resurrect it in the store). Callers hold d.mu.
+// sizeChanged tells everyone a pane's size changed, from code that may hold
+// locks d.mu can't be taken under (a pane's, an agent watch's).
+func (d *Daemon) sizeChanged(p *pane) {
+	go func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.paneChangedIfLive(p)
+	}()
+}
+
 func (d *Daemon) paneChangedIfLive(p *pane) {
 	if d.panes[p.id] == p {
 		d.paneChanged(p)

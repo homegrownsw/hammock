@@ -130,6 +130,9 @@ func (d *Daemon) watchAgent(c *conn, m *pb.WatchAgent) error {
 		return nil
 	}
 	w.conns[c] = true
+	if w.p.agentViewing(w.key, true) {
+		d.sizeChanged(w.p)
+	}
 	c.send(&pb.ServerMessage{Msg: &pb.ServerMessage_AgentView{AgentView: w.withComposer(c, w.snapshot())}})
 	return nil
 }
@@ -160,6 +163,10 @@ func (w *agentWatch) drop(c *conn) {
 	w.mu.Unlock()
 	if !empty {
 		return
+	}
+	// Nobody's looking at it: the pane needn't keep the agent view's size.
+	if w.p.agentViewing(w.key, false) {
+		w.d.sizeChanged(w.p)
 	}
 	// Kept a while (reading on as the agent writes): switching back to the
 	// agent view then needn't parse a long session from the start again.
