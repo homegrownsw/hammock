@@ -532,6 +532,20 @@ ios: deps
         exit 1
     fi
 
+# Build the watch app (Debug) for the watchOS simulator: its compile check, printing only its errors (all of it
+# in dist/watch/build.log), into this checkout's own dist/watch.
+watch: deps
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p dist/watch
+    if xcodebuild -project apple/iOS/HammockIOS.xcodeproj -scheme HammockWatch -destination 'generic/platform=watchOS Simulator' -derivedDataPath dist/watch/sim ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build >dist/watch/build.log 2>&1; then
+        echo "Built the watch app into dist/watch/sim/Build/Products"
+    else
+        grep -E '(error|fatal error): ' dist/watch/build.log | sort -u | head -50 >&2 || true
+        echo "The watch build failed: all of it is in dist/watch/build.log." >&2
+        exit 1
+    fi
+
 # Build the iOS app and run it in this checkout's own simulator ("Hammock <checkout>", an iPhone on the newest
 # iOS, made the first time): boots it, installs, launches, and prints its UDID (for simctl and simulator panes).
 # The app's debug hooks go through SIMCTL_CHILD_ (docs/debug-hooks.md): `SIMCTL_CHILD_HMK_DEBUG_SAMPLE=1 just
@@ -569,7 +583,7 @@ ios-sim-clean:
 # Build the iOS app for an iPhone, install it and open it (Release, signed for the team, HMK_TEAM, by default ours;
 # with DevLog's timings: HMK_DEV). The iPhone: `just ios-device <udid>`, else HMK_IOS_DEVICE, else the one
 # real iPhone paired with this Mac (`xcrun devicectl list devices`). HMK_PUSH_RELAY is the push relay's URL
-# (relay/push); it defaults to ours.
+# (relay/push); it defaults to ours. Builds into this checkout's dist/ios/device.
 ios-device device="": deps
     #!/usr/bin/env bash
     set -euo pipefail
@@ -586,6 +600,6 @@ ios-device device="": deps
         device="${phones%%$'\t'*}"
         echo "Installing on ${phones#*$'\t'} ($device)"
     fi
-    xcodebuild -project apple/iOS/HammockIOS.xcodeproj -scheme Hammock -configuration Release -destination "id=$device" -derivedDataPath /tmp/hmk-ios-device DEVELOPMENT_TEAM="${HMK_TEAM:-2G974K78BH}" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HMK_DEV' HMK_PUSH_RELAY="${HMK_PUSH_RELAY:-https://push.homegrownsw.com}" -allowProvisioningUpdates build
-    xcrun devicectl device install app --device "$device" /tmp/hmk-ios-device/Build/Products/Release-iphoneos/Hammock.app
+    xcodebuild -project apple/iOS/HammockIOS.xcodeproj -scheme Hammock -configuration Release -destination "id=$device" -derivedDataPath dist/ios/device DEVELOPMENT_TEAM="${HMK_TEAM:-2G974K78BH}" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HMK_DEV' HMK_PUSH_RELAY="${HMK_PUSH_RELAY:-https://push.homegrownsw.com}" -allowProvisioningUpdates build
+    xcrun devicectl device install app --device "$device" dist/ios/device/Build/Products/Release-iphoneos/Hammock.app
     xcrun devicectl device process launch --terminate-existing --device "$device" com.homegrownsw.hammock
