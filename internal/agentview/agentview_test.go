@@ -671,6 +671,19 @@ func TestPreviewQuestion(t *testing.T) {
 			t.Errorf("%s: no tabs", f)
 		}
 	}
+	// A terminal narrower than its footer wraps it, "n to add notes" on the
+	// line above the last.
+	for _, f := range []string{"preview-narrow70.txt", "preview-narrow60.txt"} {
+		b, err := os.ReadFile("testdata/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sc := ReadScreen(string(b))
+		if !sc.Previews || sc.NotesEditing || sc.Selected != 1 || !slices.Equal(sc.Options, []string{"Real geography, board styling (Recommended)",
+			"Schematic, like a control board", "Both: geographic, with a schematic toggle"}) || sc.Tabs == "" {
+			t.Errorf("%s: %q %+v", f, sc.Options, sc)
+		}
+	}
 	b, _ := os.ReadFile("testdata/preview.txt")
 	sc := ReadScreen(string(b))
 	pending := &pb.AgentBlock{Id: "toolu_1", Kind: pb.AgentBlock_KIND_QUESTION, Questions: []*pb.AgentQuestion{{

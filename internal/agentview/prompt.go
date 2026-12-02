@@ -220,12 +220,23 @@ func ReadScreen(text string) Screen {
 	if footer < 0 {
 		return sc
 	}
-	if footer < len(lines) && strings.Contains(lines[footer], "n to add notes") {
+	// A terminal narrower than the footer wraps it onto the lines above, each
+	// unindented and · separated: they're all the footer (a hint can be on
+	// any of them).
+	foot := ""
+	if footer < len(lines) {
+		foot = lines[footer]
+		for footer > 0 && strings.Contains(lines[footer-1], " · ") && !strings.HasPrefix(lines[footer-1], " ") {
+			footer--
+			foot = lines[footer] + " " + foot
+		}
+	}
+	if strings.Contains(foot, "n to add notes") {
 		sc.Previews = true
 		// The notes field is open: its footer offers the editor (ctrl+g),
 		// or it shows its placeholder. (Its text alone doesn't say: closed,
 		// the notes stay shown.)
-		sc.NotesEditing = strings.Contains(lines[footer], "ctrl+g to edit")
+		sc.NotesEditing = strings.Contains(foot, "ctrl+g to edit")
 		lines = slices.Clone(lines)
 		for i := max(0, footer-60); i < footer; i++ {
 			l := previewBeside.ReplaceAllString(lines[i], "")
