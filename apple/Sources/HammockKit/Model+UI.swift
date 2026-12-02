@@ -104,7 +104,7 @@ extension Hammock_V1_Pane {
     /// for the home directory, for the README's demo (`scripts/readme-demo`),
     /// whose made-up projects live in a scratch dir.
     public var shortCwd: String {
-        let home = ProcessInfo.processInfo.environment["HMK_DEBUG_HOME"] ?? NSHomeDirectory()
+        let home = LaunchEnvironment["HMK_DEBUG_HOME"] ?? NSHomeDirectory()
         return cwd.hasPrefix(home) ? "~" + cwd.dropFirst(home.count) : cwd
     }
 }

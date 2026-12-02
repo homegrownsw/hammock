@@ -23,7 +23,7 @@ final class SimulatorList {
 
     func refresh(_ model: AppModel) {
         // The README's demo (HMK_DEBUG_DIRECTOR) shows none: they're this Mac's.
-        guard ProcessInfo.processInfo.environment["HMK_DEBUG_DIRECTOR"] == nil, !refreshing else { return }
+        guard LaunchEnvironment["HMK_DEBUG_DIRECTOR"] == nil, !refreshing else { return }
         refreshing = true
         Task {
             defer { refreshing = false }

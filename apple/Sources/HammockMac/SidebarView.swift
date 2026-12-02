@@ -271,7 +271,7 @@ struct SidebarView: View {
         // there make Groups at the end, with no line to show.
         if SidebarModeState.shared.showsSessions { return nil }
         if let folderDrop { return folderDrop }
-        guard let v = ProcessInfo.processInfo.environment["HMK_DEBUG_FOLDER_DROP"] else { return nil }
+        guard let v = LaunchEnvironment["HMK_DEBUG_FOLDER_DROP"] else { return nil }
         let parts = v.split(separator: ":")
         guard parts.count == 2, let n = Int(parts[1]), n >= 1 else { return nil }
         if parts[0] == "group" { return shownGroups.indices.contains(n - 1) ? .group(shownGroups[n - 1].id) : nil }
@@ -679,7 +679,7 @@ struct SidebarView: View {
         // In the theme's colour: folders dragged over it would open tabs
         // here, or a folder dropped just now is this Group's.
         let lit = shownFolderDrop == .group(groupID) || FolderDropUI.shared.flashing == groupID
-        if lit || focused == nil && draggingGroup == nil && draggingTab == nil && (hoveredGroup == groupID || ProcessInfo.processInfo.environment["HMK_DEBUG_HOVER"] != nil) {
+        if lit || focused == nil && draggingGroup == nil && draggingTab == nil && (hoveredGroup == groupID || LaunchEnvironment["HMK_DEBUG_HOVER"] != nil) {
             let r: CGFloat = 10
             let top = position == .single || position == .top ? r : 0
             let bottom = position == .single || position == .bottom ? r : 0
@@ -1378,7 +1378,7 @@ struct SidebarRefusesFocus: NSViewRepresentable {
             if let root { walk(root) }
             // HMK_DEBUG_SIDEBAR_SCROLL=<pt>: start scrolled, to check what
             // shows under the window's buttons.
-            if let s = ProcessInfo.processInfo.environment["HMK_DEBUG_SIDEBAR_SCROLL"].flatMap(Double.init),
+            if let s = LaunchEnvironment["HMK_DEBUG_SIDEBAR_SCROLL"].flatMap(Double.init),
                let scroll = v?.superview as? NSScrollView ?? root.flatMap({ Self.firstScroll(in: $0) }) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                     scroll.contentView.scroll(to: NSPoint(x: 0, y: scroll.contentView.bounds.minY + s))
