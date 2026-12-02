@@ -173,6 +173,38 @@ func TestSnapshotKeepsPlaceholderImages(t *testing.T) {
 	}
 }
 
+// The PNGs kept for snapshots are only those of images still shown: a long
+// Claude Code session draws hundreds of pictures, each with an id of its
+// own, and the daemon kept every one for as long as the pane lived.
+func TestSnapshotPNGCacheForgetsGoneImages(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 20, 10))
+	var p bytes.Buffer
+	if err := png.Encode(&p, src); err != nil {
+		t.Fatal(err)
+	}
+	data := base64.StdEncoding.EncodeToString(p.Bytes())
+	m := New(40, 12).(*ghosttyMirror)
+	defer m.Close()
+	m.SetCellSize(10, 20)
+	draw := func(id int) {
+		cells := fmt.Sprintf("\x1b[38;2;%d;%d;%dm\U0010EEEE̅̅\x1b[39m", id>>16&0xff, id>>8&0xff, id&0xff)
+		m.Write([]byte(fmt.Sprintf("\x1b_Ga=T,U=1,i=%d,f=100,c=1,r=1,q=2;%s\x1b\\image: %s\r\n", id, data, cells)))
+	}
+	const kept = 0x0a0b0c
+	draw(kept)
+	m.Snapshot()
+	for id := 0x100000; id < 0x100000+50; id++ {
+		draw(id)
+		m.Snapshot()
+		// The program deletes it (Claude Code redrawing, or clearing).
+		m.Write([]byte(fmt.Sprintf("\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", id)))
+	}
+	m.Snapshot()
+	if len(m.pngs) != 1 || m.pngs[kept].b64 == "" {
+		t.Fatalf("%d PNGs kept, want only the image still shown", len(m.pngs))
+	}
+}
+
 func TestSGRForeground(t *testing.T) {
 	for _, c := range []struct {
 		params string

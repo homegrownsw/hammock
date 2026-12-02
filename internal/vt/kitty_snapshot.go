@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -26,8 +27,13 @@ import (
 // image they refer to is sent with its virtual placement made again.
 
 // pngCache holds each image's PNG, by image id, for the content generation
-// it was made from: snapshots are taken often (every 30s to disk).
-type pngCache map[uint32]struct {
+// it was made from: snapshots are taken often (every 30s to disk). It keeps
+// only the images the last snapshot sent: each picture Claude Code draws has
+// an id of its own, so otherwise every image a pane ever showed stayed here,
+// long after the terminal had deleted it or evicted it from its storage.
+type pngCache map[uint32]pngEntry
+
+type pngEntry struct {
 	gen uint64
 	b64 string
 }
@@ -115,6 +121,7 @@ func (m *ghosttyMirror) kittyImages(text []byte) []byte {
 		// C=1: don't move the cursor; q=2: no replies (clients never answer).
 		fmt.Fprintf(&b, ",z=%d,C=1,q=2\x1b\\", p.Z)
 	}
+	maps.DeleteFunc(m.pngs, func(id uint32, _ pngEntry) bool { return !sent[id] })
 	if b.Len() == 0 {
 		return nil
 	}
@@ -242,10 +249,7 @@ func (m *ghosttyMirror) imagePNG(img *libghostty.KittyGraphicsImage) string {
 	if m.pngs == nil {
 		m.pngs = pngCache{}
 	}
-	m.pngs[info.ID] = struct {
-		gen uint64
-		b64 string
-	}{info.Generation, s}
+	m.pngs[info.ID] = pngEntry{info.Generation, s}
 	return s
 }
 
