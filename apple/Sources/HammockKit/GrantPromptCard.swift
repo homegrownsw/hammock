@@ -14,8 +14,9 @@ struct GrantPromptCard: View {
     /// How tall it may grow before scrolling (a schedule's prompt can be long).
     var maxHeight: CGFloat = 460
     @State private var natural: CGFloat = 0
-    /// The answer just given, for its row's spinner (and so it's given once).
-    @State private var answered: GrantDecision?
+    /// The answer just given (its label), for its row's spinner (and so
+    /// it's given once).
+    @State private var answered: String?
 
     /// The other requests from this pane waiting behind this one.
     private var queued: Int { model.grants.filter { $0.requesterPaneID == grant.requesterPaneID }.count - 1 }
@@ -70,7 +71,7 @@ struct GrantPromptCard: View {
             }
             VStack(spacing: 6) {
                 ForEach(options, id: \.label) { o in
-                    option(o.icon, o.label, o.decision)
+                    option(o.icon, o.label, o.decision, minutes: o.minutes)
                 }
             }
         }
@@ -79,23 +80,30 @@ struct GrantPromptCard: View {
     }
 
     /// Its answers, with icons rather than numbers: unlike the agent's own
-    /// card, it takes no number keys.
-    private var options: [(icon: String, label: String, decision: GrantDecision)] {
-        var o: [(String, String, GrantDecision)] = [("checkmark", "Allow once", .allowOnce)]
-        if grant.canAllowAlways { o.append(("checkmark.seal", "Always allow in this Group", .allowGroup)) }
-        o.append(("xmark", "Deny", .deny))
+    /// card, it takes no number keys. A timed grant's Allows are one per
+    /// length it may have.
+    private var options: [(icon: String, label: String, decision: GrantDecision, minutes: Int32)] {
+        var o: [(String, String, GrantDecision, Int32)]
+        let timed = grant.timedChoices
+        if timed.isEmpty {
+            o = [("checkmark", "Allow once", .allowOnce, 0)]
+            if grant.canAllowAlways { o.append(("checkmark.seal", "Always allow in this Group", .allowGroup, 0)) }
+        } else {
+            o = timed.map { ("timer", "Allow for \($0.label)", .allowOnce, $0.minutes) }
+        }
+        o.append(("xmark", "Deny", .deny, 0))
         return o
     }
 
-    private func option(_ icon: String, _ label: String, _ decision: GrantDecision) -> some View {
-        Button { answer(decision) } label: {
+    private func option(_ icon: String, _ label: String, _ decision: GrantDecision, minutes: Int32) -> some View {
+        Button { answer(label, decision, minutes: minutes) } label: {
             HStack(alignment: .center, spacing: 10) {
                 Image(systemName: icon).font(.caption.weight(.semibold))
                     .frame(width: 20, height: 20)
                     .background(Circle().fill(.quaternary))
                 Text(label).font(fonts.body())
                 Spacer(minLength: 0)
-                if answered == decision { ProgressView().controlSize(.small) }
+                if answered == label { ProgressView().controlSize(.small) }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
@@ -106,10 +114,10 @@ struct GrantPromptCard: View {
         .accessibilityLabel(label)
     }
 
-    private func answer(_ decision: GrantDecision) {
+    private func answer(_ label: String, _ decision: GrantDecision, minutes: Int32) {
         guard answered == nil else { return }
-        answered = decision
-        model.respond(to: grant, decision)
+        answered = label
+        model.respond(to: grant, decision, minutes: minutes)
     }
 }
 

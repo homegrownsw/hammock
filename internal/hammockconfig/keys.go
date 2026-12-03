@@ -37,7 +37,7 @@ const DocsURL = "https://homegrownsw.com/hammock/docs/"
 // Groups orders the docs' sections.
 var Groups = []string{
 	"Appearance", "Terminal", "Window and sidebar", "Panes", "Agents", "Agent view", "Notifications",
-	"Keyboard", "Editor panes", "Diff panes", "Browser panes", "Simulator panes", "Tools",
+	"Keyboard", "Editor panes", "Diff panes", "Browser panes", "Simulator panes", "Device panes", "Tools",
 	"Remote access and linked computers", "Usage limits", "TUI",
 }
 
@@ -250,6 +250,14 @@ var Keys = []Key{
 		Doc: "simulators (and Android emulators) Hammock booted shut down a minute after their last pane closes, once nothing else (Simulator.app, xcodebuild) uses them"},
 	{Name: "android-sdk", Group: "Simulator panes", Value: "~/Library/Android/sdk",
 		Doc: "the Android SDK, for Android emulators in simulator panes; unset: $ANDROID_HOME, else where Android Studio puts it"},
+
+	// Device panes
+	{Name: "device-agents", Group: "Device panes", Value: "UDID or adb:SERIAL", Repeat: true,
+		Doc: "a device agents can ask to use (its pane's Agents Can Ask to Use This Device); agents can't see the others"},
+	{Name: "device-grant-times", Group: "Device panes", Value: "15m, 1h, 4h", Default: "15m, 1h, 4h",
+		Doc: "how long you can let an agent use a device, the choices when it asks"},
+	{Name: "device-team", Group: "Device panes", Value: "TEAM_ID",
+		Doc: "the Apple developer team Hammock Helper is signed with, to touch and type on iPhones and iPads; unset: the pane asks"},
 
 	// Tools
 	{Name: "browser-enabled", Group: "Tools", Value: "true", Default: "true",

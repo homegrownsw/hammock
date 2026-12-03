@@ -122,6 +122,9 @@ func (s *mcpServer) simPane(ctx context.Context, id string, control bool, what s
 	if p.Kind != pb.PaneKind_PANE_KIND_SIMULATOR {
 		return "", fmt.Errorf("%s isn't a simulator pane (open one with sim_open)", id)
 	}
+	if p.DevicePhysical {
+		return "", fmt.Errorf("%s shows a real device, not a simulator: use the device_ tools", id)
+	}
 	if control {
 		err = s.ensure(ctx, s.owns(w, id), "simulator", id, what)
 	} else {

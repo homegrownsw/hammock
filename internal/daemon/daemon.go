@@ -104,47 +104,51 @@ type Daemon struct {
 	// focusOrder is each tab's panes in the order they were last focused
 	// (most recent last), so closing the focused one hands focus back to
 	// the one before it rather than the first in the layout. In memory only.
-	focusOrder   map[string][]string
-	closedTabs   []*closedTab    // Reopen Closed Tab (reopen.go)
-	closedProfs  map[string]bool // closed Groups whose browser profiles Reopen Closed keeps (dropGoneProfiles)
-	usage        *pb.UsageLimits // agents' usage limits (usage.go)
-	theme        *pb.HostTheme   // this Mac's theme, for the iPhone (theme.go)
-	live         liveHub         // phones' Live Activities (live.go)
-	cfgw         configWatch     // security settings in the config file (configwatch.go; its own lock)
-	agentKinds   []*pb.AgentKind // the agents known, and installed here (agentkinds.go)
-	version      uint64
-	conns        map[*conn]struct{}
-	webProcs     map[*conn]map[string][]int32 // the Mac app's web views' processes, by pane (webprocs.go)
-	agentHub     *agentHub
-	sshHub       *sshHub           // panes' SSH agent (sshagent.go)
-	sshAsks      map[uint64]sshAsk // SshAgentRequests sent down links out only, waiting (sshagent.go)
-	sshAskSeq    uint64
-	hammockKey   *hammockKeyHub // the Hammock Key (hammockkey.go)
-	browsers     *browserHub
-	simulators   *simHub
-	emulators    *emuHub // Android Emulators in simulator panes (emulator.go)
-	editors      *editorHub
-	diffs        *diffHub
-	pins         *pinHub // design notes on browser and simulator panes (pins.go)
-	files        *filesHub
-	screens      *screenHub
-	presence     agentPresence // agents acting on browser and simulator panes, as the apps show it (agentpresence.go)
-	branches     branchWatch   // tabs' branches: merged, their pull requests (worktrees.go; its own lock)
-	started      time.Time     // when this daemon started (the menu bar's uptime)
-	media        *mediaHub
-	sessions     *sessionFinder
-	agentWatches map[string]*agentWatch // pane id → agent view watch
-	shutdownOnce sync.Once
-	done         chan struct{}
-	stopped      bool
-	endPanes     bool // set before Shutdown: end the pane holders too
-	remote       remoteState
-	bonjour      bonjourAds // this computer's Bonjour advertisements (bonjour.go)
-	grants       map[string]*pendingGrant
-	remembered   map[string]bool           // grantKey → allowed for the Group
-	onceGrants   map[string]time.Time      // requester|action|target → an allowed-once grant, until (caller.go)
-	agentMade    map[string]bool           // panes an agent made (caller.go)
-	colors       atomic.Pointer[vt.Colors] // the user's terminal colours (see setColors)
+	focusOrder       map[string][]string
+	closedTabs       []*closedTab    // Reopen Closed Tab (reopen.go)
+	closedProfs      map[string]bool // closed Groups whose browser profiles Reopen Closed keeps (dropGoneProfiles)
+	usage            *pb.UsageLimits // agents' usage limits (usage.go)
+	theme            *pb.HostTheme   // this Mac's theme, for the iPhone (theme.go)
+	live             liveHub         // phones' Live Activities (live.go)
+	cfgw             configWatch     // security settings in the config file (configwatch.go; its own lock)
+	agentKinds       []*pb.AgentKind // the agents known, and installed here (agentkinds.go)
+	version          uint64
+	conns            map[*conn]struct{}
+	webProcs         map[*conn]map[string][]int32 // the Mac app's web views' processes, by pane (webprocs.go)
+	agentHub         *agentHub
+	sshHub           *sshHub           // panes' SSH agent (sshagent.go)
+	sshAsks          map[uint64]sshAsk // SshAgentRequests sent down links out only, waiting (sshagent.go)
+	sshAskSeq        uint64
+	hammockKey       *hammockKeyHub // the Hammock Key (hammockkey.go)
+	browsers         *browserHub
+	simulators       *simHub
+	emulators        *emuHub                 // Android Emulators in simulator panes (emulator.go)
+	devices          *devHub                 // real iPhones and iPads in Device panes (device.go)
+	androidDevices   *adbHub                 // real Android devices in Device panes (androiddev.go)
+	deviceGrants     map[string]*deviceGrant // device id ("ios:UDID", "adb:SERIAL") → the agent allowed to use it, for a while (devicegrants.go)
+	deviceAgentNames map[string]string       // "peer:COMPUTER:PANE" → who, for your other computers' agents (devicecalls.go)
+	editors          *editorHub
+	diffs            *diffHub
+	pins             *pinHub // design notes on browser and simulator panes (pins.go)
+	files            *filesHub
+	screens          *screenHub
+	presence         agentPresence // agents acting on browser and simulator panes, as the apps show it (agentpresence.go)
+	branches         branchWatch   // tabs' branches: merged, their pull requests (worktrees.go; its own lock)
+	started          time.Time     // when this daemon started (the menu bar's uptime)
+	media            *mediaHub
+	sessions         *sessionFinder
+	agentWatches     map[string]*agentWatch // pane id → agent view watch
+	shutdownOnce     sync.Once
+	done             chan struct{}
+	stopped          bool
+	endPanes         bool // set before Shutdown: end the pane holders too
+	remote           remoteState
+	bonjour          bonjourAds // this computer's Bonjour advertisements (bonjour.go)
+	grants           map[string]*pendingGrant
+	remembered       map[string]bool           // grantKey → allowed for the Group
+	onceGrants       map[string]time.Time      // requester|action|target → an allowed-once grant, until (caller.go)
+	agentMade        map[string]bool           // panes an agent made (caller.go)
+	colors           atomic.Pointer[vt.Colors] // the user's terminal colours (see setColors)
 
 	// awake: holding the power assertion for working agents (keepawake.go);
 	// awakeWarned: said once that it couldn't be taken.
@@ -289,6 +293,10 @@ func New(cfg Config) (*Daemon, error) {
 	d.browsers = newBrowserHub(d)
 	d.simulators = newSimHub(d)
 	d.emulators = newEmuHub(d)
+	d.devices = newDevHub(d)
+	d.androidDevices = newADBHub(d)
+	d.deviceGrants = map[string]*deviceGrant{}
+	d.deviceAgentNames = map[string]string{}
 	d.editors = newEditorHub(d)
 	d.diffs = newDiffHub(d)
 	d.pins = newPinHub(d)
@@ -375,6 +383,9 @@ func (d *Daemon) restore() error {
 			d.simulators.ensure() // reopens it in the simulator host
 			if isEmulatorDevice(info.DeviceUdid) {
 				d.emulators.open(info.Id, info.DeviceUdid) // attaches to (or boots) its emulator
+			}
+			if isPhysicalDevice(info.DeviceUdid) {
+				go d.openDevice(info.Id, info.DeviceUdid) // finds its device again
 			}
 			continue
 		}
@@ -1068,6 +1079,7 @@ func (d *Daemon) closePane(id string) error {
 	}
 	p.kill()
 	delete(d.panes, id)
+	d.endDeviceGrantsOf(id) // an agent's use of a device goes with its pane
 	d.persist(d.store.DeletePane(id))
 	p.discardFiles()
 	u := &pb.StateUpdate{DeletedPaneIds: []string{id}}
@@ -1115,6 +1127,7 @@ func (d *Daemon) closeTab(id string) error {
 		if p := d.panes[pid]; p != nil {
 			p.kill()
 			delete(d.panes, pid)
+			d.endDeviceGrantsOf(pid)
 			d.persist(d.store.DeletePane(pid))
 			p.discardFiles()
 			u.DeletedPaneIds = append(u.DeletedPaneIds, pid)
@@ -1724,6 +1737,7 @@ func (d *Daemon) replacePane(id string, spec *pb.PaneSpec) (*pane, error) {
 	d.log.Info("replace pane", "id", id, "with", p.id)
 	old.kill()
 	delete(d.panes, id)
+	d.endDeviceGrantsOf(id)
 	d.persist(d.store.DeletePane(id))
 	old.discardFiles() // a log pane's log too, which once ran on unseen
 	d.persist(d.store.PutTab(t))

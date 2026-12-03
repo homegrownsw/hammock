@@ -243,6 +243,9 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 			if a.cfg.poll() {
 				a.dirty = true
 			}
+			if a.frame%(fps*15) == 0 && a.deviceDriven() {
+				a.dirty = true // a Device pane's minutes left
+			}
 			moving := a.anim.step()
 			// Spinners and the working arc keep a slow beat; springs run at frame rate.
 			if moving || a.dirty || (a.hasLiveGlyphs() && a.frame%6 == 0) || a.toastVisible() {
@@ -892,8 +895,14 @@ func canSleep(p *pb.Pane) bool {
 }
 
 func (a *App) respondGrant(g *pb.GrantRequest, d pb.RespondGrant_Decision) {
+	a.respondGrantFor(g, d, 0)
+}
+
+// respondGrantFor answers a grant, a timed one (an agent asking to use a
+// real device) allowed for minutes.
+func (a *App) respondGrantFor(g *pb.GrantRequest, d pb.RespondGrant_Decision, minutes int32) {
 	a.grants = slices.DeleteFunc(a.grants, func(x *pb.GrantRequest) bool { return x.Id == g.Id })
-	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_RespondGrant{RespondGrant: &pb.RespondGrant{Id: g.Id, Decision: d}}}, nil)
+	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_RespondGrant{RespondGrant: &pb.RespondGrant{Id: g.Id, Decision: d, Minutes: minutes}}}, nil)
 }
 
 // sendLayout pushes a tab's edited layout (divider drags), at most every
@@ -1187,9 +1196,19 @@ func (a *App) command(b []byte) int {
 		a.split(a.focus, pb.Split_DIRECTION_VERTICAL, "")
 	case 'y', 'Y', 'N':
 		// Answer the newest permission request: allow once, always in Group, deny.
+		// A timed one (a real device): y allows it for the shortest time;
+		// there's no always.
 		if len(a.grants) > 0 {
+			g := a.grants[0]
 			dec := map[byte]pb.RespondGrant_Decision{'y': pb.RespondGrant_DECISION_ALLOW_ONCE, 'Y': pb.RespondGrant_DECISION_ALLOW_GROUP, 'N': pb.RespondGrant_DECISION_DENY}[b[0]]
-			a.respondGrant(a.grants[0], dec)
+			switch {
+			case len(g.Minutes) == 0 || dec == pb.RespondGrant_DECISION_DENY:
+				a.respondGrant(g, dec)
+			case dec == pb.RespondGrant_DECISION_ALLOW_ONCE:
+				a.respondGrantFor(g, dec, g.Minutes[0])
+			default:
+				a.flash("Choose how long in its menu: it can't be allowed always")
+			}
 		}
 	case 'o':
 		a.cyclePane(1)

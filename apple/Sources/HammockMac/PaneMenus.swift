@@ -121,6 +121,9 @@ struct SplitMenuItems: View {
                 Menu("Simulator", systemImage: PaneKindSymbol.simulator) {
                     SimulatorItems { udid in Task { await model.splitSimulator(paneID, direction: direction, udid: udid, before: before) } }
                 }
+                Menu("Device", systemImage: PaneKindSymbol.device) {
+                    DeviceItems { udid in Task { await model.splitSimulator(paneID, direction: direction, udid: udid, before: before) } }
+                }
             }
             if editor || HammockTool.files.on || diff { Divider() }
             if editor {
@@ -156,6 +159,7 @@ enum PaneKindSymbol {
     static let agent = "sparkles"
     static let browser = "globe"
     static let simulator = "iphone"
+    static let device = "iphone.gen3"
     static let editor = "doc.text"
     static let files = "folder"
     static let diff = "plusminus"
@@ -283,6 +287,79 @@ struct SimulatorItems: View {
                 ForEach(devices) { d in item(d) }
             }
         }
+    }
+}
+
+/// The iPhones, iPads, Apple TVs and Android devices this Mac knows (real
+/// devices, for Device panes): loaded as SimulatorList's are, and again each
+/// time a menu lists them, as devices come and go.
+@MainActor @Observable
+final class DeviceList {
+    static let shared = DeviceList()
+    struct Device: Decodable, Identifiable, Hashable {
+        let udid: String
+        let name: String
+        let model: String?
+        let connected: Bool?
+        let connection: String?
+        /// Its device id: "ios:UDID", "adb:SERIAL".
+        let deviceID: String?
+        var id: String { deviceID ?? "ios:" + udid }
+        enum CodingKeys: String, CodingKey { case udid, name, model, connected, connection, deviceID = "id" }
+    }
+    private(set) var devices: [Device] = []
+    private(set) var loaded = false
+    private var refreshing = false
+    private weak var model: AppModel?
+
+    /// Looks again, with the model it last looked with: a menu listing them.
+    func refreshAgain() {
+        if let model { refresh(model) }
+    }
+
+    func refresh(_ model: AppModel) {
+        self.model = model
+        guard ProcessInfo.processInfo.environment["HMK_DEBUG_DIRECTOR"] == nil, !refreshing else { return }
+        refreshing = true
+        Task {
+            defer { refreshing = false }
+            // No answer is often the daemon not connected yet (just after
+            // launch): asked again for half a minute.
+            for attempt in 0..<10 {
+                if let json = await model.realDevicesJSON() {
+                    devices = (try? JSONDecoder().decode([Device].self, from: json)) ?? []
+                    loaded = true
+                    return
+                }
+                if attempt < 9 { try? await Task.sleep(for: .seconds(3)) }
+            }
+            loaded = true
+        }
+    }
+
+    static func label(_ d: Device) -> String {
+        let how = d.connected == true ? (d.connection ?? "") : "not connected"
+        return how.isEmpty ? d.name : "\(d.name) — \(how)"
+    }
+}
+
+/// The real devices to open in a Device pane ("ios:UDID").
+struct DeviceItems: View {
+    let open: (String) -> Void
+    private var list: DeviceList { .shared }
+
+    var body: some View {
+        Group {
+            if list.devices.isEmpty {
+                Text(list.loaded ? "No devices (connect an iPhone, iPad or Android device with a cable)" : "Looking for devices…")
+            }
+            ForEach(list.devices) { d in
+                Button(DeviceList.label(d)) { open(d.id) }
+            }
+        }
+        // A menu's items appear each time it opens: a device plugged in since
+        // shows then, or the next time it's opened.
+        .onAppear { list.refreshAgain() }
     }
 }
 
@@ -572,6 +649,9 @@ struct NewTabMenuItems: View {
             Menu("Simulator Tab", systemImage: PaneKindSymbol.simulator) {
                 SimulatorItems { udid in Task { await model.createSimulatorTab(in: groupID, udid: udid) } }
             }
+            Menu("Device Tab", systemImage: PaneKindSymbol.device) {
+                DeviceItems { udid in Task { await model.createSimulatorTab(in: groupID, udid: udid) } }
+            }
         }
         if HammockTool.editor.on || HammockTool.files.on || HammockTool.diff.on { Divider() }
         if HammockTool.editor.on {
@@ -700,7 +780,7 @@ struct PaneKindMenu<Label: View>: View {
         // never makes the header wider than its pane.
         .fixedSize(horizontal: false, vertical: true)
         .tooltip("What this pane shows, and its actions")
-        .task { SimulatorList.shared.refresh(model) }
+        .task { SimulatorList.shared.refresh(model); DeviceList.shared.refresh(model) }
     }
 
     /// Show ▸: what else the pane could show in its place, in

@@ -169,6 +169,10 @@ final class AppConfig {
     private(set) var keybindProblems: [KeybindProblem] = []
     /// Automations' places (`place` lines): where they are stays on this Mac.
     private(set) var places: [Place] = []
+    /// The devices agents can ask to use (`device-agents` lines: an iPhone's
+    /// UDID, an Android device's serial): a Device pane's Agents Can Ask to
+    /// Use This Device, which the daemon reads from here on each check.
+    private(set) var deviceAgents: [String] = []
 
     let dir: URL
     var fileURL: URL { dir.appendingPathComponent("config") }
@@ -393,6 +397,8 @@ final class AppConfig {
         ProgramIcon.setOverrides(Self.readAll(fileURL, key: "pane-icon"))
         let places = Self.readAll(fileURL, key: "place").compactMap(Place.init(config:))
         if places != self.places { self.places = places }
+        let deviceAgents = Self.readAll(fileURL, key: "device-agents")
+        if deviceAgents != self.deviceAgents { self.deviceAgents = deviceAgents }
         programIconStyle = ProgramIconStyle(config: ours["program-icons"])
         ProgramIcon.setStyle(programIconStyle)
         agentColors = resolveAgentColors()
@@ -773,6 +779,13 @@ final class AppConfig {
 
     /// Writes the `place` lines.
     func setPlaces(_ places: [Place]) { set("place", values: places.map(\.configValue)) }
+
+    /// Lets agents ask to use a device (its UDID or serial), or stops them.
+    func setDeviceAgents(_ device: String, _ on: Bool) {
+        var vals = deviceAgents.filter { $0 != device }
+        if on { vals.append(device) }
+        set("device-agents", values: vals)
+    }
 
     /// Writes the `keybind` lines that make these shortcuts (none: the defaults).
     /// Lines that couldn't be read are kept, after the rest, to be fixed by hand.

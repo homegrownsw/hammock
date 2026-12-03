@@ -28,11 +28,44 @@
 #import <objc/message.h>
 #import <sys/socket.h>
 #import <sys/un.h>
+#import <arpa/inet.h>
+#import <ifaddrs.h>
+#import <netinet/in.h>
 
 static NSString *typeName(XCUIElementType t);
 
+// Whether a connection reached the device over its CoreDevice tunnel: its
+// local address is a unique local IPv6 address (fc00::/7) on a utun
+// interface, as the tunnel's end on the device is. Wi-Fi, cellular and
+// loopback aren't.
+static BOOL tunnelOnly(int fd) {
+  struct sockaddr_in6 local;
+  socklen_t len = sizeof(local);
+  if (getsockname(fd, (struct sockaddr *)&local, &len) != 0 || local.sin6_family != AF_INET6) return NO;
+  if ((local.sin6_addr.s6_addr[0] & 0xfe) != 0xfc) return NO;
+  struct ifaddrs *list = NULL;
+  if (getifaddrs(&list) != 0) return NO;
+  BOOL ok = NO;
+  for (struct ifaddrs *i = list; i && !ok; i = i->ifa_next) {
+    if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET6 || strncmp(i->ifa_name, "utun", 4) != 0) continue;
+    ok = memcmp(&((struct sockaddr_in6 *)i->ifa_addr)->sin6_addr, &local.sin6_addr, sizeof(struct in6_addr)) == 0;
+  }
+  freeifaddrs(list);
+  return ok;
+}
+
 @interface HammockSimRunner : XCTestCase
 @end
+
+// The device's orientation (UIDeviceOrientation), as replies carry it: an
+// Apple TV's is always portrait's (1).
+static NSInteger deviceOrientation(void) {
+#if TARGET_OS_TV
+  return 1;
+#else
+  return XCUIDevice.sharedDevice.orientation;
+#endif
+}
 
 @implementation HammockSimRunner {
   XCUIApplication *_springboard;
@@ -41,7 +74,14 @@ static NSString *typeName(XCUIElementType t);
 
 - (void)testServe {
   self.continueAfterFailure = YES;
-  NSString *path = NSProcessInfo.processInfo.environment[@"HMK_SIM_RUNNER_SOCKET"];
+  NSDictionary *env = NSProcessInfo.processInfo.environment;
+  _springboard = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"];
+  // A real device: the Mac can't hand it a socket, so it listens (below).
+  if ([env[@"HMK_DEVICE_RUNNER_PORT"] length]) {
+    [self listenOn:[env[@"HMK_DEVICE_RUNNER_PORT"] intValue] token:env[@"HMK_DEVICE_RUNNER_TOKEN"]];
+    return;
+  }
+  NSString *path = env[@"HMK_SIM_RUNNER_SOCKET"];
   if (!path.length) {
     NSLog(@"hmk-sim-runner: no HMK_SIM_RUNNER_SOCKET");
     return;
@@ -54,8 +94,83 @@ static NSString *typeName(XCUIElementType t);
     close(fd);
     return;
   }
-  _springboard = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"];
-  [self send:@{@"ready" : @YES, @"device" : @(XCUIDevice.sharedDevice.orientation)} to:fd];
+  [self serve:fd];
+}
+
+// On a real device the runner listens for the Mac (HMK_DEVICE_RUNNER_PORT),
+// but only answers connections that came over the device's CoreDevice
+// tunnel (tunnelOnly), so nothing on the Wi-Fi or cellular can reach it, and
+// a connection must open with the token the Mac made for this run
+// (HMK_DEVICE_RUNNER_TOKEN) before anything else is read. The tunnel's
+// address changes as it's re-established, so the Mac reads it from
+// devicectl each time it connects. One connection at a time; the Mac may
+// reconnect. It ends when xcodebuild is stopped.
+- (void)listenOn:(int)port token:(NSString *)token {
+  if (token.length < 16 || port <= 0) {
+    NSLog(@"hmk-sim-runner: a device runner needs HMK_DEVICE_RUNNER_PORT and HMK_DEVICE_RUNNER_TOKEN");
+    return;
+  }
+  int ls = socket(AF_INET6, SOCK_STREAM, 0);
+  int one = 1;
+  setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  struct sockaddr_in6 a = {.sin6_len = sizeof(a), .sin6_family = AF_INET6, .sin6_port = htons(port), .sin6_addr = in6addr_any};
+  if (bind(ls, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(ls, 1) != 0) {
+    NSLog(@"hmk-sim-runner: can't listen on port %d: %s", port, strerror(errno));
+    close(ls);
+    return;
+  }
+  NSLog(@"hmk-sim-runner: listening on port %d", port);
+  for (;;) {
+    int fd = accept(ls, NULL, NULL);
+    if (fd < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (!tunnelOnly(fd)) {
+      close(fd);
+      continue;
+    }
+    // The token, on a line of its own, within a few seconds.
+    struct timeval tv = {.tv_sec = 5};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    char buf[128];
+    size_t n = 0;
+    while (n < sizeof(buf) - 1) {
+      ssize_t r = read(fd, buf + n, 1);
+      if (r <= 0 || buf[n] == '\n') break;
+      n++;
+    }
+    buf[n] = 0;
+    BOOL ok = n == strlen(token.UTF8String) && timingsafe_bcmp(buf, token.UTF8String, n) == 0;
+    if (!ok) {
+      close(fd);
+      continue;
+    }
+    struct timeval none = {0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none));
+    [self serve:fd];
+  }
+  close(ls);
+}
+
+- (void)serve:(int)fd {
+  // The screen too, in its own portrait: points, and pixels per point (a
+  // real device's Mac has no other way to know them).
+#if TARGET_OS_TV
+  // An Apple TV's is landscape, and it has no SpringBoard.
+  CGSize size = UIScreen.mainScreen.bounds.size;
+#else
+  CGRect frame = _springboard.frame;
+  CGSize size = CGSizeMake(MIN(frame.size.width, frame.size.height), MAX(frame.size.width, frame.size.height));
+#endif
+  [self send:@{
+    @"ready" : @YES,
+    @"device" : @(deviceOrientation()),
+    @"w" : @(size.width),
+    @"h" : @(size.height),
+    @"scale" : @(UIScreen.mainScreen.scale)
+  }
+          to:fd];
   FILE *in = fdopen(dup(fd), "r");
   char *line = NULL;
   size_t cap = 0;
@@ -74,7 +189,7 @@ static NSString *typeName(XCUIElementType t);
       if (_extra) [reply addEntriesFromDictionary:_extra];
       if (error) reply[@"error"] = error;
       // The device's orientation, for the host to turn its picture by.
-      reply[@"device"] = @(XCUIDevice.sharedDevice.orientation);
+      reply[@"device"] = @(deviceOrientation());
       [self send:reply to:fd];
     }
   }
@@ -91,6 +206,9 @@ static NSString *typeName(XCUIElementType t);
 
 - (NSString *)handle:(NSDictionary *)msg {
   NSString *cmd = msg[@"cmd"];
+#if TARGET_OS_TV
+  if ([cmd isEqual:@"remote"]) return [self remote:msg];
+#else
   if ([cmd isEqual:@"orientation"]) {
     NSDictionary *names = @{
       @"portrait" : @(UIDeviceOrientationPortrait),
@@ -103,7 +221,7 @@ static NSString *typeName(XCUIElementType t);
                             @(UIDeviceOrientationPortraitUpsideDown), @(UIDeviceOrientationLandscapeLeft) ];
     NSNumber *o = names[msg[@"value"]];
     if (!o && ([msg[@"value"] isEqual:@"left"] || [msg[@"value"] isEqual:@"right"])) {
-      NSUInteger i = [clockwise indexOfObject:@(XCUIDevice.sharedDevice.orientation)];
+      NSUInteger i = [clockwise indexOfObject:@(deviceOrientation())];
       if (i == NSNotFound) i = 0;  // face up or down: from portrait
       o = clockwise[(i + ([msg[@"value"] isEqual:@"right"] ? 1 : 3)) % 4];
     }
@@ -111,10 +229,61 @@ static NSString *typeName(XCUIElementType t);
     XCUIDevice.sharedDevice.orientation = o.integerValue;
     return nil;
   }
+#endif
   if ([cmd isEqual:@"gesture"]) return [self gesture:msg];
   if ([cmd isEqual:@"describe"]) return [self describe:msg];
+  if ([cmd isEqual:@"button"]) return [self button:msg[@"name"]];
+  if ([cmd isEqual:@"type"]) return [self typeText:msg[@"text"]];
+  if ([cmd isEqual:@"screenshot"]) return [self screenshot:msg];
+  if ([cmd isEqual:@"tree"]) return [self tree:msg[@"bundle"]];
+  if ([cmd isEqual:@"where"]) return [self where];
   return [NSString stringWithFormat:@"unknown command %@", cmd];
 }
+
+// What's showing, for the Mac to settle the screen after the runner
+// starts: this app's own state, whether SpringBoard is in front, and the
+// identifiers near the top of SpringBoard's tree. One snapshot: querying
+// elements one by one waits a second on each that's gone.
+- (NSString *)where {
+  XCUIApplication *me = [[XCUIApplication alloc] initWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier ?: @""];
+  NSMutableArray *ids = [NSMutableArray array];
+#if !TARGET_OS_TV
+  id<XCUIElementSnapshot> root = [_springboard snapshotWithError:nil];
+  NSMutableArray *level = root ? [NSMutableArray arrayWithObject:root] : [NSMutableArray array];
+  for (int depth = 0; depth < 4 && level.count && ids.count < 60; depth++) {
+    NSMutableArray *next = [NSMutableArray array];
+    for (id<XCUIElementSnapshot> e in level) {
+      if (e.identifier.length && ids.count < 60) [ids addObject:e.identifier];
+      [next addObjectsFromArray:e.children];
+    }
+    level = next;
+  }
+#endif
+  _extra = @{@"self" : @(me.state), @"springboard" : @(_springboard.state), @"ids" : ids};
+  return nil;
+}
+
+#if TARGET_OS_TV
+// An Apple TV's Siri Remote: a button pressed (for ms, a long press).
+- (NSString *)remote:(NSDictionary *)msg {
+  NSDictionary *buttons = @{
+    @"up" : @(XCUIRemoteButtonUp),
+    @"down" : @(XCUIRemoteButtonDown),
+    @"left" : @(XCUIRemoteButtonLeft),
+    @"right" : @(XCUIRemoteButtonRight),
+    @"select" : @(XCUIRemoteButtonSelect),
+    @"menu" : @(XCUIRemoteButtonMenu),
+    @"play_pause" : @(XCUIRemoteButtonPlayPause),
+    @"home" : @(XCUIRemoteButtonHome),
+  };
+  NSNumber *b = buttons[msg[@"name"]];
+  if (!b) return @"remote: up, down, left, right, select, menu, play_pause or home";
+  double ms = [msg[@"ms"] doubleValue];
+  if (ms > 0) [XCUIRemote.sharedRemote pressButton:b.integerValue forDuration:ms / 1000];
+  else [XCUIRemote.sharedRemote pressButton:b.integerValue];
+  return nil;
+}
+#endif
 
 // Fingers on the screen, as ratios of the device's native portrait.
 - (NSString *)gesture:(NSDictionary *)msg {
@@ -132,7 +301,7 @@ static NSString *typeName(XCUIElementType t);
   // is the main screen.
   NSUInteger display = [msg[@"display"] unsignedIntegerValue];
   if ([msg[@"w"] doubleValue] > 0 && [msg[@"h"] doubleValue] > 0) screen = CGSizeMake([msg[@"w"] doubleValue], [msg[@"h"] doubleValue]);
-  NSInteger orientation = UIInterfaceOrientationPortrait;
+  NSInteger orientation = 1 /* portrait */;
   id record = ((id(*)(id, SEL, NSString *, NSUInteger, NSInteger))objc_msgSend)(
       [recordClass alloc], NSSelectorFromString(@"initWithName:displayID:interfaceOrientation:"), @"Hammock gesture", display,
       orientation);
@@ -157,6 +326,100 @@ static NSString *typeName(XCUIElementType t);
   NSError *error = nil;
   BOOL ok = ((BOOL(*)(id, SEL, NSError **))objc_msgSend)(record, NSSelectorFromString(@"synthesizeWithError:"), &error);
   return ok ? nil : (error.localizedDescription ?: @"gesture: synthesis failed");
+}
+
+// A hardware button (a real device: a simulator's go through Indigo).
+- (NSString *)button:(NSString *)name {
+  XCUIDevice *d = XCUIDevice.sharedDevice;
+  if ([name isEqual:@"home"]) {
+    [d pressButton:XCUIDeviceButtonHome];
+#if !TARGET_OS_SIMULATOR
+  } else if ([name isEqual:@"volume_up"]) {
+    [d pressButton:XCUIDeviceButtonVolumeUp];
+  } else if ([name isEqual:@"volume_down"]) {
+    [d pressButton:XCUIDeviceButtonVolumeDown];
+#endif
+  } else if ([name isEqual:@"lock"] || [name isEqual:@"side"]) {
+    SEL lock = NSSelectorFromString(@"pressLockButton");
+    if (![d respondsToSelector:lock]) return @"button: this XCTest can't press the side button";
+    ((void (*)(id, SEL))objc_msgSend)(d, lock);
+#if !TARGET_OS_TV
+  } else if ([name isEqual:@"siri"]) {
+    [d.siriService activateWithVoiceRecognitionText:@""];
+#endif
+  } else {
+    return @"button: home, lock, side, siri, volume_up or volume_down";
+  }
+  return nil;
+}
+
+// Text into whatever has the keyboard's focus, in whichever app: XCTest's
+// private text-input event path (as WebDriverAgent types), which needs no
+// target element. A simulator types through Indigo instead.
+- (NSString *)typeText:(NSString *)text {
+  if (![text isKindOfClass:NSString.class] || !text.length) return @"type: no text";
+  Class recordClass = NSClassFromString(@"XCSynthesizedEventRecord");
+  Class pathClass = NSClassFromString(@"XCPointerEventPath");
+  SEL forText = NSSelectorFromString(@"initForTextInput");
+  SEL type = NSSelectorFromString(@"typeText:atOffset:typingSpeed:shouldRedact:");
+  if (!recordClass || ![pathClass instancesRespondToSelector:forText] || ![pathClass instancesRespondToSelector:type])
+    return @"type: this XCTest can't type";
+  id record = ((id(*)(id, SEL, NSString *, NSUInteger, NSInteger))objc_msgSend)(
+      [recordClass alloc], NSSelectorFromString(@"initWithName:displayID:interfaceOrientation:"), @"Hammock text", 0,
+      1 /* portrait */);
+  id path = ((id(*)(id, SEL))objc_msgSend)([pathClass alloc], forText);
+  ((void (*)(id, SEL, NSString *, double, NSUInteger, BOOL))objc_msgSend)(path, type, text, 0, 60, NO);
+  ((void (*)(id, SEL, id))objc_msgSend)(record, NSSelectorFromString(@"addPointerEventPath:"), path);
+  NSError *error = nil;
+  BOOL ok = ((BOOL(*)(id, SEL, NSError **))objc_msgSend)(record, NSSelectorFromString(@"synthesizeWithError:"), &error);
+  return ok ? nil : (error.localizedDescription ?: @"type: synthesis failed");
+}
+
+// The screen as the device shows it, as JPEG (or PNG with "png": true):
+// a real device's picture when nothing better is streaming it.
+- (NSString *)screenshot:(NSDictionary *)msg {
+  XCUIScreenshot *shot = XCUIScreen.mainScreen.screenshot;
+  NSData *data = [msg[@"png"] boolValue] ? shot.PNGRepresentation
+                                          : UIImageJPEGRepresentation(shot.image, [msg[@"quality"] doubleValue] ?: 0.7);
+  if (!data) return @"screenshot: none";
+  _extra = @{@"image" : [data base64EncodedStringWithOptions:0], @"png" : @([msg[@"png"] boolValue])};
+  return nil;
+}
+
+// The frontmost app's accessibility tree (or the app "bundle" names), for
+// agents: each element's type, label, identifier, value and frame (points),
+// with its children.
+- (NSString *)tree:(NSString *)bundle {
+  XCUIApplication *app = [bundle isKindOfClass:NSString.class] && bundle.length
+                             ? [[XCUIApplication alloc] initWithBundleIdentifier:bundle]
+                             : [self frontmostApp];
+  NSError *error = nil;
+  id<XCUIElementSnapshot> root = [app snapshotWithError:&error];
+  if (!root) return error.localizedDescription ?: @"tree: no snapshot of the app";
+  _extra = @{@"tree" : [self node:root depth:0]};
+  return nil;
+}
+
+- (NSDictionary *)node:(id<XCUIElementSnapshot>)e depth:(int)depth {
+  CGRect f = e.frame;
+  NSMutableDictionary *n = [@{
+    @"type" : typeName(e.elementType),
+    @"frame" : @{@"x" : @(f.origin.x), @"y" : @(f.origin.y), @"w" : @(f.size.width), @"h" : @(f.size.height)},
+  } mutableCopy];
+  if (e.label.length) n[@"label"] = e.label;
+  if (e.identifier.length) n[@"identifier"] = e.identifier;
+  if (e.title.length) n[@"title"] = e.title;
+  if (e.placeholderValue.length) n[@"placeholder"] = e.placeholderValue;
+  id value = e.value;
+  if ([value isKindOfClass:NSString.class] || [value isKindOfClass:NSNumber.class]) n[@"value"] = [value description];
+  if (!e.isEnabled) n[@"enabled"] = @NO;
+  if (e.isSelected) n[@"selected"] = @YES;
+  if (depth < 60 && e.children.count) {
+    NSMutableArray *kids = [NSMutableArray array];
+    for (id<XCUIElementSnapshot> c in e.children) [kids addObject:[self node:c depth:depth + 1]];
+    n[@"children"] = kids;
+  }
+  return n;
 }
 
 // The app in front: XCTest's own accessibility client names it (private,
@@ -186,7 +449,50 @@ static NSString *typeName(XCUIElementType t);
       if (a && ![bundle isEqual:@"com.apple.springboard"]) return a;
     }
   }
-  return _springboard;
+  XCUIApplication *a = [self frontmostAppByBundle];
+  return a ?: _springboard;
+}
+
+// The same in a newer XCTest (a real device's, Xcode 27), which has no
+// sharedClient or applicationWithPID: the device's accessibility interface
+// lists the foreground apps' processes, and the application monitor names
+// each one's bundle.
+- (XCUIApplication *)frontmostAppByBundle {
+  XCUIDevice *device = XCUIDevice.sharedDevice;
+  SEL interface = NSSelectorFromString(@"accessibilityInterface"), monitorSel = NSSelectorFromString(@"applicationMonitor");
+  SEL foreground = NSSelectorFromString(@"activeForegroundApplications"), active = NSSelectorFromString(@"activeApplications");
+  SEL withPID = NSSelectorFromString(@"applicationProcessWithPID:");
+  if (![device respondsToSelector:interface]) return nil;
+  id ax = ((id(*)(id, SEL))objc_msgSend)(device, interface);
+  NSArray *apps = [ax respondsToSelector:foreground] ? ((id(*)(id, SEL))objc_msgSend)(ax, foreground)
+                  : [ax respondsToSelector:active]   ? ((id(*)(id, SEL))objc_msgSend)(ax, active)
+                                                     : nil;
+  id monitor = [device respondsToSelector:monitorSel] ? ((id(*)(id, SEL))objc_msgSend)(device, monitorSel) : nil;
+  if (!monitor) {
+    Class m = NSClassFromString(@"XCUIApplicationMonitor");
+    SEL shared = NSSelectorFromString(@"sharedMonitor");
+    if ([m respondsToSelector:shared]) monitor = ((id(*)(id, SEL))objc_msgSend)(m, shared);
+  }
+  if (![monitor respondsToSelector:withPID]) return nil;
+  for (id app in apps) {
+    pid_t pid = 0;
+    @try {
+      pid = [[app valueForKey:@"processIdentifier"] intValue];
+    } @catch (NSException *e) {
+      continue;
+    }
+    if (pid <= 0) continue;
+    id process = ((id(*)(id, SEL, pid_t))objc_msgSend)(monitor, withPID, pid);
+    NSString *bundle = nil;
+    @try {
+      bundle = [process valueForKey:@"bundleID"];
+    } @catch (NSException *e) {
+    }
+    if (bundle.length && ![bundle isEqual:@"com.apple.springboard"]) {
+      return [[XCUIApplication alloc] initWithBundleIdentifier:bundle];
+    }
+  }
+  return nil;
 }
 
 // What's at a point, for a design note's pin: the smallest element whose

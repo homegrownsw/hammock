@@ -368,16 +368,28 @@ struct GrantCard: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                Spacer()
-                Button("Deny") { CardExit.leave(.denied, $exit) { model.respond(to: grant, .deny) } }
-                if grant.canAllowAlways {
-                    Button("Always in Group") { CardExit.leave(.allowed, $exit) { model.respond(to: grant, .allowGroup) } }
+            if grant.timedChoices.isEmpty {
+                HStack(spacing: 6) {
+                    Spacer()
+                    deny
+                    if grant.canAllowAlways {
+                        Button("Always in Group") { CardExit.leave(.allowed, $exit) { model.respond(to: grant, .allowGroup) } }
+                    }
+                    Button("Allow Once") { CardExit.leave(.allowed, $exit) { model.respond(to: grant, .allowOnce) } }
+                        .buttonStyle(.borderedProminent)
                 }
-                Button("Allow Once") { CardExit.leave(.allowed, $exit) { model.respond(to: grant, .allowOnce) } }
-                    .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            } else {
+                // A timed grant (an agent asking to use a real device): one
+                // Allow per length, the shortest the prominent one. As much
+                // of the wording as fits in the sidebar, never cut short.
+                ViewThatFits(in: .horizontal) {
+                    timedRow(label: true, short: false)
+                    timedRow(label: false, short: false)
+                    timedRow(label: false, short: true)
+                }
+                .controlSize(.small)
             }
-            .controlSize(.small)
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 11))
@@ -404,6 +416,28 @@ struct GrantCard: View {
     private func open() {
         guard let pane else { return }
         model.reveal(paneID: pane.id)
+    }
+
+    private var deny: some View {
+        Button("Deny") { CardExit.leave(.denied, $exit) { model.respond(to: grant, .deny) } }.fixedSize()
+    }
+
+    /// Deny, then an Allow per length: with "Allow for" before them, and
+    /// their labels whole ("15 min") or short ("15m").
+    private func timedRow(label: Bool, short: Bool) -> some View {
+        HStack(spacing: 6) {
+            Spacer(minLength: 0)
+            deny
+            if label { Text("Allow for").foregroundStyle(.secondary).fixedSize() }
+            ForEach(Array(grant.timedChoices.enumerated()), id: \.element.minutes) { i, c in
+                let b = Button(short ? Hammock_V1_GrantRequest.shortLengthLabel(c.minutes) : c.label) {
+                    CardExit.leave(.allowed, $exit) { model.respond(to: grant, .allowOnce, minutes: c.minutes) }
+                }
+                .fixedSize()
+                .tooltip("Allow it to use the device for \(c.label)")
+                if i == 0 { b.buttonStyle(.borderedProminent) } else { b }
+            }
+        }
     }
 }
 

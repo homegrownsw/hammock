@@ -408,6 +408,8 @@ struct HammockApp: App {
                 Button("Actual Size") { TerminalFont.zoom(by: 0) }.keyboardShortcut(Keys.actualSize)
             }
             CommandGroup(before: .windowArrangement) {
+                // Real devices an agent is using now: show, or end (DevicesInUse).
+                DevicesInUseMenu(model: model)
                 // A tab, Group or pane in a window of its own (DetachedWindows).
                 Button("Open Tab in New Window") { openInNewWindow("tab") }
                     .keyboardShortcut(Keys.openTabInNewWindow)

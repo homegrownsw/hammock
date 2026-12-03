@@ -1406,6 +1406,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			// (nor another computer's).
 			return nil, errAnswerInApp
 		}
+		g.minutes = m.RespondGrant.Minutes
 		d.resolveGrant(m.RespondGrant.Id, m.RespondGrant.Decision, "")
 		return nil, nil
 

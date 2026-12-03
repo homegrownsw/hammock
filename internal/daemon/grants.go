@@ -33,6 +33,11 @@ type pendingGrant struct {
 	// (approval.go): allowed once or not at all, answered only by the app
 	// or a paired phone, and withdrawn if c goes.
 	person bool
+	// timed: a grant for a while (an agent using a real device:
+	// devicegrants.go), called with the answer and how long, in minutes, in
+	// place of done. minutes is the answer's (RespondGrant.minutes).
+	timed   func(allowed bool, minutes int32)
+	minutes int32
 }
 
 func grantKey(requester, action, group string) string { return requester + "|" + action + "|" + group }
@@ -109,6 +114,19 @@ func (d *Daemon) resolveGrant(id string, decision pb.RespondGrant_Decision, reas
 	delete(d.grants, id)
 	g.timer.Stop()
 	allowed := decision == pb.RespondGrant_DECISION_ALLOW_ONCE || decision == pb.RespondGrant_DECISION_ALLOW_GROUP
+	if g.timed != nil {
+		if reason == "" {
+			reason = decision.String()
+			if allowed {
+				reason = fmt.Sprintf("for %d minutes", g.minutes)
+			}
+		}
+		d.audit("user", "grant-"+map[bool]string{true: "allowed", false: "denied"}[allowed], g.req.TargetPaneId,
+			auditGrant(g.req.Headline, g.req.Description)+" ("+reason+")")
+		g.timed(allowed, g.minutes)
+		d.publish(&pb.StateUpdate{ResolvedGrantIds: []string{id}})
+		return
+	}
 	if allowed && !g.person {
 		d.noteOnceGrant(g.req) // the daemon lets the action through (caller.go)
 	}

@@ -192,6 +192,18 @@ message Pane {
   // An Android emulator running somewhere Hammock can't drive it (Android
   // Studio): the pane offers to take it over (the "takeover" op).
   bool device_elsewhere = 38;
+  // A Device pane: a real iPhone or iPad (device_udid "ios:UDID"), not a
+  // simulator. People call it a device, never a simulator. Its picture and
+  // input are a simulator pane's; agents reach it only with a timed grant
+  // (device_driver), and only when device_agents is on.
+  bool device_physical = 44;
+  // The agent using it now, and until when; unset when none is.
+  DeviceDriver device_driver = 45;
+  // Setting it up (Hammock Helper, which touches and types on it); unset
+  // once it's ready, or while there's nothing to set up yet.
+  DeviceSetup device_setup = 46;
+  // "Agents can ask to use this device": off, they can't see it at all.
+  bool device_agents = 47;
   // Terminal panes: what's running besides the shell (process names), for
   // warnings before closing it.
   repeated string processes = 20;
@@ -937,6 +949,11 @@ message GrantRequest {
   // in one line, for older clients.
   string title = 10;
   repeated GrantDetail details = 11;
+  // A timed grant (an agent asking to use a real device): the lengths you
+  // can allow it for, in minutes, shortest first. Show one Allow per choice
+  // ("15 min", "1 hour") in place of Allow Once and Always, answered with
+  // ALLOW_ONCE and RespondGrant.minutes.
+  repeated int32 minutes = 12;
 }
 
 // One part of what a grant would allow ("When": "weekdays at 08:30").
@@ -966,6 +983,10 @@ message RespondGrant {
   }
   string id = 1;
   Decision decision = 2;
+  // A timed grant's length (one of its request's minutes). 0 with
+  // ALLOW_ONCE or ALLOW_GROUP (a client that doesn't know timed grants):
+  // the shortest.
+  int32 minutes = 3;
 }
 
 message GrantDecision { bool allowed = 1; string reason = 2; }
@@ -1770,6 +1791,15 @@ message SimulatorCall {
   string pane_id = 1;
   string op = 2;
   string args_json = 3;
+  // Set by your other computer's daemon when one of its agents makes the
+  // call, on a Device pane here: the agent's pane there and who it is, so
+  // this computer asks you, naming it. Ignored from anyone else.
+  string agent_pane_id = 4;
+  string agent_who = 5;
+  // Set by every daemon that forwards a call to another computer, which
+  // then knows agent_pane_id is set for every agent's call. A Device pane
+  // refuses a linked computer's calls without it (an older Hammock there).
+  bool device_gated = 6;
 }
 
 // Remote video of a simulator (later, browser) pane: H.264 from the helper
@@ -2244,6 +2274,29 @@ message FileList {
   repeated string paths = 2;
   bool truncated = 3;          // the folder has more files than were looked at
 }
+
+// The agent driving a Device pane's device, which you allowed for a while.
+// End it with the pane's "end_grant" op (SimulatorCall).
+message DeviceDriver {
+  string agent_pane_id = 1;
+  string who = 2;  // "Claude in Web ▸ api" (another computer's: "… on Studio")
+  int64 expires_unix_ms = 3;
+}
+
+// A Device pane's setup: what Hammock Helper (which touches and types on the
+// device) is waiting for. Act on it with the pane's ops: "setup_team" {team},
+// "setup_retry".
+message DeviceSetup {
+  // "team": choose the Apple developer team to sign it with (teams; none:
+  // sign in to Xcode with an Apple Account first); "building": Xcode is
+  // building it; "starting": it's starting on the device; "automation":
+  // enter the passcode on the device to allow UI Automation; "error":
+  // detail says what went wrong ("setup_retry" tries again).
+  string step = 1;
+  repeated DeviceTeam teams = 2;
+  string detail = 3;
+}
+message DeviceTeam { string id = 1; string name = 2; }
 
 // A log pane is a terminal pane whose command reads a log; the daemon parses
 // what it prints into entries (time, level, process, tag, message) and

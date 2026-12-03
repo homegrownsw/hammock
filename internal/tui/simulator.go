@@ -3,7 +3,9 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
@@ -15,7 +17,7 @@ import (
 
 // simOp runs a simulator op on a pane. Rotations wait longer: the first on
 // a device starts its XCTest runner.
-func (a *App) simOp(id, op string, args map[string]string) {
+func (a *App) simOp(id, op string, args any) {
 	aj, _ := json.Marshal(args)
 	m := &pb.ClientMessage{Msg: &pb.ClientMessage_SimulatorCall{SimulatorCall: &pb.SimulatorCall{PaneId: id, Op: op, ArgsJson: string(aj)}}}
 	wait := 10 * time.Second
@@ -189,6 +191,9 @@ func (a *App) simItems(id string) []menuItem {
 		}
 		return items
 	}
+	if p := a.panes[id]; p != nil && p.DevicePhysical {
+		return a.deviceItems(id)
+	}
 	items := []menuItem{
 		{label: "Home", run: func() { a.simOp(id, "button", map[string]string{"name": "home"}) }},
 		{label: "Lock", run: func() { a.simOp(id, "button", map[string]string{"name": "lock"}) }},
@@ -216,4 +221,104 @@ func startItem(a *App, id string) menuItem {
 		label = "Restart in Hammock (stops it in Android Studio)"
 	}
 	return menuItem{label: label, run: func() { a.simOp(id, "takeover", nil) }}
+}
+
+// A Device pane is a real iPhone or iPad. The TUI can't show it, but says
+// whose hands it's in (an agent you allowed for a while), and ends that.
+
+// deviceItems: what you can do to a Device pane, for its menu and the palette.
+func (a *App) deviceItems(id string) []menuItem {
+	p := a.panes[id]
+	var items []menuItem
+	if p.DeviceDriver != nil {
+		items = append(items, menuItem{label: "End " + p.DeviceDriver.Who + "'s Use", danger: true, run: func() { a.simOp(id, "end_grant", nil) }})
+	}
+	agents := "Agents Can Ask to Use This Device"
+	if p.DeviceAgents {
+		agents = "✓ " + agents
+	}
+	on := !p.DeviceAgents
+	items = append(items, menuItem{label: agents, run: func() { a.simOp(id, "agents", map[string]bool{"on": on}) }})
+	if p.DeviceSetup != nil || !p.DeviceBooted {
+		return items // nothing to press until it's set up and connected
+	}
+	button := func(label, name string) menuItem {
+		return menuItem{label: label, run: func() { a.simOp(id, "button", map[string]string{"name": name}) }}
+	}
+	return append(items,
+		button("Home", "home"), button("Lock", "lock"), button("Volume Up", "volume_up"), button("Volume Down", "volume_down"),
+		menuItem{label: "Rotate Left", run: func() { a.simOp(id, "rotate", map[string]string{"value": "left"}) }},
+		menuItem{label: "Rotate Right", run: func() { a.simOp(id, "rotate", map[string]string{"value": "right"}) }},
+		menuItem{label: "Copy Device Clipboard", run: func() { a.simClipboardGet(id) }},
+		menuItem{label: "Screenshot to File", run: func() { a.simScreenshot(id) }})
+}
+
+// deviceState is a Device pane's state in a few words: setting it up (on
+// the Mac), its note, or whether it's connected.
+func deviceState(p *pb.Pane) string {
+	if s := p.DeviceSetup; s != nil {
+		switch s.Step {
+		case "team":
+			return "Set it up in the Hammock app on your Mac"
+		case "building":
+			return "Setting up: building Hammock Helper…"
+		case "starting":
+			return "Setting up: starting Hammock Helper on it…"
+		case "automation":
+			return "Enter the passcode on the device to finish setting it up"
+		case "error":
+			if s.Detail != "" {
+				return "Setup failed: " + s.Detail
+			}
+			return "Setup failed: try again in the Hammock app on your Mac"
+		}
+		return "Setting up…"
+	}
+	if p.DeviceNote != "" {
+		return p.DeviceNote
+	}
+	if p.DeviceBooted {
+		return "Connected"
+	}
+	return "Not connected"
+}
+
+// deviceDriverText says who's using a Device pane's device, and for how
+// much longer ("" when no agent is).
+func deviceDriverText(d *pb.DeviceDriver, now time.Time) string {
+	if d == nil {
+		return ""
+	}
+	s := d.Who + " is using it"
+	if left := time.UnixMilli(d.ExpiresUnixMs).Sub(now); d.ExpiresUnixMs > 0 && left > 0 {
+		s += " · " + minutesText(int32((left+time.Minute-1)/time.Minute)) + " left"
+	}
+	return s
+}
+
+// minutesText: 15 → "15 min", 60 → "1 hour", 90 → "1 hour 30 min".
+func minutesText(m int32) string {
+	h, mm := m/60, m%60
+	var parts []string
+	switch {
+	case h == 1:
+		parts = append(parts, "1 hour")
+	case h > 1:
+		parts = append(parts, fmt.Sprintf("%d hours", h))
+	}
+	if mm > 0 || h == 0 {
+		parts = append(parts, fmt.Sprintf("%d min", mm))
+	}
+	return strings.Join(parts, " ")
+}
+
+// deviceDriven reports whether an agent is using any Device pane's device
+// (its minutes left count down on screen).
+func (a *App) deviceDriven() bool {
+	for _, p := range a.panes {
+		if p.DevicePhysical && p.DeviceDriver != nil {
+			return true
+		}
+	}
+	return false
 }

@@ -563,6 +563,21 @@ func (a *App) grantMenu(id string, x, y int) {
 				a.openMenu(x, y, about)
 				return
 			}
+			if len(g.Minutes) > 0 {
+				// A timed one (an agent asking to use a real device): how long.
+				items := append(about, menuItem{sep: true})
+				for i, m := range g.Minutes {
+					m, hint := m, ""
+					if i == 0 {
+						hint = "⌃B y"
+					}
+					items = append(items, menuItem{label: "Allow for " + minutesText(m), hint: hint,
+						run: func() { a.respondGrantFor(g, pb.RespondGrant_DECISION_ALLOW_ONCE, m) }})
+				}
+				a.openMenu(x, y, append(items, menuItem{sep: true},
+					menuItem{label: "Deny", hint: "⌃B N", danger: true, run: func() { a.respondGrant(g, pb.RespondGrant_DECISION_DENY) }}))
+				return
+			}
 			a.openMenu(x, y, append(append(about, menuItem{sep: true}), []menuItem{
 				{label: "Allow Once", hint: "⌃B y", run: func() { a.respondGrant(g, pb.RespondGrant_DECISION_ALLOW_ONCE) }},
 				{label: "Always Allow in This Group", hint: "⌃B Y", run: func() { a.respondGrant(g, pb.RespondGrant_DECISION_ALLOW_GROUP) }},
@@ -793,8 +808,12 @@ func (a *App) paletteItems() []paletteItem {
 			act("break-out", "Move Pane to New Tab", "", "pane tab break out", func() { a.breakOut(f) })
 		}
 		if p := a.panes[f]; p != nil && p.Kind == pb.PaneKind_PANE_KIND_SIMULATOR {
+			words := "simulator button orientation landscape portrait"
+			if p.DevicePhysical {
+				words = "device iphone ipad agent button"
+			}
 			for _, it := range a.simItems(f) {
-				act("sim:"+it.label, it.label, "", "simulator button orientation landscape portrait", it.run)
+				act("sim:"+it.label, it.label, "", words, it.run)
 			}
 		}
 	}

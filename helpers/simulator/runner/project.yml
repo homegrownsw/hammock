@@ -12,6 +12,9 @@ settings:
   base:
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGNING_REQUIRED: NO
+    # A real device's build takes one of the signing team's own
+    # (prepare-device.sh).
+    HMK_BUNDLE_PREFIX: com.homegrownsw.hammock
 targets:
   HammockSimRunnerHost:
     type: application
@@ -19,9 +22,27 @@ targets:
     sources: [App]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.homegrownsw.hammock.simrunner.host
+        PRODUCT_BUNDLE_IDENTIFIER: $(HMK_BUNDLE_PREFIX).simrunner.host
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # On a real device this is Hammock Helper, the one app people see,
+        # and also the test runner's host in place of Apple's XCTRunner
+        # (App/main.m; prepare-device.sh puts the test bundle in it). XCTest
+        # is loaded from the device's developer disk image, as XCTRunner's
+        # run paths find it.
+        INFOPLIST_KEY_CFBundleDisplayName: Hammock Helper
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks /System/Developer/Library/Frameworks /System/Developer/usr/lib /Developer/Library/Frameworks /Developer/usr/lib"
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        # Scenes, which UIKit requires: SwiftUI's when it's the helper,
+        # main.m's empty window when it runs tests.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
   HammockSimRunner:
     type: bundle.ui-testing
     platform: iOS
@@ -30,6 +51,41 @@ targets:
       - target: HammockSimRunnerHost
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.homegrownsw.hammock.simrunner
+        PRODUCT_BUNDLE_IDENTIFIER: $(HMK_BUNDLE_PREFIX).simrunner
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: HammockSimRunnerHost
+  # Hammock Helper for a real Apple TV (Device panes): the same app and
+  # runner, built for tvOS (prepare-device.sh TEAM OUT "" tvOS). Driven by
+  # XCUIRemote, as an Apple TV has no touch screen.
+  HammockTVHelper:
+    type: application
+    platform: tvOS
+    deploymentTarget: "26.0"
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_NAME: HammockSimRunnerHost
+        PRODUCT_BUNDLE_IDENTIFIER: $(HMK_BUNDLE_PREFIX).simrunner.tvhost
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Hammock Helper
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks /System/Developer/Library/Frameworks /System/Developer/usr/lib /Developer/Library/Frameworks /Developer/usr/lib"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  HammockTVRunner:
+    type: bundle.ui-testing
+    platform: tvOS
+    deploymentTarget: "26.0"
+    sources: [Tests]
+    dependencies:
+      - target: HammockTVHelper
+    settings:
+      base:
+        PRODUCT_NAME: HammockSimRunner
+        PRODUCT_BUNDLE_IDENTIFIER: $(HMK_BUNDLE_PREFIX).simrunner.tv
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: HammockTVHelper

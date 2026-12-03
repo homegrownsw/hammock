@@ -154,6 +154,45 @@ val GrantRequest.titleText: String get() = if (hasDetails) title else headlineTe
 val GrantRequest.agentNote: String? get() = if (headline.isEmpty() || description.isEmpty()) null else description
 val GrantRequest.originText: String? get() = if (person && origin.isNotEmpty()) origin else null
 val GrantRequest.canAllowAlways: Boolean get() = !person
+/** A timed grant (an agent asking to use a real device): one Allow per length in `minutesList`, in place of Once and Always. */
+val GrantRequest.isTimed: Boolean get() = minutesCount > 0
+
+/** A length in minutes, short: "15 min", "1 hour", "4 hours", "1 hr 30 min". */
+fun durationText(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return when {
+        h == 0 -> "$minutes min"
+        m == 0 -> if (h == 1) "1 hour" else "$h hours"
+        else -> "$h hr $m min"
+    }
+}
+
+/** A timed grant's Allow for [minutes]: "Allow for 15 min". */
+fun allowForText(minutes: Int): String = "Allow for ${durationText(minutes)}"
+
+/** A Device pane: a real iPhone or iPad, not a simulator. */
+val Pane.isDevice: Boolean get() = devicePhysical
+
+/** Who's using a Device pane's device and for how long yet ("Claude in Web ▸ api is using this device · 12 min left"); null when nobody is. */
+fun Pane.driverText(nowMs: Long = System.currentTimeMillis()): String? {
+    if (!hasDeviceDriver()) return null
+    val who = deviceDriver.who.ifEmpty { "An agent" }
+    val left = ((deviceDriver.expiresUnixMs - nowMs + 59_999) / 60_000).coerceAtLeast(1).toInt()
+    return "$who is using this device · ${durationText(left)} left"
+}
+
+/**
+ * Why a Device pane's device isn't showing, or what its setup is waiting for, on a phone: setup happens on the
+ * computer, so only a short status, except the passcode the device itself asks for. Null when there's nothing to say.
+ */
+val Pane.deviceStatusText: String? get() = when {
+    deviceNote.isNotEmpty() -> deviceNote
+    !hasDeviceSetup() -> null
+    deviceSetup.step == "automation" -> deviceSetup.detail.ifEmpty { "Enter the passcode on the device to allow UI Automation." }
+    deviceSetup.step.isEmpty() -> null
+    else -> "Setting up on your Mac…"
+}
 
 fun Layout.paneIDs(): List<String> = when (nodeCase) {
     Layout.NodeCase.PANE_ID -> listOf(paneId)

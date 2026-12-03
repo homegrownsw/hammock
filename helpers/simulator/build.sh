@@ -12,7 +12,8 @@ mkdir -p "$app/Contents/MacOS"
 clang -fobjc-arc -O2 -mmacosx-version-min=14.0 -Wall -Wno-objc-method-access \
   "$here/host.m" "$here/../media/encoder.m" -o "$app/Contents/MacOS/$name" \
   -framework AppKit -framework QuartzCore -framework CoreImage -framework IOSurface \
-  -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework Security -framework Accelerate
+  -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework Security -framework Accelerate \
+  -framework AVFoundation -framework CoreMediaIO -framework ImageIO
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -24,6 +25,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSCameraUsageDescription</key><string>Hammock shows the screen of an iPhone or iPad connected by cable in its Device pane, as QuickTime does.</string>
 </dict></plist>
 PLIST
 
@@ -81,5 +83,45 @@ fi
 if [ -f "$cache/$hash.ok" ]; then
   mkdir -p "$app/Contents/Resources"
   cp -R "$cache/products" "$app/Contents/Resources/runner"
+fi
+
+# scrcpy's server (https://github.com/Genymobile/scrcpy, Apache-2.0), for
+# Android devices in Device panes (internal/androiddevice): pushed to the
+# device to stream its screen and take input. A pinned release, checked
+# against its checksum, cached under bin/.scrcpy. Its protocol changes with
+# each release: bump androiddevice.ScrcpyVersion with it.
+scrcpy_version="5.0.1"
+scrcpy_sha256="764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536"
+scrcpy="$root/bin/.scrcpy/scrcpy-server-v$scrcpy_version"
+if [ ! -f "$scrcpy" ] || [ "$(shasum -a 256 "$scrcpy" | cut -d' ' -f1)" != "$scrcpy_sha256" ]; then
+  mkdir -p "$root/bin/.scrcpy"
+  rm -f "$scrcpy"
+  if curl -fsSL --retry 3 -o "$scrcpy.download" \
+    "https://github.com/Genymobile/scrcpy/releases/download/v$scrcpy_version/scrcpy-server-v$scrcpy_version" &&
+    [ "$(shasum -a 256 "$scrcpy.download" | cut -d' ' -f1)" = "$scrcpy_sha256" ]; then
+    mv "$scrcpy.download" "$scrcpy"
+  else
+    rm -f "$scrcpy.download"
+    echo "warning: scrcpy's server didn't download (or didn't match its checksum); Android devices show screenshots, not live" >&2
+  fi
+fi
+if [ -f "$scrcpy" ]; then
+  cp "$scrcpy" "$app/Contents/Resources/"
+fi
+
+# Hammock Helper for real iPhones and iPads (Device panes): its sources and
+# a project made from them, built on the Mac it runs on with its owner's
+# own team (runner/prepare-device.sh, internal/iosdevice/setup.go), as a
+# UI-test runner must be signed for the device it runs on.
+helper="$app/Contents/Resources/device-helper"
+if command -v xcodegen >/dev/null; then
+  mkdir -p "$helper"
+  cp -R "$here/runner/App" "$here/runner/Tests" "$here/runner/project.yml" "$here/runner/prepare-device.sh" "$helper/"
+  if ! xcodegen generate --quiet --spec "$helper/project.yml" --project "$helper" >/dev/null 2>&1; then
+    rm -rf "$helper"
+    echo "warning: Hammock Helper's project didn't generate; Device panes can show iPhones but not control them" >&2
+  fi
+else
+  echo "warning: xcodegen not found; Device panes can show iPhones but not control them (brew install xcodegen)" >&2
 fi
 echo "$app"

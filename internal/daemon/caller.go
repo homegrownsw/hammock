@@ -426,6 +426,9 @@ func ownPaneClaims(cl *caller, msg *pb.ClientMessage) {
 		creator(m.CreateTab.Pane)
 	case *pb.ClientMessage_ReplacePane:
 		creator(m.ReplacePane.Spec)
+	case *pb.ClientMessage_SimulatorCall:
+		// Only a daemon says an agent on another computer asks (agentCheck).
+		m.SimulatorCall.AgentPaneId, m.SimulatorCall.AgentWho = "", ""
 	}
 }
 
@@ -577,6 +580,12 @@ func (c *conn) agentCheck(msg *pb.ClientMessage) (err error) {
 			return l.tabs[id], true
 		}
 		return nil, false
+	}
+
+	// A real device is shown to an agent only once you've allowed it, by
+	// its "use" (devicecalls.go): never by opening its pane itself.
+	if spec := msgSpec(msg); spec != nil && isPhysicalDevice(spec.Simulator) {
+		return errors.New("ask to use a real device with device_use: Hammock opens its pane once the person allows it")
 	}
 
 	switch m := msg.Msg.(type) {
@@ -860,8 +869,24 @@ func (c *conn) agentCheck(msg *pb.ClientMessage) (err error) {
 		}
 		return control(m.BrowserCall.PaneId, "browse")
 	case *pb.ClientMessage_SimulatorCall:
+		// Real devices: the handler asks you for a timed grant
+		// (devicecalls.go), whoever opened the pane.
+		if p := d.panes[m.SimulatorCall.PaneId]; p != nil && isPhysicalDevice(p.snapshotInfo().DeviceUdid) {
+			return nil
+		}
+		// Which agent asks is the daemon's to say: never the agent's own claim.
+		m.SimulatorCall.AgentPaneId, m.SimulatorCall.AgentWho = "", ""
+		// A pane on your other computer: it's told which agent this is,
+		// whatever the pane (its copy here may be out of date). A Device
+		// pane there asks you about it there.
+		if l := d.routes[m.SimulatorCall.PaneId]; l != nil {
+			m.SimulatorCall.AgentPaneId, m.SimulatorCall.AgentWho = self, d.agentWho(self)
+			if lp := l.panes[m.SimulatorCall.PaneId]; lp != nil && lp.DevicePhysical {
+				return nil
+			}
+		}
 		switch m.SimulatorCall.Op {
-		case "devices":
+		case "devices", "device_list", "use":
 			return nil
 		case "screenshot":
 			return read(m.SimulatorCall.PaneId)

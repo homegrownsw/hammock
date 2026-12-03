@@ -56,7 +56,7 @@ struct TabDetailView: View {
                         NewTabMenuItems(model: model, groupID: tab.groupID)
                     } label: { Label("New Tab", systemImage: "plus") }
                         .help(Keys.hint("New Tab", "new_tab", for: "a terminal"))
-                        .task { SimulatorList.shared.refresh(model) }
+                        .task { SimulatorList.shared.refresh(model); DeviceList.shared.refresh(model) }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     if let group = model.group(of: tab), let c = model.computer(of: group) {

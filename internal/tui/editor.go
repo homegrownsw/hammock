@@ -68,9 +68,10 @@ type editorFind struct {
 
 func isEditor(p *pb.Pane) bool { return p != nil && p.Kind == pb.PaneKind_PANE_KIND_EDITOR }
 
-// isLive reports whether a pane is drawn from screenshots (live.go).
+// isLive reports whether a pane is drawn from screenshots (live.go). Not a
+// Device pane's: a real device's picture is the apps' alone.
 func isLive(p *pb.Pane) bool {
-	return p != nil && (p.Kind == pb.PaneKind_PANE_KIND_BROWSER || p.Kind == pb.PaneKind_PANE_KIND_SIMULATOR)
+	return p != nil && (p.Kind == pb.PaneKind_PANE_KIND_BROWSER || p.Kind == pb.PaneKind_PANE_KIND_SIMULATOR && !p.DevicePhysical)
 }
 
 // canDrive reports whether you may change what's in group: your own, or

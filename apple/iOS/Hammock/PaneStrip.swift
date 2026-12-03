@@ -108,7 +108,7 @@ func stripName(_ p: Pane?) -> String {
     if !p.name.isEmpty { return p.name } // named by you or an agent
     switch p.kind {
     case .browser: return p.title.isEmpty ? "Browser" : p.title
-    case .simulator: return p.title.isEmpty ? "Simulator" : p.title
+    case .simulator: return p.title.isEmpty ? (p.devicePhysical ? "Device" : "Simulator") : p.title
     case .editor: return p.editor.name.isEmpty ? p.displayName : p.editor.name
     case .diff: return p.diff.title.isEmpty ? "Diff" : p.diff.title
     case .files: return p.title.isEmpty ? "Files" : p.title

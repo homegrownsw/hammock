@@ -57,9 +57,15 @@ struct SimulatorScreen: View {
     @Environment(\.inPaneStrip) private var inStrip
     @Environment(\.paneChrome) private var chrome
     @Environment(\.paneTabMenu) private var tabMenu
+    @Environment(\.phoneTheme) private var theme
+    /// A real iPhone or iPad (a Device pane), not a simulator.
+    private var physical: Bool { pane?.devicePhysical == true }
+    /// What it's called to people: a Device pane's never a simulator.
+    private var noun: String { physical ? "Device" : "Simulator" }
 
     var body: some View {
         VStack(spacing: 12) {
+            if let driver = pane?.deviceDriver, pane?.hasDeviceDriver == true { driverBar(driver) }
             // Left empty while full screen has the video: the stream's
             // layer can be in only one view, and comes back to a new one.
             if fullScreen { Color.clear } else { surface.pinNotes(model: model, paneID: paneID) }
@@ -70,8 +76,8 @@ struct SimulatorScreen: View {
             }
         }
         .padding(.horizontal)
-        .preference(key: PaneLoading.self, value: !playing && image == nil && !failed)
-        .background { if chrome { Color.clear.navigationTitle(pane?.title ?? "Simulator") } }
+        .preference(key: PaneLoading.self, value: !playing && image == nil && !failed && pane?.deviceStatus == nil)
+        .background { if chrome { Color.clear.navigationTitle(pane.map { $0.title.isEmpty ? noun : $0.title } ?? noun) } }
         // The system's bar, not one of our own: at the bottom of an iPhone,
         // down the side of iPhone Duo (where it leaves the device its
         // height, and keeps out of the fold).
@@ -87,10 +93,19 @@ struct SimulatorScreen: View {
                     Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { enterFullScreen() }
                     PinNotesButton(paneID: paneID)
                     screenshotButton
-                    // The tab's … menu, after these (PaneScreen leaves it to us).
-                    if let tabMenu {
-                        Menu { tabMenu } label: { Image(systemName: "ellipsis.circle") }
-                            .accessibilityLabel("Tab Actions")
+                    // The tab's … menu, after these (PaneScreen leaves it to us),
+                    // with a Device pane's own first.
+                    if tabMenu != nil || physical {
+                        Menu {
+                            if physical {
+                                Toggle("Agents Can Ask to Use This Device", systemImage: "sparkles", isOn: Binding(
+                                    get: { pane?.deviceAgents == true },
+                                    set: { on in Task { _ = await model.simulatorCall(paneID, "agents", ["on": on]) } }))
+                                if tabMenu != nil { Divider() }
+                            }
+                            tabMenu
+                        } label: { Image(systemName: "ellipsis.circle") }
+                            .accessibilityLabel(tabMenu != nil ? "Tab Actions" : "Device Actions")
                     }
                 }
             }
@@ -153,9 +168,16 @@ struct SimulatorScreen: View {
                         .takesOwnDrags()
                         .gesture(magnify(fit).simultaneously(with: drag(fit)), isEnabled: canDrive && !isTV)
                         .gesture(remote(fit), isEnabled: canDrive && isTV)
+                } else if let status = pane?.deviceStatus {
+                    ContentUnavailableView {
+                        Label(status.text, systemImage: status.waiting ? "hourglass" : "iphone.slash")
+                    } description: {
+                        if status.waiting { ProgressView() }
+                    }
                 } else if failed {
-                    ContentUnavailableView("Can't See This Simulator", systemImage: "iphone.slash",
-                                           description: Text("Its Mac isn't answering, or it's still booting."))
+                    ContentUnavailableView("Can't See This \(noun)", systemImage: "iphone.slash",
+                                           description: Text(physical ? "Its Mac isn't answering, or the device isn't connected."
+                                                                      : "Its Mac isn't answering, or it's still booting."))
                 } else {
                     ProgressView()
                 }
@@ -166,8 +188,22 @@ struct SimulatorScreen: View {
                                           width: fit.width, height: fit.height))
                 }
                 // An emulator that isn't showing (starting, stopped, or in Android
-                // Studio on the Mac): its old picture, dimmed, under why.
-                if model.isAndroid(paneID), pane?.deviceBooted == false || pane?.deviceElsewhere == true, stream != nil || image != nil {
+                // Studio on the Mac), or a real device (unplugged, setting up): its
+                // old picture, dimmed, under why.
+                if let status = pane?.deviceStatus, stream != nil || image != nil {
+                    RoundedRectangle(cornerRadius: corner(fit), style: .continuous)
+                        .fill(Color.black.opacity(0.6))
+                        .frame(width: fit.width, height: fit.height)
+                        .allowsHitTesting(false)
+                    VStack(spacing: 8) {
+                        if status.waiting { ProgressView() }
+                        Text(status.text).font(.headline).multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 14)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.horizontal, 24)
+                    .allowsHitTesting(false)
+                } else if model.isAndroid(paneID), pane?.deviceBooted == false || pane?.deviceElsewhere == true, stream != nil || image != nil {
                     RoundedRectangle(cornerRadius: corner(fit), style: .continuous)
                         .fill(Color.black.opacity(0.6))
                         .frame(width: fit.width, height: fit.height)
@@ -199,7 +235,7 @@ struct SimulatorScreen: View {
                 .sheet(item: Binding(get: { s.fullScreen == inCover ? s.shot : nil }, set: { s.shot = $0 })) {
                     ActivitySheet(items: [$0.image]).ignoresSafeArea()
                 }
-                .alert("Type on the Simulator", isPresented: Binding(get: { s.typing && s.fullScreen == inCover }, set: { s.typing = $0 })) {
+                .alert("Type on the \(s.noun)", isPresented: Binding(get: { s.typing && s.fullScreen == inCover }, set: { s.typing = $0 })) {
                     TextField("Text", text: s.$text)
                     Button("Send") {
                         let t = s.text
@@ -288,10 +324,15 @@ struct SimulatorScreen: View {
         Button("Lock", systemImage: "lock") { button("lock") }
         Button("Rotate Left", systemImage: "rotate.left") { model.rotateSimulator(paneID, "left") }
         Button("Rotate Right", systemImage: "rotate.right") { model.rotateSimulator(paneID, "right") }
-        // Tap to type; hold for the software keyboard and the clipboard.
-        typeButton(more: {
-            Button("Toggle Software Keyboard", systemImage: "keyboard.chevron.compact.down") { model.pressSimulatorButton(paneID, "keyboard") }
-        }, hasMore: true)
+        // Tap to type; hold for the software keyboard (a simulator's: a real
+        // device's shows when a field wants it) and the clipboard.
+        if physical {
+            typeButton()
+        } else {
+            typeButton(more: {
+                Button("Toggle Software Keyboard", systemImage: "keyboard.chevron.compact.down") { model.pressSimulatorButton(paneID, "keyboard") }
+            }, hasMore: true)
+        }
         if pane?.deviceFoldable == true {
             // Tap to open or close; hold for half open.
             let open = (pane?.deviceHinge ?? 0) > 120
@@ -526,6 +567,26 @@ struct SimulatorScreen: View {
                                                                      "scale": g.magnification, "ms": min(max(ms, 250), 800)])
                 }
             }
+    }
+
+    /// While an agent uses a real device: who, how long it has left, and
+    /// End, which stops it (it asks again if it wants it back).
+    private func driverBar(_ driver: Hammock_V1_DeviceDriver) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles").foregroundStyle(theme.accent)
+                Text("\(driver.who) is using this device · \(driver.timeLeft(now: ctx.date))")
+                    .lineLimit(1).truncationMode(.middle)
+                    .monospacedDigit()
+                Spacer(minLength: 4)
+                Button("End") { Task { _ = await model.simulatorCall(paneID, "end_grant") } }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .accessibilityHint("Stops the agent using this device")
+            }
+            .font(.footnote)
+            .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 4)
+            .background(theme.accent.opacity(0.12), in: Capsule())
+        }
     }
 
     private func button(_ name: String) {

@@ -789,6 +789,42 @@ public nonisolated struct Hammock_V1_Pane: @unchecked Sendable {
     set {_uniqueStorage()._deviceElsewhere = newValue}
   }
 
+  /// A Device pane: a real iPhone or iPad (device_udid "ios:UDID"), not a
+  /// simulator. People call it a device, never a simulator. Its picture and
+  /// input are a simulator pane's; agents reach it only with a timed grant
+  /// (device_driver), and only when device_agents is on.
+  public var devicePhysical: Bool {
+    get {_storage._devicePhysical}
+    set {_uniqueStorage()._devicePhysical = newValue}
+  }
+
+  /// The agent using it now, and until when; unset when none is.
+  public var deviceDriver: Hammock_V1_DeviceDriver {
+    get {_storage._deviceDriver ?? Hammock_V1_DeviceDriver()}
+    set {_uniqueStorage()._deviceDriver = newValue}
+  }
+  /// Returns true if `deviceDriver` has been explicitly set.
+  public var hasDeviceDriver: Bool {_storage._deviceDriver != nil}
+  /// Clears the value of `deviceDriver`. Subsequent reads from it will return its default value.
+  public mutating func clearDeviceDriver() {_uniqueStorage()._deviceDriver = nil}
+
+  /// Setting it up (Hammock Helper, which touches and types on it); unset
+  /// once it's ready, or while there's nothing to set up yet.
+  public var deviceSetup: Hammock_V1_DeviceSetup {
+    get {_storage._deviceSetup ?? Hammock_V1_DeviceSetup()}
+    set {_uniqueStorage()._deviceSetup = newValue}
+  }
+  /// Returns true if `deviceSetup` has been explicitly set.
+  public var hasDeviceSetup: Bool {_storage._deviceSetup != nil}
+  /// Clears the value of `deviceSetup`. Subsequent reads from it will return its default value.
+  public mutating func clearDeviceSetup() {_uniqueStorage()._deviceSetup = nil}
+
+  /// "Agents can ask to use this device": off, they can't see it at all.
+  public var deviceAgents: Bool {
+    get {_storage._deviceAgents}
+    set {_uniqueStorage()._deviceAgents = newValue}
+  }
+
   /// Terminal panes: what's running besides the shell (process names), for
   /// warnings before closing it.
   public var processes: [String] {
@@ -3954,6 +3990,12 @@ public nonisolated struct Hammock_V1_GrantRequest: Sendable {
 
   public var details: [Hammock_V1_GrantDetail] = []
 
+  /// A timed grant (an agent asking to use a real device): the lengths you
+  /// can allow it for, in minutes, shortest first. Show one Allow per choice
+  /// ("15 min", "1 hour") in place of Allow Once and Always, answered with
+  /// ALLOW_ONCE and RespondGrant.minutes.
+  public var minutes: [Int32] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4006,6 +4048,11 @@ public nonisolated struct Hammock_V1_RespondGrant: Sendable {
   public var id: String = String()
 
   public var decision: Hammock_V1_RespondGrant.Decision = .unspecified
+
+  /// A timed grant's length (one of its request's minutes). 0 with
+  /// ALLOW_ONCE or ALLOW_GROUP (a client that doesn't know timed grants):
+  /// the shortest.
+  public var minutes: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -7172,6 +7219,18 @@ public nonisolated struct Hammock_V1_SimulatorCall: Sendable {
 
   public var argsJson: String = String()
 
+  /// Set by your other computer's daemon when one of its agents makes the
+  /// call, on a Device pane here: the agent's pane there and who it is, so
+  /// this computer asks you, naming it. Ignored from anyone else.
+  public var agentPaneID: String = String()
+
+  public var agentWho: String = String()
+
+  /// Set by every daemon that forwards a call to another computer, which
+  /// then knows agent_pane_id is set for every agent's call. A Device pane
+  /// refuses a linked computer's calls without it (an older Hammock there).
+  public var deviceGated: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -8407,6 +8466,63 @@ public nonisolated struct Hammock_V1_FileList: Sendable {
 
   /// the folder has more files than were looked at
   public var truncated: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// The agent driving a Device pane's device, which you allowed for a while.
+/// End it with the pane's "end_grant" op (SimulatorCall).
+public nonisolated struct Hammock_V1_DeviceDriver: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var agentPaneID: String = String()
+
+  /// "Claude in Web ▸ api" (another computer's: "… on Studio")
+  public var who: String = String()
+
+  public var expiresUnixMs: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// A Device pane's setup: what Hammock Helper (which touches and types on the
+/// device) is waiting for. Act on it with the pane's ops: "setup_team" {team},
+/// "setup_retry".
+public nonisolated struct Hammock_V1_DeviceSetup: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// "team": choose the Apple developer team to sign it with (teams; none:
+  /// sign in to Xcode with an Apple Account first); "building": Xcode is
+  /// building it; "starting": it's starting on the device; "automation":
+  /// enter the passcode on the device to allow UI Automation; "error":
+  /// detail says what went wrong ("setup_retry" tries again).
+  public var step: String = String()
+
+  public var teams: [Hammock_V1_DeviceTeam] = []
+
+  public var detail: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hammock_V1_DeviceTeam: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var id: String = String()
+
+  public var name: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -14846,7 +14962,7 @@ nonisolated extension Hammock_V1_Split.Direction: SwiftProtobuf._ProtoNameProvid
 
 nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Pane"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}tab_id\0\u{1}kind\0\u{1}title\0\u{1}cwd\0\u{1}command\0\u{1}cols\0\u{1}rows\0\u{1}exited\0\u{3}exit_status\0\u{1}agent\0\u{3}created_by_pane_id\0\u{1}url\0\u{1}loading\0\u{3}can_go_back\0\u{3}can_go_forward\0\u{3}favicon_url\0\u{3}device_udid\0\u{3}device_booted\0\u{1}processes\0\u{3}device_chrome\0\u{3}device_mask\0\u{1}log\0\u{3}device_foldable\0\u{3}device_hinge\0\u{3}schedule_id\0\u{3}schedule_run_id\0\u{3}shown_for_pane_id\0\u{1}program\0\u{1}editor\0\u{3}start_error\0\u{1}diff\0\u{1}interrupted\0\u{3}agent_held\0\u{1}asleep\0\u{3}device_platform\0\u{3}device_note\0\u{3}device_elsewhere\0\u{3}device_scale\0\u{3}last_output_unix_ms\0\u{1}files\0\u{2}\u{13}pins\0\u{3}web_processes\0\u{1}name\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}tab_id\0\u{1}kind\0\u{1}title\0\u{1}cwd\0\u{1}command\0\u{1}cols\0\u{1}rows\0\u{1}exited\0\u{3}exit_status\0\u{1}agent\0\u{3}created_by_pane_id\0\u{1}url\0\u{1}loading\0\u{3}can_go_back\0\u{3}can_go_forward\0\u{3}favicon_url\0\u{3}device_udid\0\u{3}device_booted\0\u{1}processes\0\u{3}device_chrome\0\u{3}device_mask\0\u{1}log\0\u{3}device_foldable\0\u{3}device_hinge\0\u{3}schedule_id\0\u{3}schedule_run_id\0\u{3}shown_for_pane_id\0\u{1}program\0\u{1}editor\0\u{3}start_error\0\u{1}diff\0\u{1}interrupted\0\u{3}agent_held\0\u{1}asleep\0\u{3}device_platform\0\u{3}device_note\0\u{3}device_elsewhere\0\u{3}device_scale\0\u{3}last_output_unix_ms\0\u{1}files\0\u{4}\u{3}device_physical\0\u{3}device_driver\0\u{3}device_setup\0\u{3}device_agents\0\u{2}\u{d}pins\0\u{3}web_processes\0\u{1}name\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -14876,6 +14992,10 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
     var _deviceScale: Double = 0
     var _deviceNote: String = String()
     var _deviceElsewhere: Bool = false
+    var _devicePhysical: Bool = false
+    var _deviceDriver: Hammock_V1_DeviceDriver? = nil
+    var _deviceSetup: Hammock_V1_DeviceSetup? = nil
+    var _deviceAgents: Bool = false
     var _processes: [String] = []
     var _program: [String] = []
     var _log: Hammock_V1_LogSource? = nil
@@ -14930,6 +15050,10 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
       _deviceScale = source._deviceScale
       _deviceNote = source._deviceNote
       _deviceElsewhere = source._deviceElsewhere
+      _devicePhysical = source._devicePhysical
+      _deviceDriver = source._deviceDriver
+      _deviceSetup = source._deviceSetup
+      _deviceAgents = source._deviceAgents
       _processes = source._processes
       _program = source._program
       _log = source._log
@@ -15006,6 +15130,10 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
         case 39: try { try decoder.decodeSingularDoubleField(value: &_storage._deviceScale) }()
         case 40: try { try decoder.decodeSingularInt64Field(value: &_storage._lastOutputUnixMs) }()
         case 41: try { try decoder.decodeSingularMessageField(value: &_storage._files) }()
+        case 44: try { try decoder.decodeSingularBoolField(value: &_storage._devicePhysical) }()
+        case 45: try { try decoder.decodeSingularMessageField(value: &_storage._deviceDriver) }()
+        case 46: try { try decoder.decodeSingularMessageField(value: &_storage._deviceSetup) }()
+        case 47: try { try decoder.decodeSingularBoolField(value: &_storage._deviceAgents) }()
         case 60: try { try decoder.decodeSingularMessageField(value: &_storage._pins) }()
         case 61: try { try decoder.decodeRepeatedInt32Field(value: &_storage._webProcesses) }()
         case 62: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
@@ -15144,6 +15272,18 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
       try { if let v = _storage._files {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 41)
       } }()
+      if _storage._devicePhysical != false {
+        try visitor.visitSingularBoolField(value: _storage._devicePhysical, fieldNumber: 44)
+      }
+      try { if let v = _storage._deviceDriver {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 45)
+      } }()
+      try { if let v = _storage._deviceSetup {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 46)
+      } }()
+      if _storage._deviceAgents != false {
+        try visitor.visitSingularBoolField(value: _storage._deviceAgents, fieldNumber: 47)
+      }
       try { if let v = _storage._pins {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 60)
       } }()
@@ -15189,6 +15329,10 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
         if _storage._deviceScale != rhs_storage._deviceScale {return false}
         if _storage._deviceNote != rhs_storage._deviceNote {return false}
         if _storage._deviceElsewhere != rhs_storage._deviceElsewhere {return false}
+        if _storage._devicePhysical != rhs_storage._devicePhysical {return false}
+        if _storage._deviceDriver != rhs_storage._deviceDriver {return false}
+        if _storage._deviceSetup != rhs_storage._deviceSetup {return false}
+        if _storage._deviceAgents != rhs_storage._deviceAgents {return false}
         if _storage._processes != rhs_storage._processes {return false}
         if _storage._program != rhs_storage._program {return false}
         if _storage._log != rhs_storage._log {return false}
@@ -20008,7 +20152,7 @@ nonisolated extension Hammock_V1_SetColors: SwiftProtobuf.Message, SwiftProtobuf
 
 nonisolated extension Hammock_V1_GrantRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GrantRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}requester_pane_id\0\u{3}target_pane_id\0\u{1}action\0\u{1}description\0\u{3}created_unix_ms\0\u{1}headline\0\u{1}person\0\u{1}origin\0\u{1}title\0\u{1}details\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}requester_pane_id\0\u{3}target_pane_id\0\u{1}action\0\u{1}description\0\u{3}created_unix_ms\0\u{1}headline\0\u{1}person\0\u{1}origin\0\u{1}title\0\u{1}details\0\u{1}minutes\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -20027,6 +20171,7 @@ nonisolated extension Hammock_V1_GrantRequest: SwiftProtobuf.Message, SwiftProto
       case 9: try { try decoder.decodeSingularStringField(value: &self.origin) }()
       case 10: try { try decoder.decodeSingularStringField(value: &self.title) }()
       case 11: try { try decoder.decodeRepeatedMessageField(value: &self.details) }()
+      case 12: try { try decoder.decodeRepeatedInt32Field(value: &self.minutes) }()
       default: break
       }
     }
@@ -20066,6 +20211,9 @@ nonisolated extension Hammock_V1_GrantRequest: SwiftProtobuf.Message, SwiftProto
     if !self.details.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.details, fieldNumber: 11)
     }
+    if !self.minutes.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.minutes, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -20081,6 +20229,7 @@ nonisolated extension Hammock_V1_GrantRequest: SwiftProtobuf.Message, SwiftProto
     if lhs.origin != rhs.origin {return false}
     if lhs.title != rhs.title {return false}
     if lhs.details != rhs.details {return false}
+    if lhs.minutes != rhs.minutes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -20173,7 +20322,7 @@ nonisolated extension Hammock_V1_RequestGrant: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Hammock_V1_RespondGrant: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RespondGrant"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}decision\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}decision\0\u{1}minutes\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -20183,6 +20332,7 @@ nonisolated extension Hammock_V1_RespondGrant: SwiftProtobuf.Message, SwiftProto
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
       case 2: try { try decoder.decodeSingularEnumField(value: &self.decision) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.minutes) }()
       default: break
       }
     }
@@ -20195,12 +20345,16 @@ nonisolated extension Hammock_V1_RespondGrant: SwiftProtobuf.Message, SwiftProto
     if self.decision != .unspecified {
       try visitor.visitSingularEnumField(value: self.decision, fieldNumber: 2)
     }
+    if self.minutes != 0 {
+      try visitor.visitSingularInt32Field(value: self.minutes, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hammock_V1_RespondGrant, rhs: Hammock_V1_RespondGrant) -> Bool {
     if lhs.id != rhs.id {return false}
     if lhs.decision != rhs.decision {return false}
+    if lhs.minutes != rhs.minutes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -25529,7 +25683,7 @@ nonisolated extension Hammock_V1_OpenWindow.Kind: SwiftProtobuf._ProtoNameProvid
 
 nonisolated extension Hammock_V1_SimulatorCall: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SimulatorCall"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}op\0\u{3}args_json\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}op\0\u{3}args_json\0\u{3}agent_pane_id\0\u{3}agent_who\0\u{3}device_gated\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -25540,6 +25694,9 @@ nonisolated extension Hammock_V1_SimulatorCall: SwiftProtobuf.Message, SwiftProt
       case 1: try { try decoder.decodeSingularStringField(value: &self.paneID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.op) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.argsJson) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.agentPaneID) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.agentWho) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.deviceGated) }()
       default: break
       }
     }
@@ -25555,6 +25712,15 @@ nonisolated extension Hammock_V1_SimulatorCall: SwiftProtobuf.Message, SwiftProt
     if !self.argsJson.isEmpty {
       try visitor.visitSingularStringField(value: self.argsJson, fieldNumber: 3)
     }
+    if !self.agentPaneID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentPaneID, fieldNumber: 4)
+    }
+    if !self.agentWho.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentWho, fieldNumber: 5)
+    }
+    if self.deviceGated != false {
+      try visitor.visitSingularBoolField(value: self.deviceGated, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -25562,6 +25728,9 @@ nonisolated extension Hammock_V1_SimulatorCall: SwiftProtobuf.Message, SwiftProt
     if lhs.paneID != rhs.paneID {return false}
     if lhs.op != rhs.op {return false}
     if lhs.argsJson != rhs.argsJson {return false}
+    if lhs.agentPaneID != rhs.agentPaneID {return false}
+    if lhs.agentWho != rhs.agentWho {return false}
+    if lhs.deviceGated != rhs.deviceGated {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -27717,6 +27886,121 @@ nonisolated extension Hammock_V1_FileList: SwiftProtobuf.Message, SwiftProtobuf.
     if lhs.folder != rhs.folder {return false}
     if lhs.paths != rhs.paths {return false}
     if lhs.truncated != rhs.truncated {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_DeviceDriver: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeviceDriver"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_pane_id\0\u{1}who\0\u{3}expires_unix_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.agentPaneID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.who) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.expiresUnixMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.agentPaneID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentPaneID, fieldNumber: 1)
+    }
+    if !self.who.isEmpty {
+      try visitor.visitSingularStringField(value: self.who, fieldNumber: 2)
+    }
+    if self.expiresUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.expiresUnixMs, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_DeviceDriver, rhs: Hammock_V1_DeviceDriver) -> Bool {
+    if lhs.agentPaneID != rhs.agentPaneID {return false}
+    if lhs.who != rhs.who {return false}
+    if lhs.expiresUnixMs != rhs.expiresUnixMs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_DeviceSetup: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeviceSetup"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}step\0\u{1}teams\0\u{1}detail\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.step) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.teams) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.step.isEmpty {
+      try visitor.visitSingularStringField(value: self.step, fieldNumber: 1)
+    }
+    if !self.teams.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.teams, fieldNumber: 2)
+    }
+    if !self.detail.isEmpty {
+      try visitor.visitSingularStringField(value: self.detail, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_DeviceSetup, rhs: Hammock_V1_DeviceSetup) -> Bool {
+    if lhs.step != rhs.step {return false}
+    if lhs.teams != rhs.teams {return false}
+    if lhs.detail != rhs.detail {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_DeviceTeam: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeviceTeam"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_DeviceTeam, rhs: Hammock_V1_DeviceTeam) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs.name != rhs.name {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

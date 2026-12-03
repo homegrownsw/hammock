@@ -121,6 +121,11 @@ extension AppConfig {
         #   simulator-shutdown = true              (simulators (and Android emulators) Hammock booted shut down a minute after their last pane closes, once nothing else (Simulator.app, xcodebuild) uses them)
         #   android-sdk = ~/Library/Android/sdk    (the Android SDK, for Android emulators in simulator panes; unset: $ANDROID_HOME, else where Android Studio puts it)
         #
+        # Device panes
+        #   device-agents = UDID or adb:SERIAL     (a device agents can ask to use (its pane's Agents Can Ask to Use This Device); agents can't see the others)
+        #   device-grant-times = 15m, 1h, 4h       (how long you can let an agent use a device, the choices when it asks)
+        #   device-team = TEAM_ID                  (the Apple developer team Hammock Helper is signed with, to touch and type on iPhones and iPads; unset: the pane asks)
+        #
         # Tools
         #   agent-presence = true                  (show agents acting in browser and simulator panes: a cursor, a glow and a badge)
         #   browser-enabled = true                 (false: Hammock doesn't offer browser panes, in its menus or to agents)

@@ -222,6 +222,12 @@ struct CommandPalette: View {
         }
         action("toggle-sidebar", UserDefaults.standard.bool(forKey: SidebarHiding.key) ? "Show Sidebar" : "Hide Sidebar", "sidebar.left", .gray, "hide show toggle peek", keys: Keys.toggleSidebar) { SidebarHiding.toggle() }
         action("editor-wrap", Prefs.shared.bool(.editorWrap) ? "Stop Wrapping Lines in Editors" : "Wrap Lines in Editors", "text.word.spacing", .indigo, "text word soft wrap long lines editor", keys: Keys.editorWrap) { Prefs.shared.toggle(.editorWrap) }
+        // Real devices an agent is using now (DevicesInUse): show one, or end its use.
+        for p in DevicesInUse.panes(model) {
+            let name = DevicesInUse.name(p)
+            action("device-show:" + p.id, "Show \(name)", "iphone", .orange, "device in use agent iphone ipad android \(p.deviceDriver.who)") { DevicesInUse.show(model, p.id) }
+            action("device-end:" + p.id, "End \(p.deviceDriver.who)’s Use of \(name)", "iphone.slash", .orange, "device stop agent grant iphone ipad android") { DeviceAccess.end(model, p.id) }
+        }
         let defaultAgent = AgentLauncher.shared.defaultAgent(model)
         if let defaultAgent {
             action("new-default-agent-tab", AppModel.defaultAgentTitle(defaultAgent), "sparkles", .orange, "start agent session launch default quick \(defaultAgent)", keys: Keys.newDefaultAgentTab) {

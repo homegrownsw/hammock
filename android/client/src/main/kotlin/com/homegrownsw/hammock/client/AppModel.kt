@@ -723,9 +723,10 @@ class AppModel private constructor(
 
     // MARK: Actions
 
-    fun respond(grant: GrantRequest, decision: Hammock.RespondGrant.Decision) = scope.launch {
+    /** [minutes]: a timed grant's length (one of its request's); 0 for any other. */
+    fun respond(grant: GrantRequest, decision: Hammock.RespondGrant.Decision, minutes: Int = 0) = scope.launch {
         _workspace.value = _workspace.value.let { it.copy(grants = it.grants.filter { g -> g.id != grant.id }) }
-        request { setRespondGrant(Hammock.RespondGrant.newBuilder().setId(grant.id).setDecision(decision).build()) }
+        request { setRespondGrant(Hammock.RespondGrant.newBuilder().setId(grant.id).setDecision(decision).setMinutes(minutes).build()) }
     }
 
     fun clearAttention(id: String) = send { setClearAttention(Hammock.ClearAttention.newBuilder().setId(id).build()) }

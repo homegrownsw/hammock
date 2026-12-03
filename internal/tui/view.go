@@ -1195,6 +1195,17 @@ func (a *App) drawSimulatorPlaceholder(p *pb.Pane, r rect) {
 		str = truncate(str, r.w-4)
 		s.Text(r.x+(r.w-textWidth(str))/2, y, r.w-4, str, c)
 	}
+	if p.DevicePhysical {
+		// A real iPhone or iPad: its name, its state, and whose hands it's in.
+		line(cy, "▯ "+p.Title, Cell{FG: th.fg, HasFG: true, Bold: true})
+		line(cy+1, deviceState(p), Cell{FG: th.dim, HasFG: true})
+		if d := deviceDriverText(p.DeviceDriver, time.Now()); d != "" {
+			line(cy+2, d, Cell{FG: th.orange, HasFG: true})
+			cy++
+		}
+		line(cy+2, "Devices show in the Hammock app.", Cell{FG: th.faint, HasFG: true})
+		return
+	}
 	state := "Booting…"
 	if p.DeviceBooted {
 		state = "Running"

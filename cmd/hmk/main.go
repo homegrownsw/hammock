@@ -125,6 +125,7 @@ Usage:
   hmk sim [DEVICE] [--group G] [--split PANE]  open a simulator, or an Android emulator (avd:NAME), in a tab (or split)
   hmk sim list | shot PANE [FILE] [--pixels] [--clipboard] | tap PANE X Y | type PANE TEXT | button PANE NAME | shutdown PANE
   hmk sim remote PANE BUTTON [--repeat N] [--hold MS] | remote PANE swipe DIRECTION   an Apple TV's remote
+  hmk device [list] | open DEVICE | shot DEVICE | tap DEVICE X Y | type DEVICE TEXT | agents DEVICE on|off | end DEVICE   your iPhones and iPads (hmk device help)
   hmk log file PATH | macos | sim [DEVICE] | logcat | -- CMD...  [--group G | --split PANE]
                                             open a log pane (macos, sim: [--process P] [--predicate P]
                                             [--level info|debug]; logcat: [--serial S])
@@ -484,6 +485,9 @@ func runCommand(args []string) error {
 	wait := 15 * time.Second
 	if len(args) > 1 && (args[0] == "sim" || args[0] == "simulator") && (args[1] == "rotate" || args[1] == "pinch" || args[1] == "fold") {
 		wait = 4 * time.Minute // the first one starts the device's XCTest runner
+	}
+	if len(args) > 1 && args[0] == "device" && args[1] != "list" {
+		wait = 4 * time.Minute // setting up Hammock Helper, installing an app
 	}
 	if len(args) > 1 && (args[0] == "sim" || args[0] == "simulator") && args[1] == "remote" {
 		wait = 45 * time.Second // repeated or held presses (the daemon caps them at 30 s)
@@ -894,6 +898,9 @@ func runCommand(args []string) error {
 
 	case "sim", "simulator":
 		return runSim(w, call, args)
+
+	case "device":
+		return runDevice(w, call, args)
 
 	case "log":
 		return runLog(w, call, args)

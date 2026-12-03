@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -84,6 +85,9 @@ import com.homegrownsw.hammock.client.agentStatusLabel
 import com.homegrownsw.hammock.client.limitResumeLabel
 import com.homegrownsw.hammock.client.agentNote
 import com.homegrownsw.hammock.client.canAllowAlways
+import com.homegrownsw.hammock.client.allowForText
+import com.homegrownsw.hammock.client.durationText
+import com.homegrownsw.hammock.client.isTimed
 import com.homegrownsw.hammock.client.canAddTabs
 import com.homegrownsw.hammock.client.canDrive
 import com.homegrownsw.hammock.client.displayName
@@ -557,6 +561,17 @@ fun GrantCard(model: AppModel, grant: Hammock.GrantRequest, open: (() -> Unit)? 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(colors = tintedButtonColors(), enabled = !linkDown(), onClick = { view.hapticReject(); model.respond(grant, Hammock.RespondGrant.Decision.DECISION_DENY) }) { Text("Deny") }
                     Spacer(Modifier.weight(1f))
+                    if (grant.isTimed) {
+                        // A real device: allowed for a while, one button per length (the shortest first, and filled).
+                        val tight = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        grant.minutesList.forEachIndexed { i, m ->
+                            val allow = { view.hapticConfirm(); model.respond(grant, Hammock.RespondGrant.Decision.DECISION_ALLOW_ONCE, m) }
+                            val label = Modifier.semantics { contentDescription = allowForText(m) }
+                            if (i == 0) Button(enabled = !linkDown(), contentPadding = tight, modifier = label, onClick = { allow() }) { Text(durationText(m)) }
+                            else FilledTonalButton(colors = tintedButtonColors(), enabled = !linkDown(), contentPadding = tight, modifier = label, onClick = { allow() }) { Text(durationText(m)) }
+                        }
+                        return@Row
+                    }
                     if (grant.canAllowAlways) FilledTonalButton(colors = tintedButtonColors(), enabled = !linkDown(), onClick = { view.hapticConfirm(); model.respond(grant, Hammock.RespondGrant.Decision.DECISION_ALLOW_GROUP) }) { Text("Always") }
                     Button(enabled = !linkDown(), onClick = { view.hapticConfirm(); model.respond(grant, Hammock.RespondGrant.Decision.DECISION_ALLOW_ONCE) }) { Text("Allow") }
                 }

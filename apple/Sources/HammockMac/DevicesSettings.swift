@@ -156,6 +156,7 @@ struct DevicesSettings: View {
                     }
                 }
             }
+            DeviceAgentsSection(model: model)
             ScreenSharingSection(model: model)
             RecentActivity(model: model)
         }

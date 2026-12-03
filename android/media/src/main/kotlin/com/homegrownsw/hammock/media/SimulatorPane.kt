@@ -56,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,6 +78,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -87,6 +90,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.homegrownsw.hammock.client.AppCover
 import com.homegrownsw.hammock.client.AppModel
+import com.homegrownsw.hammock.client.deviceStatusText
+import com.homegrownsw.hammock.client.driverText
+import com.homegrownsw.hammock.client.isDevice
 import hammock.v1.Hammock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -101,7 +107,8 @@ import kotlin.math.max
 private val lastShots = HashMap<String, Pair<ImageBitmap, Size>>()
 
 /**
- * A simulator pane: an iOS simulator, Android emulator or TV as live video,
+ * A simulator pane: an iOS simulator, Android emulator or TV, or a real
+ * iPhone or iPad (a Device pane: [isDevice]), as live video,
  * with screenshots a few times a second until the video plays (or while it's
  * down). A short touch taps, a longer one swipes at the speed you moved, two
  * fingers pinch; a TV's picture is its remote's touch surface instead. Its
@@ -176,6 +183,8 @@ fun SimulatorPane(
     }
 
     Column(modifier.fillMaxSize()) {
+        // A real device an agent's using for a while: who, how long yet, and End.
+        if (pane.isDevice) DriverBar(model, pane, canDrive)
         // Left empty while full screen has the video: a stream shows in one view at a time.
         if (fullScreen) Spacer(Modifier.weight(1f)) else surface(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), pinMode) {}
         PinBar(model, pane, pinMode, canDrive, scope, onPinMode)
@@ -191,6 +200,37 @@ fun SimulatorPane(
     if (fullScreen && !locked) FullScreen(model, pane, canDrive, onExit = { fullScreen = false }, onType = { typing = true }, surface = surface)
     if (typing && !locked) TypeDialog(model, pane, canDrive) { typing = false }
     editingPin?.let { id -> PinNoteSheet(model, pane, id, canDrive, scope) { editingPin = null } }
+}
+
+/**
+ * A Device pane's agent: "Claude in Web ▸ api is using this device · 12 min left", with End (the
+ * "end_grant" op). Nothing while no agent is using it.
+ */
+@Composable
+private fun DriverBar(model: AppModel, pane: Hammock.Pane, canDrive: Boolean) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(pane.deviceDriver.expiresUnixMs) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(15_000)
+        }
+    }
+    val text = pane.driverText(now) ?: return
+    val scope = rememberCoroutineScope()
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            TextButton(enabled = canDrive, onClick = {
+                scope.launch {
+                    model.lastError = null
+                    if (model.simulatorCall(pane.id, "end_grant") == null) model.showToast("Couldn't end it" + (model.lastError?.let { ": $it" } ?: ""))
+                }
+            }) { Text("End") }
+        }
+    }
 }
 
 /** The device: its video, else its screenshots, fitted, taking touches. */
@@ -288,11 +328,22 @@ private fun DeviceSurface(
         // The surface is there from the start, hidden until the video plays:
         // frames are decoded onto it, so it can't wait for them.
         if (stream != null) VideoSurface(stream, size.clip(shape).graphicsLayer { alpha = if (live.playing) 1f else 0f }.then(gestures))
+        // A real device that isn't showing (not connected, not trusted, being set up): why, in place of its screen.
+        val deviceStatus = if (pane.isDevice) pane.deviceStatusText else null
         when {
             stream != null && live.playing -> {}
             image != null -> Image(image, null, size.clip(shape).then(gestures), contentScale = ContentScale.FillBounds)
+            deviceStatus != null -> {}
+            failed && pane.isDevice -> Unavailable("Can't See This Device", "Its computer isn't answering, or the device isn't connected.")
             failed -> Unavailable("Can't See This Simulator", "Its computer isn't answering, or it's still booting.")
             else -> CircularProgressIndicator()
+        }
+        if (deviceStatus != null) {
+            if (stream != null || image != null) Box(size.clip(shape).background(Color.Black.copy(alpha = 0.6f)))
+            Surface(shape = RoundedCornerShape(14.dp), tonalElevation = 3.dp, modifier = Modifier.padding(24.dp)) {
+                Text(deviceStatus, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+            }
         }
         // An emulator that isn't showing (starting, stopped, or in Android
         // Studio on the computer): its old picture, dimmed, under why.
@@ -354,8 +405,11 @@ private fun DeviceButtons(model: AppModel, pane: Hammock.Pane, canDrive: Boolean
         else -> {
             IconButton(onClick = { model.pressSimulatorButton(pane, "home") }, enabled = canDrive) { Icon(Icons.Filled.Home, "Home") }
             IconButton(onClick = { model.pressSimulatorButton(pane, "lock") }, enabled = canDrive) { Icon(Icons.Filled.Lock, "Lock") }
-            IconButton(onClick = { runner("rotate", "left") }, enabled = canDrive) { Icon(Icons.AutoMirrored.Filled.RotateLeft, "Rotate Left") }
-            IconButton(onClick = { runner("rotate", "right") }, enabled = canDrive) { Icon(Icons.AutoMirrored.Filled.RotateRight, "Rotate Right") }
+            // (A real device turns only in someone's hand.)
+            if (!pane.isDevice) {
+                IconButton(onClick = { runner("rotate", "left") }, enabled = canDrive) { Icon(Icons.AutoMirrored.Filled.RotateLeft, "Rotate Left") }
+                IconButton(onClick = { runner("rotate", "right") }, enabled = canDrive) { Icon(Icons.AutoMirrored.Filled.RotateRight, "Rotate Right") }
+            }
             if (pane.deviceFoldable) {
                 Box {
                     IconButton(onClick = { more = true }, enabled = canDrive) { Icon(Icons.Filled.MoreVert, "Fold") }
@@ -379,7 +433,7 @@ private fun TypeDialog(model: AppModel, pane: Hammock.Pane, canDrive: Boolean, o
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Type on ${pane.title.ifEmpty { "the Simulator" }}") },
+        title = { Text("Type on ${pane.title.ifEmpty { if (pane.isDevice) "the Device" else "the Simulator" }}") },
         text = {
             Column {
                 OutlinedTextField(text, { text = it }, label = { Text("Text") }, singleLine = false, modifier = Modifier.fillMaxWidth())

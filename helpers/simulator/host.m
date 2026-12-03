@@ -57,10 +57,14 @@
 //   (AVCC; keyframes lead with their parameter sets: VPS, SPS and PPS for
 //   HEVC, SPS and PPS for H.264).
 #import <AppKit/AppKit.h>
+#import <AVFoundation/AVFoundation.h>
+#import <CoreMediaIO/CMIOHardware.h>
+#import <ImageIO/ImageIO.h>
 #import <CoreImage/CoreImage.h>
 #import <Accelerate/Accelerate.h>
 #import <CoreVideo/CoreVideo.h>
 #import <IOSurface/IOSurface.h>
+#import <VideoToolbox/VideoToolbox.h>
 
 #import "../media/encoder.h"
 #import <QuartzCore/QuartzCore.h>
@@ -199,12 +203,233 @@ static BOOL isTV(id dev) { return [[[dev valueForKey:@"deviceType"] valueForKey:
 @property size_t emuLen;
 @property BOOL emuBooted, emuFoldable;
 @property double emuHinge;
+// A real iPhone (a Device pane, "ios:UDID"; the daemon drives it: device.go).
+// Over USB its screen is macOS's capture device for it (CoreMediaIO, as
+// QuickTime shows it), named captureName; each frame's own surface is
+// shown. Over Wi-Fi, JPEG frames the daemon writes (jpegFrame).
+@property(copy) NSString *captureName;
+@property(strong) AVCaptureSession *capture;
+@property(strong) id captureSink;
+@property CVPixelBufferRef captureBuffer;
+// A real Android device ("adb:SERIAL"; androiddev.go): scrcpy's H.264
+// stream of its screen, which the daemon serves on a Unix socket of the
+// device's own, decoded here (AdbStream).
+@property(strong) id adbStream;
 @end
 @implementation Pane
 - (void)dealloc {
   if (_emuSurface) CFRelease(_emuSurface);
+  if (_captureBuffer) CVPixelBufferRelease(_captureBuffer);
   if (_emuMem) munmap(_emuMem, _emuLen);
   if (_emuFd > 0) close(_emuFd);
+}
+@end
+
+// A USB device's frames, from its capture session to its pane (on the main queue).
+@interface CaptureSink : NSObject <AVCaptureVideoDataOutputSampleBufferDelegate>
+@property(weak) Pane *pane;
+@end
+
+// An Android device's screen (a Device pane, "adb:SERIAL"): scrcpy's H.264
+// stream, as the daemon serves it on the device's Unix socket
+// (androiddev.go), decoded with VideoToolbox into IOSurface-backed BGRA
+// buffers, each handed to onFrame on the main queue. The stream is
+// scrcpy's own framing (doc/develop.md in its repository): the codec id
+// (u32), then 12-byte headers, each a session's (its first bit set: a new
+// capture, on rotation) or a media packet's (config and key flags, then
+// its size), the latter followed by its Annex B data. It connects again
+// whenever the connection drops, until stopped.
+@interface AdbStream : NSObject
+@property(copy) NSString *path;
+@property(copy) void (^onFrame)(CVPixelBufferRef buffer);
+@property(atomic) BOOL stopped;
+@property(atomic) int pending;  // frames handed to the main queue, not yet shown
+- (void)start;
+- (void)stop;
+@end
+
+static BOOL readFull(int fd, uint8_t *buf, size_t n) {
+  while (n > 0) {
+    ssize_t r = read(fd, buf, n);
+    if (r <= 0) return NO;
+    buf += r;
+    n -= (size_t)r;
+  }
+  return YES;
+}
+
+static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3]; }
+
+// Calls f with each NAL unit of an Annex B buffer (without its start code).
+static void eachNAL(const uint8_t *b, size_t n, void (^f)(const uint8_t *nal, size_t len)) {
+  size_t i = 0, start = SIZE_MAX;
+  while (i + 3 <= n) {
+    if (b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 1) {
+      if (start != SIZE_MAX) {
+        size_t end = i;
+        while (end > start && b[end - 1] == 0) end--;  // a 4-byte start code's leading zero
+        if (end > start) f(b + start, end - start);
+      }
+      i += 3;
+      start = i;
+    } else {
+      i++;
+    }
+  }
+  if (start != SIZE_MAX && start < n) f(b + start, n - start);
+}
+
+@implementation AdbStream {
+  int _fd;
+  VTDecompressionSessionRef _session;
+  CMVideoFormatDescriptionRef _format;
+  NSData *_sps, *_pps;
+  BOOL _waitKey;
+}
+
+- (instancetype)init {
+  if ((self = [super init])) _fd = -1;
+  return self;
+}
+
+- (void)start {
+  [NSThread detachNewThreadSelector:@selector(run) toTarget:self withObject:nil];
+}
+
+- (void)stop {
+  self.stopped = YES;
+  @synchronized(self) {
+    if (_fd >= 0) shutdown(_fd, SHUT_RDWR);
+  }
+}
+
+- (void)run {
+  while (!self.stopped) {
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    strlcpy(addr.sun_path, self.path.fileSystemRepresentation, sizeof(addr.sun_path));
+    if (fd < 0 || connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+      if (fd >= 0) close(fd);
+      usleep(1000 * 1000);
+      continue;
+    }
+    @synchronized(self) {
+      _fd = fd;
+    }
+    if (!self.stopped) [self readFrom:fd];
+    @synchronized(self) {
+      _fd = -1;
+    }
+    close(fd);
+    [self resetDecoder];
+    _sps = _pps = nil;
+    if (!self.stopped) usleep(500 * 1000);
+  }
+  [self resetDecoder];
+}
+
+- (void)readFrom:(int)fd {
+  uint8_t h[12];
+  if (!readFull(fd, h, 4) || be32(h) != 0x68323634) return;  // "h264"
+  _waitKey = YES;
+  while (!self.stopped && readFull(fd, h, 12)) {
+    if (h[0] & 0x80) continue;  // a session: the frames' size, which they say themselves
+    uint32_t len = be32(h + 8);
+    if (len > 64 << 20) return;
+    NSMutableData *data = [NSMutableData dataWithLength:len];
+    if (len && !readFull(fd, data.mutableBytes, len)) return;
+    @autoreleasepool {
+      [self packet:data config:(h[0] & 0x40) != 0];
+    }
+  }
+}
+
+- (void)resetDecoder {
+  if (_session) {
+    VTDecompressionSessionInvalidate(_session);
+    CFRelease(_session);
+    _session = NULL;
+  }
+  if (_format) {
+    CFRelease(_format);
+    _format = NULL;
+  }
+}
+
+// A new SPS and PPS: a decoder for them.
+- (void)configure {
+  [self resetDecoder];
+  const uint8_t *sets[2] = {_sps.bytes, _pps.bytes};
+  size_t sizes[2] = {_sps.length, _pps.length};
+  if (CMVideoFormatDescriptionCreateFromH264ParameterSets(kCFAllocatorDefault, 2, sets, sizes, 4, &_format) != noErr) {
+    fprintf(stderr, "simulator-host: an Android device's stream has parameter sets VideoToolbox can't use\n");
+    _format = NULL;
+    return;
+  }
+  NSDictionary *attrs = @{
+    (id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA),
+    (id)kCVPixelBufferIOSurfacePropertiesKey : @{},
+  };
+  if (VTDecompressionSessionCreate(kCFAllocatorDefault, _format, NULL, (__bridge CFDictionaryRef)attrs, NULL, &_session) != noErr) {
+    fprintf(stderr, "simulator-host: can't decode an Android device's stream\n");
+    _session = NULL;
+    return;
+  }
+  VTSessionSetProperty(_session, kVTDecompressionPropertyKey_RealTime, kCFBooleanTrue);
+  _waitKey = YES;
+}
+
+- (void)packet:(NSData *)data config:(BOOL)config {
+  NSMutableData *avcc = [NSMutableData dataWithCapacity:data.length + 16];
+  __block NSData *sps = nil, *pps = nil;
+  __block BOOL key = NO;
+  eachNAL(data.bytes, data.length, ^(const uint8_t *nal, size_t len) {
+    int type = nal[0] & 0x1f;
+    if (type == 7) sps = [NSData dataWithBytes:nal length:len];
+    else if (type == 8) pps = [NSData dataWithBytes:nal length:len];
+    else if (type != 9) {  // all but access unit delimiters
+      if (type == 5) key = YES;
+      uint8_t n[4] = {(uint8_t)(len >> 24), (uint8_t)(len >> 16), (uint8_t)(len >> 8), (uint8_t)len};
+      [avcc appendBytes:n length:4];
+      [avcc appendBytes:nal length:len];
+    }
+  });
+  if ((sps && ![sps isEqualToData:_sps ?: [NSData data]]) || (pps && ![pps isEqualToData:_pps ?: [NSData data]])) {
+    if (sps) _sps = sps;
+    if (pps) _pps = pps;
+    if (_sps && _pps) [self configure];
+  }
+  if (config || !avcc.length || !_session) return;
+  if (_waitKey && !key) return;
+  _waitKey = NO;
+  CMBlockBufferRef block = NULL;
+  if (CMBlockBufferCreateWithMemoryBlock(kCFAllocatorDefault, NULL, avcc.length, kCFAllocatorDefault, NULL, 0, avcc.length, 0, &block) != noErr) return;
+  CMBlockBufferReplaceDataBytes(avcc.bytes, block, 0, avcc.length);
+  CMSampleBufferRef sample = NULL;
+  size_t size = avcc.length;
+  OSStatus st = CMSampleBufferCreateReady(kCFAllocatorDefault, block, _format, 1, 0, NULL, 1, &size, &sample);
+  CFRelease(block);
+  if (st != noErr) return;
+  __weak AdbStream *weakSelf = self;
+  st = VTDecompressionSessionDecodeFrameWithOutputHandler(
+      _session, sample, 0, NULL, ^(OSStatus status, VTDecodeInfoFlags flags, CVImageBufferRef image, CMTime pts, CMTime dur) {
+        AdbStream *s = weakSelf;
+        if (!s || status != noErr || !image || s.stopped) return;
+        if (s.pending > 2) return;  // the main queue is behind: drop it, the next one's coming
+        s.pending = s.pending + 1;
+        CVPixelBufferRetain(image);
+        dispatch_async(dispatch_get_main_queue(), ^{
+          s.pending = s.pending - 1;
+          if (!s.stopped && s.onFrame) s.onFrame(image);
+          CVPixelBufferRelease(image);
+        });
+      });
+  CFRelease(sample);
+  if (st != noErr) _waitKey = YES;  // bad data: start again from a keyframe
+}
+
+- (void)dealloc {
+  [self resetDecoder];
 }
 @end
 
@@ -595,6 +820,10 @@ static double lit(id screen) {
     if (!p.emuMem) fprintf(stderr, "simulator-host: can't map %s\n", path.fileSystemRepresentation);
     p.emuPath = path;
   }
+  // A real device: live over USB, else JPEG frames (jpegFrame).
+  if ([p.udid hasPrefix:@"ios:"]) [self capture:p name:m[@"capture"]];
+  // An Android device: scrcpy's stream, else screenshots (jpegFrame).
+  if ([p.udid hasPrefix:@"adb:"]) [self adbStream:p path:m[@"stream"]];
   [self broadcast:[self stateOf:p]];
   if (p.viewer) [self sendLayer:p];
 }
@@ -625,6 +854,170 @@ static double lit(id screen) {
   if (fresh) [self showSurface:p];
   else [p.content setContentsChanged];
   for (Session *s in p.sessions) [self frameFor:s];
+}
+
+#pragma mark Real devices
+
+// Shows a frame whose surface is new (a capture's, from its pool): the
+// layer takes it, and remote viewers get it.
+- (void)showFrame:(Pane *)p surface:(IOSurfaceRef)s buffer:(CVPixelBufferRef)buffer {
+  if (!s) return;
+  CFRetain(s);
+  if (p.emuSurface) CFRelease(p.emuSurface);
+  p.emuSurface = s;
+  if (buffer) CVPixelBufferRetain(buffer);
+  if (p.captureBuffer) CVPixelBufferRelease(p.captureBuffer);
+  p.captureBuffer = buffer;  // keeps its surface out of the pool while it shows
+  [self showSurface:p];
+  for (Session *ses in p.sessions) [self frameFor:ses];
+}
+
+// A JPEG frame of a real device's screen (over Wi-Fi), drawn into the
+// pane's own surface.
+- (void)jpegFrame:(Pane *)p path:(NSString *)path {
+  if (!p.emulator || p.capture) return;
+  CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
+  if (!src) return;
+  CGImageRef img = CGImageSourceCreateImageAtIndex(src, 0, NULL);
+  CFRelease(src);
+  if (!img) return;
+  size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
+  BOOL fresh = NO;
+  if (!p.emuSurface || p.captureBuffer || IOSurfaceGetWidth(p.emuSurface) != w || IOSurfaceGetHeight(p.emuSurface) != h) {
+    IOSurfaceRef s = IOSurfaceCreate((__bridge CFDictionaryRef) @{
+      (id)kIOSurfaceWidth : @(w), (id)kIOSurfaceHeight : @(h), (id)kIOSurfaceBytesPerElement : @4,
+      (id)kIOSurfacePixelFormat : @(kCVPixelFormatType_32BGRA)
+    });
+    if (!s) {
+      CGImageRelease(img);
+      return;
+    }
+    if (p.emuSurface) CFRelease(p.emuSurface);
+    if (p.captureBuffer) CVPixelBufferRelease(p.captureBuffer);
+    p.captureBuffer = NULL;
+    p.emuSurface = s;
+    fresh = YES;
+  }
+  IOSurfaceLock(p.emuSurface, 0, NULL);
+  CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+  CGContextRef ctx = CGBitmapContextCreate(IOSurfaceGetBaseAddress(p.emuSurface), w, h, 8, IOSurfaceGetBytesPerRow(p.emuSurface), cs,
+                                           kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+  if (ctx) {
+    CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
+    CGContextRelease(ctx);
+  }
+  CGColorSpaceRelease(cs);
+  IOSurfaceUnlock(p.emuSurface, 0, NULL);
+  CGImageRelease(img);
+  if (fresh) [self showSurface:p];
+  else [p.content setContentsChanged];
+  for (Session *s in p.sessions) [self frameFor:s];
+}
+
+// Shows an Android device's screen from scrcpy's stream on the daemon's
+// socket at path (AdbStream); nil or empty: stop.
+- (void)adbStream:(Pane *)p path:(NSString *)path {
+  AdbStream *s = p.adbStream;
+  if (s && [s.path isEqualToString:path ?: @""]) return;
+  [s stop];
+  p.adbStream = nil;
+  if (!path.length) return;
+  s = [AdbStream new];
+  s.path = path;
+  __weak Pane *wp = p;
+  __weak AdbStream *ws = s;
+  s.onFrame = ^(CVPixelBufferRef buffer) {
+    Pane *pane = wp;
+    if (!pane || pane.adbStream != ws || self.panes[pane.pid] != pane) return;
+    [self showFrame:pane surface:CVPixelBufferGetIOSurface(buffer) buffer:buffer];
+  };
+  p.adbStream = s;
+  [s start];
+}
+
+// Shows a USB iPhone's screen live, as macOS offers it to QuickTime: a
+// capture device of its own once screen capture devices are allowed
+// (CoreMediaIO). It's found by the device's name. Needs camera access
+// (macOS asks once). name nil: stop.
+- (void)capture:(Pane *)p name:(NSString *)name {
+  if ([name ?: @"" isEqualToString:p.captureName ?: @""] && (p.capture || !name.length)) return;
+  [self stopCapture:p];
+  p.captureName = name;
+  if (!name.length) return;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    CMIOObjectPropertyAddress prop = {kCMIOHardwarePropertyAllowScreenCaptureDevices, kCMIOObjectPropertyScopeGlobal,
+                                      kCMIOObjectPropertyElementMain};
+    UInt32 allow = 1;
+    CMIOObjectSetPropertyData(kCMIOObjectSystemObject, &prop, 0, NULL, sizeof(allow), &allow);
+  });
+  [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo
+                           completionHandler:^(BOOL granted) {
+                             dispatch_async(dispatch_get_main_queue(), ^{
+                               if (!granted) {
+                                 fprintf(stderr, "simulator-host: no camera access: can't show a USB device's screen\n");
+                                 return;
+                               }
+                               [self startCapture:p name:name attempt:0];
+                             });
+                           }];
+}
+
+- (void)startCapture:(Pane *)p name:(NSString *)name attempt:(int)attempt {
+  if (self.panes[p.pid] != p || ![p.captureName isEqualToString:name] || p.capture) return;
+  AVCaptureDeviceDiscoverySession *ds =
+      [AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:@[ AVCaptureDeviceTypeExternal ]
+                                                             mediaType:AVMediaTypeMuxed
+                                                              position:AVCaptureDevicePositionUnspecified];
+  AVCaptureDevice *dev = nil;
+  NSMutableArray *ios = [NSMutableArray array];
+  for (AVCaptureDevice *d in ds.devices) {
+    if (![d.modelID containsString:@"iOS"]) continue;
+    [ios addObject:d];
+    if ([d.localizedName isEqualToString:name]) dev = d;
+  }
+  if (!dev && ios.count == 1) dev = ios.firstObject;
+  if (!dev) {
+    // It appears a moment after screen capture devices are allowed, or it's plugged in.
+    if (attempt < 30) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        [self startCapture:p name:name attempt:attempt + 1];
+      });
+    }
+    return;
+  }
+  NSError *err = nil;
+  AVCaptureDeviceInput *in = [AVCaptureDeviceInput deviceInputWithDevice:dev error:&err];
+  if (!in) {
+    fprintf(stderr, "simulator-host: can't capture %s: %s\n", name.UTF8String, err.localizedDescription.UTF8String);
+    return;
+  }
+  AVCaptureSession *s = [AVCaptureSession new];
+  [s addInput:in];
+  AVCaptureVideoDataOutput *out = [AVCaptureVideoDataOutput new];
+  out.videoSettings = @{(id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA)};
+  out.alwaysDiscardsLateVideoFrames = YES;
+  CaptureSink *sink = [CaptureSink new];
+  sink.pane = p;
+  [out setSampleBufferDelegate:sink queue:dispatch_queue_create("device-capture", DISPATCH_QUEUE_SERIAL)];
+  [s addOutput:out];
+  p.capture = s;
+  p.captureSink = sink;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    [s startRunning];
+  });
+}
+
+- (void)stopCapture:(Pane *)p {
+  AVCaptureSession *s = p.capture;
+  p.capture = nil;
+  p.captureSink = nil;
+  p.captureName = nil;
+  if (s) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      [s stopRunning];
+    });
+  }
 }
 
 // Boots the device if it needs it, then attaches to its screen and HID.
@@ -762,6 +1155,8 @@ static double lit(id screen) {
 }
 
 - (void)teardown:(Pane *)p {
+  [self stopCapture:p];
+  [self adbStream:p path:nil];
   for (Session *s in p.sessions) [s.encoder invalidate];
   [p.sessions removeAllObjects];
   [self forgetScreen:p];
@@ -1716,6 +2111,11 @@ static NSString *prepareRunner(NSString **error) {
     if (ep) [self emuFrame:ep w:[m[@"w"] intValue] h:[m[@"h"] intValue]];
     return;
   }
+  if ([t isEqualToString:@"jpegFrame"]) {
+    Pane *ep = self.panes[pid];
+    if (ep) [self jpegFrame:ep path:m[@"path"] ?: @""];
+    return;
+  }
   Pane *p = self.panes[pid];
   if ([t isEqualToString:@"shot"]) {
     if (p) [self shot:p pixels:[m[@"pixels"] boolValue] seq:m[@"seq"] ?: @0 to:c];
@@ -1802,6 +2202,19 @@ static NSString *prepareRunner(NSString **error) {
   }
 }
 
+@end
+
+@implementation CaptureSink
+- (void)captureOutput:(AVCaptureOutput *)output didOutputSampleBuffer:(CMSampleBufferRef)sb fromConnection:(AVCaptureConnection *)c {
+  CVPixelBufferRef pb = CMSampleBufferGetImageBuffer(sb);
+  if (!pb || !CVPixelBufferGetIOSurface(pb)) return;
+  CVPixelBufferRetain(pb);
+  dispatch_async(dispatch_get_main_queue(), ^{
+    Pane *p = self.pane;
+    if (p && p.captureSink == self) [gHost showFrame:p surface:CVPixelBufferGetIOSurface(pb) buffer:pb];
+    CVPixelBufferRelease(pb);
+  });
+}
 @end
 
 int main(int argc, char **argv) {

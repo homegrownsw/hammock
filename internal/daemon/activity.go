@@ -129,6 +129,8 @@ func (d *Daemon) describeAudit(actor, action, target, detail string) (who, summa
 		summary, kind = "asked for permission: "+grantWhat(detail), "agent"
 	case "grant-allowed":
 		summary = "allowed: " + grantWhat(detail)
+	case "device-grant-ended":
+		summary, kind = detail, "agent"
 	case "grant-denied":
 		summary = "denied: " + grantWhat(detail)
 

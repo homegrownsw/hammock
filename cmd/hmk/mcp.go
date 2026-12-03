@@ -176,6 +176,7 @@ func (s *mcpServer) registerKind(server *mcp.Server, kind string) {
 		s.registerShowOutput(server)
 	case "simulator":
 		s.registerSimulator(server)
+		s.registerDevice(server)
 	case "log":
 		s.registerLog(server)
 	case "editor":

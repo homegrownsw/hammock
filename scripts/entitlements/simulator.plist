@@ -5,5 +5,7 @@
   <!-- Loads CoreSimulator and SimulatorKit from wherever Xcode is (xcode-select's, not
        DEVELOPER_DIR), and only once they check out as signed by Apple (host.m: signedByApple). -->
   <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <!-- A USB iPhone's screen in a Device pane: macOS offers it as a camera (CoreMediaIO, host.m). -->
+  <key>com.apple.security.device.camera</key><true/>
 </dict>
 </plist>

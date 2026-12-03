@@ -177,6 +177,11 @@ final class SimulatorPaneNSView: NSView {
     var isAndroid = false {
         didSet { if isAndroid != oldValue { sizeFromVideo(); needsLayout = true } }
     }
+    /// A real iPhone or iPad (a Device pane): the daemon drives it too, through
+    /// Hammock Helper, and its frame is drawn.
+    var isPhysical = false {
+        didSet { if isPhysical != oldValue { sizeFromVideo(); needsLayout = true } }
+    }
     private var frameColours: (rim: NSColor, band: NSColor) {
         isTV ? (NSColor(white: 0.24, alpha: 1), NSColor(white: 0.06, alpha: 1)) : (NSColor(white: 0.62, alpha: 1), NSColor(white: 0.17, alpha: 1))
     }
@@ -335,7 +340,12 @@ final class SimulatorPaneNSView: NSView {
     /// points wide: its scale is 2 at 4K, 1 at 1080p), which can come after
     /// the first frame.
     private func sizeFromVideo() {
-        guard let px = videoPixels, px.width > 0 else { return }
+        guard let px = videoPixels, px.width > 0 else {
+            // No picture yet (an Apple TV's helper still starting): a TV's
+            // shape, not the phone's this starts as.
+            if isTV, size.height > size.width { size = CGSize(width: 1920, height: 1080); needsLayout = true }
+            return
+        }
         var scale: CGFloat = isTV ? max(px.width, px.height) / 1920 : px.width >= 1000 ? 3 : 2
         // The host says it (an emulator's is its density, which can't be guessed).
         if let s = (shared ?? model)?.panes[paneID]?.deviceScale, s > 0 { scale = s }
@@ -366,7 +376,7 @@ final class SimulatorPaneNSView: NSView {
     }
 
     /// Input goes through the daemon: a shared pane's, or an emulator's.
-    private var viaDaemon: Bool { shared != nil || isAndroid }
+    private var viaDaemon: Bool { shared != nil || isAndroid || isPhysical }
 
     private func show(context ctx: UInt32) {
         if let r = remote, (r.value(forKey: "contextId") as? NSNumber)?.uint32Value == ctx { return }
@@ -425,7 +435,7 @@ final class SimulatorPaneNSView: NSView {
 
     // MARK: Layout
 
-    private var framed: Bool { showsFrame && (chrome != nil || isTV || isAndroid) }
+    private var framed: Bool { showsFrame && (chrome != nil || isTV || isAndroid || isPhysical) }
     /// Turned on its side: the frame's side buttons (drawn for portrait) are hidden.
     private var landscape: Bool { size.width > size.height }
     /// The frame's width around the screen, in points: a TV's is a thin
@@ -850,6 +860,10 @@ final class SimulatorPaneNSView: NSView {
             remote("paste", ["text": s]) // its clipboard, then Paste
             return
         }
+        if isPhysical {
+            remote("text", ["text": s]) // typed by Hammock Helper
+            return
+        }
         if !host.send(["t": "paste", "id": paneID, "text": s]) { NSSound.beep() } // too big, or no host
     }
 
@@ -871,7 +885,7 @@ final class SimulatorPaneNSView: NSView {
     }
 
     @objc override func selectAll(_ sender: Any?) {
-        if isAndroid { return } // no ⌘A on Android
+        if isAndroid || isPhysical { return } // no ⌘A on Android, nor through Hammock Helper
         if shared != nil {
             remote("key", ["usage": 4, "cmd": true])
             return
@@ -994,6 +1008,7 @@ struct SimulatorView: NSViewRepresentable {
     var showsFrame: Bool
     var isTV = false
     var isAndroid = false
+    var isPhysical = false
     var remoteShown = false
     var view: SimulatorRef
     var onPlacement: ((SimulatorPlacement) -> Void)? = nil
@@ -1006,6 +1021,7 @@ struct SimulatorView: NSViewRepresentable {
         v.showsFrame = showsFrame
         v.isTV = isTV
         v.isAndroid = isAndroid
+        v.isPhysical = isPhysical
         v.remoteShown = remoteShown
         v.isFocusTarget = isFocused
         v.onPlacement = onPlacement
@@ -1018,6 +1034,7 @@ struct SimulatorView: NSViewRepresentable {
         v.showsFrame = showsFrame
         v.isTV = isTV
         v.isAndroid = isAndroid
+        v.isPhysical = isPhysical
         v.remoteShown = remoteShown
         v.onPlacement = onPlacement
     }
@@ -1049,6 +1066,8 @@ struct SimulatorPaneView: View {
     private var pane: Pane? { model.panes[paneID] }
     private var isTV: Bool { model.isTVSimulator(paneID) }
     private var isAndroid: Bool { model.isAndroid(paneID) }
+    /// A real iPhone or iPad: a Device pane.
+    private var isPhysical: Bool { pane?.devicePhysical == true }
     private var deviceSymbol: String {
         model.isAppleTV(paneID) ? "appletv" : isTV ? "tv" : isAndroid ? "smartphone" : "iphone"
     }
@@ -1064,7 +1083,11 @@ struct SimulatorPaneView: View {
                     PaneKindMenu(model: model, paneID: paneID) {
                         Label(pane?.title ?? "Simulator", systemImage: deviceSymbol).font(.callout.weight(.medium))
                     }
-                    if let note = pane?.deviceNote, !note.isEmpty {
+                    if isPhysical {
+                        if let status = DeviceSetupCard.status(pane) {
+                            Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    } else if let note = pane?.deviceNote, !note.isEmpty {
                         Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     } else if pane?.deviceBooted == false {
                         Text("Booting…").font(.caption).foregroundStyle(.secondary)
@@ -1107,6 +1130,9 @@ struct SimulatorPaneView: View {
             .background(isFocused ? Color.themeAccent.opacity(0.06) : Color.clear)
             .contextMenu { PaneMenuItems(model: model, paneID: paneID) }
             .paneSwapHandle(paneID, model: model)
+            if isPhysical, let p = pane, p.hasDeviceDriver {
+                DeviceDriverBar(model: model, paneID: paneID, driver: p.deviceDriver)
+            }
             GeometryReader { geo in
                 // An Apple TV's remote goes beside it, or under it in a tall pane.
                 let wide = geo.size.width > geo.size.height * 1.15
@@ -1140,7 +1166,7 @@ struct SimulatorPaneView: View {
     }
 
     private var screen: some View {
-        SimulatorView(paneID: paneID, model: model, isFocused: isFocused, showsFrame: showsFrame, isTV: isTV, isAndroid: isAndroid, remoteShown: isTV && showsRemote, view: ref,
+        SimulatorView(paneID: paneID, model: model, isFocused: isFocused, showsFrame: showsFrame, isTV: isTV, isAndroid: isAndroid, isPhysical: isPhysical, remoteShown: isTV && showsRemote, view: ref,
                       onPlacement: { placement = $0 })
             .overlay {
                 if let p = placement, !p.screen.isEmpty {
@@ -1165,6 +1191,8 @@ struct SimulatorPaneView: View {
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
                     }
+                } else if isPhysical, let p = pane, DeviceSetupCard.shows(p) {
+                    emulatorCard(solid: true) { DeviceSetupCard(model: model, paneID: paneID, pane: p) }
                 } else if isAndroid, pane?.deviceBooted == false {
                     // Booting (or being taken over): until Android has booted, the
                     // picture is the old one, or none.
@@ -1179,15 +1207,19 @@ struct SimulatorPaneView: View {
 
     /// A card over an emulator's screen, which is dimmed under it (its last
     /// picture, while it isn't showing): readable over any picture.
-    private func emulatorCard<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    private func emulatorCard<Content: View>(solid: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
         ZStack {
             if let p = placement, !p.screen.isEmpty {
                 Path(p.screenPath).fill(Color.black.opacity(0.6))
             }
             VStack(spacing: 10, content: content)
                 .padding(.horizontal, 28).padding(.vertical, 22)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+                // The shadow is the card's alone, not its text's and buttons'.
+                .background {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(solid ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial))
+                        .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+                }
                 .padding(24)
         }
         .transition(.opacity)
@@ -1230,6 +1262,12 @@ struct SimulatorPaneView: View {
                 action("rotate.right", "Rotate Right", "sim_rotate_right") { model.rotateSimulator(paneID, "right") },
             ]
         }
+        if isPhysical {
+            return [
+                action("house", "Home", "sim_home") { ref.view?.button("home") },
+                action("lock", "Lock", "sim_lock", help: "Lock (only you can unlock it again)") { ref.view?.button("lock") },
+            ]
+        }
         return [
             action("house", "Home", "sim_home") { ref.view?.button("home") },
             action("lock", "Lock", "sim_lock") { ref.view?.button("lock") },
@@ -1253,6 +1291,11 @@ struct SimulatorPaneView: View {
             a.append(action("arrow.up.doc.on.clipboard", "Send Clipboard to Device", "sim_clipboard_send") { model.sendClipboardToSimulator(paneID) })
             a.append(action("arrow.down.doc", "Copy Device Clipboard", "sim_clipboard_get") { model.copySimulatorClipboard(paneID) })
         }
+        if isPhysical {
+            let on = pane?.deviceAgents == true
+            a.append(action(on ? "checkmark.circle" : "circle", "Agents Can Ask to Use This Device", nil,
+                            help: on ? "Agents can ask to use this device" : "Agents can't see this device") { DeviceAccess.setAgents(model, paneID, !on) })
+        }
         let frameSymbol = isTV ? (showsFrame ? "tv" : "rectangle") : isAndroid ? (showsFrame ? "smartphone" : "rectangle.portrait") : (showsFrame ? "iphone.gen3" : "rectangle.portrait")
         a.append(action(frameSymbol, showsFrame ? "Hide Device Frame" : "Show Device Frame", nil) { Prefs.shared.toggle(.simulatorFrame) })
         return a
@@ -1261,7 +1304,8 @@ struct SimulatorPaneView: View {
     /// Only ever in the More menu, never a button: one stray click shouldn't
     /// shut the device down.
     private var menuOnlyActions: [HeaderAction] {
-        [action("power", "Shut Down Simulator", "sim_shut_down") { model.shutDownSimulator(paneID) }]
+        if isPhysical { return [] } // Hammock doesn't shut a real device down
+        return [action("power", "Shut Down Simulator", "sim_shut_down") { model.shutDownSimulator(paneID) }]
     }
 
     private func buttons(_ actions: [HeaderAction]) -> some View {
@@ -1271,7 +1315,7 @@ struct SimulatorPaneView: View {
     /// The actions that don't fit, in groups divided from each other.
     private func moreMenu(_ groups: [[HeaderAction]]) -> some View {
         Menu {
-            ForEach(Array(groups.enumerated()), id: \.offset) { i, group in
+            ForEach(Array(groups.filter { !$0.isEmpty }.enumerated()), id: \.offset) { i, group in
                 if i > 0 { Divider() }
                 ForEach(group) { a in
                     Button(action: a.action) { Label(a.title, systemImage: a.symbol) }

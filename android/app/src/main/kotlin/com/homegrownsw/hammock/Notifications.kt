@@ -319,11 +319,17 @@ data class NotificationAnswer(val action: String, val host: String, val id: Stri
         allowsPrompt?.let { allow -> return m.answerPrompt(id, subject, prompt, allow) }
         val about = id // (in the builders below, `id` is the message's own)
         when (action) {
-            Notifications.ACTION_GRANT_ALLOW, Notifications.ACTION_GRANT_DENY -> m.request {
-                setRespondGrant(Hammock.RespondGrant.newBuilder().setId(about).setDecision(
-                    if (action == Notifications.ACTION_GRANT_ALLOW) Hammock.RespondGrant.Decision.DECISION_ALLOW_ONCE
-                    else Hammock.RespondGrant.Decision.DECISION_DENY,
-                ).build())
+            Notifications.ACTION_GRANT_ALLOW, Notifications.ACTION_GRANT_DENY -> {
+                // A timed grant's (a real device's) Allow is for the shortest time: the computer takes 0 as that
+                // too, but say it when the request is known.
+                val allow = action == Notifications.ACTION_GRANT_ALLOW
+                val minutes = if (allow) m.workspace.value.grants.firstOrNull { it.id == about }?.minutesList?.firstOrNull() ?: 0 else 0
+                m.request {
+                    setRespondGrant(Hammock.RespondGrant.newBuilder().setId(about).setMinutes(minutes).setDecision(
+                        if (allow) Hammock.RespondGrant.Decision.DECISION_ALLOW_ONCE
+                        else Hammock.RespondGrant.Decision.DECISION_DENY,
+                    ).build())
+                }
             }
             Notifications.ACTION_JOIN_VIEW, Notifications.ACTION_JOIN_DECLINE -> m.request {
                 setRespondJoin(Hammock.RespondJoin.newBuilder().setId(about).setRole(

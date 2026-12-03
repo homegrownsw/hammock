@@ -877,13 +877,28 @@ struct GrantRow: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                     .lineLimit(3)
             }
-            HStack {
-                Button("Deny") { Haptics.refuse(); withAnimation { model.respond(to: grant, .deny) } }.buttonStyle(.bordered)
-                Spacer()
-                if grant.canAllowAlways {
-                    Button("Always") { Haptics.success(); withAnimation { model.respond(to: grant, .allowGroup) } }.buttonStyle(.bordered)
+            Group {
+                let timed = grant.timedChoices
+                if timed.isEmpty {
+                    HStack {
+                        deny
+                        Spacer()
+                        if grant.canAllowAlways {
+                            Button("Always") { Haptics.success(); withAnimation { model.respond(to: grant, .allowGroup) } }.buttonStyle(.bordered)
+                        }
+                        Button("Allow") { Haptics.success(); withAnimation { model.respond(to: grant, .allowOnce) } }.prominentButton()
+                    }
+                } else {
+                    // A timed grant (an agent asking to use a real device):
+                    // an Allow per length, beside Deny when they fit.
+                    ViewThatFits(in: .horizontal) {
+                        HStack { deny; Spacer(); timedAllows(timed) }
+                        VStack(alignment: .leading) {
+                            HStack { timedAllows(timed); Spacer(minLength: 0) }
+                            deny
+                        }
+                    }
                 }
-                Button("Allow") { Haptics.success(); withAnimation { model.respond(to: grant, .allowOnce) } }.prominentButton()
             }
             .disabled(linkDown)
         }
@@ -892,6 +907,22 @@ struct GrantRow: View {
             if let open, model.panes[grant.requesterPaneID] != nil { open(grant.requesterPaneID) }
         }
         .padding(.vertical, 4)
+    }
+
+    private var deny: some View {
+        Button("Deny") { Haptics.refuse(); withAnimation { model.respond(to: grant, .deny) } }.buttonStyle(.bordered)
+    }
+
+    /// A timed grant's Allows, "Allow 15 min" first and prominent, then
+    /// the longer ones.
+    @ViewBuilder private func timedAllows(_ timed: [(minutes: Int32, label: String)]) -> some View {
+        ForEach(Array(timed.enumerated()), id: \.element.minutes) { i, c in
+            let b = Button(i == 0 ? "Allow \(c.label)" : c.label) {
+                Haptics.success(); withAnimation { model.respond(to: grant, .allowOnce, minutes: c.minutes) }
+            }
+            .accessibilityLabel("Allow for \(c.label)")
+            if i == 0 { b.prominentButton() } else { b.buttonStyle(.bordered) }
+        }
     }
 }
 

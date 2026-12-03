@@ -74,11 +74,13 @@ import com.homegrownsw.hammock.client.canAddTabs
 import com.homegrownsw.hammock.client.canDrive
 import com.homegrownsw.hammock.client.canSleep
 import com.homegrownsw.hammock.client.displayName
+import com.homegrownsw.hammock.client.isDevice
 import com.homegrownsw.hammock.client.isDiff
 import com.homegrownsw.hammock.client.isLog
 import com.homegrownsw.hammock.client.isTerminal
 import com.homegrownsw.hammock.client.limitResumeLabel
 import com.homegrownsw.hammock.client.sessionURL
+import com.homegrownsw.hammock.media.simulatorCall
 import com.homegrownsw.hammock.panes.LocalShowPane
 import com.homegrownsw.hammock.terminal.TerminalSession
 import hammock.v1.Hammock.Pane
@@ -171,6 +173,7 @@ fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, act
     // Design notes: whether touches on a page or a device's screen pin notes. This screen's own: leaving it ends it.
     var pinMode by remember(paneID) { mutableStateOf(false) }
     val pinnable = pane.kind == PaneKind.PANE_KIND_BROWSER || pane.kind == PaneKind.PANE_KIND_SIMULATOR
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(paneID) { model.focus(paneID) }
     // The computer knows which pane the phone shows: it doesn't notify about it then.
@@ -205,6 +208,23 @@ fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, act
                         text = { Text("Pin Notes") }, leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
                         trailingIcon = { if (pinMode) Icon(Icons.Default.Check, "On") },
                         onClick = { close(); pinMode = !pinMode },
+                    )
+                    HorizontalDivider()
+                }
+                if (pane.isDevice && drive) {
+                    DropdownMenuItem(
+                        text = { Text("Agents Can Ask to Use This Device") },
+                        trailingIcon = { if (pane.deviceAgents) Icon(Icons.Default.Check, "On") },
+                        onClick = {
+                            close()
+                            val on = !pane.deviceAgents
+                            scope.launch {
+                                model.lastError = null
+                                if (model.simulatorCall(pane.id, "agents", mapOf("on" to on)) == null) {
+                                    model.showToast("Couldn't change it" + (model.lastError?.let { ": $it" } ?: ""))
+                                }
+                            }
+                        },
                     )
                     HorizontalDivider()
                 }
@@ -291,7 +311,7 @@ private fun PaneMenu(model: AppModel, w: Workspace, pane: Pane, drive: Boolean, 
 /** What a pane goes by (the iPhone's stripName): an agent by its name, a browser by its page, an editor by its file. */
 fun stripName(p: Pane, w: Workspace): String = if (p.name.isNotEmpty()) p.name else when (p.kind) {
     PaneKind.PANE_KIND_BROWSER -> p.title.ifEmpty { "Browser" }
-    PaneKind.PANE_KIND_SIMULATOR -> p.title.ifEmpty { "Simulator" }
+    PaneKind.PANE_KIND_SIMULATOR -> p.title.ifEmpty { if (p.isDevice) "Device" else "Simulator" }
     PaneKind.PANE_KIND_EDITOR -> p.editor.name.ifEmpty { p.displayName }
     PaneKind.PANE_KIND_DIFF -> p.diff.title.ifEmpty { "Diff" }
     PaneKind.PANE_KIND_FILES -> p.title.ifEmpty { "Files" }

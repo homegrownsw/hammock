@@ -6,6 +6,9 @@
        without it, silently. Signs Hammock.app itself (sign-mac-app.sh, and the
        HammockMacApp target through HammockMac.xcconfig). -->
   <key>com.apple.security.device.audio-input</key><true/>
+  <!-- Device panes: the simulator host shows a USB iPhone's screen, which macOS offers as a camera;
+       the permission is the app's (its helper's responsible process). -->
+  <key>com.apple.security.device.camera</key><true/>
   <!-- Scheduled tasks' calendar triggers (CalendarFeed.swift): reading your calendars. -->
   <key>com.apple.security.personal-information.calendars</key><true/>
   <!-- Automations' Wi-Fi and place triggers and Only If (MacWatcher.swift): macOS gives the

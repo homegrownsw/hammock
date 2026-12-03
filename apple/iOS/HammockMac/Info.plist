@@ -75,6 +75,8 @@
 	</array>
 	<!-- The agent view's dictation button (Dictation.swift): on-device speech recognition.
 	     The microphone also needs the audio-input entitlement (scripts/entitlements/app.plist). -->
+	<key>NSCameraUsageDescription</key>
+	<string>Show the screen of an iPhone or iPad connected by cable, in a Device pane.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dictate messages to your agents when you click the microphone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

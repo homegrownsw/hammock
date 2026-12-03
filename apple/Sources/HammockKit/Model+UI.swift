@@ -148,7 +148,28 @@ extension Hammock_V1_GrantRequest {
 
     /// Whether "Always" may be offered: an agent's requests can be
     /// remembered for its Group; what only you may do is allowed once.
-    public var canAllowAlways: Bool { !person }
+    public var canAllowAlways: Bool { !person && minutes.isEmpty }
+
+    /// A timed grant's choices (an agent asking to use a real device), each
+    /// an Allow in place of Allow Once and Always: its minutes, shortest
+    /// first, with their labels ("15 min", "1 hour"). Empty when it isn't one.
+    public var timedChoices: [(minutes: Int32, label: String)] {
+        minutes.filter { $0 > 0 }.map { ($0, Self.lengthLabel($0)) }
+    }
+
+    /// "15 min", "1 hour", "4 hours", "1 h 30 min".
+    public static func lengthLabel(_ minutes: Int32) -> String {
+        if minutes < 60 { return "\(minutes) min" }
+        if minutes % 60 != 0 { return "\(minutes / 60) h \(minutes % 60) min" }
+        return minutes == 60 ? "1 hour" : "\(minutes / 60) hours"
+    }
+
+    /// "15m", "1h", "4h", "1h30": for a narrow row.
+    public static func shortLengthLabel(_ minutes: Int32) -> String {
+        if minutes < 60 { return "\(minutes)m" }
+        if minutes % 60 != 0 { return "\(minutes / 60)h\(minutes % 60)" }
+        return "\(minutes / 60)h"
+    }
 
     /// Whether to show all of the headline: a schedule (all of what you'd
     /// allow), and what only you may do.
@@ -253,4 +274,34 @@ extension Hammock_V1_Agent {
     /// At rest with subagents still running: its dot goes round in the
     /// working indigo rather than grey.
     public var restingWithSubagents: Bool { state == .idle && !runningCommand && subagents > 0 }
+}
+
+extension Hammock_V1_DeviceDriver {
+    /// How long the agent may still use the device: "12 min left",
+    /// "1 h 5 min left", "45 s left".
+    public func timeLeft(now: Date) -> String {
+        let s = max(0, Int(Date(timeIntervalSince1970: Double(expiresUnixMs) / 1000).timeIntervalSince(now)))
+        if s >= 3600 { return "\(s / 3600) h \(s % 3600 / 60) min left" }
+        if s >= 60 { return "\((s + 59) / 60) min left" }
+        return "\(s) s left"
+    }
+}
+
+extension Hammock_V1_Pane {
+    /// Why a Device pane (a real iPhone or iPad) isn't showing its screen,
+    /// for a phone: what's wrong with it (not connected, trust, Developer
+    /// Mode), else where Hammock Helper's setup is, which happens on the
+    /// Mac. Nil for a simulator, or a device that's ready.
+    public var deviceStatus: (text: String, waiting: Bool)? {
+        guard devicePhysical else { return nil }
+        if !deviceNote.isEmpty { return (deviceNote, false) }
+        guard hasDeviceSetup else { return nil }
+        switch deviceSetup.step {
+        case "building", "starting": return ("Setting up on your Mac…", true)
+        case "automation":
+            return (deviceSetup.detail.isEmpty ? "Enter the passcode on the device to finish setting up" : deviceSetup.detail, true)
+        case "team", "error": return ("Finish setting up on your Mac", false)
+        default: return nil
+        }
+    }
 }

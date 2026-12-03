@@ -143,6 +143,10 @@ func (h *simHub) send(m map[string]any) {
 
 func (h *simHub) open(id, udid string) {
 	h.ensure()
+	if isPhysicalDevice(udid) {
+		h.d.openDevice(id, udid) // a real device: device.go or androiddev.go tells the host
+		return
+	}
 	if isEmulatorDevice(udid) {
 		h.d.emulators.open(id, udid) // an Android Emulator: emulator.go tells the host
 		return
@@ -157,6 +161,14 @@ func (h *simHub) open(id, udid string) {
 }
 
 func (h *simHub) close(id, udid string) {
+	if isPhysicalDevice(udid) {
+		h.d.closeDevice(id, udid)
+		h.mu.Lock()
+		delete(h.size, id)
+		h.mu.Unlock()
+		h.send(map[string]any{"t": "close", "id": id})
+		return
+	}
 	if isEmulatorDevice(udid) {
 		h.d.emulators.close(id)
 		h.mu.Lock()
@@ -345,7 +357,7 @@ func (h *simHub) sync(have []string) {
 	}
 	d.mu.Unlock()
 	for id, udid := range want {
-		if !isEmulatorDevice(udid) {
+		if !isEmulatorDevice(udid) && !isPhysicalDevice(udid) {
 			h.send(map[string]any{"t": "open", "id": id, "udid": udid})
 		}
 	}
@@ -354,7 +366,9 @@ func (h *simHub) sync(have []string) {
 			h.send(map[string]any{"t": "close", "id": id})
 		}
 	}
-	h.d.emulators.announceAll() // emulators' panes, and their last frames
+	h.d.emulators.announceAll()      // emulators' panes, and their last frames
+	h.d.devices.announceAll()        // Device panes: iPhones
+	h.d.androidDevices.announceAll() // and Android devices
 }
 
 // ask sends m with a fresh seq and waits for its answer.
@@ -425,7 +439,7 @@ func (d *Daemon) simulatorState(m simMsg) {
 	changed := !proto.Equal(before, info)
 	udid := info.DeviceUdid
 	p.mu.Unlock()
-	if udid != "" && !isEmulatorDevice(udid) { // emulators keep their own (emulator.go)
+	if udid != "" && !isEmulatorDevice(udid) && !isPhysicalDevice(udid) { // emulators and devices keep their own
 		d.simulators.booted(udid, m.Booted)
 	}
 	if changed {
@@ -439,6 +453,7 @@ func (d *Daemon) startSimulator(t *pb.Tab, spec *pb.PaneSpec) *pane {
 	info := &pb.Pane{
 		Id: newID("pn"), TabId: t.Id, Kind: pb.PaneKind_PANE_KIND_SIMULATOR,
 		DeviceUdid: spec.Simulator, Title: "Simulator", CreatedByPaneId: spec.CreatedByPaneId,
+		DevicePhysical: isPhysicalDevice(spec.Simulator),
 	}
 	p := newPane(d, info)
 	d.panes[info.Id] = p
@@ -513,18 +528,24 @@ func (d *Daemon) simulatorCall(c *conn, reqID uint64, m *pb.SimulatorCall) error
 	var args simArgs
 	// Your paired phones and guests may watch and touch a simulator; the
 	// rest (the device list, opening one) stays on this Mac.
-	if c.remote && !slices.Contains([]string{"screenshot", "tap", "swipe", "touch", "text", "key", "copy", "get_clipboard", "set_clipboard", "button", "rotate", "pinch", "gesture", "fold", "remote"}, m.Op) {
+	if c.remote && !slices.Contains([]string{"screenshot", "tap", "swipe", "touch", "text", "key", "copy", "get_clipboard", "set_clipboard", "button", "rotate", "pinch", "gesture", "fold", "remote", "end_grant", "agents"}, m.Op) {
 		return errors.New("only available on this Mac")
 	}
+	raw := map[string]any{}
 	if m.ArgsJson != "" {
 		if err := json.Unmarshal([]byte(m.ArgsJson), &args); err != nil {
 			return fmt.Errorf("args_json: %w", err)
 		}
+		_ = json.Unmarshal([]byte(m.ArgsJson), &raw)
 	}
 	h := d.simulators
 	reply := func(j any, png []byte) {
 		b, _ := json.Marshal(j)
 		c.send(&pb.ServerMessage{ReplyTo: reqID, Msg: &pb.ServerMessage_SimulatorResult{SimulatorResult: &pb.SimulatorResult{Json: string(b), Png: png}}})
+	}
+	// Real devices (device.go): listed, and asked for by agents, by device.
+	if m.Op == "device_list" || m.Op == "use" {
+		return d.deviceRequest(c, reqID, m.Op, raw, reply)
 	}
 	if m.Op == "devices" {
 		go func() {
@@ -552,6 +573,9 @@ func (d *Daemon) simulatorCall(c *conn, reqID uint64, m *pb.SimulatorCall) error
 	}
 	if !p.isSimulator() {
 		return errors.New("not a simulator pane")
+	}
+	if isPhysicalDevice(p.snapshotInfo().DeviceUdid) {
+		return d.devicePaneCall(c, reqID, p, m, args, raw, reply)
 	}
 	if err := simulatorOpRefused(p.snapshotInfo().DevicePlatform, m.Op); err != nil {
 		return err

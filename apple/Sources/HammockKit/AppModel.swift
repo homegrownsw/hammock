@@ -2153,10 +2153,12 @@ extension AppModel {
 }
 
 extension AppModel {
-    /// Answers an agent's permission request.
-    public func respond(to grant: GrantRequest, _ decision: GrantDecision) {
+    /// Answers an agent's permission request. A timed grant's Allow (an
+    /// agent asking to use a real device) says for how long: one of its
+    /// `minutes`; 0 (from a notification's Allow) is the shortest.
+    public func respond(to grant: GrantRequest, _ decision: GrantDecision, minutes: Int32 = 0) {
         grants.removeAll { $0.id == grant.id }
-        Task { _ = await run { $0.respondGrant = .with { $0.id = grant.id; $0.decision = decision } } }
+        Task { _ = await run { $0.respondGrant = .with { $0.id = grant.id; $0.decision = decision; $0.minutes = minutes } } }
     }
 
     /// Needs You's Allow / Deny. The daemon types it only while the pane

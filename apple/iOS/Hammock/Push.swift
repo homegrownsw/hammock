@@ -374,7 +374,8 @@ extension Push {
             model.respond(to: req, role: t.action == "join.view" ? .viewer : nil)
         }
         if let grant = t.grant, let g = model.grants.first(where: { $0.id == grant }) {
-            model.respond(to: g, t.action == "grant.allow" ? .allowOnce : .deny)
+            // A timed grant's Allow (an agent asking to use a real device) is for its shortest time.
+            model.respond(to: g, t.action == "grant.allow" ? .allowOnce : .deny, minutes: g.timedChoices.first?.minutes ?? 0)
         }
         if let key = t.key, t.action == "key.deny", let r = model.hammockKeyRequests.first(where: { $0.id == key }) {
             model.denyHammockKey(r)

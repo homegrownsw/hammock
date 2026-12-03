@@ -50,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import com.homegrownsw.hammock.client.AppModel
 import com.homegrownsw.hammock.client.Link
 import com.homegrownsw.hammock.client.agentNote
+import com.homegrownsw.hammock.client.allowForText
 import com.homegrownsw.hammock.client.canAllowAlways
+import com.homegrownsw.hammock.client.isTimed
 import com.homegrownsw.hammock.client.hasDetails
 import com.homegrownsw.hammock.client.titleText
 import com.homegrownsw.hammock.client.originText
@@ -70,11 +72,17 @@ import hammock.v1.Hammock.RespondGrant
 internal fun GrantPromptCard(model: AppModel, grant: GrantRequest, queued: Int, enabled: Boolean, maxHeight: Dp) {
     val c = LocalAgentColors.current
     val view = LocalView.current
-    var answered by remember(grant.id) { mutableStateOf<RespondGrant.Decision?>(null) }
+    // Which answer was tapped (its place in options).
+    var answered by remember(grant.id) { mutableStateOf<Int?>(null) }
+    // A timed grant (a real device): one Allow per length, in place of Once and Always.
     val options = buildList {
-        add("Allow once" to RespondGrant.Decision.DECISION_ALLOW_ONCE)
-        if (grant.canAllowAlways) add("Always allow in this Group" to RespondGrant.Decision.DECISION_ALLOW_GROUP)
-        add("Deny" to RespondGrant.Decision.DECISION_DENY)
+        if (grant.isTimed) {
+            grant.minutesList.forEach { add(Triple(allowForText(it), RespondGrant.Decision.DECISION_ALLOW_ONCE, it)) }
+        } else {
+            add(Triple("Allow once", RespondGrant.Decision.DECISION_ALLOW_ONCE, 0))
+            if (grant.canAllowAlways) add(Triple("Always allow in this Group", RespondGrant.Decision.DECISION_ALLOW_GROUP, 0))
+        }
+        add(Triple("Deny", RespondGrant.Decision.DECISION_DENY, 0))
     }
     Surface(
         shape = RoundedCornerShape(24.dp), tonalElevation = 3.dp, shadowElevation = 6.dp,
@@ -101,20 +109,20 @@ internal fun GrantPromptCard(model: AppModel, grant: GrantRequest, queued: Int, 
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                options.forEach { (label, decision) ->
+                options.forEachIndexed { i, (label, decision, minutes) ->
                     // An icon, not a number: unlike the agent's own card, it takes no number keys.
                     OptionRow(
                         0, label, "", isOther = false, multi = false, ticked = false, picked = false,
-                        spinning = answered == decision, enabled = enabled && answered == null,
+                        spinning = answered == i, enabled = enabled && answered == null,
                         icon = when (decision) {
                             RespondGrant.Decision.DECISION_DENY -> Icons.Outlined.Close
                             RespondGrant.Decision.DECISION_ALLOW_GROUP -> Icons.Outlined.Verified
                             else -> Icons.Outlined.Check
                         },
                     ) {
-                        answered = decision
+                        answered = i
                         view.performHapticFeedback(if (decision == RespondGrant.Decision.DECISION_DENY) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.CONFIRM)
-                        model.respond(grant, decision)
+                        model.respond(grant, decision, minutes)
                     }
                 }
             }

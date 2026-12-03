@@ -843,6 +843,10 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 	if d.isLinked(c.peer) {
 		return d.ownerCheck(c, msg)
 	}
+	// A real device is its owner's alone: a guest neither opens one nor sees it.
+	if spec := msgSpec(msg); spec != nil && isPhysicalDevice(spec.Simulator) {
+		return false, errNoDevice
+	}
 	sc := d.scope(c.peer)
 	errNo := errors.New("not available in a shared Group")
 	roleOf := func(groupID string) (pb.Role, error) {
@@ -906,12 +910,18 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 	case *pb.ClientMessage_Hello, *pb.ClientMessage_Subscribe, *pb.ClientMessage_PeerJoin:
 		return false, nil
 	case *pb.ClientMessage_AttachPane:
+		if d.physicalPane(m.AttachPane.PaneId) {
+			return false, errNoDevice
+		}
 		return view(pane(m.AttachPane.PaneId))
 	case *pb.ClientMessage_DetachPane:
 		return false, nil
 	case *pb.ClientMessage_OpenMedia:
 		if m.OpenMedia.Screen {
 			return false, errors.New("only your own devices can share this Mac's screen")
+		}
+		if d.physicalPane(m.OpenMedia.PaneId) {
+			return false, errNoDevice
 		}
 		return view(pane(m.OpenMedia.PaneId))
 	case *pb.ClientMessage_CloseMedia, *pb.ClientMessage_MediaAck, *pb.ClientMessage_SetMediaView:

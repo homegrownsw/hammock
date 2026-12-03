@@ -1327,6 +1327,9 @@ func (l *peerLink) forwardThen(c *conn, msg *pb.ClientMessage, then func(*pb.Ser
 	switch m := msg.Msg.(type) {
 	case *pb.ClientMessage_AttachPane:
 		set(l.attached, m.AttachPane.PaneId, c, true)
+	case *pb.ClientMessage_SimulatorCall:
+		// Its agents' calls say so (agentCheck): a Device pane there trusts this.
+		m.SimulatorCall.DeviceGated = true
 	case *pb.ClientMessage_BrowserInput:
 		l.inputs[m.BrowserInput.PaneId] = c
 	case *pb.ClientMessage_BrowserMenuChoice:

@@ -121,6 +121,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <!-- The agent view's dictation button: on-device speech recognition. The microphone also
        needs the audio-input entitlement (scripts/entitlements/app.plist). -->
   <key>NSMicrophoneUsageDescription</key><string>Dictate messages to your agents when you click the microphone.</string>
+  <key>NSCameraUsageDescription</key><string>Show the screen of an iPhone or iPad connected by cable, in a Device pane.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Turn what you say into text, on this Mac, when you dictate a message.</string>
   <!-- Scheduled tasks' calendar triggers: the events coming up, read on this Mac. -->
   <key>NSCalendarsFullAccessUsageDescription</key><string>Start automations before calendar events you choose.</string>

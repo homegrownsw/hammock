@@ -1,9 +1,9 @@
 ---
-title: Browsers, simulators, logs, editors, diffs and files
+title: Browsers, simulators, devices, logs, editors, diffs and files
 description: The panes that aren't terminals, how to open them from the app, from hmk and by agents, and how to turn each off.
 ---
 
-Besides terminals, a pane can hold a web page, an iOS simulator, a log, a file to edit, a git diff or a folder's files. They sit in your splits and tabs, and keep running, like any [other pane](/hammock/docs/workspace/).
+Besides terminals, a pane can hold a web page, an iOS simulator, your own iPhone, a log, a file to edit, a git diff or a folder's files. They sit in your splits and tabs, and keep running, like any [other pane](/hammock/docs/workspace/).
 
 Open them from the File and Pane menus, the toolbar's **+** and split buttons, the [command palette](/hammock/docs/workspace/#the-command-palette) (⌘K), with [`hmk`](/hammock/docs/cli/) (most commands open beside the pane you run them in), or let agents open them with Hammock's [MCP tools](/hammock/docs/agents/mcp/) (tool names below link to the [MCP reference](/hammock/docs/reference/mcp/)).
 
@@ -55,6 +55,21 @@ An **Apple TV** has no touch screen: drive it with the Siri Remote beside it, wh
 An **Android emulator** opens the same way: your Android Virtual Devices are listed under Android and Android TV (`hmk sim avd:Pixel_9`). Hammock boots the AVD with no window, or shows its emulator if one is already running with `-grpc-use-token`. One running in Android Studio can't be driven from Hammock: its pane offers Restart in Hammock, which stops it in Studio and boots it here. If the emulator stops, its pane offers Start in Hammock. Hammock finds the Android SDK where Android Studio puts it, or set `android-sdk` in the config file. The header has Back, Home and Recents, and Escape is Back. An Android TV has a remote beside it, driven like an Apple TV's.
 
 **Agents** open one with [`sim_open`](/hammock/docs/reference/mcp/#sim_open), then look, tap, type, and install, launch and debug apps, and drive an Apple TV or Android TV with [`sim_remote`](/hammock/docs/reference/mcp/#sim_remote).
+
+## Device
+
+A device pane shows your own iPhone, iPad, Apple TV or Android device, connected to this Mac by cable or on the same Wi-Fi, and lets you and your agents use it. An Apple device needs Xcode, and the device paired with this Mac (connect it by cable, unlock it and tap Trust) with Developer Mode on (Settings ▸ Privacy & Security ▸ Developer Mode). Open one from the toolbar's **+** ▸ Device Tab or Pane ▸ Split Right with Device:
+
+```sh
+hmk device list
+hmk device open "Sam's iPhone" --split "$HMK_PANE_ID"
+```
+
+By cable the screen is live; over Wi-Fi it updates a few times a second. To touch and type on it, Hammock puts **Hammock Helper** on the device: the first time, Xcode builds it and signs it with your Apple developer team (a free Personal Team works, signed again each week), and the pane asks which team if you have several. When it starts, the device may ask for its passcode to allow UI Automation. Click to tap, drag to swipe, and type with your keyboard; a drag plays on the device when you let go. The header has Home and Lock. An **Apple TV** shows over your network and has its Siri Remote beside it, as a simulator's does. Hammock never erases, restarts or shuts down a device.
+
+An **Android** phone, tablet or TV needs adb (Android Studio's, or `brew install android-platform-tools`) and USB debugging on (Settings ▸ Developer options): connect it by cable and allow this Mac when it asks. For Wi-Fi, turn on Wireless debugging and pair it with `adb pair`, or `adb connect` to it. Its screen is live either way, and touches play as you make them; an Android TV has its remote beside it.
+
+**Agents** can't see your devices until you let them: turn on **Agents Can Ask to Use This Device** in the pane's More menu. Then an agent that wants one asks you first, even to take a screenshot, and you choose how long it may use it: 15 minutes, an hour or 4 hours (`device-grant-times`). An agent on another of your linked Macs can ask too: the request names that Mac. While it does, the pane says which agent and how long is left, with **End** to stop it. Devices in use are listed in the Window menu, and Settings ▸ Devices lists all your devices with their agent switches. When the time's up, or its pane or the device's closes, it has to ask again. Deleting an app asks you every time. Agents use the [`device_` tools](/hammock/docs/reference/mcp/#device_list), not the simulator's. People you share a Group with never reach your devices.
 
 ## Design notes
 

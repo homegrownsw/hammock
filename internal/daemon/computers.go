@@ -1806,6 +1806,10 @@ func (d *Daemon) ownerCheck(c *conn, msg *pb.ClientMessage) (ignore bool, err er
 		}
 		return false, errors.New("no such group, tab or pane")
 	}
+	// A real device's pane is opened on the computer it's connected to.
+	if spec := msgSpec(msg); spec != nil && isPhysicalDevice(spec.Simulator) {
+		return false, errors.New("open a device's pane on the computer it's connected to")
+	}
 	switch m := msg.Msg.(type) {
 	case *pb.ClientMessage_Presence:
 		m.Presence.VisiblePaneIds = filterSlice(m.Presence.VisiblePaneIds, local)
