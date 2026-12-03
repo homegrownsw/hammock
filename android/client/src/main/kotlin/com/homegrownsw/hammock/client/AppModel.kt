@@ -175,7 +175,7 @@ class AppModel private constructor(
 
         /**
          * The computer refused this phone's sign-in for good: it doesn't know
-         * the device (removed in Settings ▸ Devices) or its key. The daemon
+         * the device (removed in Settings ▸ Your Devices) or its key. The daemon
          * says "authentication failed" for either (internal/daemon/remote.go
          * authenticate), and something else for what may pass (its store, a
          * dropped connection).

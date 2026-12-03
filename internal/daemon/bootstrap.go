@@ -144,7 +144,7 @@ func (d *Daemon) afterBootstrap(what, device, computer string) {
 	if d.remote.bootstrapBy == "" {
 		return
 	}
-	text := what + " from a terminal, before anything could ask you (" + d.remote.bootstrapBy + "). If that wasn't you, remove it in Settings ▸ Devices."
+	text := what + " from a terminal, before anything could ask you (" + d.remote.bootstrapBy + "). If that wasn't you, remove it in Settings ▸ Your Devices."
 	d.remote.bootstrapBy = ""
 	d.persist(d.store.SetSetting(bootstrapBySetting, ""))
 	d.audit("local", "bootstrap-closed", "", text)

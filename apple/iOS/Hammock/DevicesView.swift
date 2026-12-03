@@ -61,7 +61,7 @@ struct DevicesView: View {
                     } header: {
                         Text("Show Screen")
                     } footer: {
-                        Text("See and control a Mac’s whole screen, to approve a prompt or do something only its windows do. Turn it on in Hammock ▸ Settings ▸ Devices on that Mac.")
+                        Text("See and control a Mac’s whole screen, to approve a prompt or do something only its windows do. Turn it on in Hammock ▸ Settings ▸ Remote Access on that Mac.")
                     }
                 }
                 Section {
@@ -171,7 +171,7 @@ struct PairingScreen: View {
     var body: some View {
         Form {
             Section {
-                Text("On your Mac, open Hammock ▸ Settings ▸ Devices, turn on remote access and choose **Show Pairing Code**. On a server, run **hmk pair**.")
+                Text("On your Mac, open Hammock ▸ Settings ▸ Your Devices and choose **Add a Device ▸ Pair a Phone**. On a server, run **hmk pair**.")
                     .foregroundStyle(.secondary)
             }
             if DataScannerViewController.isSupported || FakeScanner.code != nil {

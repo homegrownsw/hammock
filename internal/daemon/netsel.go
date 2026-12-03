@@ -413,7 +413,7 @@ func (d *Daemon) remoteSourceOK(src, local net.IP) bool {
 }
 
 // errNoNetwork: remote access is on, but no network is chosen to listen on.
-var errNoNetwork = errors.New("choose a network for remote access first (Settings ▸ Devices ▸ Remote Access, or hmk remote networks)")
+var errNoNetwork = errors.New("choose a network for remote access first (Settings ▸ Remote Access, or hmk remote networks)")
 
 // syncListeners listens on want and stops listening elsewhere, keeping the
 // connections on addresses still wanted. A wanted address whose interface

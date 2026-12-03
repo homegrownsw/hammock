@@ -112,7 +112,7 @@ The plan was a TOML file describing a Group's tabs, splits and commands (`hmk gr
 - **Log and editor panes:** open and read them filtered; open a file with lines selected, and read what you have open.
 - **Scheduled tasks and sessions:** list, save, run, pause and delete schedules; search and read past agent sessions.
 
-**Scope:** the daemon works out who's asking from the connecting process, so it can't be talked out of it. An agent may read the panes in **its own Group** and fully control the panes it opened. Typing into, closing or scripting other panes, or anything outside its Group, asks you first (once, or always for that Group). DevTools can do anything in its page, so an agent opening or using DevTools for a page it didn't open asks to control that page, even in a DevTools pane it opened itself. Pairing, sharing, linking and the like are yours alone. The scope is a guardrail against an agent wandering, not a sandbox: for a real boundary, use the agent harness's own. Agents' actions are in the audit log (Settings ▸ Devices ▸ Recent Activity, `hmk audit`).
+**Scope:** the daemon works out who's asking from the connecting process, so it can't be talked out of it. An agent may read the panes in **its own Group** and fully control the panes it opened. Typing into, closing or scripting other panes, or anything outside its Group, asks you first (once, or always for that Group). DevTools can do anything in its page, so an agent opening or using DevTools for a page it didn't open asks to control that page, even in a DevTools pane it opened itself. Pairing, sharing, linking and the like are yours alone. The scope is a guardrail against an agent wandering, not a sandbox: for a real boundary, use the agent harness's own. Agents' actions are in the audit log (Settings ▸ Activity, `hmk audit`).
 
 ### 6.7 iPhone app
 
@@ -156,7 +156,7 @@ Prior art: Atuin Threads (neutral record store, native-format rewrite on resume)
 - Roles: **View** (watch) and **Drive** (type, answer agents, open and close tabs, drop files). The host approves each person once, changes roles and removes people, and can stop all sharing at once.
 - Presence: avatars on the tabs and panes each person is looking at, and "is typing" while they type.
 - Only the panes a guest is looking at are streamed: terminals as bytes, browser and simulator panes as video.
-- Guests reach the host over Tailscale, or, once other networks are chosen for remote access (Settings ▸ Devices), over those (a local network or a VPN). Every remote action is in the audit log with the person who did it. A guest's agents act with their person's role.
+- Guests reach the host over Tailscale, or, once other networks are chosen for remote access (Settings ▸ Remote Access), over those (a local network or a VPN). Every remote action is in the audit log with the person who did it. A guest's agents act with their person's role.
 - Planned: push notifications for guests, a Follow mode, Groups spanning several hosts, and a hosted end-to-end encrypted relay with accounts and SSO (the paid tier).
 
 ### 6.12 Linked computers

@@ -160,7 +160,7 @@ extension AppModel {
     /// Why a computer that connects out only shows no Groups here (here:
     /// "this Mac", or the Mac a phone is connected to).
     public func outOnlyExplanation(_ c: Computer, here: String) -> String {
-        "Remote access is off on \(c.name), so its Groups can't be seen from \(here). Turn it on in Settings ▸ Devices on \(c.name) to see them here."
+        "Remote access is off on \(c.name), so its Groups can't be seen from \(here). Turn it on in Settings ▸ Remote Access on \(c.name) to see them here."
     }
 
     public func computer(_ userID: String) -> Computer? { computers.first { $0.userID == userID } }

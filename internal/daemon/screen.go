@@ -33,7 +33,7 @@ import (
 // ScreenSocketPath is the screen host's socket for a state dir.
 func ScreenSocketPath(dir string) string { return filepath.Join(dir, "run", "screen-host.sock") }
 
-// screenSharing: Settings ▸ Devices ▸ Screen Sharing (screen-sharing in
+// screenSharing: Settings ▸ Remote Access ▸ Screen Sharing (screen-sharing in
 // ~/.config/hammock/config), off unless turned on.
 func screenSharing() bool { return hammockconfig.Bool("screen-sharing", false) }
 
@@ -351,7 +351,7 @@ func (d *Daemon) screenAllowed(c *conn) error {
 		return errors.New("only your own devices can share this Mac's screen")
 	}
 	if !screenSharing() {
-		return errors.New("Screen Sharing is off on this Mac (Settings ▸ Devices)")
+		return errors.New("Screen Sharing is off on this Mac (Settings ▸ Remote Access)")
 	}
 	return nil
 }
@@ -397,9 +397,9 @@ func (d *Daemon) listDisplays(c *conn) (*pb.ServerMessage, error) {
 	}
 	switch {
 	case !r.Screen:
-		out.Unavailable = "Hammock Screen Sharing needs Screen Recording (Settings ▸ Devices ▸ Screen Sharing)"
+		out.Unavailable = "Hammock Screen Sharing needs Screen Recording (Settings ▸ Remote Access ▸ Screen Sharing)"
 	case !r.Input:
-		out.Unavailable = "Hammock Screen Sharing needs Accessibility to take clicks and typing (Settings ▸ Devices ▸ Screen Sharing)"
+		out.Unavailable = "Hammock Screen Sharing needs Accessibility to take clicks and typing (Settings ▸ Remote Access ▸ Screen Sharing)"
 	}
 	return reply, nil
 }

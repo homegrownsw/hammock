@@ -1914,7 +1914,7 @@ message ScreenSnapshotReply {
 
 message Displays {
   repeated Display displays = 1;
-  bool enabled = 2;        // Screen Sharing is on in Settings ▸ Devices
+  bool enabled = 2;        // Screen Sharing is on in Settings ▸ Remote Access
   string unavailable = 3;  // why it can't be shared now ("" when it can)
   // What macOS lets Hammock Screen Sharing do (for Settings): see the screen
   // (Screen Recording) and post clicks and keys (Accessibility).

@@ -128,7 +128,7 @@ fun Root(session: Session, opening: OpenRequest?, opened: () -> Unit) {
     UpdatePrompt()
 }
 
-/** The computer shown removed this phone (Settings ▸ Devices there): pair again with a new code, or forget it. */
+/** The computer shown removed this phone (Settings ▸ Your Devices there): pair again with a new code, or forget it. */
 @Composable
 private fun Removed(session: Session) {
     val host by session.host.collectAsStateWithLifecycle()

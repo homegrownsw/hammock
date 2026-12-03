@@ -108,8 +108,8 @@ fun PairingScreen(session: Session, firstRun: Boolean, onDemo: (() -> Unit)? = n
                     modifier = Modifier.padding(horizontal = CardInset + 4.dp, vertical = 8.dp))
                 GroupedCard {
                     Text(buildAnnotatedString {
-                        append("On your Mac, open Hammock ▸ Settings ▸ Devices, turn on remote access and choose ")
-                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)) { append("Show Pairing Code") }
+                        append("On your Mac, open Hammock ▸ Settings ▸ Your Devices and choose ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)) { append("Add a Device ▸ Pair a Phone") }
                         append(". On a server, run ")
                         withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)) { append("hmk pair") }
                         append(".")

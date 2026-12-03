@@ -298,7 +298,7 @@ func (d *Daemon) createInvite(m *pb.CreateInvite) (*pb.ServerMessage, error) {
 	if len(d.cfg.RemoteListen) == 0 {
 		// Guests come over Tailscale only (ADR-0016): it must be listened on.
 		if !slices.ContainsFunc(d.remote.snap.listening(), func(n hostNet) bool { return n.id == netTailscale }) {
-			return nil, errors.New("people you share with reach this Mac over Tailscale: choose Tailscale in Settings ▸ Devices ▸ Remote Access (or hmk remote enable tailscale)")
+			return nil, errors.New("people you share with reach this Mac over Tailscale: choose Tailscale in Settings ▸ Remote Access (or hmk remote enable tailscale)")
 		}
 		addrs = nil
 		for _, ip := range tailscaleAddrsCached() {

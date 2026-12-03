@@ -199,7 +199,7 @@ fun GroupsScreen(session: Session, model: AppModel, nav: Nav) {
                     EmptyState(
                         "No Groups from ${c.name}",
                         "Remote access is off on ${c.name}, so its Groups can't be seen from $here or this phone. " +
-                            "Turn it on in Settings ▸ Devices on ${c.name} to see them here.",
+                            "Turn it on in Settings ▸ Remote Access on ${c.name} to see them here.",
                     )
                 }
             }

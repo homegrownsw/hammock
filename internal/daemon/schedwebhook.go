@@ -1,7 +1,7 @@
 package daemon
 
 // Webhook triggers (schedtriggers.go): POST /hook/SECRET on the remote
-// access listener (HTTPS, the networks you chose in Settings ▸ Devices)
+// access listener (HTTPS, the networks you chose in Settings ▸ Remote Access)
 // starts a run of the task whose webhook has that secret, its body (up to
 // maxHookBody) the event's details. Secrets are the daemon's own, never in
 // the state clients are sent: ScheduleWebhook gives one, to you. A wrong
@@ -234,7 +234,7 @@ func (d *Daemon) scheduleWebhook(c *conn, m *pb.ScheduleWebhook) (*pb.ServerMess
 	}
 	switch {
 	case !d.remote.on:
-		reply.Problem = "Remote access is off: turn it on in Settings ▸ Devices for the webhook to be reached"
+		reply.Problem = "Remote access is off: turn it on in Settings ▸ Remote Access for the webhook to be reached"
 	case len(reply.Urls) == 0:
 		reply.Problem = "Remote access isn't listening on any network now"
 	}

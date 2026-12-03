@@ -97,11 +97,11 @@ final class Session {
             return
         }
         guard !p.addresses.isEmpty else {
-            pairingError = "The computer didn't include an address. Is remote access on there, with a network chosen (Hammock ▸ Settings ▸ Devices on a Mac, hmk remote networks on a server)?"
+            pairingError = "The computer didn't include an address. Is remote access on there, with a network chosen (Hammock ▸ Settings ▸ Remote Access on a Mac, hmk remote networks on a server)?"
             return
         }
         pairingError = p.remoteEnabled ? nil
-            : "Turn on “Allow paired devices to connect” in Hammock ▸ Settings ▸ Devices on your Mac (on a server: hmk remote on), then try again."
+            : "Turn on “Allow paired devices to connect” in Hammock ▸ Settings ▸ Remote Access on your Mac (on a server: hmk remote on), then try again."
         // The code lists every address the Mac listens on; pair over the
         // first this phone can reach (a local network's only while on it).
         let candidates = RemoteCandidates.ordered(p.addresses, lanSubnets: p.lanSubnets, lastWorked: nil,

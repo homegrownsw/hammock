@@ -123,11 +123,11 @@ class Session(
             return
         }
         if (p.addressesCount == 0) {
-            _pairingError.value = "The computer didn't include an address. Is remote access on there, with a network chosen (Hammock ▸ Settings ▸ Devices on a Mac, hmk remote networks on a server)?"
+            _pairingError.value = "The computer didn't include an address. Is remote access on there, with a network chosen (Hammock ▸ Settings ▸ Remote Access on a Mac, hmk remote networks on a server)?"
             return
         }
         _pairingError.value = if (p.remoteEnabled) null
-        else "Turn on “Allow paired devices to connect” in Hammock ▸ Settings ▸ Devices on your Mac (on a server: hmk remote on), then try again."
+        else "Turn on “Allow paired devices to connect” in Hammock ▸ Settings ▸ Remote Access on your Mac (on a server: hmk remote on), then try again."
         val candidates = RemoteCandidates.ordered(p.addressesList, p.lanSubnetsList, null, RemoteCandidates.interfaceAddresses())
         probe?.cancel()
         _pairing.value = true

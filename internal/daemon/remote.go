@@ -441,7 +441,7 @@ func loadOrCreateCert(dir string) (tls.Certificate, string, error) {
 }
 
 // loadCert loads (or makes) the certificate for remote access, remembering
-// why it can't for Settings ▸ Devices (remoteUnavailable). Without this
+// why it can't for Settings ▸ Remote Access (remoteUnavailable). Without this
 // computer's identity it's refused before the certificate is looked at.
 // Callers hold d.mu.
 func (d *Daemon) loadCert() error {

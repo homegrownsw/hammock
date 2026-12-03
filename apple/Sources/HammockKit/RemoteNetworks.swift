@@ -1,6 +1,6 @@
 import Foundation
 
-// The networks remote access listens on (Settings ▸ Devices ▸ Remote
+// The networks remote access listens on (Settings ▸ Remote
 // Access): Tailscale, a local network or a VPN, by subnet, and the extra
 // addresses given out in pairing codes and links. Local clients only.
 

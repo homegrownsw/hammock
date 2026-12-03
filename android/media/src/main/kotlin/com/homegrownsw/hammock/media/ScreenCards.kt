@@ -96,7 +96,7 @@ fun ScreenCards(model: AppModel, onOpen: (computerID: String, name: String) -> U
             ScreenCard(model, c, visits) { onOpen(c.userId, c.name) }
         }
         Text(
-            "See and control a Mac's whole screen, to approve a prompt or do something only its windows do. Turn it on in Hammock ▸ Settings ▸ Devices on that Mac.",
+            "See and control a Mac's whole screen, to approve a prompt or do something only its windows do. Turn it on in Hammock ▸ Settings ▸ Remote Access on that Mac.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

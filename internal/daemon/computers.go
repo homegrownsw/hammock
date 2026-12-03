@@ -1246,7 +1246,7 @@ func (d *Daemon) runLink(addrs, lan []string, cert, want string) error {
 	}
 	d.mu.Unlock()
 	if len(self.Addresses) == 0 && !self.OutOnly {
-		return errors.New("this computer isn't listening on any network the other could reach it on: choose one in Settings ▸ Devices ▸ Remote Access (or hmk remote networks)")
+		return errors.New("this computer isn't listening on any network the other could reach it on: choose one in Settings ▸ Remote Access (or hmk remote networks)")
 	}
 
 	nonce := make([]byte, 32)

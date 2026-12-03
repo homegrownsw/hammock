@@ -65,7 +65,7 @@
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
-	<!-- Remote access on a local network (Settings ▸ Devices ▸ Remote Access), and Bonjour
+	<!-- Remote access on a local network (Settings ▸ Remote Access), and Bonjour
 	     finding Hammock on your other computers there (hmkd's _hammock._tcp). -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Hammock connects to your other computers and your iPhone over your local network, when you choose it for remote access.</string>

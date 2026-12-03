@@ -184,7 +184,7 @@ func TestDamagedIdentityStartsLocalOnly(t *testing.T) {
 	}
 }
 
-// A damaged certificate is said in Settings ▸ Devices once remote access
+// A damaged certificate is said in Settings ▸ Remote Access once remote access
 // couldn't come on, and no longer once it's fixed.
 func TestDamagedCertShownInDevices(t *testing.T) {
 	noRetryWait(t)

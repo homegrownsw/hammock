@@ -114,7 +114,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
-  <!-- Remote access on a local network (Settings ▸ Devices ▸ Remote Access), and Bonjour finding
+  <!-- Remote access on a local network (Settings ▸ Remote Access), and Bonjour finding
        Hammock on your other computers there (hmkd's _hammock._tcp). -->
   <key>NSLocalNetworkUsageDescription</key><string>Hammock connects to your other computers and your iPhone over your local network, when you choose it for remote access.</string>
   <key>NSBonjourServices</key><array><string>_hammock._tcp</string></array>

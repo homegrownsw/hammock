@@ -17752,7 +17752,7 @@ func (x *ScreenSnapshotReply) GetAsleep() bool {
 type Displays struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Displays    []*Display             `protobuf:"bytes,1,rep,name=displays,proto3" json:"displays,omitempty"`
-	Enabled     bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`        // Screen Sharing is on in Settings ▸ Devices
+	Enabled     bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`        // Screen Sharing is on in Settings ▸ Remote Access
 	Unavailable string                 `protobuf:"bytes,3,opt,name=unavailable,proto3" json:"unavailable,omitempty"` // why it can't be shared now ("" when it can)
 	// What macOS lets Hammock Screen Sharing do (for Settings): see the screen
 	// (Screen Recording) and post clicks and keys (Accessibility).

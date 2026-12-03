@@ -7469,7 +7469,7 @@ public nonisolated struct Hammock_V1_Displays: Sendable {
 
   public var displays: [Hammock_V1_Display] = []
 
-  /// Screen Sharing is on in Settings ▸ Devices
+  /// Screen Sharing is on in Settings ▸ Remote Access
   public var enabled: Bool = false
 
   /// why it can't be shared now ("" when it can)
