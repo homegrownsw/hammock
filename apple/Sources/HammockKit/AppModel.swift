@@ -254,7 +254,7 @@ public final class AppModel {
     @ObservationIgnored public var onRemoteAddresses: ((RemoteIdentity) -> Void)?
     @ObservationIgnored private var challenge: Data?
     @ObservationIgnored var stopped = false
-    @ObservationIgnored private var challengeWaiters: [CheckedContinuation<Data, Never>] = []
+    @ObservationIgnored private(set) var challengeWaiters: [CheckedContinuation<Data, Never>] = []
     @ObservationIgnored var conn: DaemonConnection?
     var connection: DaemonConnection? { conn }
     @ObservationIgnored private var sessions: [String: PaneSession] = [:]
@@ -296,7 +296,7 @@ public final class AppModel {
     /// Set: this model's daemon is a stand-in (DaemonStandIn), not a Mac.
     @ObservationIgnored public private(set) var standIn: DaemonStandIn?
 
-    private func nextChallenge() async -> Data {
+    func nextChallenge() async -> Data {
         if let c = challenge { challenge = nil; return c }
         return await withCheckedContinuation { challengeWaiters.append($0) }
     }
@@ -309,6 +309,12 @@ public final class AppModel {
             DaemonConnection(remoteAddresses: $0.addresses, lanSubnets: $0.lanSubnets, lastWorked: $0.address, certSHA256: $0.certSHA256)
         } ?? DaemonConnection(socketPath: socketPath)
         challenge = nil
+        // A sign-in still waiting for the last connection's challenge would
+        // take this one's (it never comes on a connection that's gone), and
+        // this connection's own would wait forever: wake it to give up.
+        let waiting = challengeWaiters
+        challengeWaiters = []
+        waiting.forEach { $0.resume(returning: Data()) }
         conn = c
         let inbox = inbox
         c.onEvent = { [weak self] msg in
@@ -433,7 +439,11 @@ public final class AppModel {
             let kind = clientKind
             // Remotely, sign in first: the daemon only says who it is after.
             if let id = remoteIdentity {
-                try await authenticateRemote(id, nonce: await nextChallenge())
+                let nonce = await nextChallenge()
+                // Replaced while waiting (the link dropped and was dialled
+                // again): that connection's handshake signs in, not this one.
+                guard self.conn === conn else { return }
+                try await authenticateRemote(id, nonce: nonce)
             }
             let hello = try await conn.call {
                 $0.hello = .with { $0.protocolVersion = 1; $0.clientKind = kind; $0.clientName = kind }
@@ -480,6 +490,8 @@ public final class AppModel {
             reattachDiffs()
             reattachFiles()
         } catch {
+            // A connection since replaced: its failure says nothing of the link now.
+            guard self.conn === conn else { return }
             lastError = error.localizedDescription
             if let why = LinkStatus.reason(for: error) { linkError = why }
             if remoteIdentity?.deviceID != nil, Self.signInRefused(error) {
