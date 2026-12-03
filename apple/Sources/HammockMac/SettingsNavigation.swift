@@ -13,7 +13,7 @@ extension SettingsTab: Identifiable {
     static let sidebar: [[SettingsTab]] = [
         [.general, .appearance, .terminal, .tools, .editor, .keyboard],
         [.agents, .agentView, .notifications],
-        [.sharing, .devices, .remoteAccess, .ssh, .activity],
+        [.devices, .remoteAccess, .sharing, .ssh, .activity],
     ]
 
     var title: String {
