@@ -45,12 +45,10 @@ struct ActivitySettings: View {
         Form {
             SettingsPaneHeader(tab: .activity)
             Section {
-                Picker("Who", selection: $filter) {
+                Picker("Show", selection: $filter) {
                     ForEach(Who.allCases) { Text($0.rawValue).tag($0) }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .themeTint()
+                .pickerStyle(.menu)
                 .settingAnchor("activity.log")
                 let rows = filtered
                 if rows.isEmpty {
