@@ -686,22 +686,40 @@ func (w *agentWatch) readNew() []*pb.AgentBlock {
 	if _, err := f.Seek(w.off, io.SeekStart); err != nil {
 		return nil
 	}
-	data, err := io.ReadAll(f)
-	if err != nil {
-		return nil
-	}
-	w.off += int64(len(data))
-	data = append(w.partial, data...)
+	// A line at a time: a session can be hundreds of megabytes, and reading
+	// what's new whole took several times its size at once.
+	located, _ := w.parser.(agentview.Located)
+	r := bufio.NewReaderSize(f, 256<<10)
+	at := w.off - int64(len(w.partial)) // where the line held from last time begins
+	line := w.partial
 	w.partial = nil
 	var changed []*pb.AgentBlock
 	seen := map[string]int{}
-	for len(data) > 0 {
-		i := bytes.IndexByte(data, '\n')
-		if i < 0 {
-			w.partial = append([]byte(nil), data...)
+	for {
+		chunk, err := r.ReadSlice('\n')
+		w.off += int64(len(chunk))
+		if err == bufio.ErrBufferFull {
+			line = append(line, chunk...)
+			continue
+		}
+		if err != nil {
+			// Its last line isn't finished: held for next time.
+			if len(line)+len(chunk) > 0 {
+				w.partial = append(line, chunk...)
+			}
 			break
 		}
-		for _, b := range w.parser.Feed(data[:i]) {
+		if len(line) > 0 {
+			line = append(line, chunk...)
+			chunk = line
+		}
+		var blocks []*pb.AgentBlock
+		if located != nil {
+			blocks = located.FeedAt(chunk[:len(chunk)-1], w.path, at)
+		} else {
+			blocks = w.parser.Feed(chunk[:len(chunk)-1])
+		}
+		for _, b := range blocks {
 			if j, ok := seen[b.Id]; ok {
 				changed[j] = b
 			} else {
@@ -709,7 +727,8 @@ func (w *agentWatch) readNew() []*pb.AgentBlock {
 				changed = append(changed, b)
 			}
 		}
-		data = data[i+1:]
+		at += int64(len(chunk))
+		line = line[:0]
 	}
 	return changed
 }

@@ -2,9 +2,11 @@ package agentview
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -321,6 +323,54 @@ func TestClaudeMidTurnMessageWithAPicture(t *testing.T) {
 	bs := c.Blocks()
 	if len(bs) != 2 || bs[1].Kind != pb.AgentBlock_KIND_USER || bs[1].Text != "Like this one" || len(bs[1].Images) != 1 {
 		t.Fatalf("blocks %v", bs)
+	}
+}
+
+// A picture fed with where its line is stays in the file, read again when
+// it's asked for, unless it's escaped there; a file that changed under it
+// isn't served.
+func TestClaudePicturesLeftInTheFile(t *testing.T) {
+	png := base64.StdEncoding.EncodeToString([]byte("\xff\xfe a picture"))
+	lines := []string{
+		`{"type":"user","uuid":"u0","timestamp":"2026-10-30T17:00:00Z","message":{"role":"user","content":"Hello"}}`,
+		`{"type":"user","uuid":"u1","timestamp":"2026-10-30T17:01:00Z","message":{"role":"user","content":[{"type":"text","text":"This one"},` +
+			`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + png + `"}}]}}`,
+		// Escaped (as no Claude Code writes, but JSON allows): kept.
+		`{"type":"user","uuid":"u2","timestamp":"2026-10-30T17:02:00Z","message":{"role":"user","content":[{"type":"text","text":"And this"},` +
+			`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + strings.ReplaceAll(png, "/", `\/`) + `"}}]}}`,
+	}
+	if !strings.Contains(png, "/") {
+		t.Fatal("the picture's base64 needs a / to escape")
+	}
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := NewClaude("/tmp")
+	var at int64
+	for _, l := range lines {
+		c.FeedAt([]byte(l), path, at)
+		at += int64(len(l)) + 1
+	}
+	bs := c.Blocks()
+	if len(bs) != 3 || len(bs[1].Images) != 1 || len(bs[2].Images) != 1 {
+		t.Fatalf("blocks %v", bs)
+	}
+	left, kept := bs[1].Images[0].Ref, bs[2].Images[0].Ref
+	if c.images[left].Data != nil || c.images[kept].Data == nil {
+		t.Fatalf("left in the file: %v; kept: %v", c.images[left].Data == nil, c.images[kept].Data != nil)
+	}
+	for _, ref := range []string{left, kept} {
+		if img, ok := c.Image(ref); !ok || string(img.Data) != "\xff\xfe a picture" || img.MediaType != "image/png" {
+			t.Fatalf("%s: %q %v", ref, img.Data, ok)
+		}
+	}
+	// Rewritten: the bytes where it was aren't it any more.
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", int(at))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Image(left); ok {
+		t.Fatal("served a picture from a file that changed")
 	}
 }
 

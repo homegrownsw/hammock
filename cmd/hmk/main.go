@@ -253,6 +253,8 @@ Usage:
                                             --panes, which ends them too; an open Hammock app starts it again)
   hmk status [--json]                      whether the Hammock Server is running, and its Groups, remote
                                             access and linked computers (exits 3 when it isn't running)
+  hmk debug [heap|allocs|goroutine]        write a Go profile of the Hammock Server to its logs folder,
+                                            for go tool pprof, and say how much memory it holds
   hmk service install|uninstall|status     Linux: run the Hammock Server as a systemd user service, from boot
   hmk acknowledgements [NAME | --all]      the third-party software in Hammock and its licences
                                             (NAME: one's licence text; --all: every one's)
@@ -1058,6 +1060,9 @@ func runCommand(args []string) error {
 		}
 		_, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_RestartAgent{RestartAgent: &pb.RestartAgent{PaneId: pid, Message: msg}}})
 		return err
+
+	case "debug":
+		return runDebug(call, args[1:])
 
 	case "limits":
 		return runLimits(w, call, args[1:])

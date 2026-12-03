@@ -228,6 +228,38 @@ func TestSubagents(t *testing.T) {
 	}
 }
 
+// readNew reads a line at a time: a line longer than its buffer, and one
+// not yet finished when it reads (held, and finished next time), are read
+// whole, and a picture is read back from where its line is.
+func TestReadNewLineByLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	long := strings.Repeat("word ", 120_000) // 600 KB: longer than the reader's buffer
+	first := `{"type":"user","uuid":"u1","timestamp":"2026-10-31T10:00:00Z","message":{"role":"user","content":"` + long + `"}}` + "\n"
+	pic := `{"type":"user","uuid":"u2","timestamp":"2026-10-31T10:00:01Z","message":{"role":"user","content":[{"type":"text","text":"this"},` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]}}` + "\n"
+	cut := len(pic) / 2
+	if err := os.WriteFile(path, []byte(first+pic[:cut]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := &agentWatch{path: path, harness: "claude", parser: agentview.NewClaude("/tmp")}
+	if bs := w.readNew(); len(bs) != 1 || bs[0].Text != strings.TrimSpace(long) {
+		t.Fatalf("first read: %d blocks", len(bs))
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(pic[cut:])
+	f.Close()
+	bs := w.readNew()
+	if len(bs) != 1 || bs[0].Text != "this" || len(bs[0].Images) != 1 || w.off != int64(len(first+pic)) || w.partial != nil {
+		t.Fatalf("second read: %v (off %d, partial %q)", bs, w.off, w.partial)
+	}
+	if img, ok := w.parser.Image(bs[0].Images[0].Ref); !ok || string(img.Data) != "\x89PNG\r\n\x1a\n" {
+		t.Fatalf("picture: %q %v", img.Data, ok)
+	}
+}
+
 // Needs You's Allow types only while the pane shows a prompt: with the
 // prompt gone, nothing is typed and the reply says so.
 func TestDecisionNeedsAPromptOnScreen(t *testing.T) {

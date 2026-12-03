@@ -259,3 +259,34 @@ func TestSameFolderTwice(t *testing.T) {
 		t.Fatalf("messages %d (want 4) %v", s.Messages, err)
 	}
 }
+
+// bodyText keeps what truncating the whole text would: its beginning and
+// most recent part, or all of it when it's short enough.
+func TestBodyTextKeepsWhatTruncatingWould(t *testing.T) {
+	for _, n := range []int{0, 10, keepHead - 1, keepHead, keepHead + 1, maxBody - 1, maxBody, maxBody + 1, 3 * maxBody, 7*maxBody + 12345} {
+		var whole strings.Builder
+		var b bodyText
+		for i := 0; whole.Len() < n; i++ {
+			s := fmt.Sprintf("message %d %s", i, strings.Repeat("x", i%5000))
+			if whole.Len()+len(s) > n {
+				s = s[:n-whole.Len()]
+			}
+			whole.WriteString(s)
+			b.WriteString(s)
+			if whole.Len() < n {
+				whole.WriteByte('\n')
+				b.WriteByte('\n')
+			}
+		}
+		want := whole.String()
+		if len(want) > maxBody {
+			want = want[:keepHead] + "\n…\n" + want[len(want)-(maxBody-keepHead):]
+		}
+		if got := b.String(); got != want {
+			t.Fatalf("%d bytes: got %d bytes, want %d", n, len(got), len(want))
+		}
+		if len(b.tail) > 2*(maxBody-keepHead)+5000+20 {
+			t.Fatalf("%d bytes: kept %d", n, len(b.tail))
+		}
+	}
+}

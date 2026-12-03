@@ -467,7 +467,7 @@ func (c *conn) agentCheck(msg *pb.ClientMessage) (err error) {
 		}
 		switch msg.Msg.(type) {
 		case *pb.ClientMessage_ClearAttention, *pb.ClientMessage_ShutdownDaemon, *pb.ClientMessage_EndScreenSession,
-			*pb.ClientMessage_ServerStatus, *pb.ClientMessage_SetColors:
+			*pb.ClientMessage_ServerStatus, *pb.ClientMessage_SetColors, *pb.ClientMessage_WriteProfile:
 			return nil // as personOnly has them: anything of yours could
 		}
 	}

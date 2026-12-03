@@ -121,6 +121,38 @@ const (
 	keepHead = 64 << 10
 )
 
+// bodyText gathers a session's text as it's read, keeping only what maxBody
+// keeps of it (its beginning and its most recent part) rather than all of
+// a session that can be hundreds of megabytes.
+type bodyText struct {
+	head  []byte // the first keepHead bytes
+	tail  []byte // the most recent, at least maxBody-keepHead bytes once there are that many
+	total int
+}
+
+func (b *bodyText) WriteString(s string) {
+	b.total += len(s)
+	if n := min(keepHead-len(b.head), len(s)); n > 0 {
+		b.head = append(b.head, s[:n]...)
+		s = s[n:]
+	}
+	b.tail = append(b.tail, s...)
+	if keep := maxBody - keepHead; len(b.tail) > 2*keep {
+		b.tail = append(b.tail[:0], b.tail[len(b.tail)-keep:]...)
+	}
+}
+
+func (b *bodyText) WriteByte(c byte) error { b.WriteString(string(c)); return nil }
+
+// String is the text to index: whole, or its beginning and its most recent
+// part with "…" between.
+func (b *bodyText) String() string {
+	if b.total <= maxBody {
+		return string(b.head) + string(b.tail)
+	}
+	return string(b.head) + "\n…\n" + string(b.tail[len(b.tail)-(maxBody-keepHead):])
+}
+
 type file struct {
 	path        string
 	size, mtime int64
@@ -204,7 +236,7 @@ func (x *Index) list() []file {
 // read (re)indexes one session file, from offset from (Claude) or whole.
 func (x *Index) read(f file, from int64) error {
 	var s Session
-	var body strings.Builder
+	var body bodyText
 	var id int64
 	var named bool
 	if from > 0 {
@@ -223,7 +255,7 @@ func (x *Index) read(f file, from int64) error {
 	}
 	if from == 0 {
 		s, id = Session{}, 0
-		body.Reset()
+		body = bodyText{}
 	}
 	s.Harness, s.Path = f.harness, f.path
 
@@ -311,9 +343,6 @@ func (x *Index) read(f file, from int64) error {
 	s.Title = cmpOr(oneLine(t.Title, 200), s.FirstPrompt)
 
 	b := body.String()
-	if len(b) > maxBody {
-		b = b[:keepHead] + "\n…\n" + b[len(b)-(maxBody-keepHead):]
-	}
 	tx, err := x.db.Begin()
 	if err != nil {
 		return err

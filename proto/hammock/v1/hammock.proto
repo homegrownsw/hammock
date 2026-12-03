@@ -743,6 +743,11 @@ message ClientMessage {
     // reply.
     SshAgentAnswer ssh_agent_answer = 183;
     RenamePane rename_pane = 184;
+    // Writes a Go profile of the daemon (hmk debug) to its logs folder, for
+    // finding where its memory goes. This computer's own clients, as
+    // ServerStatus: never agents, guests, phones or other computers. Replies
+    // ProfileWritten.
+    WriteProfile write_profile = 185;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -1078,6 +1083,7 @@ message ServerMessage {
     // pane here wants its SSH keys (this one can't dial it to ask with
     // SshAgentCall). It answers with ClientMessage.ssh_agent_answer.
     SshAgentRequest ssh_agent_request = 94;
+    ProfileWritten profile_written = 95;            // reply to WriteProfile
   }
 }
 
@@ -2015,6 +2021,18 @@ message ScreenCursor {
   float hot_y = 8;
   float width = 9;        // its size in points
   float height = 10;
+}
+
+// A Go profile of the daemon: "heap" (the default: what's in use, after a
+// collection), "allocs" (everything allocated since it started) or
+// "goroutine".
+message WriteProfile { string kind = 1; }
+message ProfileWritten {
+  string path = 1;          // the profile, for go tool pprof
+  uint64 heap_in_use = 2;   // bytes: live objects
+  uint64 heap_held = 3;     // bytes: the heap's spans in use, live or not yet reused
+  uint64 heap_released = 4; // bytes: given back to the system
+  uint64 runtime_sys = 5;   // bytes: all the Go runtime has from the system
 }
 
 // The server as the menu bar shows it.

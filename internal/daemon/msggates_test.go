@@ -33,6 +33,7 @@ var gateExempt = map[string][]string{
 		"SkipScheduleRun", "SshAgentCall", "SshSetup", "StopSharing", "UnlinkComputer",
 		"PeerRecord", "SshAgentAnswer", // a linked computer's (ownerCheck), never a guest's
 		"QuickReplyCommand",
+		"WriteProfile", // this computer's daemon
 	},
 	// peer.go: the group, tab or pane a message is about, so a guest's daemon sends it to the host. Not named:
 	// about nothing hosted elsewhere (handled here).
@@ -48,6 +49,7 @@ var gateExempt = map[string][]string{
 		"SetMember", "SetProfile", "SetRemoteAccess", "SetRemoteNetworks", "ShowPairing", "ShutdownDaemon",
 		"SshAgentCall", "SshAgentAnswer", "SshSetup", "Subscribe", "UnlinkComputer", "UnlinkRequest", "PeerRecord",
 		"QuickReplyCommand", // this computer's config
+		"WriteProfile",      // this computer's daemon
 	},
 	// caller.go: what an agent in a pane may do. Not named: refused to agents.
 	"agentCheck": {
@@ -76,6 +78,7 @@ var gateExempt = map[string][]string{
 		"SetRemoteAccess", "SetRemoteNetworks", "ShowOutput", "ShowPairing", "ShutdownDaemon", "SshSetup",
 		"StopSharing", "UnlinkComputer", "UnlinkRequest",
 		"QuickReplyCommand", // your phone sets each computer's itself
+		"WriteProfile",      // each computer's own: hmk debug there
 	},
 }
 

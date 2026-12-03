@@ -48,6 +48,15 @@ hmk start
 Opening the Hammock app also starts it. If it won't start, read its log at
 `~/Library/Application Support/Hammock/logs/hmkd.log` (`~/.local/state/hammock/logs/hmkd.log` on Linux).
 
+## The Hammock Server uses a lot of memory
+
+```sh
+hmk debug
+```
+
+It says how much memory the server holds and writes a profile of it to its `logs` folder. Attach the profile to
+[an issue](/hammock/docs/reporting-issues/): it names the server's own code, not what's in your panes.
+
 ## Remote access says this computer's identity or certificate is damaged
 
 Hammock won't replace `identity.key`, or `tls/cert.pem` and `tls/key.pem`, in its state folder when it can't read

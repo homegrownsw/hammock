@@ -9,9 +9,13 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash/crc32"
 	"html"
+	"io"
 	"mime"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -40,6 +44,45 @@ type Image struct {
 	// Sent: Claude Code reuses paste numbers, overwriting the file.
 	Original string
 	Sent     time.Time
+
+	// Where Data is in the session file, as base64, when it's left there
+	// rather than kept (Located): read again when it's asked for.
+	in imageIn
+}
+
+type imageIn struct {
+	path string
+	at   int64
+	n    int
+	sum  uint32 // the base64's CRC-32, to be sure it's still what was there
+}
+
+// Located is a parser that can leave a session's pictures in its file, read
+// again when they're asked for, when it's told where each line is: for
+// agents whose session files only grow. A long session's pictures can be
+// hundreds of megabytes.
+type Located interface {
+	// FeedAt is Feed for the line at offset at of the session file path.
+	FeedAt(line []byte, path string, at int64) []*pb.AgentBlock
+}
+
+// load reads the picture back from the session file.
+func (in imageIn) load() ([]byte, error) {
+	f, err := os.Open(in.path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b64 := make([]byte, in.n)
+	if _, err := f.ReadAt(b64, in.at); err != nil && err != io.EOF {
+		return nil, err
+	}
+	if crc32.ChecksumIEEE(b64) != in.sum {
+		return nil, errors.New("the session file changed")
+	}
+	data := make([]byte, base64.StdEncoding.DecodedLen(len(b64)))
+	n, err := base64.StdEncoding.Decode(data, b64)
+	return data[:n], err
 }
 
 // Claude parses a Claude Code session file (JSONL) incrementally: Feed it
@@ -68,6 +111,10 @@ type Claude struct {
 	shellAt map[string]int
 	// The "!" command you ran at its prompt, waiting for its output.
 	bang string
+	// The line being fed and where it is (FeedAt), so pictures can be left
+	// in the file.
+	line   []byte
+	lineIn imageIn
 
 	// The model of the latest reply, and the context it took (its input,
 	// cached or not); the most it has taken, to tell a 1M window.
@@ -162,7 +209,26 @@ func (c *Claude) rewind(i int) {
 // Blocks is everything parsed so far, in order.
 func (c *Claude) Blocks() []*pb.AgentBlock { return c.blocks }
 
-func (c *Claude) Image(ref string) (Image, bool) { i, ok := c.images[ref]; return i, ok }
+func (c *Claude) Image(ref string) (Image, bool) {
+	img, ok := c.images[ref]
+	if !ok || img.Data != nil || img.in.path == "" {
+		return img, ok
+	}
+	data, err := img.in.load()
+	if err != nil {
+		return Image{}, false
+	}
+	img.Data = data
+	return img, true
+}
+
+// FeedAt is Feed, for the line at offset at of the session file path: its
+// pictures are left there, and read again when they're asked for.
+func (c *Claude) FeedAt(line []byte, path string, at int64) []*pb.AgentBlock {
+	c.line, c.lineIn = line, imageIn{path: path, at: at}
+	defer func() { c.line, c.lineIn = nil, imageIn{} }()
+	return c.Feed(line)
+}
 
 // Referenced reports whether the session referenced path (read, wrote,
 // edited, searched or mentioned it), which is what may be served to clients.
@@ -928,7 +994,15 @@ func (c *Claude) keepImage(ref string, b ccBlock) *pb.AgentImage {
 		return nil
 	}
 	ref = "img:" + ref
-	c.images[ref] = Image{MediaType: b.Source.MediaType, Data: data}
+	img := Image{MediaType: b.Source.MediaType, Data: data}
+	if c.lineIn.path != "" {
+		// Leave it in the file if it's there as it was read (unescaped).
+		if i := bytes.Index(c.line, []byte(b.Source.Data)); i >= 0 {
+			b64 := c.line[i : i+len(b.Source.Data)]
+			img.Data, img.in = nil, imageIn{path: c.lineIn.path, at: c.lineIn.at + int64(i), n: len(b64), sum: crc32.ChecksumIEEE(b64)}
+		}
+	}
+	c.images[ref] = img
 	return &pb.AgentImage{Ref: ref, MediaType: b.Source.MediaType}
 }
 
