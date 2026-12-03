@@ -4,24 +4,49 @@
 # (marketing/website.wrangler.jsonc). The download and update-feed redirects come along, from marketing/_redirects.
 #
 #   scripts/site-deploy [--ref REF] [--dry-run] [--preview]
+#   scripts/site-deploy --check   only check wrangler's login (a release does, before it builds anything)
 #
 # Wrangler needs to be logged in to the Homegrown Software account (`npx wrangler login`), as for relay/push.
 # --ref builds from that commit, in a worktree of its own (a release passes its commit, so the docs match what
 # shipped); otherwise from this checkout as it is. --dry-run builds and checks the deploy without uploading.
 # --preview deploys to hammock-site-preview.homegrownsw.workers.dev instead of the real site.
+#   HMK_CF_ACCOUNT  the Cloudflare account's name, if not Homegrown Software
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WRANGLER=(npx --yes wrangler@4.170.0)
+ACCOUNT="${HMK_CF_ACCOUNT:-Homegrown Software}"
 
-ref="" flags=()
+ref="" flags=() check=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) ref="${2:?--ref needs a commit}"; shift 2 ;;
     -n | --dry-run) flags+=(--dry-run); shift ;;
     --preview) flags+=(--env preview); shift ;;
-    *) echo "usage: scripts/site-deploy [--ref REF] [--dry-run] [--preview]" >&2; exit 2 ;;
+    --check) check=1; shift ;;
+    *) echo "usage: scripts/site-deploy [--ref REF] [--dry-run] [--preview] | --check" >&2; exit 2 ;;
   esac
 done
+
+# Wrangler deploys to whatever account its login has. Logged in to another one, it uploads the Worker there and
+# only then fails at the route ("Could not find zone for homegrownsw.com"); logged in to several, it can't
+# choose. So find the account by name and point wrangler at it, or stop before anything is built.
+use_account() {
+  local who id
+  if ! who="$(cd "$ROOT" && "${WRANGLER[@]}" whoami --json 2>/dev/null)"; then
+    echo "site-deploy: wrangler isn't logged in to Cloudflare. Log in, choosing $ACCOUNT:" >&2
+    echo "  cd '$ROOT/marketing' && npx wrangler login" >&2
+    exit 1
+  fi
+  id="$(jq -r --arg n "$ACCOUNT" 'first(.accounts[]? | select(.name == $n) | .id) // empty' <<<"$who")"
+  if [ -z "$id" ]; then
+    echo "site-deploy: wrangler is logged in to $(jq -r '[.accounts[]?.name] | join(", ") | if . == "" then "no account" else . end' <<<"$who"), not $ACCOUNT." >&2
+    echo "Log in again, choosing $ACCOUNT: cd '$ROOT/marketing' && npx wrangler login" >&2
+    exit 1
+  fi
+  export CLOUDFLARE_ACCOUNT_ID="$id"
+}
+use_account
+if [ -n "$check" ]; then echo "Wrangler is logged in to $ACCOUNT."; exit 0; fi
 
 dir="$ROOT"
 if [ -n "$ref" ]; then

@@ -199,6 +199,8 @@ if [ -z "$DRYRUN" ] && [ "$REVIEW" != pane ]; then
     "$ROOT/scripts/preflight" screen
   fi
   if has mac && [ "$MAC_UPDATE" = "$ROOT/scripts/mac-update" ]; then "$ROOT/scripts/preflight" notary; fi
+  # Wrangler logged in to the wrong Cloudflare account would fail the website deploy after the release is cut.
+  if [ "$SITE_DEPLOY" = "$ROOT/scripts/site-deploy" ]; then "$SITE_DEPLOY" --check; fi
   # iOS: the App Store Connect API key, for the build and the upload. The release reruns itself under
   # appstore-fastlane --exec, which resolves it once and keeps it (in 0600 temporary files) until it ends.
   if has ios && [ "$IOS_TESTFLIGHT" = "$ROOT/scripts/ios-testflight" ] && [ -z "${ASC_KEY_P8_PATH:-}" ]; then
