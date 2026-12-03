@@ -614,14 +614,13 @@ func (s *mcpServer) register(server *mcp.Server) {
 			if target == "" {
 				target = s.self
 			}
+			dir, before, derr := splitDirection(a.Direction)
+			if derr != nil {
+				return nil, nil, derr
+			}
 			if err := s.ensure(ctx, s.inScope(w, target), "create", target, "open a pane running: "+a.Command); err != nil {
 				return nil, nil, err
 			}
-			dir := pb.Split_DIRECTION_HORIZONTAL
-			if a.Direction == "down" || a.Direction == "up" {
-				dir = pb.Split_DIRECTION_VERTICAL
-			}
-			before := a.Direction == "left" || a.Direction == "up"
 			r, err = s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{SplitPaneId: target, Direction: dir, Before: before, Floating: a.Floating || a.Minimised, Minimised: a.Minimised, Spec: spec}}})
 		}
 		if err != nil {
@@ -642,11 +641,11 @@ func (s *mcpServer) register(server *mcp.Server) {
 		case "dock":
 			m.Action = pb.FloatPane_ACTION_DOCK
 			if a.Beside != "" {
-				m.TargetPaneId, m.Direction = a.Beside, pb.Split_DIRECTION_HORIZONTAL
-				if a.Direction == "down" || a.Direction == "up" {
-					m.Direction = pb.Split_DIRECTION_VERTICAL
+				var err error
+				if m.Direction, m.Before, err = splitDirection(a.Direction); err != nil {
+					return nil, nil, err
 				}
-				m.Before = a.Direction == "left" || a.Direction == "up"
+				m.TargetPaneId = a.Beside
 			}
 		case "minimise", "minimize":
 			m.Action = pb.FloatPane_ACTION_MINIMISE
@@ -902,6 +901,23 @@ func whyNotRerun(p *pb.Pane) string {
 		return "it's an automation's run: run the automation again with automation_run"
 	}
 	return ""
+}
+
+// splitDirection is a split's direction, and whether the new pane goes
+// before the one split (left or up), from an MCP tool's direction: "right"
+// when it's empty, an error for anything else it doesn't know.
+func splitDirection(d string) (pb.Split_Direction, bool, error) {
+	switch d {
+	case "", "right":
+		return pb.Split_DIRECTION_HORIZONTAL, false, nil
+	case "left":
+		return pb.Split_DIRECTION_HORIZONTAL, true, nil
+	case "down":
+		return pb.Split_DIRECTION_VERTICAL, false, nil
+	case "up":
+		return pb.Split_DIRECTION_VERTICAL, true, nil
+	}
+	return 0, false, fmt.Errorf("unknown direction %q: right, down, left or up", d)
 }
 
 func lastLines(s string, n int) string {

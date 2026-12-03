@@ -105,3 +105,24 @@ func TestAutomationToolsKeepOldNames(t *testing.T) {
 		}
 	}
 }
+
+// A direction the tools don't know is refused, not taken as right.
+func TestSplitDirection(t *testing.T) {
+	for d, want := range map[string]struct {
+		dir    pb.Split_Direction
+		before bool
+	}{
+		"": {pb.Split_DIRECTION_HORIZONTAL, false}, "right": {pb.Split_DIRECTION_HORIZONTAL, false},
+		"left": {pb.Split_DIRECTION_HORIZONTAL, true}, "down": {pb.Split_DIRECTION_VERTICAL, false},
+		"up": {pb.Split_DIRECTION_VERTICAL, true},
+	} {
+		if dir, before, err := splitDirection(d); err != nil || dir != want.dir || before != want.before {
+			t.Errorf("%q: %v, %v, %v", d, dir, before, err)
+		}
+	}
+	for _, d := range []string{"below", "Right", "horizontal"} {
+		if _, _, err := splitDirection(d); err == nil {
+			t.Errorf("%q was taken", d)
+		}
+	}
+}
