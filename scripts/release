@@ -667,9 +667,7 @@ else
     fi
   fi
   # The website and its docs, built from the release commit, so What's new and the docs match what shipped.
-  if [ -z "${HMK_SITE_REMOTE:-}" ] && [ -z "${HMK_RELEASE_SITE_DEPLOY:-}" ]; then
-    SITE_RESULT="NOT deployed: HMK_SITE_REMOTE isn't set (.release.env). Then: scripts/site-deploy --ref ${RELEASE_SHA:0:9}"
-  elif "$SITE_DEPLOY" --ref "$RELEASE_SHA"; then
+  if "$SITE_DEPLOY" --ref "$RELEASE_SHA"; then
     SITE_RESULT="deployed"
   else
     SITE_RESULT="NOT deployed (see above); the release is cut. Retry: scripts/site-deploy --ref ${RELEASE_SHA:0:9}"

@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# Builds Hammock's part of homegrownsw.com (`just site`: the page, privacy, support and the docs) and puts it on
-# the server, replacing everything under /hammock/ there but the iPhone app's demo video (demo.mp4, which the
-# homegrownsw.com site repo keeps and deploys). The redirects for downloads and the update feed are nginx's,
-# not files, so they're untouched.
+# Builds Hammock's part of homegrownsw.com (`just site`: the page, privacy, support, the docs and the App Review
+# demo video) and deploys it to Cloudflare as the hammock-site Worker, which serves homegrownsw.com/hammock*
+# (marketing/website.wrangler.jsonc). The download and update-feed redirects come along, from marketing/_redirects.
 #
-#   scripts/site-deploy [--ref REF] [--dry-run]
+#   scripts/site-deploy [--ref REF] [--dry-run] [--preview]
 #
-# HMK_SITE_REMOTE is rsync's destination for /hammock/ (user@host:/path), from .release.env. --ref builds from
-# that commit, in a worktree of its own (a release passes its commit, so the docs match what shipped);
-# otherwise from this checkout as it is. --dry-run builds, then shows what would change on the server.
+# Wrangler needs to be logged in to the Homegrown Software account (`npx wrangler login`), as for relay/push.
+# --ref builds from that commit, in a worktree of its own (a release passes its commit, so the docs match what
+# shipped); otherwise from this checkout as it is. --dry-run builds and checks the deploy without uploading.
+# --preview deploys to hammock-site-preview.homegrownsw.workers.dev instead of the real site.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WRANGLER=(npx --yes wrangler@4.170.0)
 
-ref="" dry=()
+ref="" flags=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) ref="${2:?--ref needs a commit}"; shift 2 ;;
-    -n | --dry-run) dry=(--dry-run); shift ;;
-    *) echo "usage: scripts/site-deploy [--ref REF] [--dry-run]" >&2; exit 2 ;;
+    -n | --dry-run) flags+=(--dry-run); shift ;;
+    --preview) flags+=(--env preview); shift ;;
+    *) echo "usage: scripts/site-deploy [--ref REF] [--dry-run] [--preview]" >&2; exit 2 ;;
   esac
 done
-remote="${HMK_SITE_REMOTE:-}"
-[ -n "$remote" ] || { echo "HMK_SITE_REMOTE isn't set: add it to .release.env (user@host:/path/to/hammock)." >&2; exit 1; }
 
 dir="$ROOT"
 if [ -n "$ref" ]; then
@@ -31,6 +31,11 @@ if [ -n "$ref" ]; then
 fi
 
 (cd "$dir" && just site)
-rsync -az --itemize-changes --delete --exclude='.DS_Store' --exclude='/demo.mp4' ${dry[@]+"${dry[@]}"} \
-  -e ssh "$dir/dist/website/" "${remote%/}/"
-if [ ${#dry[@]} -gt 0 ]; then echo "(dry run: nothing on the server changed)"; else echo "Deployed the website and docs."; fi
+
+# The Worker's assets are served from the domain's root, so the website goes under hammock/.
+stage="$dir/dist/website-cf"
+rm -rf "$stage" && mkdir -p "$stage"
+cp -R "$dir/dist/website" "$stage/hammock"
+cp "$dir/marketing/_redirects" "$stage/_redirects"
+
+(cd "$dir/marketing" && "${WRANGLER[@]}" deploy -c website.wrangler.jsonc ${flags[@]+"${flags[@]}"})

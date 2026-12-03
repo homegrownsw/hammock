@@ -1,0 +1,12 @@
+# Hammock's download and update-feed URLs at homegrownsw.com, redirecting to GitHub Releases (homegrownsw/hammock).
+# These are the URLs the app, the page and the Unraid plugin use, so moving where releases are hosted only means
+# changing this file. scripts/site-deploy puts it at the root of the hammock-site Worker's assets.
+
+# Sparkle's update feed, built into the Mac app as SUFeedURL.
+/hammock/appcast.xml  https://github.com/homegrownsw/hammock/releases/latest/download/appcast.xml  302
+
+# The page's Download buttons and the README: the latest Mac release, as a DMG (Sparkle updates from the zip).
+/hammock/download  https://github.com/homegrownsw/hammock/releases/latest/download/Hammock.dmg  302
+
+# Linux tarballs (hammock-linux-<arch>.tar.gz) and the Unraid plugin (hammock.plg).
+/hammock/linux/*  https://github.com/homegrownsw/hammock/releases/latest/download/:splat  302

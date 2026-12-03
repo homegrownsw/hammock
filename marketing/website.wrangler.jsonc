@@ -1,0 +1,24 @@
+// Hammock's part of homegrownsw.com, everything under /hammock/: a Worker of static assets only (no code), on a
+// route more specific than the homegrownsw-site Worker's homegrownsw.com/*, so the two repos deploy independently.
+// scripts/site-deploy builds dist/website-cf (the website under hammock/, plus _redirects) and deploys this.
+{
+  "$schema": "https://unpkg.com/wrangler@4.170.0/config-schema.json",
+  "name": "hammock-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../dist/website-cf",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "homegrownsw.com/hammock*", "zone_name": "homegrownsw.com" }
+  ],
+  "workers_dev": false,
+  "env": {
+    // scripts/site-deploy --preview: the same files at hammock-site-preview.homegrownsw.workers.dev/hammock/.
+    "preview": {
+      "routes": [],
+      "workers_dev": true
+    }
+  }
+}

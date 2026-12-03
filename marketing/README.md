@@ -49,10 +49,11 @@ takes in a change someone made on the website.
 
 It lives at https://homegrownsw.com/hammock/, part of the Homegrown Software site, but everything under `/hammock/`
 is this repo's: `just site` builds the page, privacy, support and the docs (`site/`) into `dist/website`, and
-`just site-deploy` puts them on the server (`HMK_SITE_REMOTE` in `.release.env`). Every release does that itself,
-from its own commit. The site repo (`homegrownsw/homegrownsw-site`) deploys everything else, and keeps only the
-App Review demo video under `hammock/`.
+`just site-deploy` deploys them to Cloudflare as the `hammock-site` Worker, on the route `homegrownsw.com/hammock*`
+(`website.wrangler.jsonc`; wrangler logged in to the Homegrown Software account). Every release does that itself,
+from its own commit. The site repo (`homegrownsw/homegrownsw-site`) deploys everything else, as its own Worker on
+`homegrownsw.com/*`; the more specific route wins. The App Review demo video is here too (`app-review-demo.mp4`).
 
 Links on the page are relative, so it works under `/hammock/`. Its Download buttons go to `download`, which the
-site's nginx redirects to the latest release's `Hammock.dmg` on GitHub (the site repo's `nginx/hammock.conf`; it
+Worker redirects to the latest release's `Hammock.dmg` on GitHub (`_redirects`, here; it
 was `Hammock.zip` until the first release with a DMG).
