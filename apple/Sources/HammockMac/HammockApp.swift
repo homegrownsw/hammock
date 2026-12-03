@@ -1009,7 +1009,8 @@ struct WorkspaceWindow: NSViewRepresentable {
 /// names in the sidebar: AppKit draws it vibrant, blended with the glass, a
 /// grey a shade lighter than the sidebar's. Its own text field, found by
 /// AppKit's class name (if that changes, the title is just a shade lighter
-/// again); set again whenever the window updates, as AppKit makes it anew.
+/// again); set again whenever the window updates, as AppKit makes it anew
+/// (its text fields, and at times the container too).
 @MainActor
 enum ToolbarTitleInk {
     private static var observers: [NSObjectProtocol] = []
@@ -1025,22 +1026,36 @@ enum ToolbarTitleInk {
         }
     }
 
+    /// Each window's title container, once found: didUpdate comes with
+    /// nearly every event (each mouse move), too often to search the whole
+    /// window, so it's searched for again only once AppKit replaces it.
+    private static let containers = NSMapTable<NSWindow, NSView>.weakToWeakObjects()
+
     private static func apply(_ window: NSWindow) {
-        guard let frame = window.contentView?.superview else { return }
-        func visit(_ v: NSView, _ depth: Int) {
-            if "\(type(of: v))" == "NSToolbarPrimaryTitleContainerView" {
-                // In the background, AppKit's own, dimmed as the sidebar's are.
-                let color = window.isMainWindow ? Self.ink : .labelColor
-                func ink(_ v: NSView) {
-                    if let f = v as? NSTextField, f.textColor != color { f.textColor = color }
-                    v.subviews.forEach(ink)
-                }
-                ink(v)
-                return
-            }
-            if depth < 14 { v.subviews.forEach { visit($0, depth + 1) } }
+        guard let container = titleContainer(in: window) else { return }
+        // In the background, AppKit's own, dimmed as the sidebar's are.
+        let color = window.isMainWindow ? Self.ink : .labelColor
+        func ink(_ v: NSView) {
+            if let f = v as? NSTextField, f.textColor != color { f.textColor = color }
+            v.subviews.forEach(ink)
         }
-        visit(frame, 0)
+        ink(container)
+    }
+
+    private static func titleContainer(in window: NSWindow) -> NSView? {
+        if let known = containers.object(forKey: window), known.window === window { return known }
+        guard let frame = window.contentView?.superview else { return nil }
+        func find(_ v: NSView, _ depth: Int) -> NSView? {
+            if "\(type(of: v))" == "NSToolbarPrimaryTitleContainerView" { return v }
+            guard depth < 14 else { return nil }
+            for sub in v.subviews {
+                if let found = find(sub, depth + 1) { return found }
+            }
+            return nil
+        }
+        let found = find(frame, 0)
+        if let found { containers.setObject(found, forKey: window) }
+        return found
     }
 }
 
