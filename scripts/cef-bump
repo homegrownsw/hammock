@@ -2,7 +2,7 @@
 # Moves browser panes to the newest stable CEF build (third_party/cef/VERSION), or checks for one.
 #   scripts/cef-bump            pin the latest stable macosarm64 build and regenerate the Acknowledgements
 #   scripts/cef-bump VERSION    pin that build instead (a cef_version from index.json)
-#   scripts/cef-bump --check    print the pinned and latest versions; exit 1 when a newer one is out
+#   scripts/cef-bump --check    print the pinned and latest versions; exit 1 when a newer one is out (by version, not upload order)
 # Chromium's stable channel ships security fixes about weekly, so keep up. Browser panes rely on
 # Chromium internals (ADR-0011): after a bump, run the browser-panes checks in
 # .claude/skills/verify-hammock/features/browser-panes.md on β before landing it.
@@ -13,13 +13,18 @@ index="https://cef-builds.spotifycdn.com/index.json"
 
 pinned="$(grep -v '^#' "$file" | sed -n 1p)"
 json="$(curl -fsSL "$index")"
-latest="$(jq -r '[.macosarm64.versions[] | select(.channel == "stable")][0].cef_version' <<<"$json")"
+# The index lists builds by upload time, and CEF still patches older branches after a new one is stable,
+# so the first stable entry can be older than ours: take the highest version.
+vkey='.cef_version | split("+")[0] | split(".") | map(tonumber)'
+latest="$(jq -r "[.macosarm64.versions[] | select(.channel == \"stable\")] | max_by($vkey) | .cef_version" <<<"$json")"
 [ -n "$latest" ] && [ "$latest" != null ] || { echo "No stable macosarm64 build in $index." >&2; exit 2; }
 
 if [ "${1:-}" = "--check" ]; then
   echo "pinned: $pinned"
   echo "latest: $latest"
-  [ "$pinned" = "$latest" ] && exit 0
+  # Exit 1 only when latest is newer: a pin ahead of the index (a build picked by hand) isn't stale.
+  newest="$(jq -rn --arg a "$pinned" --arg b "$latest" "[\$a, \$b] | map({cef_version: .}) | max_by($vkey) | .cef_version")"
+  [ "$newest" = "$pinned" ] && exit 0
   exit 1
 fi
 

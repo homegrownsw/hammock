@@ -2,6 +2,6 @@
 # Line 1: CEF version. Line 2: SHA-1 of the "minimal" distribution.
 # Line 3: SHA-1 of the prebuilt cefclient sample (spike comparisons only).
 # SHA-1s are as published in cef-builds.spotifycdn.com/index.json.
-158.0.6+g23f1736+chromium-158.0.8127.89
-63faae7ccd6a497430c06d26b17c4cac20dca387
-f85b94a61b082fe811466943450fd1efa5852bb1
+158.0.7+g8900448+chromium-158.0.8127.108
+065a3f6ef3b792f634a000043e66904435a40b9f
+1cd67eb8e443a80c78ae5833473c184e315ec1dd

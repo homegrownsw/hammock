@@ -56,7 +56,7 @@
   },
   {
    "name": "Chromium Embedded Framework and Chromium",
-   "version": "158.0.6+g23f1736+chromium-158.0.8127.89",
+   "version": "158.0.7+g8900448+chromium-158.0.8127.108",
    "url": "https://bitbucket.org/chromiumembedded/cef",
    "license": "BSD-3-Clause and others",
    "apps": [
