@@ -100,6 +100,8 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         // The page doesn't scroll: its conversation does, in an element of its own (agent.js).
         webView.scrollView.isScrollEnabled = false
+        // Nor does the status bar's tap go to it: its slot takes it (StatusBarTap).
+        webView.scrollView.scrollsToTop = false
         webView.scrollView.bounces = false
         webView.scrollView.showsHorizontalScrollIndicator = false
         webView.allowsLinkPreview = false
@@ -209,6 +211,11 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     /// sparkle and shimmer, spinners), so a page out of sight draws only
     /// what changes.
     func setFront(_ front: Bool) { if ready { call("hammock.setFront(f)", ["f": front]) } }
+
+    #if os(iOS)
+    /// The status bar tapped: the conversation to its top.
+    func toTop() { if ready { call("hammock.toTop()", [:]) } }
+    #endif
 
     /// The director's commands (AgentDebug).
     func debug(_ cmd: String, _ arg: String) { if ready { call("hammock.debug(c, a)", ["c": cmd, "a": arg]) } }
@@ -1026,10 +1033,22 @@ final class AgentPageSlot: UIView {
 
     /// Holds the page.
     var holds: Bool { bridge.webView.superview === self }
+    private var statusBarTap: StatusBarTap?
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         guard window != nil else { return }
+        // A conversation's, not a preview's (which has no bars to measure).
+        if statusBarTap == nil, host?.measures == true {
+            let t = StatusBarTap(frame: bounds)
+            t.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            t.onTap = { [weak self] in
+                guard let self, self.holds else { return }
+                self.bridge.toTop()
+            }
+            insertSubview(t, at: 0)
+            statusBarTap = t
+        }
         if let host {
             // Its own bars, not the other view's: they differ (the keyboard's
             // up under only one of them).
@@ -1047,6 +1066,40 @@ final class AgentPageSlot: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         if holds { bridge.webView.frame = bounds }
+    }
+}
+
+/// Takes the status bar's tap for a conversation's page, behind it. UIKit
+/// gives the tap to a scroll view, and the one that scrolls the conversation
+/// (WebKit's, for the page's scrolling element) doesn't take it: the page
+/// scrolls itself there (agent.js's toTop), which also tells it the move
+/// is yours, not one to undo by following the end.
+private final class StatusBarTap: UIScrollView, UIScrollViewDelegate {
+    var onTap: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        delegate = self
+        scrollsToTop = true
+        // It takes touches (UIKit passes over one that doesn't), but none
+        // reach it: the page over it has them all.
+        accessibilityElementsHidden = true
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// Kept a point from its top: UIKit passes over one at its top already.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = CGSize(width: bounds.width, height: bounds.height + 2)
+        if contentSize != size { contentSize = size }
+        if contentOffset.y != 1 { contentOffset = CGPoint(x: 0, y: 1) }
+    }
+
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        onTap?()
+        return false
     }
 }
 #endif

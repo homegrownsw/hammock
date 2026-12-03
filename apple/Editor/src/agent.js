@@ -1112,10 +1112,17 @@ function debugScroll(to) {
   glide(() => Math.max(0, Math.min(maxTop(), y)), 600)
 }
 
+/** The iPhone's status bar tapped: to the top, as a scroll view goes there,
+ * and the messages before it after (kept in place as they're added). */
+function toTop() {
+  cancelGlide(); replyStop = null; follow = false
+  glide(() => 0, 400, () => { if (meta.hasMore && !meta.loadingOlder) post({ type: "loadOlder" }) })
+}
+
 /** Shown, or parked out of sight (animations wait). */
 function setFront(front) { document.documentElement.classList.toggle("parked", !front) }
 
-window.hammock = { debug, setFront, configure, update, setInsets, image, toLatest, debugScroll }
+window.hammock = { debug, setFront, configure, update, setInsets, image, toLatest, toTop, debugScroll }
 // Ready once the empty page is on screen: on the iPhone, WebKit puts a new
 // page back at its top as its first frame reaches the screen, and a
 // conversation already scrolled to its end by then was moved with it.

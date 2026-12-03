@@ -847,6 +847,9 @@ struct ComposerTextView: UIViewRepresentable {
         tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
         tv.isScrollEnabled = true
+        // The status bar's tap is for what's above it (UIKit scrolls none
+        // when two scroll views on screen would take it).
+        tv.scrollsToTop = false
         tv.allowsEditingTextAttributes = false
         tv.writingToolsBehavior = .none
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
