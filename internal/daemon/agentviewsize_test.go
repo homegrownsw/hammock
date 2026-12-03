@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"testing"
+	"time"
 
+	"github.com/homegrownsw/hammock/internal/client"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
@@ -55,4 +57,36 @@ func TestAgentViewSize(t *testing.T) {
 	// With no agent view open, nobody showing it leaves it as it is.
 	p.resize(mac, 0, 0)
 	size("hidden, no agent view", 100, 30)
+}
+
+// A client that sized a pane without attaching it (it sizes before
+// attaching, and the attach never came) leaves no size behind when it
+// closes: the closed connection would otherwise keep deciding the pane's size.
+func TestUnattachedSizeGoesWithItsClient(t *testing.T) {
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	defer d.Shutdown()
+	a, b := dial(t, dir), dial(t, dir)
+	g := client.CreatedID(call(t, a, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "g"}}}))
+	tab := client.CreatedID(call(t, a, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: g, Pane: &pb.PaneSpec{Command: []string{"/bin/cat"}}}}}))
+	d.mu.Lock()
+	p := d.panes[d.tabs[tab].FocusedPaneId]
+	d.mu.Unlock()
+	sizes := func() int {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return len(p.sizes)
+	}
+	call(t, b, &pb.ClientMessage{Msg: &pb.ClientMessage_Resize{Resize: &pb.Resize{PaneId: p.id, Cols: 100, Rows: 30}}})
+	if n := sizes(); n != 1 {
+		t.Fatalf("%d sizes after the resize, want 1", n)
+	}
+	b.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for sizes() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("a closed client's size is still kept")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }

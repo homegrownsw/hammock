@@ -98,6 +98,10 @@ type conn struct {
 	proven     bool
 
 	attached map[string]*pane // only touched by the read loop
+	// Panes this client sized (Resize), attached or not (a client sizes a
+	// pane before attaching it, and may again after detaching): its size
+	// goes with it when it closes. Only touched by the read loop.
+	sized map[string]*pane
 
 	// Panes whose output was skipped while this client was behind
 	// (sendOutput), to be resent as snapshots (resync).
@@ -427,6 +431,11 @@ func (c *conn) close() {
 		}
 		for _, p := range c.attached {
 			p.detach(c)
+		}
+		for id, p := range c.sized {
+			if c.attached[id] == nil {
+				p.unsize(c)
+			}
 		}
 		c.d.dropAgentWatches(c)
 		c.d.dropLogWatches(c)
@@ -1316,6 +1325,10 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		if m.Resize.CellWidthPx > 0 && m.Resize.CellHeightPx > 0 {
 			p.setCellSize(int(m.Resize.CellWidthPx), int(m.Resize.CellHeightPx))
 		}
+		if c.sized == nil {
+			c.sized = map[string]*pane{}
+		}
+		c.sized[p.id] = p
 		if p.resize(c, m.Resize.Cols, m.Resize.Rows) {
 			c.paneResized(p)
 		}

@@ -1022,6 +1022,15 @@ func (p *pane) takeSizeLocked(cols, rows uint32, goAhead bool) bool {
 
 // unsizeLocked forgets c's size (it stopped showing the terminal) and
 // refits the pane. Reports whether its size changed.
+// unsize forgets c's size for the pane (c has gone).
+func (p *pane) unsize(c *conn) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.unsizeLocked(c) {
+		p.d.sizeChanged(p)
+	}
+}
+
 func (p *pane) unsizeLocked(c *conn) bool {
 	if _, ok := p.sizes[c]; !ok {
 		return false
