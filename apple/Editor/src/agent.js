@@ -474,16 +474,18 @@ const blockKey = (el) => el.closest(".code")?.dataset.key ?? (rowOf(el)?.dataset
 
 /** A code block or diff taller than it's shown: cut there, "Show all" under it. */
 function fitHeights(roots) {
-  for (const root of roots) {
-    if (!root.isConnected) continue
-    for (const el of root.querySelectorAll(".code pre, .diff:not(.peek) .lines")) {
-      if (shownAll.has(blockKey(el))) { el.classList.add("all"); continue }
-      const more = el.nextElementSibling?.classList.contains("showall") ? el.nextElementSibling : null
-      const lines = (el.textContent.match(/\n/g)?.length ?? 0) + 1
-      if (el.scrollHeight > el.clientHeight + 1) {
-        if (!more) el.insertAdjacentHTML("afterend", `<button class="showall" data-act="showall">Show all ${lines} lines</button>`)
-      } else more?.remove()
-    }
+  // Every block measured, then every one changed: a change between two
+  // measurements would have the page laid out again for each.
+  const els = roots.flatMap((r) => (r.isConnected ? [...r.querySelectorAll(".code pre, .diff:not(.peek) .lines")] : []))
+  const all = els.filter((el) => shownAll.has(blockKey(el)))
+  const cut = els.filter((el) => !shownAll.has(blockKey(el))).map((el) => [el, el.scrollHeight > el.clientHeight + 1])
+  for (const el of all) el.classList.add("all")
+  for (const [el, over] of cut) {
+    const more = el.nextElementSibling?.classList.contains("showall") ? el.nextElementSibling : null
+    if (!over) { more?.remove(); continue }
+    if (more) continue
+    const lines = (el.textContent.match(/\n/g)?.length ?? 0) + 1
+    el.insertAdjacentHTML("afterend", `<button class="showall" data-act="showall">Show all ${lines} lines</button>`)
   }
 }
 
@@ -568,25 +570,68 @@ function reconcile(next, changed, live) {
   return { fresh, prepended, added }
 }
 
-let lastTail = null
+let lastTail = null, lastTailJSON = ""
 const pendingShown = new Set()
+/** The tail's rows as last drawn, by pending id: each drawn again only when it changed. */
+const tailRows = new Map()
+let workingEl = null
+
+function clearTail() {
+  tailEl.innerHTML = ""
+  tailRows.clear()
+  workingEl = null
+  lastTail = null
+  lastTailJSON = ""
+}
 
 function renderTail(t, force = false) {
   const json = JSON.stringify(t)
-  if (!force && lastTail && JSON.stringify(lastTail) === json) return
+  if (!force && json === lastTailJSON) return
   const wasWorking = !!lastTail?.working
   lastTail = t
-  let h = ""
+  lastTailJSON = json
+  // Each row made again only when it changed (a ! command's output, as it
+  // grows, redraws its own row, not every other).
+  const want = []
+  const ids = new Set()
   for (const p of t.pending || []) {
-    if (p.kind === "tool") h += `<div class="row" data-pending="${esc(p.id)}">${toolRow(p.b)}</div>`
-    else h += `<div class="row" data-pending="${esc(p.id)}">${userRow(p, true)}</div>`
+    ids.add(p.id)
+    const pj = JSON.stringify(p)
+    let row = tailRows.get(p.id)
+    if (force || !row || row.json !== pj) {
+      const el = row?.el ?? document.createElement("div")
+      el.className = "row"
+      el.dataset.pending = p.id
+      el.innerHTML = p.kind === "tool" ? toolRow(p.b) : userRow(p, true)
+      row = { json: pj, el }
+      tailRows.set(p.id, row)
+      if (el.querySelector(".mid, .code pre, .diff .lines")) fitSoon(el)
+      if (!pendingShown.has(p.id)) { pendingShown.add(p.id); el.firstElementChild?.classList.add("arriving") }
+    }
+    want.push(row.el)
   }
-  if (t.working) h += `<div class="row working${wasWorking ? "" : " arriving"}"><span class="sparkle">${sym("sparkle")}</span><span class="status">${esc(t.status || "Working…")}</span></div>`
-  tailEl.innerHTML = h
-  if (tailEl.querySelector(".mid, .code pre, .diff .lines")) fitSoon(tailEl)
-  for (const el of tailEl.querySelectorAll("[data-pending]")) {
-    const id = el.dataset.pending
-    if (!pendingShown.has(id)) { pendingShown.add(id); el.firstElementChild?.classList.add("arriving") }
+  for (const [id, row] of tailRows) if (!ids.has(id)) { row.el.remove(); tailRows.delete(id) }
+  if (t.working) {
+    if (!workingEl || force) {
+      workingEl?.remove()
+      workingEl = document.createElement("div")
+      workingEl.className = "row working" + (wasWorking ? "" : " arriving")
+      workingEl.innerHTML = `<span class="sparkle">${sym("sparkle")}</span><span class="status"></span>`
+    }
+    const status = workingEl.querySelector(".status")
+    const text = t.status || "Working…"
+    if (status.textContent !== text) status.textContent = text
+    want.push(workingEl)
+  } else if (workingEl) {
+    workingEl.remove()
+    workingEl = null
+  }
+  // In order, moving only what's out of place.
+  let prev = null
+  for (const el of want) {
+    const at = prev ? prev.nextElementSibling : tailEl.firstElementChild
+    if (at !== el) tailEl.insertBefore(el, at)
+    prev = el
   }
 }
 
@@ -789,10 +834,14 @@ function drawLatest() {
     latestShown = false
   }
   const b = $("latest")
-  b.hidden = !latestShown
+  if (b.hidden === latestShown) b.hidden = !latestShown
   if (!latestShown) return
   const i = order.indexOf(seenLast)
   const n = i < 0 ? 0 : order.length - 1 - i
+  // Every scroll frame comes here: the button's made again only when what it says changes.
+  const key = n + (attention ? "!" : "")
+  if (b.dataset.drawn === key) return
+  b.dataset.drawn = key
   b.innerHTML = `${sym("arrow.down")}<span>${n > 0 ? n + " new" : "Latest"}</span>${attention ? '<span class="dot"></span>' : ""}`
 }
 
@@ -812,8 +861,8 @@ function toLatest() {
 
 function update(u) {
   if (u.replace) {
-    rowsEl.innerHTML = ""; tailEl.innerHTML = ""
-    order = []; data.clear(); els.clear(); lastTail = null
+    rowsEl.innerHTML = ""; clearTail()
+    order = []; data.clear(); els.clear()
     follow = true; replyStop = null; cancelGlide()
   }
   if (u.meta) applyMeta(u.meta)
@@ -1075,7 +1124,11 @@ document.addEventListener("contextmenu", (e) => {
 })
 
 setInterval(() => {
-  for (const t of document.querySelectorAll("[data-since]")) t.textContent = elapsed(Number(t.dataset.since))
+  if (document.documentElement.classList.contains("parked")) return // out of sight: brought up to date as it shows
+  for (const t of document.querySelectorAll("[data-since]")) {
+    const text = elapsed(Number(t.dataset.since))
+    if (t.textContent !== text) t.textContent = text
+  }
 }, 1000)
 
 /** The demo's takes (DemoDirector: scroll), as a finger would: top, bottom, latest, or by n points. */
@@ -1120,7 +1173,10 @@ function toTop() {
 }
 
 /** Shown, or parked out of sight (animations wait). */
-function setFront(front) { document.documentElement.classList.toggle("parked", !front) }
+function setFront(front) {
+  document.documentElement.classList.toggle("parked", !front)
+  if (front) for (const t of document.querySelectorAll("[data-since]")) t.textContent = elapsed(Number(t.dataset.since))
+}
 
 window.hammock = { debug, setFront, configure, update, setInsets, image, toLatest, toTop, debugScroll }
 // Ready once the empty page is on screen: on the iPhone, WebKit puts a new
