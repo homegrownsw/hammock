@@ -335,27 +335,91 @@ function toolRow(b, compact = false) {
     else if (showsInput) body += codeBlock(b.input, b.tool === "Bash" ? "bash" : "", { max: 200, wraps: true })
     if (b.output) body += codeBlock(b.output, "output", { max: 260, wraps: true })
   }
-  return `<div class="tool${compact ? " compact" : ""}${open ? " open" : ""}">${h}${body ? `<div class="body">${body}</div>` : ""}</div>`
+  return `<div class="tool${compact ? " compact" : ""}${open ? " open" : ""}" data-tid="${esc(b.id)}">${h}${body ? `<div class="body">${body}</div>` : ""}</div>`
 }
 
-function groupRow(r) {
-  const open = opened.has(r.id)
+function groupHead(r) {
   const running = [...r.tools].reverse().find((t) => t.pending)
   const last = r.tools[r.tools.length - 1]
-  let h = `<button class="head" data-toggle="${esc(r.id)}"><span class="icon">${sym("square.stack.3d.up")}</span>` +
+  return `<button class="head" data-toggle="${esc(r.id)}"><span class="icon">${sym("square.stack.3d.up")}</span>` +
     `<span class="title">${esc(r.summary)}</span>` +
     (r.failed ? `<span class="fail">· ${esc(r.failed)}</span>` : "") +
     // What it's doing, or last did (a command's description), as the terminal shows.
     (last?.title ? `<span class="last mid">· ${inlineText(last.title)}</span>` : "") +
     `<span class="spacer"></span>` +
-    (running ? `<span class="st">${runningTime(running.time)}<span class="spin"></span></span>` : "") + chev(open) + `</button>`
-  let body = ""
-  if (open) body = `<div class="body">${r.tools.map((t) => toolRow(t, true)).join("")}</div>`
-  else {
-    const imgs = r.tools.flatMap((t) => t.images || [])
-    if (imgs.length) body = `<div class="body pics">${pics(imgs, 300)}</div>`
+    (running ? `<span class="st">${runningTime(running.time)}<span class="spin"></span></span>` : "") + chev(opened.has(r.id)) + `</button>`
+}
+
+/** A closed run's pictures, under its head. */
+function groupPics(r) {
+  const imgs = r.tools.flatMap((t) => t.images || [])
+  return imgs.length ? `<div class="body pics">${pics(imgs, 300)}</div>` : ""
+}
+
+function groupRow(r) {
+  const open = opened.has(r.id)
+  const body = open ? `<div class="body">${r.tools.map((t) => toolRow(t, true)).join("")}</div>` : groupPics(r)
+  return `<div class="tool group${open ? " open" : ""}">${groupHead(r)}${body}</div>`
+}
+
+const fromHTML = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content.firstElementChild }
+
+/**
+ * A run of tools that changed, changed in place: its head, and only the
+ * tools in it that changed (a long run grows a call at a time, and its
+ * pictures would be decoded again if it were all made again). False when
+ * it can't be (it was something else, or opened or closed since).
+ */
+function patchGroup(el, old, r) {
+  const root = el.firstElementChild
+  const open = opened.has(r.id)
+  if (old?.kind !== "group" || r.kind !== "group" || !root?.classList.contains("group") || root.classList.contains("open") !== open) return false
+  const made = []
+  const head = groupHead(r)
+  if (head !== groupHead(old)) { const h = fromHTML(head); root.firstElementChild.replaceWith(h); made.push(h) }
+  const body = root.querySelector(":scope > .body")
+  if (!open) {
+    const pics = groupPics(r)
+    if (pics !== groupPics(old)) {
+      const n = pics ? fromHTML(pics) : null
+      if (body && n) body.replaceWith(n); else if (body) body.remove(); else if (n) root.appendChild(n)
+    }
+  } else {
+    if (!body) return false
+    const had = new Map(old.tools.map((t) => [t.id, t]))
+    const kids = new Map([...body.children].map((c) => [c.dataset.tid, c]))
+    let prev = null
+    for (const t of r.tools) {
+      let c = kids.get(t.id)
+      kids.delete(t.id)
+      if (!c || had.get(t.id) !== t) {
+        const n = fromHTML(toolRow(t, true))
+        if (c) c.replaceWith(n)
+        c = n
+        made.push(n)
+      }
+      const at = prev ? prev.nextElementSibling : body.firstElementChild
+      if (at !== c) body.insertBefore(c, at)
+      prev = c
+    }
+    for (const c of kids.values()) c.remove()
   }
-  return `<div class="tool group${open ? " open" : ""}">${h}${body}</div>`
+  for (const m of made) if (m.querySelector(".mid, .code pre, .diff .lines") || m.matches(".mid")) fitSoon(m)
+  return true
+}
+
+/** Pictures already shown in a row about to be replaced, moved to the new one, not decoded again. */
+function keepPictures(from, to) {
+  const shownPics = new Map()
+  for (const p of from.querySelectorAll(".pic.loaded")) if (!shownPics.has(p.dataset.ref)) shownPics.set(p.dataset.ref, p)
+  if (!shownPics.size) return
+  for (const box of to.querySelectorAll(".pic:not(.set)")) {
+    const p = shownPics.get(box.dataset.ref)
+    if (!p) continue
+    shownPics.delete(box.dataset.ref)
+    box.classList.add("set", "loaded")
+    box.replaceChildren(...p.childNodes)
+  }
 }
 
 function userRow(r, pending = false) {
@@ -525,6 +589,11 @@ const rowsEl = $("rows"), tailEl = $("tail"), mainEl = $("main")
 let order = []
 const data = new Map()
 const els = new Map()
+/**
+ * The tools of the runs shown, by id. The app sends a run's tool that
+ * hasn't changed since it last sent it as {id, same: true}: this one.
+ */
+const tools = new Map()
 let meta = {}
 
 function rebuildAll() {
@@ -537,7 +606,7 @@ function rebuildAll() {
   loadImages()
 }
 
-function reconcile(next, changed, live) {
+function reconcile(next, changed, live, before) {
   const was = new Set(order)
   const fresh = !order.length || !next.some((id) => was.has(id))
   const prepended = !fresh && next[0] !== order[0] && next.indexOf(order[0]) > 0
@@ -547,9 +616,11 @@ function reconcile(next, changed, live) {
   let prev = null
   for (const id of next) {
     let el = els.get(id)
-    if (!el || changed.has(id)) {
+    if (el && changed.has(id) && patchGroup(el, before.get(id), data.get(id))) {
+      // Changed where it is.
+    } else if (!el || changed.has(id)) {
       const n = build(data.get(id))
-      if (el) el.replaceWith(n)
+      if (el) { keepPictures(el, n); el.replaceWith(n) }
       el = n
       els.set(id, el)
       if (!was.has(id)) added.push(id)
@@ -862,7 +933,7 @@ function toLatest() {
 function update(u) {
   if (u.replace) {
     rowsEl.innerHTML = ""; clearTail()
-    order = []; data.clear(); els.clear()
+    order = []; data.clear(); els.clear(); tools.clear()
     follow = true; replyStop = null; cancelGlide()
   }
   if (u.meta) applyMeta(u.meta)
@@ -872,12 +943,22 @@ function update(u) {
   if (u.order) {
     const changed = new Set()
     const live = new Set()
-    for (const r of u.rows || []) { data.set(r.id, r); changed.add(r.id); if (r.live) live.add(r.id) }
+    const before = new Map()
+    let missing = false
+    for (const r of u.rows || []) {
+      if (r.tools) r.tools = r.tools.map((t) => (t.same ? (tools.get(t.id) ?? ((missing = true), { ...t, tool: "", title: "" })) : t))
+      before.set(r.id, data.get(r.id))
+      data.set(r.id, r); changed.add(r.id); if (r.live) live.add(r.id)
+    }
     const next = u.order.filter((id) => data.has(id))
     // Earlier messages loaded where you asked for them: what you were
     // reading stays in view, with them above it.
     if (order.length && next[0] !== order[0] && next.indexOf(order[0]) > 0) follow = false
-    result = reconcile(next, changed, live)
+    result = reconcile(next, changed, live, before)
+    tools.clear()
+    for (const id of order) for (const t of data.get(id)?.tools || []) tools.set(t.id, t)
+    // A tool the app thought the page had, and it hadn't: everything again.
+    if (missing) post({ type: "resync" })
   }
   if (u.tail) renderTail(u.tail)
   loadImages()

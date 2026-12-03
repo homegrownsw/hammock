@@ -140,6 +140,12 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
     // each update sends only what changed.
     private var sentItems = HashMap<String, AgentItem>()
     private var sentOrder: List<String> = emptyList()
+    /**
+     * The tools of the runs the page has, by id: one that hasn't changed goes
+     * as its id alone (a long run otherwise sends every call it has each time
+     * one changes).
+     */
+    private var sentTools = HashMap<String, AgentBlock>()
     private var sentTail: String? = null
     private var sentMeta: String? = null
     private var sentPending = 0
@@ -162,17 +168,20 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         val u = JSONObject()
         if (replace) {
             u.put("replace", true)
-            sentItems.clear(); sentOrder = emptyList(); sentTail = null; sentMeta = null
+            sentItems.clear(); sentOrder = emptyList(); sentTools.clear(); sentTail = null; sentMeta = null
         }
         val order = s.items.map { it.id }
         val rows = JSONArray()
         for (it in s.items) if (sentItems[it.id] != it) rows.put(row(it))
+        // Only when rows changed: the status line changes several times a second.
         if (replace || order != sentOrder || rows.length() > 0) {
             u.put("order", JSONArray(order))
             u.put("rows", rows)
+            sentItems = HashMap(s.items.associateBy { it.id })
+            sentOrder = order
+            sentTools = HashMap()
+            for (it in s.items) if (it.block == null && it.tools.size > 1) for (t in it.tools) sentTools[t.id] = t
         }
-        sentItems = HashMap(s.items.associateBy { it.id })
-        sentOrder = order
         val meta = JSONObject()
             .put("hasMore", s.hasMore).put("loadingOlder", s.loadingOlder)
             .put("error", if (s.error.isNotEmpty() && s.blocks.isEmpty()) s.error else "")
@@ -197,7 +206,7 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
                 r.put("kind", "tool").put("b", block(it.tools[0]))
             } else {
                 r.put("kind", "group")
-                r.put("tools", JSONArray(it.tools.map(::block)))
+                r.put("tools", JSONArray(it.tools.map { t -> if (sentTools[t.id] == t) JSONObject().put("id", t.id).put("same", true) else block(t) }))
                 r.put("summary", ToolSummary.words(it.tools.map { t -> t.tool to t.input }))
                 r.put("failed", ToolSummary.failed(it.tools.count { t -> t.error && !t.pending }) ?: "")
             }
@@ -289,6 +298,8 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
             "log" -> Log.i(TAG, "page: " + m.optString("text"))
             "dismissKeyboard" -> onDismissKeyboard()
             "loadOlder" -> session.loadEarlier()
+            // It was sent a tool it didn't have: everything again.
+            "resync" -> { Log.i(TAG, "page: resync"); push(replace = true) }
             "link" -> m.optString("href").takeIf { it.isNotEmpty() }?.let(onLink)
             "copy" -> onCopy(m.optString("text"))
             "image" -> {
@@ -322,6 +333,7 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
     private suspend fun picture(ref: String): String {
         val data = localData(ref) ?: session.file(ref) ?: return ""
         if (!isVideo(ref, data)) {
+            shrunk(data)?.let { return it }
             val type = mediaType(data).ifEmpty { "application/octet-stream" }
             return "data:$type;base64," + Base64.encodeToString(data, Base64.NO_WRAP)
         }
@@ -329,6 +341,29 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         val out = ByteArrayOutputStream()
         frame.compress(Bitmap.CompressFormat.JPEG, 85, out)
         return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    /**
+     * A picture bigger than the page shows it, made smaller (a JPEG, or a PNG
+     * if it has transparency), as a data URL: a screenshot is otherwise
+     * megabytes of base64 and decoded at full size in the page. Null: it's
+     * small enough already, or not one to shrink (a GIF moves).
+     */
+    private fun shrunk(data: ByteArray): String? {
+        val type = mediaType(data)
+        if (!type.startsWith("image/") || type == "image/gif") return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0 || maxOf(w, h) <= PAGE_PIXELS) return null
+        val decoded = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sampleSize(w, h) }) ?: return null
+        val scale = PAGE_PIXELS.toFloat() / maxOf(decoded.width, decoded.height)
+        val bitmap = if (scale < 1) Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true) else decoded
+        val png = bitmap.hasAlpha()
+        val out = ByteArrayOutputStream()
+        bitmap.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 85, out)
+        return "data:image/${if (png) "png" else "jpeg"};base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
     /** A video's first frame, at most 800 pixels across. */
@@ -359,6 +394,15 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         const val TAG = "HammockAgentPage"
         /** How a waiting message's attachments are named for the page. */
         const val LOCAL = "local:"
+        /** The longest side, in pixels, of a picture sent to the page (opened, it's the original). */
+        const val PAGE_PIXELS = 1600
+
+        /** The power of two a w×h picture is decoded down by, keeping it at least PAGE_PIXELS on its longer side. */
+        fun sampleSize(w: Int, h: Int): Int {
+            var n = 1
+            while (maxOf(w, h) / (n * 2) >= PAGE_PIXELS) n *= 2
+            return n
+        }
 
         private fun isVideo(ref: String, data: ByteArray): Boolean =
             ref.substringAfterLast('.', "").lowercase() in setOf("mp4", "mov", "m4v", "webm") || mediaType(data).startsWith("video/")

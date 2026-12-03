@@ -1,5 +1,7 @@
 import SwiftUI
 import WebKit
+import ImageIO
+import UniformTypeIdentifiers
 #if canImport(AppKit)
 import AppKit
 #else
@@ -35,6 +37,10 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     /// What the page has: each row as it was sent, in order, and the rest.
     private var sentItems: [String: AgentItem] = [:]
     private var sentOrder: [String] = []
+    /// The tools of the runs the page has, by id: one that hasn't changed
+    /// goes as its id alone (a long run otherwise sends every call it has
+    /// each time one changes).
+    private var sentTools: [String: AgentBlock] = [:]
     private var sentTail: NSDictionary?
     private var sentMeta: NSDictionary?
     private var sentPending = 0
@@ -230,6 +236,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private func resetSent() {
         sentItems = [:]
         sentOrder = []
+        sentTools = [:]
         sentTail = nil
         sentMeta = nil
         sentPending = session?.pendingSends.count ?? 0
@@ -275,12 +282,17 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         let order = s.items.map(\.id)
         var rows: [[String: Any]] = []
         for it in s.items where sentItems[it.id] != it { rows.append(row(it, s)) }
+        // Only when rows changed: the status line changes several times a second.
         if replace || order != sentOrder || !rows.isEmpty {
             u["order"] = order
             u["rows"] = rows
+            sentItems = Dictionary(s.items.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+            sentOrder = order
+            sentTools = [:]
+            for it in s.items where it.block == nil && it.tools.count > 1 {
+                for t in it.tools { sentTools[t.id] = t }
+            }
         }
-        sentItems = Dictionary(s.items.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-        sentOrder = order
         let meta: NSDictionary = [
             "hasMore": s.hasMore, "loadingOlder": s.loadingOlder,
             "error": !s.error.isEmpty && s.blocks.isEmpty ? s.error : "",
@@ -303,7 +315,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 r["b"] = block(only)
             } else {
                 r["kind"] = "group"
-                r["tools"] = it.tools.map(block)
+                r["tools"] = it.tools.map { t -> [String: Any] in sentTools[t.id] == t ? ["id": t.id, "same": true] : block(t) }
                 r["summary"] = ToolSummary.words(it.tools)
                 r["failed"] = ToolSummary.failed(it.tools) ?? ""
             }
@@ -459,6 +471,10 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             #endif
         case "loadOlder":
             session?.loadOlder()
+        case "resync":
+            // It was sent a tool it didn't have: everything again.
+            DevLog.agent("agent page: resync")
+            push(replace: true)
         case "link":
             if let href = m["href"] as? String, let url = URL(string: href) { onLink?(url) }
         case "copy":
@@ -482,8 +498,8 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
                             url = await Self.encoded(poster)
                         }
                     } else {
-                        // Megabytes of base64: off the main thread.
-                        url = await Task.detached(priority: .userInitiated) { Self.dataURL(data) }.value
+                        // Megabytes of base64: off the main thread, and no bigger than it's shown.
+                        url = await Task.detached(priority: .userInitiated) { Self.dataURL(Self.pageImage(data) ?? data) }.value
                     }
                     if !url.isEmpty { s.keepPageImage(ref, url) }
                 }
@@ -598,6 +614,35 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             return brand == "qt  " ? "video/quicktime" : "video/mp4"
         }
         return ""
+    }
+
+    /// The longest side, in pixels, of a picture sent to the page: it shows
+    /// them a few hundred points across at most (opened, it's the original).
+    nonisolated static let pagePixels = 1600
+
+    /// A picture bigger than the page shows it, made smaller (a JPEG, or a
+    /// PNG if it has transparency): a screenshot is otherwise megabytes of
+    /// base64 through the bridge and decoded at full size in the page. Nil:
+    /// it's small enough already, or not one to shrink (a GIF moves).
+    nonisolated static func pageImage(_ d: Data, maxPixels: Int = pagePixels) -> Data? {
+        let type = mediaType(d)
+        guard type.hasPrefix("image/"), type != "image/gif",
+              let src = CGImageSourceCreateWithData(d as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+              max(w, h) > maxPixels,
+              let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+              ] as CFDictionary)
+        else { return nil }
+        let opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(img.alphaInfo)
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, (opaque ? UTType.jpeg : UTType.png).identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, img, opaque ? [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary : nil)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return out as Data
     }
 
     private nonisolated static func dataURL(_ d: Data) -> String {

@@ -31,4 +31,14 @@ class AgentWebViewTest {
         assertEquals("video/quicktime", AgentWebBridge.mediaType(box("qt  ")))
         assertEquals("", AgentWebBridge.mediaType(bytes(1, 2, 3)))
     }
+
+    @Test
+    fun picturesAreDecodedNoSmallerThanThePageShowsThem() {
+        assertEquals(1, AgentWebBridge.sampleSize(1600, 900))
+        assertEquals(1, AgentWebBridge.sampleSize(3199, 1000))
+        assertEquals(2, AgentWebBridge.sampleSize(3200, 1800))
+        // A phone's screenshot, tall: by its height.
+        assertEquals(1, AgentWebBridge.sampleSize(1179, 2556))
+        assertEquals(2, AgentWebBridge.sampleSize(6144, 3456))
+    }
 }
