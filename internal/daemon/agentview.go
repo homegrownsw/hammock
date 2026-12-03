@@ -34,13 +34,19 @@ import (
 // conversation as blocks plus the prompt it's showing. Answers are typed into
 // the pane as keystrokes, each checked against the screen first.
 
+var (
+	agentLinger = 2 * time.Minute // a watch kept after its last viewer leaves
+	// agentFirstRead, set in a test, runs once a new watch is published,
+	// before its first read: what a viewer arriving meanwhile sees.
+	agentFirstRead func()
+)
+
 const (
 	agentPoll      = 250 * time.Millisecond
-	agentLinger    = 2 * time.Minute // a watch kept after its last viewer leaves
-	agentTurns     = 40              // turns sent at first, and per page of history…
-	agentBlocks    = 150             // …but no more blocks than this (a long turn can be hundreds of tool calls)…
-	agentBytes     = 256 << 10       // …or bytes, so a phone decodes and lays out a page quickly
-	agentFileLimit = 30 << 20        // largest file served to a client, or sent (a phone's video, shrunk)
+	agentTurns     = 40        // turns sent at first, and per page of history…
+	agentBlocks    = 150       // …but no more blocks than this (a long turn can be hundreds of tool calls)…
+	agentBytes     = 256 << 10 // …or bytes, so a phone decodes and lays out a page quickly
+	agentFileLimit = 30 << 20  // largest file served to a client, or sent (a phone's video, shrunk)
 )
 
 type agentWatch struct {
@@ -116,10 +122,21 @@ func (d *Daemon) watchAgent(c *conn, m *pb.WatchAgent) error {
 	fresh := w == nil
 	if fresh {
 		w = &agentWatch{d: d, p: p, sub: m.SubagentId, shell: m.ShellId, key: key, conns: map[*conn]bool{}, stop: make(chan struct{})}
+		// Locked before anyone can find it, until its first read is done:
+		// a second viewer arriving meanwhile waits for it, rather than
+		// getting an empty view and then nothing of what that read found.
+		// (Under the daemon's lock, against the rule, but no one else can
+		// hold a lock that isn't published yet.)
+		w.mu.Lock()
 		d.agentWatches[key] = w
 	}
 	d.mu.Unlock()
-	w.mu.Lock()
+	if fresh && agentFirstRead != nil {
+		agentFirstRead()
+	}
+	if !fresh {
+		w.mu.Lock()
+	}
 	defer w.mu.Unlock()
 	if fresh {
 		w.refresh() // the first read happens before anyone's told (off the daemon lock: big files take a moment)
@@ -127,6 +144,11 @@ func (d *Daemon) watchAgent(c *conn, m *pb.WatchAgent) error {
 	}
 	if m.BeforeBlockId != "" && w.shell == "" {
 		c.send(w.page(m.BeforeBlockId))
+		if fresh {
+			// Paging a view no longer watched (it outlived its linger):
+			// no one joined this one, so it ends as one left would.
+			w.endLater()
+		}
 		return nil
 	}
 	w.conns[c] = true
@@ -168,8 +190,13 @@ func (w *agentWatch) drop(c *conn) {
 	if w.p.agentViewing(w.key, false) {
 		w.d.sizeChanged(w.p)
 	}
-	// Kept a while (reading on as the agent writes): switching back to the
-	// agent view then needn't parse a long session from the start again.
+	w.endLater()
+}
+
+// endLater ends the watch after agentLinger if no one's watching it then.
+// Kept a while (reading on as the agent writes): switching back to the
+// agent view then needn't parse a long session from the start again.
+func (w *agentWatch) endLater() {
 	time.AfterFunc(agentLinger, func() {
 		w.mu.Lock()
 		still := len(w.conns) == 0
