@@ -211,6 +211,17 @@ func (c *Client) readLoop() {
 	}
 }
 
+// DiscardEvents reads and drops Events, for a client that only makes calls.
+// One that never reads them stops getting replies once Events is full (a
+// Subscribe leaves the daemon sending every change), and its calls wait
+// forever: readLoop is stuck handing it the next event.
+func (c *Client) DiscardEvents() {
+	go func() {
+		for range c.Events {
+		}
+	}()
+}
+
 // Done is closed when the connection ends.
 func (c *Client) Done() <-chan struct{} { return c.done }
 

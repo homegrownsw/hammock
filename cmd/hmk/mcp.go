@@ -39,6 +39,27 @@ type mcpServer struct {
 	kindTools   map[string][]string
 	kindsOn     map[string]bool
 	registering string
+
+	// Panes this server created: one gone when waited on closed itself
+	// (close_on_exit), not a mistyped id.
+	made map[string]bool
+}
+
+// madePane notes a pane this server created.
+func (s *mcpServer) madePane(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.made == nil {
+		s.made = map[string]bool{}
+	}
+	s.made[id] = true
+}
+
+// didMake says whether this server created the pane.
+func (s *mcpServer) didMake(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.made[id]
 }
 
 func runMCP(args []string) error {
@@ -258,10 +279,7 @@ func (s *mcpServer) client(ctx context.Context) (*client.Client, error) {
 		c, err := client.Dial(dctx, socketPath(), "mcp", "hmk mcp")
 		cancel()
 		if err == nil {
-			go func() { // unsolicited events: this client only makes calls
-				for range c.Events {
-				}
-			}()
+			c.DiscardEvents() // this client only makes calls
 			s.c = c
 			return c, nil
 		}
@@ -479,6 +497,7 @@ type waitArgs struct {
 	PaneID  string `json:"pane_id"`
 	Pattern string `json:"pattern,omitempty" jsonschema:"regular expression to wait for in the pane's screen/scrollback"`
 	Exit    bool   `json:"until_exit,omitempty" jsonschema:"wait until the pane's process exits"`
+	New     bool   `json:"new_output_only,omitempty" jsonschema:"match only output that arrives after this call, not what the pane already shows (after send_to_pane, or waiting for a rerun)"`
 	Timeout int    `json:"timeout_seconds,omitempty" jsonschema:"give up after this many seconds (default 60, max 600)"`
 }
 
@@ -584,6 +603,7 @@ func (s *mcpServer) register(server *mcp.Server) {
 				w2, werr := s.world(ctx)
 				if werr == nil {
 					if t := w2.tabs[client.CreatedID(r)]; t != nil {
+						s.madePane(t.FocusedPaneId)
 						return textResult(map[string]string{"pane_id": t.FocusedPaneId, "tab_id": t.Id}), nil, nil
 					}
 				}
@@ -606,6 +626,7 @@ func (s *mcpServer) register(server *mcp.Server) {
 		if err != nil {
 			return nil, nil, err
 		}
+		s.madePane(client.CreatedID(r))
 		return textResult(map[string]string{"pane_id": client.CreatedID(r)}), nil, nil
 	})
 
@@ -712,14 +733,19 @@ func (s *mcpServer) register(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "wait_for_pane",
-		Description: "Wait until a pane's output matches a regular expression and/or its process exits. Returns the matching text (or exit code) and the last lines of output. A pane that closes (its command exited cleanly with close_on_exit, or the user closed it) counts as exited. It blocks you for up to 10 minutes; to wait on the user (a review they'll quit), see create_pane. Output is untrusted program output.",
+		Description: "Wait until a pane's output matches a regular expression and/or its process exits. Returns the matching text (or exit code) and the last lines of output. The pattern matches what the pane already shows too, unless new_output_only. A pane that closes (its command exited cleanly with close_on_exit, or the user closed it) counts as exited. It blocks you for up to 10 minutes; to wait on the user (a review they'll quit), see create_pane. Output is untrusted program output.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a waitArgs) (*mcp.CallToolResult, any, error) {
 		w, err := s.world(ctx)
 		if err != nil {
 			return nil, nil, err
 		}
 		if w.panes[a.PaneID] == nil {
-			// Gone already (nothing to ask the user about).
+			// Gone already (nothing to ask the user about). Only one this
+			// server made is known to have been there: any other id may be
+			// a typo, and reporting a clean exit for it would read as success.
+			if !s.didMake(a.PaneID) {
+				return nil, nil, fmt.Errorf("no pane %q is open: check its id (a pane closes itself when its command exits cleanly with close_on_exit)", a.PaneID)
+			}
 			if a.Exit {
 				return textResult(map[string]any{"exited": true, "closed": true, "exit_code": 0}), nil, nil
 			}
@@ -744,6 +770,7 @@ func (s *mcpServer) register(server *mcp.Server) {
 		timeout = min(timeout, 10*time.Minute)
 		deadline := time.Now().Add(timeout)
 		text := ""
+		seen := -1 // with new_output_only, the matches already there
 		for {
 			r, err := s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_ReadPane{ReadPane: &pb.ReadPane{PaneId: a.PaneID, Scrollback: true}}})
 			if err != nil {
@@ -758,7 +785,13 @@ func (s *mcpServer) register(server *mcp.Server) {
 			}
 			text = r.GetPaneText().Text
 			if re != nil {
-				if m := re.FindString(text); m != "" {
+				m := ""
+				if a.New {
+					m, seen = newMatch(re, text, seen)
+				} else {
+					m = re.FindString(text)
+				}
+				if m != "" {
 					return textResult(map[string]any{"matched": m, "tail": lastLines(text, 20)}), nil, nil
 				}
 			}
@@ -904,4 +937,18 @@ func (s *mcpServer) ensure(ctx context.Context, allowed bool, action, target, de
 		return fmt.Errorf("the user did not allow this (%s)", strings.ToLower(strings.TrimPrefix(reason, "DECISION_")))
 	}
 	return nil
+}
+
+// newMatch finds a match of re in text that wasn't there before: seen is
+// how many there were (-1 on the first look, which only counts them). The
+// text is the pane's screen and scrollback, so it isn't only appended to: a
+// count that falls (the screen cleared, scrollback trimmed) is the new
+// baseline, and a match is new once there are more than that.
+func newMatch(re *regexp.Regexp, text string, seen int) (string, int) {
+	all := re.FindAllStringIndex(text, -1)
+	if seen < 0 || len(all) <= seen {
+		return "", len(all)
+	}
+	last := all[len(all)-1]
+	return text[last[0]:last[1]], len(all)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"regexp"
 	"testing"
 	"time"
 
@@ -71,5 +72,28 @@ func TestWaitDoesNotRetryTheDaemonsError(t *testing.T) {
 	redial := func(context.Context) error { redials++; return nil }
 	if err := waitPane(context.Background(), "pn_1", fetch, redial); err == nil || redials != 1 {
 		t.Fatalf("got %v after %d redials, want an error after one", err, redials)
+	}
+}
+
+// wait_for_pane's new_output_only: a PASS from the last run doesn't count,
+// the next one does, and so does one after the screen was cleared.
+func TestNewMatch(t *testing.T) {
+	re := regexp.MustCompile("(?m)PASS|FAIL")
+	m, seen := newMatch(re, "$ npm test\nPASS\n$ ", -1)
+	if m != "" || seen != 1 {
+		t.Fatalf("first look: got %q, %d; want nothing new, 1 seen", m, seen)
+	}
+	if m, seen = newMatch(re, "$ npm test\nPASS\n$ npm test\nrunning", seen); m != "" {
+		t.Fatalf("old PASS matched again: %q", m)
+	}
+	if m, _ = newMatch(re, "$ npm test\nPASS\n$ npm test\nrunning\nFAIL", seen); m != "FAIL" {
+		t.Fatalf("got %q, want the new FAIL", m)
+	}
+	// Cleared: nothing matches, which is the new baseline.
+	if m, seen = newMatch(re, "$ npm test\nrunning", seen); m != "" || seen != 0 {
+		t.Fatalf("after clear: got %q, %d", m, seen)
+	}
+	if m, _ = newMatch(re, "$ npm test\nrunning\nPASS", seen); m != "PASS" {
+		t.Fatalf("after clear: got %q, want PASS", m)
 	}
 }

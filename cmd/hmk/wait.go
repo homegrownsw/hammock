@@ -39,6 +39,9 @@ var waitPoll, waitRedial = 300 * time.Millisecond, time.Second
 func waitForExit(c *client.Client, id string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Each poll subscribes, so every change in Hammock comes too: unread,
+	// they'd fill Events and the next poll's reply would never be read.
+	c.DiscardEvents()
 	fetch := func(ctx context.Context) (*pb.Pane, error) {
 		w, err := fetchWorld(ctx, c)
 		if err != nil {
@@ -53,6 +56,7 @@ func waitForExit(c *client.Client, id string) error {
 		}
 		_ = c.Close()
 		c = n
+		c.DiscardEvents()
 		return nil
 	}
 	return waitPane(ctx, id, fetch, redial)
