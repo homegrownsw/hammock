@@ -9,7 +9,7 @@ import (
 	"github.com/homegrownsw/hammock/internal/state"
 )
 
-// Activity (Settings ▸ Devices, hmk audit): the audit log in words. Each
+// Activity (Settings ▸ Activity, hmk audit): the audit log in words. Each
 // event is described when it happens, while its panes, tabs and Groups
 // still have their names: who did it ("Claude in Web ▸ api", "iPhone",
 // "Duncan") and what ("typed in Web ▸ api ▸ pane 2").
@@ -236,13 +236,17 @@ func (d *Daemon) auditWho(actor string) (who, kind string) {
 		}
 		return name, "device"
 	case "guest":
+		// A linked computer is a peer too: yours, by its name.
+		if d.comp.links[name] != nil {
+			return d.computerName(name), "computer"
+		}
 		if p := d.people[name]; p != nil && p.Name != "" {
 			return p.Name, "guest"
 		}
 		return "A guest", "guest"
 	case "computer":
 		// A linked computer (by its user id): its name as last known.
-		return d.computerName(name), "you"
+		return d.computerName(name), "computer"
 	case "peer":
 		if name == "" {
 			return "Another Mac", "guest"

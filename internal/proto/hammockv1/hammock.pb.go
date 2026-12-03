@@ -12374,8 +12374,9 @@ func (x *ListAudit) GetLimit() int32 {
 }
 
 // An audit log entry. Raw (actor, action, target, detail) and in words:
-// who did it, what ("typed in Web ▸ api"), and its kind (agent, device,
-// guest, you, security). A run of the same thing is one event: count of
+// who did it, what ("typed in Web ▸ api"), and its kind: who acted (you,
+// program: hmk; device: a paired phone; computer: a linked one; agent;
+// guest) or security (a failed sign-in, a loosened setting). A run of the same thing is one event: count of
 // them, from first_unix_ms to time_unix_ms.
 type AuditEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`

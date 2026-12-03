@@ -5298,8 +5298,9 @@ public nonisolated struct Hammock_V1_ListAudit: Sendable {
 }
 
 /// An audit log entry. Raw (actor, action, target, detail) and in words:
-/// who did it, what ("typed in Web ▸ api"), and its kind (agent, device,
-/// guest, you, security). A run of the same thing is one event: count of
+/// who did it, what ("typed in Web ▸ api"), and its kind: who acted (you,
+/// program: hmk; device: a paired phone; computer: a linked one; agent;
+/// guest) or security (a failed sign-in, a loosened setting). A run of the same thing is one event: count of
 /// them, from first_unix_ms to time_unix_ms.
 public nonisolated struct Hammock_V1_AuditEvent: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
