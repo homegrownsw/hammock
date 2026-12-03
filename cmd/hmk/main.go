@@ -387,23 +387,25 @@ func (w *world) group(id string) *pb.Group {
 }
 
 func fetchWorld(ctx context.Context, c *client.Client) (*world, error) {
+	st, err := subscribe(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	w := newWorld()
+	w.apply(st)
+	return w, nil
+}
+
+// subscribe asks for the whole state, and the updates after it.
+func subscribe(ctx context.Context, c *client.Client) (*pb.StateUpdate, error) {
 	r, err := c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}})
 	if err != nil {
 		return nil, err
 	}
-	st := r.GetState()
-	w := &world{groups: st.Groups, tabs: map[string]*pb.Tab{}, panes: map[string]*pb.Pane{}, attn: st.Attention, grants: st.Grants,
-		joins: st.JoinRequests, people: map[string]*pb.Person{}, computers: st.Computers, linkReqs: st.LinkRequests, schedules: st.Schedules, closed: st.ClosedGroups}
-	for _, p := range st.People {
-		w.people[p.UserId] = p
+	if r.GetState() == nil {
+		return nil, errors.New("hmkd sent no state")
 	}
-	for _, t := range st.Tabs {
-		w.tabs[t.Id] = t
-	}
-	for _, p := range st.Panes {
-		w.panes[p.Id] = p
-	}
-	return w, nil
+	return r.GetState(), nil
 }
 
 // resolve finds an entity by exact id, unique id prefix, or (groups/tabs) name.

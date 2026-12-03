@@ -31,6 +31,7 @@ import (
 type mcpServer struct {
 	mu     sync.Mutex
 	c      *client.Client // the daemon, dialled when first needed and again after it restarts
+	live   liveWorld      // the world, kept current from c's updates (mcpworld.go)
 	self   string         // calling agent's pane id
 	shell  string
 	reqTTL time.Duration
@@ -242,7 +243,7 @@ func (s *mcpServer) world(ctx context.Context) (*world, error) {
 	if err != nil {
 		return nil, err
 	}
-	return fetchWorld(ctx, c)
+	return s.live.get(ctx, c)
 }
 
 func (s *mcpServer) call(ctx context.Context, m *pb.ClientMessage) (*pb.ServerMessage, error) {
@@ -279,7 +280,7 @@ func (s *mcpServer) client(ctx context.Context) (*client.Client, error) {
 		c, err := client.Dial(dctx, socketPath(), "mcp", "hmk mcp")
 		cancel()
 		if err == nil {
-			c.DiscardEvents() // this client only makes calls
+			go s.live.follow(c) // its updates keep the world current
 			s.c = c
 			return c, nil
 		}
