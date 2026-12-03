@@ -1277,7 +1277,9 @@ final class SidebarScroller {
             }
         }
     }
-    private var ended: NSObjectProtocol?
+    nonisolated(unsafe) private var ended: NSObjectProtocol?
+
+    deinit { if let ended { NotificationCenter.default.removeObserver(ended) } }
 
     /// Puts the list back in range if it's scrolled past its end.
     @MainActor func clamp() { if let table { Self.clamp(table) } }
@@ -1357,21 +1359,22 @@ struct SidebarRefusesFocus: NSViewRepresentable {
             while let s = v?.superview, !(s is NSScrollView) { v = s }
             let root = v?.superview?.superview ?? window?.contentView
             // The sidebar has two Lists (Groups and Sessions): this one's is
-            // the table where this view is.
+            // the table where this view is, and only it is changed (not
+            // every table in the window, which root may be).
             let mine = convert(bounds, to: nil)
             func walk(_ view: NSView) {
-                if let t = view as? NSTableView {
-                    if let scroll = t.enclosingScrollView, scroll.convert(scroll.bounds, to: nil).contains(CGPoint(x: mine.midX, y: mine.midY)) {
-                        scroller?.table = t
-                        // Swiped sideways, the sidebar turns its page
-                        // (SidebarSwipe): the List mustn't stretch.
-                        scroll.horizontalScrollElasticity = .none
-                        matched = true
-                    }
+                if let t = view as? NSTableView, let scroll = t.enclosingScrollView,
+                   scroll.window === window, scroll.convert(scroll.bounds, to: nil).contains(CGPoint(x: mine.midX, y: mine.midY)) {
+                    scroller?.table = t
+                    // Swiped sideways, the sidebar turns its page
+                    // (SidebarSwipe): the List mustn't stretch.
+                    scroll.horizontalScrollElasticity = .none
+                    matched = true
                     t.refusesFirstResponder = true
                     t.selectionHighlightStyle = .none // tabs draw their own (see tabPill)
                     SidebarRefusesFocus.dropContextMenuRing(type(of: t))
                     SidebarRefusesFocus.ignoreMouseDown(t)
+                    return
                 }
                 view.subviews.forEach(walk)
             }

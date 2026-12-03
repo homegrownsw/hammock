@@ -199,6 +199,11 @@ final class TabPreview {
             waiting = nil
             waitingOn = nil
         }
+        // No card showing or on its way: nothing for clicks and keys to put away.
+        if anchor == nil, waiting == nil, let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
         guard v === anchor, !overCard else { return }
         closeSoon()
     }

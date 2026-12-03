@@ -806,8 +806,9 @@ struct QuickOpenSheet: View {
                     Label("New Empty File", systemImage: "doc.badge.plus")
                 }
                 .buttonStyle(.borderless)
-                .keyboardShortcut("n", modifiers: .command)
-                Text("⌘N").foregroundStyle(.tertiary)
+                // New's own key (New Group's, ⌘N unless changed): here, a new file.
+                .keyboardShortcut(Keys.newGroup)
+                if let key = Keys.label("new_group") { Text(key).foregroundStyle(.tertiary) }
                 Spacer()
             }
             .font(.callout)

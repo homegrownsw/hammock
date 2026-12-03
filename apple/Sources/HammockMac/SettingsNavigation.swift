@@ -162,7 +162,9 @@ struct SettingsWindowStyle: NSViewRepresentable {
         // one where it was, in the theme's colour, while you type in it.
         private weak var field: NSSearchField?
         private let ring = CALayer()
-        private var observers: [NSObjectProtocol] = []
+        nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
         private func ringSearchField() {
             guard field == nil, let root = window?.contentView?.superview, let found = Self.searchField(in: root) else { return }
@@ -171,6 +173,9 @@ struct SettingsWindowStyle: NSViewRepresentable {
             ring.borderWidth = 3.5
             ring.actions = ["position": NSNull(), "bounds": NSNull()]
             let center = NotificationCenter.default
+            // A field made again (Settings reopened): the last one's go.
+            observers.forEach(center.removeObserver)
+            observers = []
             for name in [NSControl.textDidBeginEditingNotification, NSControl.textDidEndEditingNotification, NSView.frameDidChangeNotification] {
                 observers.append(center.addObserver(forName: name, object: found, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.updateRing() }
