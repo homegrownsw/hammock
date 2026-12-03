@@ -5,7 +5,7 @@
 # Release settings naming your own machines and vaults live in .release.env
 # (git-ignored, KEY=value lines): UPDATE_HOST,
 # UPDATE_DIR and UPDATE_CONTAINER for scripts/mac-update, HMK_SHARE_OP_ITEM and
-# HMK_SHARE_OP_ACCOUNT for `just share`, HMK_SITE_REMOTE for `just site-deploy`, HMK_DSYM_REMOTE for
+# HMK_SHARE_OP_ACCOUNT for `just share`, HMK_DSYM_REMOTE for
 # scripts/dsyms, HMK_ANDROID_KEY_ITEM and HMK_ANDROID_FIREBASE_ITEM for `just release-android`.
 set dotenv-filename := ".release.env"
 set dotenv-load
@@ -381,12 +381,15 @@ site: docs
     cp -R site/dist "$out/docs"
     # The Android app's update feed (scripts/release writes it), at homegrownsw.com/hammock/android.json.
     if [ -f marketing/android.json ]; then cp marketing/android.json "$out/"; fi
+    # The iPhone app's demo video (pairing, then answering an agent), linked from App Review.
+    cp marketing/app-review-demo.mp4 "$out/demo.mp4"
     find "$out" -type f -exec chmod 644 {} +
     echo "Built $out ($(find "$out" -type f | wc -l | tr -d ' ') files)."
 
-# Build the website (`just site`) and put it on the server, replacing what's under /hammock/ there:
-# HMK_SITE_REMOTE (.release.env) is where, as rsync's user@host:/path to /hammock/. --dry-run shows what would
-# change. Releases run it from the release commit (scripts/site-deploy --ref), so the docs match what shipped.
+# Build the website (`just site`) and deploy it to Cloudflare as the hammock-site Worker, which serves
+# homegrownsw.com/hammock* (marketing/website.wrangler.jsonc). --dry-run checks without uploading; --preview
+# deploys to hammock-site-preview.homegrownsw.workers.dev. Releases run it from the release commit
+# (scripts/site-deploy --ref), so the docs match what shipped.
 site-deploy *args:
     scripts/site-deploy {{args}}
 
