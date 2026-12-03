@@ -92,23 +92,23 @@ func newMirror(cols, rows int) Mirror {
 }
 
 func (m *ghosttyMirror) Write(p []byte) {
-	m.gen++
 	_, _ = m.t.Write(p)
+	m.gen++ // after: nothing read meanwhile is kept as what it wrote
 }
 
 func (m *ghosttyMirror) Resize(cols, rows int) {
-	m.gen++
 	m.rows, m.cols = rows, cols
 	_ = m.t.Resize(uint16(cols), uint16(rows), uint32(m.cellW), uint32(m.cellH))
+	m.gen++
 }
 
 func (m *ghosttyMirror) SetCellSize(w, h int) {
-	m.gen++
 	if w == m.cellW && h == m.cellH {
 		return
 	}
 	m.cellW, m.cellH = w, h
 	_ = m.t.Resize(uint16(max(m.cols, 1)), uint16(max(m.rows, 1)), uint32(w), uint32(h))
+	m.gen++
 }
 
 // kittyStorage is each terminal's Kitty image storage, in bytes.
@@ -235,53 +235,66 @@ func (m *ghosttyMirror) Compress() {
 }
 
 func (m *ghosttyMirror) format(scrollback bool) string {
+	if scrollback {
+		return m.formatRows(nil)
+	}
+	// The screen's last screenful of lines, once blank ones at the bottom
+	// are dropped, so formatted from the scrollback just above it: not all
+	// of it (10,000 lines), which took milliseconds, and the screen is read
+	// several times a second. Two screenfuls cover it unless more than a
+	// screenful of blank lines ends it (cleared twice, say): then twice as
+	// many, until there's a screenful or there's no more.
+	for n := 2; ; n *= 2 {
+		sel, whole := m.lastScreens(n)
+		s := m.formatRows(sel)
+		lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+		if len(lines) < m.rows && !whole {
+			continue
+		}
+		if len(lines) > m.rows {
+			lines = lines[len(lines)-m.rows:]
+		}
+		return strings.Join(lines, "\n")
+	}
+}
+
+// formatRows is the text of sel, or of the whole terminal if it's nil.
+func (m *ghosttyMirror) formatRows(sel *libghostty.Selection) string {
 	opts := []libghostty.FormatterOption{
 		libghostty.WithFormatterFormat(libghostty.FormatterFormatPlain),
 		libghostty.WithFormatterTrim(true),
 	}
-	if !scrollback {
-		// The screen's last screenful of lines, once blank ones at the
-		// bottom are dropped, so formatted from a screenful of scrollback
-		// above it: not all of it (10,000 lines), which took milliseconds,
-		// and the screen is read several times a second.
-		if sel := m.lastScreens(2); sel != nil {
-			opts = append(opts, libghostty.WithFormatterSelection(sel))
-		}
+	if sel != nil {
+		opts = append(opts, libghostty.WithFormatterSelection(sel))
 	}
 	f, err := libghostty.NewFormatter(m.t, opts...)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
-	s, err := f.FormatString()
-	if err != nil || scrollback {
-		return s
-	}
-	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
-	if len(lines) > m.rows {
-		lines = lines[len(lines)-m.rows:]
-	}
-	return strings.Join(lines, "\n")
+	s, _ := f.FormatString()
+	return s
 }
 
 // lastScreens selects the bottom n screenfuls of lines (the screen and the
-// scrollback above it), whole lines; nil if it can't.
-func (m *ghosttyMirror) lastScreens(n int) *libghostty.Selection {
+// scrollback above it), whole lines, and says whether that's all there is;
+// nil (and whole) if it can't, for all of it.
+func (m *ghosttyMirror) lastScreens(n int) (sel *libghostty.Selection, whole bool) {
 	history, err := m.t.ScrollbackRows()
 	if err != nil || m.rows <= 0 || m.cols <= 0 {
-		return nil
+		return nil, true
 	}
 	total := int(history) + m.rows
 	top := max(0, total-n*m.rows)
 	start, err := m.t.GridRef(libghostty.Point{Tag: libghostty.PointTagScreen, X: 0, Y: uint32(top)})
 	if err != nil {
-		return nil
+		return nil, true
 	}
 	end, err := m.t.GridRef(libghostty.Point{Tag: libghostty.PointTagScreen, X: uint16(m.cols - 1), Y: uint32(total - 1)})
 	if err != nil {
-		return nil
+		return nil, true
 	}
-	return &libghostty.Selection{Start: *start, End: *end}
+	return &libghostty.Selection{Start: *start, End: *end}, top == 0
 }
 
 func (m *ghosttyMirror) Engine() string { return "libghostty-vt@" + GhosttyCommit[:12] }

@@ -184,3 +184,114 @@ func TestStoppedSubagent(t *testing.T) {
 		t.Fatalf("running %d, want 0", n)
 	}
 }
+
+// A subagents folder's listing is kept while the folder's time stays as it
+// was, but not if that time was too recent to tell a change in the same
+// clock tick by (some filesystems' tick every few milliseconds).
+func TestSubagentNamesCache(t *testing.T) {
+	var w subagentWaits
+	dir := t.TempDir()
+	write := func(name string) {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func() string {
+		names, err := w.names(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(names, ",")
+	}
+	write("a")
+	st, _ := os.Stat(dir)
+	if got := list(); got != "a" {
+		t.Fatalf("got %q", got)
+	}
+	// Changed just now, a file added in the same tick (the folder's time
+	// as it was) is still seen.
+	write("b")
+	_ = os.Chtimes(dir, st.ModTime(), st.ModTime())
+	if got := list(); got != "a,b" {
+		t.Errorf("added in the same tick: got %q", got)
+	}
+	// Changed long ago, it's kept: an unseen change is one that leaves
+	// the folder's time as it was.
+	old := time.Now().Add(-time.Hour)
+	_ = os.Chtimes(dir, old, old)
+	list()
+	write("c")
+	_ = os.Chtimes(dir, old, old)
+	if got := list(); got != "a,b" {
+		t.Errorf("not kept: got %q", got)
+	}
+	// Any change of the folder's time lists it again.
+	write("d")
+	if got := list(); got != "a,b,c,d" {
+		t.Errorf("after a change: got %q", got)
+	}
+}
+
+// A subagent's record is read again when it changes, and when it changed
+// too recently to tell by its time.
+func TestSubagentMetaCache(t *testing.T) {
+	var w subagentWaits
+	path := filepath.Join(t.TempDir(), "agent-a1.meta.json")
+	put := func(s string, at time.Time) {
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(path, at, at)
+	}
+	desc := func() string {
+		m, ok := w.meta(path)
+		if !ok {
+			t.Fatal("unread")
+		}
+		return m.Description
+	}
+	now := time.Now()
+	put(`{"description":"one"}`, now)
+	desc()
+	put(`{"description":"two"}`, now) // same size, same time
+	if got := desc(); got != "two" {
+		t.Errorf("rewritten in the same tick: got %q", got)
+	}
+	old := now.Add(-time.Hour)
+	put(`{"description":"two"}`, old)
+	desc()
+	put(`{"description":"three"}`, old.Add(time.Millisecond))
+	if got := desc(); got != "three" {
+		t.Errorf("rewritten: got %q", got)
+	}
+}
+
+// Within a pass, a transcript is read for notices once; passes that keep
+// overlapping still read it again before long.
+func TestSubagentPassReadsOnce(t *testing.T) {
+	var w subagentWaits
+	session := filepath.Join(t.TempDir(), "s.jsonl")
+	at := time.Now()
+	appendTo(t, session, notice(t, "user", "a1", `Agent "One" is waiting on its own background work`, at))
+	first := w.pass()
+	if !w.lastNotice(session, "a1").waiting {
+		t.Fatal("no notice")
+	}
+	appendTo(t, session, notice(t, "user", "a1", `Agent "One" completed`, at.Add(time.Second)))
+	if !w.lastNotice(session, "a1").waiting {
+		t.Error("read twice in a pass")
+	}
+	// Another pass begins before the first ends, and so on.
+	second := w.pass()
+	first()
+	time.Sleep(freshFor + 20*time.Millisecond)
+	if w.lastNotice(session, "a1").waiting {
+		t.Error("overlapping passes never read it again")
+	}
+	second()
+	// Outside a pass, it's always read.
+	appendTo(t, session, notice(t, "user", "a1", `Agent "One" is waiting on its own background work`, at.Add(2*time.Second)))
+	if !w.lastNotice(session, "a1").waiting {
+		t.Error("outside a pass: not read")
+	}
+}

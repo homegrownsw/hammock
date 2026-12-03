@@ -95,9 +95,14 @@ func read() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cached.Lock()
-	cached.stamp, cached.data = id, data
-	cached.Unlock()
+	// Changed in the last second, it's read again next time: some
+	// filesystems' clocks tick every few milliseconds, so a change in the
+	// same tick as this one could look like none.
+	if time.Since(id.chg) > time.Second && time.Since(id.mod) > time.Second {
+		cached.Lock()
+		cached.stamp, cached.data = id, data
+		cached.Unlock()
+	}
 	return data, nil
 }
 

@@ -30,10 +30,17 @@ type subagentWaits struct {
 	files map[string]*noticeFollow
 	metas map[string]metaEntry // subagents' records, by path (meta)
 	dirs  map[string]dirNames  // subagents folders' file names (names)
-	// The transcripts read during the passes running (pass), and how many are.
-	fresh  map[string]bool
-	passes int
+	// The transcripts read during the passes running (pass), how many are,
+	// and since when the set has been kept.
+	fresh   map[string]bool
+	passes  int
+	freshAt time.Time
 }
+
+// freshFor is the longest a transcript read during passes is taken as
+// read: passes can overlap (the poller's and each agent view's), so the
+// count may not reach 0 for a while.
+const freshFor = 100 * time.Millisecond
 
 // pass begins a look at all of a session's subagents, until done is
 // called: each transcript is read for notices at most once meanwhile
@@ -45,7 +52,7 @@ func (s *subagentWaits) pass() (done func()) {
 	}
 	s.mu.Lock()
 	if s.passes++; s.passes == 1 {
-		s.fresh = map[string]bool{}
+		s.fresh, s.freshAt = map[string]bool{}, time.Now()
 	}
 	s.mu.Unlock()
 	return func() {
@@ -83,6 +90,9 @@ func (s *subagentWaits) lastNotice(transcript, id string) subNotice {
 	if f == nil {
 		f = &noticeFollow{last: map[string]subNotice{}}
 		s.files[transcript] = f
+	}
+	if s.fresh != nil && time.Since(s.freshAt) > freshFor {
+		s.fresh, s.freshAt = map[string]bool{}, time.Now()
 	}
 	if !s.fresh[transcript] {
 		f.read(transcript)
@@ -240,13 +250,23 @@ type metaEntry struct {
 	mod  time.Time
 	m    subagentMeta
 	ok   bool
+	// settled: the file's time was old enough when it was read (settled).
+	settled bool
 }
 
 // dirNames is a folder's file names as last listed, and its time then.
 type dirNames struct {
-	mod   time.Time
-	names []string
+	mod     time.Time
+	names   []string
+	settled bool // as metaEntry's
 }
+
+// settled says whether a file last changed at mod can be told from a later
+// change by its time alone: some filesystems' clocks tick every few
+// milliseconds (ext4's), so a change in the same tick as the one read leaves
+// the time as it was. A record read so soon after a change is read again
+// next time.
+func settled(mod time.Time) bool { return time.Since(mod) > time.Second }
 
 // names lists a subagents folder's files, again only when the folder has
 // changed (a file added, removed or renamed): opening a folder to list it
@@ -270,7 +290,7 @@ func (s *subagentWaits) names(dir string) ([]string, error) {
 	s.mu.Lock()
 	e, hit := s.dirs[dir]
 	s.mu.Unlock()
-	if hit && e.mod.Equal(st.ModTime()) {
+	if hit && e.mod.Equal(st.ModTime()) && e.settled {
 		return e.names, nil
 	}
 	names, err := list()
@@ -281,7 +301,7 @@ func (s *subagentWaits) names(dir string) ([]string, error) {
 	if s.dirs == nil || len(s.dirs) >= maxMetas {
 		s.dirs = map[string]dirNames{}
 	}
-	s.dirs[dir] = dirNames{mod: st.ModTime(), names: names}
+	s.dirs[dir] = dirNames{mod: st.ModTime(), names: names, settled: settled(st.ModTime())}
 	s.mu.Unlock()
 	return names, nil
 }
@@ -306,7 +326,7 @@ func (s *subagentWaits) meta(path string) (subagentMeta, bool) {
 	s.mu.Lock()
 	e, hit := s.metas[path]
 	s.mu.Unlock()
-	if hit && e.size == st.Size() && e.mod.Equal(st.ModTime()) {
+	if hit && e.size == st.Size() && e.mod.Equal(st.ModTime()) && e.settled {
 		return e.m, e.ok
 	}
 	b, err := os.ReadFile(path)
@@ -318,7 +338,7 @@ func (s *subagentWaits) meta(path string) (subagentMeta, bool) {
 	if s.metas == nil || len(s.metas) >= maxMetas {
 		s.metas = map[string]metaEntry{}
 	}
-	s.metas[path] = metaEntry{size: st.Size(), mod: st.ModTime(), m: m, ok: ok}
+	s.metas[path] = metaEntry{size: st.Size(), mod: st.ModTime(), m: m, ok: ok, settled: settled(st.ModTime())}
 	s.mu.Unlock()
 	return m, ok
 }

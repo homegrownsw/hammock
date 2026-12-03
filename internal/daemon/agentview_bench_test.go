@@ -45,6 +45,15 @@ func benchSession(b *testing.B, lines, subs int) string {
 			b.Fatal(err)
 		}
 	}
+	// Written a while ago, as a session's files mostly are (kept records
+	// aren't trusted in the second after a change).
+	old := time.Now().Add(-time.Hour)
+	_ = filepath.WalkDir(dir, func(path string, _ os.DirEntry, err error) error {
+		if err == nil {
+			_ = os.Chtimes(path, old, old)
+		}
+		return nil
+	})
 	return session
 }
 

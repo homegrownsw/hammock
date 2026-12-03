@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 )
 
@@ -21,26 +22,32 @@ func Info(key string) string {
 	if v, ok := infos.Load(key); ok {
 		return v.(string)
 	}
-	v := info(key)
-	infos.Store(key, v)
+	v, sure := info(key)
+	if sure {
+		infos.Store(key, v)
+	}
 	return v
 }
 
-func info(key string) string {
+// info is Info read from the app, and whether that's sure: not if the
+// app's Info.plist couldn't be read (being replaced, say), so it's asked
+// again next time.
+func info(key string) (v string, sure bool) {
 	exe, err := os.Executable()
 	if err != nil {
-		return ""
+		return "", false
 	}
 	if r, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = r
 	}
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "..", "Info.plist"))
 	if err != nil {
-		return ""
+		// Outside an app, there's none to read.
+		return "", !strings.Contains(filepath.ToSlash(exe), ".app/Contents/")
 	}
 	re := regexp.MustCompile(`<key>` + regexp.QuoteMeta(key) + `</key>\s*<string>([^<]+)</string>`)
 	if m := re.FindSubmatch(b); m != nil {
-		return string(m[1])
+		return string(m[1]), true
 	}
-	return ""
+	return "", true
 }

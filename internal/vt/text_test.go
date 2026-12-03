@@ -46,6 +46,15 @@ func TestTextIsLastScreenful(t *testing.T) {
 			fill(m, 3)
 		},
 		"blank lines at the bottom": func(m Mirror) { fill(m, 100); m.Write([]byte("\x1b[5;1H\x1b[J")) },
+		// More than a screenful of blank lines, and more than two.
+		"blank lines after":      func(m Mirror) { fill(m, 100); m.Write([]byte(strings.Repeat("\r\n", 30))) },
+		"many blank lines after": func(m Mirror) { fill(m, 100); m.Write([]byte(strings.Repeat("\r\n", 200))) },
+		"only blank lines":       func(m Mirror) { m.Write([]byte(strings.Repeat("\r\n", 200))) },
+		"cleared twice": func(m Mirror) {
+			fill(m, 100)
+			m.Write([]byte("\x1b[H\x1b[2J"))
+			m.Write([]byte("\x1b[H\x1b[2J"))
+		},
 		"wrapped and wide": func(m Mirror) {
 			fill(m, 40)
 			m.Write([]byte(strings.Repeat("wide 漢字 and emoji 👍 ", 20) + "\r\n"))
