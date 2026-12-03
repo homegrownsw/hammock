@@ -405,7 +405,12 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         return ["pending": pending, "working": s.working, "status": s.status]
     }
 
+    /// Counts what's been sent to the page: a preview pictures it again only
+    /// once this has moved.
+    private(set) var changes = 0
+
     private func call(_ js: String, _ args: [String: Any]) {
+        changes &+= 1
         webView.callAsyncJavaScript(js, arguments: args, in: nil, in: .page) { r in
             if case .failure(let e) = r { DevLog.agent("agent page: \(e.localizedDescription)") }
         }
@@ -460,6 +465,10 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             if let text = m["text"] as? String { HammockKit.copy(text) }
         case "image":
             guard let ref = m["ref"] as? String, let s = session else { return }
+            if let url = s.pageImages[ref] {
+                call("hammock.image(r, u)", ["r": ref, "u": url])
+                return
+            }
             Task { @MainActor in
                 // A video shows its first frame; one
                 // that can't be read, what it is ("").
@@ -469,10 +478,14 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 if let data = local ?? fetched {
                     if Self.isVideo(ref, data) {
                         let name = (ref as NSString).lastPathComponent
-                        if let poster = await VideoPoster.image(data: data, name: name, maxPixels: 800), let png = Self.png(poster) { url = Self.dataURL(png) }
+                        if let poster = await VideoPoster.image(data: data, name: name, maxPixels: 800) {
+                            url = await Self.encoded(poster)
+                        }
                     } else {
-                        url = Self.dataURL(data)
+                        // Megabytes of base64: off the main thread.
+                        url = await Task.detached(priority: .userInitiated) { Self.dataURL(data) }.value
                     }
+                    if !url.isEmpty { s.keepPageImage(ref, url) }
                 }
                 call("hammock.image(r, u)", ["r": ref, "u": url])
             }
@@ -555,7 +568,12 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         return mediaType(data).hasPrefix("video/")
     }
 
-    private static func png(_ image: PlatformImage) -> Data? {
+    /// A video's poster as a data: URL, made off the main thread.
+    private static func encoded(_ image: PlatformImage) async -> String {
+        await Task.detached(priority: .userInitiated) { png(image).map(dataURL) ?? "" }.value
+    }
+
+    private nonisolated static func png(_ image: PlatformImage) -> Data? {
         #if os(macOS)
         guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
         return rep.representation(using: .png, properties: [:])
@@ -565,7 +583,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     }
 
     /// What a file is, by its first bytes ("" when it can't tell).
-    static func mediaType(_ d: Data) -> String {
+    nonisolated static func mediaType(_ d: Data) -> String {
         let m = [UInt8](d.prefix(12))
         if m.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
         if m.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
@@ -582,7 +600,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         return ""
     }
 
-    private static func dataURL(_ d: Data) -> String {
+    private nonisolated static func dataURL(_ d: Data) -> String {
         let type = mediaType(d)
         return "data:\(type.isEmpty ? "application/octet-stream" : type);base64," + d.base64EncodedString()
     }
@@ -826,6 +844,24 @@ final class AgentWebHost {
 
     /// The page it has (one from the pool, unkeyed, until it's asked for one).
     var bridge: AgentWebBridge { current ?? bridge("") }
+
+    /// A preview's page: one the pool keeps for previews, until it's given
+    /// back (returnPreview).
+    func previewBridge() -> AgentWebBridge {
+        if let current { return current }
+        let b = AgentWebPool.shared.previewBridge()
+        b.onPlaced = nil
+        b.setInsets(top: 0, bottom: 0)
+        current = b
+        return b
+    }
+
+    /// Gives a preview's page back to the pool.
+    func returnPreview() {
+        guard let current else { return }
+        self.current = nil
+        AgentWebPool.shared.returnPreview(current)
+    }
     var page = CGRect.zero, stack = CGRect.zero, bar = CGRect.zero
     /// The stack's own safe area at the top: the navigation bar, when the
     /// stack runs under it already (the iPhone's).
@@ -1179,6 +1215,25 @@ final class AgentWebPool {
         return b
     }
 
+    /// Pages for tabs' previews, not showing: a card takes one (previewing
+    /// another conversation in it) rather than the spare, which would have a
+    /// new page made for every card.
+    private var previews: [AgentWebBridge] = []
+
+    func previewBridge() -> AgentWebBridge {
+        if let b = previews.popLast() { return b }
+        guard let b = spare else { return AgentWebBridge() }
+        spare = nil
+        warmSoon()
+        return b
+    }
+
+    /// A preview's page, back for the next card.
+    func returnPreview(_ b: AgentWebBridge) {
+        guard previews.count < 4, !previews.contains(where: { $0 === b }) else { return }
+        previews.append(b)
+    }
+
     /// A page loaded ahead, a moment from now (not in the way of what's opening).
     func warmSoon(after seconds: Double = 1) {
         guard spare == nil, !warming else { return }
@@ -1217,7 +1272,7 @@ public struct AgentPreview: View {
                     // sight it would draw nothing), pictured a few times a second.
                     // Not zoomed out: WebKit keeps text at least 9 points on
                     // screen, which at a tile's scale is several times too big.
-                    AgentWebTranscript(bridge: web.bridge(""))
+                    AgentWebTranscript(bridge: web.previewBridge())
                         .frame(width: size.width, height: size.height)
                         .opacity(0.011)
                         .onChange(of: ObjectIdentifier(s), initial: true) {
@@ -1247,11 +1302,19 @@ public struct AgentPreview: View {
         .allowsHitTesting(false)
         .clipped()
         .onAppear { if lease == nil { lease = AgentLease(model, paneID) } }
+        .onDisappear { web.returnPreview() }
         .task(id: paneID) {
-            // A moment to load and land at its end, then as it changes.
+            // A moment to load and land at its end, then as it changes: once
+            // something's been sent to the page, and once more a second on
+            // (what it sent may still have been drawing).
             try? await Task.sleep(for: .milliseconds(300))
+            var seen: Int?
+            var again = false
             while !Task.isCancelled {
-                if let i = await snapshot() {
+                let changes = web.bridge.changes
+                if image == nil || changes != seen || again, let i = await snapshot() {
+                    again = changes != seen
+                    seen = changes
                     if image == nil { withAnimation(.easeOut(duration: 0.15)) { image = i } } else { image = i }
                 }
                 try? await Task.sleep(for: .seconds(1))

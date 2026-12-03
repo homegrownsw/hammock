@@ -102,6 +102,17 @@ public final class AgentSession {
     /// are revealed as they appear (RevealsReply).
     @ObservationIgnored var arrived: [String: Date] = [:]
     @ObservationIgnored private var images: [String: Data] = [:]
+    /// Pictures as the agent view's page takes them (data: URLs), made once
+    /// per ref, off the main thread (AgentWebBridge).
+    @ObservationIgnored private(set) var pageImages: [String: String] = [:]
+    @ObservationIgnored private var pageImageBytes = 0
+
+    /// Keeps a picture's data: URL, all of them let go past 64 MB.
+    func keepPageImage(_ ref: String, _ url: String) {
+        if pageImageBytes + url.utf8.count > 64 << 20 { pageImages = [:]; pageImageBytes = 0 }
+        pageImages[ref] = url
+        pageImageBytes += url.utf8.count
+    }
     /// Pictures decoded, so a row made again (scrolled back to) shows its
     /// picture at once, at its size, not a placeholder that then grows.
     @ObservationIgnored private var decoded: [String: PlatformImage] = [:]
