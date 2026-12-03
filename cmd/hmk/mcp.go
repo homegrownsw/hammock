@@ -773,7 +773,8 @@ func (s *mcpServer) register(server *mcp.Server) {
 		text := ""
 		seen := -1 // with new_output_only, the matches already there
 		for {
-			r, err := s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_ReadPane{ReadPane: &pb.ReadPane{PaneId: a.PaneID, Scrollback: true}}})
+			// The scrollback only for a pattern: until_exit's tail is on the screen.
+			r, err := s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_ReadPane{ReadPane: &pb.ReadPane{PaneId: a.PaneID, Scrollback: re != nil}}})
 			if err != nil {
 				// Closed since the last look: its last output is what was read then.
 				if w, werr := s.world(ctx); werr == nil && w.panes[a.PaneID] == nil {
