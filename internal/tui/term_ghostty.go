@@ -22,6 +22,33 @@ type paneTerm struct {
 	enc   *libghostty.MouseEncoder
 	mev   *libghostty.MouseEvent
 	down  bool
+	// Each row's cells as last drawn, w wide: a row the render state says
+	// hasn't changed is copied from here, not read cell by cell again.
+	lines  [][]Cell
+	linesW int
+}
+
+// asciiCh is each ASCII character's cell text, made once.
+var asciiCh = func() (s [128]string) {
+	for i := range s {
+		s[i] = string(rune(i))
+	}
+	return
+}()
+
+// cellText is a cell's text from its codepoints.
+func cellText(cps []uint32) string {
+	if len(cps) == 1 {
+		if cps[0] < 128 {
+			return asciiCh[cps[0]]
+		}
+		return string(rune(cps[0]))
+	}
+	rs := make([]rune, len(cps))
+	for i, cp := range cps {
+		rs[i] = rune(cp)
+	}
+	return string(rs)
 }
 
 func newPaneTerm(cols, rows int) (*paneTerm, error) {
@@ -37,10 +64,15 @@ func newPaneTerm(cols, rows int) (*paneTerm, error) {
 	}
 	ri, err := libghostty.NewRenderStateRowIterator()
 	if err != nil {
+		rs.Close()
+		t.Close()
 		return nil, err
 	}
 	rc, err := libghostty.NewRenderStateRowCells()
 	if err != nil {
+		ri.Close()
+		rs.Close()
+		t.Close()
 		return nil, err
 	}
 	return &paneTerm{t: t, rs: rs, ri: ri, rc: rc, cols: cols, rows: rows}, nil
@@ -70,9 +102,28 @@ func (p *paneTerm) draw(s *Screen, x, y, w, h int) (cx, cy int, visible bool) {
 	if err := p.rs.RowIterator(p.ri); err != nil {
 		return 0, 0, false
 	}
+	d, err := p.rs.Dirty()
+	all := err != nil || d == libghostty.RenderStateDirtyFull || w != p.linesW
+	if all {
+		p.lines, p.linesW = p.lines[:0], w
+	}
 	row := 0
 	for p.ri.Next() && row < h {
+		if row < len(p.lines) && p.lines[row] != nil {
+			if dirty, err := p.ri.Dirty(); err == nil && !dirty {
+				for col, c := range p.lines[row] {
+					s.Set(x+col, y+row, c)
+				}
+				row++
+				continue
+			}
+		}
+		for len(p.lines) <= row {
+			p.lines = append(p.lines, nil)
+		}
+		line := p.lines[row][:0]
 		if err := p.ri.Cells(p.rc); err != nil {
+			p.lines[row] = nil
 			break
 		}
 		col := 0
@@ -88,11 +139,7 @@ func (p *paneTerm) draw(s *Screen, x, y, w, h int) (cx, cy int, visible bool) {
 				// the TUI can't draw; leave those cells blank.
 				if cps, err := p.rc.GraphemesInto(p.cps[:0]); err == nil && len(cps) > 0 && cps[0] != 0x10EEEE {
 					p.cps = cps
-					rs := make([]rune, len(cps))
-					for i, cp := range cps {
-						rs[i] = rune(cp)
-					}
-					c.Ch = string(rs)
+					c.Ch = cellText(cps)
 				}
 			}
 			if err := p.rc.StyleInto(&p.style); err == nil && p.style.HasStyling {
@@ -106,10 +153,14 @@ func (p *paneTerm) draw(s *Screen, x, y, w, h int) (cx, cy int, visible bool) {
 				}
 			}
 			s.Set(x+col, y+row, c)
+			line = append(line, c)
 			col++
 		}
+		p.lines[row] = line
+		_ = p.ri.SetDirty(false)
 		row++
 	}
+	_ = p.rs.SetDirty(libghostty.RenderStateDirtyFalse)
 	vis, _ := p.rs.CursorVisible()
 	has, _ := p.rs.CursorViewportHasValue()
 	if !vis || !has {
