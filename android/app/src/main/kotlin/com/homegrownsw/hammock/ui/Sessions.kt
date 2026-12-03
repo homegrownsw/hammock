@@ -105,7 +105,7 @@ import kotlinx.coroutines.flow.drop
 /** A tab with an agent, as its most pressing agent pane. */
 data class SessionRow(val tab: Tab, val pane: Pane)
 
-/** Most pressing first: needs you, working, finished and not yet looked at, then at rest. */
+/** Most pressing first: needs you, working (then at rest with subagents running), finished and not yet looked at, then at rest. */
 data class SessionRows(val needsYou: List<SessionRow>, val working: List<SessionRow>, val finished: List<SessionRow>, val recent: List<SessionRow>) {
     val isEmpty get() = needsYou.isEmpty() && working.isEmpty() && finished.isEmpty() && recent.isEmpty()
 
@@ -120,6 +120,8 @@ data class SessionRows(val needsYou: List<SessionRow>, val working: List<Session
             val working = ArrayList<SessionRow>()
             val finished = ArrayList<SessionRow>()
             val recent = ArrayList<SessionRow>()
+            // At rest with subagents still running: Working, after those at it.
+            val delegating = ArrayList<SessionRow>()
             for (tab in w.orderedTabs) {
                 val p = w.panes(tab).filter { it.hasAgent() && !it.exited && rank[it.agent.shownState] != null }
                     .minByOrNull { rank[it.agent.shownState]!! } ?: continue
@@ -128,11 +130,15 @@ data class SessionRows(val needsYou: List<SessionRow>, val working: List<Session
                     AgentState.AGENT_STATE_NEEDS_INPUT, AgentState.AGENT_STATE_ERRORED -> needs += row
                     AgentState.AGENT_STATE_WORKING, AgentState.AGENT_STATE_STARTING -> working += row
                     // Waiting out a usage limit is at rest, seen or not.
-                    else -> if (!p.agent.seen && !p.agent.waitingOnLimit) finished += row else recent += row
+                    else -> when {
+                        !p.agent.seen && !p.agent.waitingOnLimit -> finished += row
+                        p.agent.state == AgentState.AGENT_STATE_IDLE && !p.agent.runningCommand && p.agent.subagents > 0 -> delegating += row
+                        else -> recent += row
+                    }
                 }
             }
             val newest = compareByDescending<SessionRow> { it.pane.agent.stateSinceUnixMs }
-            return SessionRows(needs.sortedWith(newest), working.sortedWith(newest), finished.sortedWith(newest), recent.sortedWith(newest))
+            return SessionRows(needs.sortedWith(newest), working.sortedWith(newest) + delegating.sortedWith(newest), finished.sortedWith(newest), recent.sortedWith(newest))
         }
     }
 }

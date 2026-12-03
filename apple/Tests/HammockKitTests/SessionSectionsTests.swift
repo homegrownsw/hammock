@@ -6,8 +6,8 @@ import Testing
 /// its most pressing agent, in Needs You, Working and Recent, newest first.
 @MainActor
 @Suite(.serialized) struct SessionSectionsTests {
-    private func agent(_ state: Hammock_V1_AgentState, since: Int64, seen: Bool = true) -> Hammock_V1_Agent {
-        .with { $0.harness = "claude"; $0.state = state; $0.stateSinceUnixMs = since; $0.seen = seen }
+    private func agent(_ state: Hammock_V1_AgentState, since: Int64, seen: Bool = true, subagents: Int32 = 0) -> Hammock_V1_Agent {
+        .with { $0.harness = "claude"; $0.state = state; $0.stateSinceUnixMs = since; $0.seen = seen; $0.subagents = subagents }
     }
 
     private func model() -> AppModel {
@@ -69,6 +69,22 @@ import Testing
         let s = m.sessionSections(in: m.groups)
         #expect(s.working.map(\.pane.id) == ["pn_work"])
         #expect(!s.recent.contains { $0.pane.id == "pn_new" })
+    }
+
+    @Test func restingWithSubagentsIsWorkingAfterThoseAtIt() {
+        let m = model()
+        m.apply(.with {
+            $0.panes = [
+                // Newer than pn_work, but only its subagents are at it.
+                .with { $0.id = "pn_new"; $0.tabID = "tb_new"; $0.agent = agent(.idle, since: 90, subagents: 2) },
+                // Not yet looked at: still Finished.
+                .with { $0.id = "pn_done"; $0.tabID = "tb_done"; $0.agent = agent(.idle, since: 95, seen: false, subagents: 1) },
+            ]
+        })
+        let s = m.sessionSections(in: m.groups)
+        #expect(s.working.map(\.pane.id) == ["pn_work", "pn_new"])
+        #expect(s.finished.map(\.pane.id) == ["pn_done"])
+        #expect(s.recent.map(\.pane.id) == ["pn_old"])
     }
 
     @Test func recentShowsTheLast48HoursThenMore() {

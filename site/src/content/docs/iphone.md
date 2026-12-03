@@ -17,7 +17,7 @@ Sessions lists your agents, most pressing first:
 
 - **Needs You**: agents waiting for an answer or stopped by an error, permission requests, and people asking to join a Group you share.
 - **Ready for You**: automations' runs that finished while you were away.
-- **Working**, **Finished** and **Recent**: agents at work, those that finished since you last looked, then the rest from the last 48 hours.
+- **Working**, **Finished** and **Recent**: agents at work (then those waiting on their subagents), those that finished since you last looked, then the rest from the last 48 hours.
 - **Coming Up**: your next automations, with **Run** (**Run Early** when one is due within 12 hours, in place of that run).
 - **Usage Limits**, if you've chosen any in Settings.
 

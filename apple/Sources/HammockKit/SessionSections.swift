@@ -14,8 +14,8 @@ public struct SessionEntry: Identifiable {
 }
 
 /// Agent sessions, most pressing first: waiting for you (or failed),
-/// working, finished and not yet looked at, then at rest. Each newest
-/// change first.
+/// working (then at rest with subagents still running), finished and not
+/// yet looked at, then at rest. Each newest change first.
 public struct SessionSections {
     public var needsYou: [SessionEntry] = []
     public var working: [SessionEntry] = []
@@ -56,6 +56,8 @@ extension AppModel {
     /// Needs You, Working, Finished (not yet looked at) and Recent.
     public func sessionSections(in groups: [WorkspaceGroup]) -> SessionSections {
         var out = SessionSections()
+        // At rest with subagents still running: Working, after those at it.
+        var delegating: [SessionEntry] = []
         let rank: [AgentState: Int] = [.needsInput: 0, .errored: 1, .working: 2, .starting: 2, .idle: 3]
         for group in groups {
             for tab in tabs(in: group) {
@@ -67,6 +69,7 @@ extension AppModel {
                 case .working, .starting: out.working.append(row)
                 // Waiting out a usage limit is at rest, seen or not.
                 case .idle where !p.agent.seen && !p.agent.waitingOnLimit: out.finished.append(row)
+                case .idle where p.agent.restingWithSubagents: delegating.append(row)
                 default: out.recent.append(row)
                 }
             }
@@ -75,6 +78,7 @@ extension AppModel {
         for k in [\SessionSections.needsYou, \SessionSections.working, \SessionSections.finished, \SessionSections.recent] {
             out[keyPath: k].sort { $0.pane.agent.stateSinceUnixMs > $1.pane.agent.stateSinceUnixMs }
         }
+        out.working += delegating.sorted { $0.pane.agent.stateSinceUnixMs > $1.pane.agent.stateSinceUnixMs }
         return out
     }
 }
