@@ -23,6 +23,12 @@ import (
 //
 // One stopped (TaskStop, or Esc on it) is never recorded as finished at
 // all: its parent's notice says it was killed, and nothing else does.
+//
+// Nor does anything say when a waiting one's work ends without resuming it
+// (its shells killed, its Monitors expired): Claude Code just stops listing
+// it, and that work's own notices go to the agent. So a waiting subagent
+// runs only while some of the work it started (its transcript records each
+// background task's id) has no notice that it ended.
 
 // subagentWaits follows transcripts for those notices, reading each only as
 // it grows (the main one runs to megabytes).
@@ -69,14 +75,18 @@ type noticeFollow struct {
 	off int64
 	// The latest notice per task id.
 	last map[string]subNotice
+	// The background tasks started here (shells, Monitors, subagents), by id.
+	started map[string]bool
 }
 
-// subNotice is a subagent's latest task notification: when, and whether it
-// said the subagent is waiting on its own work (else it's ended: done,
-// failed or killed).
+// subNotice is a task's latest notification: when, whether it said the
+// subagent is waiting on its own work (else a subagent's has ended: done,
+// failed or killed), and whether it's one a task sends as it ends (not a
+// Monitor's event, nor a subagent's waiting).
 type subNotice struct {
 	at      time.Time
 	waiting bool
+	ended   bool
 }
 
 // lastNotice is a subagent's latest notice in its parent's transcript (zero
@@ -84,12 +94,48 @@ type subNotice struct {
 func (s *subagentWaits) lastNotice(transcript, id string) subNotice {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.follow(transcript).last[id]
+}
+
+// workEnded says whether every background task a subagent started (in its
+// transcript, own) has a notice that it ended, in own or in others (its
+// parent's, the session's). False if it recorded starting none.
+func (s *subagentWaits) workEnded(own string, others ...string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	mine := s.follow(own)
+	started := mine.started
+	if len(started) == 0 {
+		return false
+	}
+	follows := []*noticeFollow{mine}
+	for _, o := range others {
+		follows = append(follows, s.follow(o))
+	}
+	for id := range started {
+		ended := false
+		for _, f := range follows {
+			if f != nil && f.last[id].ended {
+				ended = true
+				break
+			}
+		}
+		if !ended {
+			return false
+		}
+	}
+	return true
+}
+
+// follow is a transcript's notices, read up to now unless already read in
+// this pass. s.mu is held.
+func (s *subagentWaits) follow(transcript string) *noticeFollow {
 	f := s.files[transcript]
 	if f == nil {
 		if s.files == nil || len(s.files) >= maxFollowed {
 			s.files = map[string]*noticeFollow{} // (a pane's sessions come and go)
 		}
-		f = &noticeFollow{last: map[string]subNotice{}}
+		f = &noticeFollow{last: map[string]subNotice{}, started: map[string]bool{}}
 		s.files[transcript] = f
 	}
 	if s.fresh != nil && time.Since(s.freshAt) > freshFor {
@@ -101,7 +147,7 @@ func (s *subagentWaits) lastNotice(transcript, id string) subNotice {
 			s.fresh[transcript] = true
 		}
 	}
-	return f.last[id]
+	return f
 }
 
 var (
@@ -125,7 +171,7 @@ func (f *noticeFollow) read(path string) {
 		return
 	}
 	if st.Size() < f.off { // rewritten
-		f.off, f.last = 0, map[string]subNotice{}
+		f.off, f.last, f.started = 0, map[string]subNotice{}, map[string]bool{}
 	}
 	if st.Size() == f.off {
 		return
@@ -153,6 +199,39 @@ func (f *noticeFollow) read(path string) {
 		if bytes.Contains(line, []byte("<task-notification>")) {
 			f.line(line[:len(line)-1])
 		}
+		if bytes.Contains(line, []byte(`"toolUseResult":{`)) && (bytes.Contains(line, []byte(`"backgroundTaskId":"`)) ||
+			bytes.Contains(line, []byte(`"taskId":"`)) || bytes.Contains(line, []byte(`"async_launched"`))) {
+			f.launch(line[:len(line)-1])
+		}
+	}
+}
+
+// launch reads a tool's result for the background task it started: a
+// shell's (backgroundTaskId), a Monitor's (taskId) or a subagent's
+// (agentId, launched to run on its own).
+func (f *noticeFollow) launch(line []byte) {
+	var l struct {
+		Result struct {
+			BackgroundTaskID string `json:"backgroundTaskId"`
+			TaskID           string `json:"taskId"`
+			AgentID          string `json:"agentId"`
+			Status           string `json:"status"`
+		} `json:"toolUseResult"`
+	}
+	if json.Unmarshal(line, &l) != nil {
+		return
+	}
+	r := l.Result
+	if f.started == nil {
+		f.started = map[string]bool{}
+	}
+	for _, id := range []string{r.BackgroundTaskID, r.TaskID} {
+		if id != "" {
+			f.started[id] = true
+		}
+	}
+	if r.AgentID != "" && r.Status == "async_launched" {
+		f.started[r.AgentID] = true
 	}
 }
 
@@ -194,16 +273,23 @@ func (f *noticeFollow) line(line []byte) {
 		if m == nil {
 			continue
 		}
-		f.last[m[1]] = subNotice{at: l.Timestamp, waiting: strings.Contains(n, noticeWaiting)}
+		waiting := strings.Contains(n, noticeWaiting)
+		// A task's last notice has its status (a shell's exit, a Monitor's
+		// stream ending, a subagent done or killed); a Monitor that times
+		// out or is cut off says so in an event.
+		ended := !waiting && (strings.Contains(n, "<status>") ||
+			strings.Contains(n, "<event>[Monitor expired") || strings.Contains(n, "<event>[Monitor stopped"))
+		f.last[m[1]] = subNotice{at: l.Timestamp, waiting: waiting, ended: ended}
 	}
 }
 
 // subagentRunning: a subagent at work, by its record (meta) and its parent's
 // last word on it. Unfinished, it runs unless that word says it ended (it
 // was stopped) and it hasn't written since. Finished, it runs only while
-// that word says it's waiting on its own work, the agent that got the word
-// still runs (alive: since when; zero if it isn't: Claude Code ending ends
-// its subagents), and so does its parent, when that's a subagent: one that
+// that word says it's waiting on its own work, some of that work hasn't
+// ended, the agent that got the word still runs (alive: since when; zero
+// if it isn't: Claude Code ending ends its subagents), and so does its
+// parent, when that's a subagent: one that
 // finished with nothing left of its own has heard the last of its children.
 func subagentRunning(waits *subagentWaits, session, id string, m subagentMeta, alive time.Time) bool {
 	return subRunning(waits, session, id, m, alive, 0)
@@ -237,6 +323,9 @@ func subRunning(waits *subagentWaits, session, id string, m subagentMeta, alive 
 		return false
 	}
 	if n := waits.lastNotice(parent, id); !n.waiting || n.at.Before(alive) {
+		return false
+	}
+	if waits.workEnded(filepath.Join(subs, "agent-"+id+".jsonl"), parent, session) {
 		return false
 	}
 	if m.ParentAgentID == "" {

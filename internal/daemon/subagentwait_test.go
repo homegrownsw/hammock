@@ -186,6 +186,61 @@ func TestStoppedSubagent(t *testing.T) {
 	}
 }
 
+// TestSubagentWorkEnded: a subagent waiting on its own background work
+// stops running once each task it started has said it ended (a shell's
+// exit, a Monitor's expiry, a subagent of its own done), though no notice
+// of its own says so: the late ones go to the agent's transcript.
+func TestSubagentWorkEnded(t *testing.T) {
+	session := filepath.Join(t.TempDir(), "s.jsonl")
+	subs := filepath.Join(strings.TrimSuffix(session, ".jsonl"), "subagents")
+	if err := os.MkdirAll(subs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-time.Hour)
+	own := filepath.Join(subs, "agent-a1.jsonl")
+	waits := &subagentWaits{}
+	finished := subagentMeta{Finished: true}
+	running := func() bool { t.Helper(); return subagentRunning(waits, session, "a1", finished, start) }
+	result := func(r string) string {
+		return `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]},"toolUseResult":` + r + "}\n"
+	}
+	monitor := func(id, event string, at time.Time) string {
+		return `{"type":"queue-operation","operation":"enqueue","timestamp":"` + at.UTC().Format(time.RFC3339Nano) +
+			`","content":"<task-notification>\n<task-id>` + id + `</task-id>\n<summary>Monitor event: \"tests\"</summary>\n<event>` + event + `</event>\n</task-notification>"}` + "\n"
+	}
+
+	// It started two shells, a Monitor and a subagent; one shell ended
+	// before it handed back.
+	appendTo(t, own, result(`{"stdout":"","backgroundTaskId":"sh1"}`)+result(`{"stdout":"","backgroundTaskId":"sh2"}`)+
+		result(`{"taskId":"mo1","timeoutMs":1800000,"persistent":false}`)+
+		result(`{"isAsync":true,"status":"async_launched","agentId":"k1","description":"Kit"}`)+
+		notice(t, "user", "sh1", "Background command \"make\" completed (exit code 0)", start.Add(time.Minute)))
+	appendTo(t, session, notice(t, "queue-operation", "a1", `Agent "Tidy" is waiting on its own background work`, start.Add(2*time.Minute)))
+	if !running() {
+		t.Fatal("waiting on its work: not running")
+	}
+	// A Monitor's event isn't its end, nor is its subagent's waiting.
+	appendTo(t, session, monitor("mo1", "Test run passed", start.Add(3*time.Minute))+
+		notice(t, "queue-operation", "k1", `Agent "Kit" is waiting on its own background work`, start.Add(3*time.Minute))+
+		notice(t, "queue-operation", "sh2", `Background command "loop" failed with exit code 144`, start.Add(4*time.Minute)))
+	if !running() {
+		t.Fatal("a Monitor's event or a waiting subagent counted as ended")
+	}
+	appendTo(t, session, monitor("mo1", "[Monitor expired after 30m with 1 event delivered. Re-arm it if you still need the watch.]", start.Add(5*time.Minute)))
+	if !running() {
+		t.Fatal("its subagent still waits: not running")
+	}
+	appendTo(t, session, notice(t, "queue-operation", "k1", `Agent "Kit" completed`, start.Add(6*time.Minute)))
+	if running() {
+		t.Fatal("all its work ended: still running")
+	}
+	// Resumed and started more: running again.
+	appendTo(t, own, result(`{"stdout":"","backgroundTaskId":"sh3"}`))
+	if !running() {
+		t.Fatal("started more work: not running")
+	}
+}
+
 // A subagents folder's listing is kept while the folder's time stays as it
 // was, but not if that time was too recent to tell a change in the same
 // clock tick by (some filesystems' tick every few milliseconds).
