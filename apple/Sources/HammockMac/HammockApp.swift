@@ -1156,8 +1156,9 @@ final class SplitDividerHider {
             observers.append(center.addObserver(forName: name, object: object, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
                     guard let self, let window = self.window else { return }
-                    if let split = note.object as? NSSplitView, split.window !== window { return }
-                    self.apply()
+                    let split = note.object as? NSSplitView
+                    if let split, split.window !== window { return }
+                    self.apply(resized: split)
                 }
             })
         }
@@ -1167,16 +1168,35 @@ final class SplitDividerHider {
 
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
-    func apply() {
-        guard let root = window?.contentView?.superview else { return }
-        let alpha: CGFloat = hidden() ? 0 : 1
-        func visit(_ v: NSView) {
-            if v.superview is NSSplitView, String(describing: type(of: v)).contains("SplitDivider") {
-                if v.alphaValue != alpha { v.alphaValue = alpha }
+    /// The dividers found, kept so a resize (many a second, dragging) needn't
+    /// walk the whole window to find them again: it's walked again only when
+    /// one has gone.
+    private var found: [WeakView] = []
+    private struct WeakView { weak var view: NSView? }
+
+    /// resized: the split view whose resize this follows, whose dividers
+    /// (its own subviews) are looked at, as one could be new.
+    func apply(resized: NSSplitView? = nil) {
+        guard let window, let root = window.contentView?.superview else { return }
+        if let resized { note(resized) }
+        if found.isEmpty || found.contains(where: { $0.view?.window !== window }) {
+            found = []
+            func visit(_ v: NSView) {
+                if let split = v as? NSSplitView { note(split) }
+                v.subviews.forEach(visit)
             }
-            v.subviews.forEach(visit)
+            visit(root)
         }
-        visit(root)
+        let alpha: CGFloat = hidden() ? 0 : 1
+        for case let v? in found.map(\.view) where v.alphaValue != alpha { v.alphaValue = alpha }
+    }
+
+    /// Adds split's dividers not found yet.
+    private func note(_ split: NSSplitView) {
+        for v in split.subviews where !found.contains(where: { $0.view === v })
+            && String(describing: type(of: v)).contains("SplitDivider") {
+            found.append(WeakView(view: v))
+        }
     }
 }
 

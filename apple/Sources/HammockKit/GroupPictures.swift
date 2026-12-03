@@ -11,7 +11,7 @@ extension AppModel {
     /// The Group's picture decoded, the same image each time it's asked
     /// for: a new one per render looks like a change to SwiftUI, which
     /// crossfades it in any animation (collapsing a Group, say).
-    func groupImage(_ g: WorkspaceGroup) -> PlatformImage? {
+    public func groupImage(_ g: WorkspaceGroup) -> PlatformImage? {
         guard let data = groupPicture(g) else { return nil }
         if let img = decodedPictures[g.iconImage] { return img }
         let img = PlatformImage(data: data)

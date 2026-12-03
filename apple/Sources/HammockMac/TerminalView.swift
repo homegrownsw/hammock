@@ -371,22 +371,47 @@ final class TerminalNSView: NSView {
     // Blinking: the cursor blinks while focused if the terminal says so
     // (cursor-style-blink, or a program's request), and stays solid while
     // typing or output is arriving.
+    // The timer runs only while it's wanted (set as the cursor's drawn): not
+    // one per terminal, every pane waking the app to do nothing.
     private var blinkOn = true
-    private var blinkWanted = false
+    private var blinkWanted = false {
+        didSet {
+            guard blinkWanted != oldValue else { return }
+            if blinkWanted {
+                if window != nil { startBlinking() }
+            } else {
+                stopBlinking()
+            }
+        }
+    }
     private var blinkTimer: Timer?
+
+    private func startBlinking() {
+        guard blinkTimer == nil else { return }
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.blinkWanted { self.blinkOn.toggle(); self.redrawCursor() } else { self.stopBlinking() }
+            }
+        }
+    }
+
+    /// Stops the timer, leaving the cursor shown.
+    private func stopBlinking() {
+        blinkTimer?.invalidate()
+        blinkTimer = nil
+        guard !blinkOn else { return }
+        blinkOn = true
+        // (After the pass that may be drawing now.)
+        DispatchQueue.main.async { [weak self] in self?.redrawCursor() }
+    }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         if newWindow == nil { TerminalDrivers.leaving(self) }
         blinkTimer?.invalidate()
         blinkTimer = nil
-        guard newWindow != nil else { return }
-        blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.blinkWanted { self.blinkOn.toggle(); self.redrawCursor() } else if !self.blinkOn { self.blinkOn = true; self.redrawCursor() }
-            }
-        }
+        if newWindow != nil, blinkWanted { startBlinking() }
     }
 
     /// Whether this is the pane that should have the keyboard. Focus is taken

@@ -6,10 +6,10 @@ import UniformTypeIdentifiers
 #if canImport(AppKit)
 import AppKit
 import SystemConfiguration
-typealias PlatformImage = NSImage
+public typealias PlatformImage = NSImage
 #else
 import UIKit
-typealias PlatformImage = UIImage
+public typealias PlatformImage = UIImage
 #endif
 
 // The agent view: an agent's conversation, as in Claude's apps, beside the

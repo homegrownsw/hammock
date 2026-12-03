@@ -326,8 +326,10 @@ final class MenuModel {
 
     /// Asks the server how it is (every 2 s, and when the menu opens).
     func tick() {
-        onlyWhenActive = Config.value("menu-bar") == "active"
-        showAgents = Config.value("menu-bar-agents") != "false"
+        // Set only when changed: each set redraws the menu bar item.
+        let config = Config.values()
+        if (config["menu-bar"] == "active") != onlyWhenActive { onlyWhenActive.toggle() }
+        if (config["menu-bar-agents"] != "false") != showAgents { showAgents.toggle() }
         guard let conn, connected else {
             if conn == nil { connect() }
             return
@@ -337,13 +339,13 @@ final class MenuModel {
                 guard let self else { return }
                 switch result {
                 case .success(let msg):
-                    self.status = msg.serverStatusReply
-                    self.server = .running
+                    if self.status != msg.serverStatusReply { self.status = msg.serverStatusReply }
+                    if self.server != .running { self.server = .running }
                     self.failures = 0
                 case .failure:
                     self.failures += 1
                     // Connected but not answering: hung, or busy starting.
-                    if self.failures >= 2 { self.server = .notResponding }
+                    if self.failures >= 2, self.server != .notResponding { self.server = .notResponding }
                 }
             }
         }
@@ -509,13 +511,20 @@ enum Config {
         return NSHomeDirectory() + "/.config/hammock"
     }
 
-    static func value(_ key: String) -> String? {
-        guard let text = try? String(contentsOfFile: dir + "/config", encoding: .utf8) else { return nil }
-        for line in text.split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            if parts.count == 2, parts[0] == key { return parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+    /// Every key's first value, in one read of the file (as AppConfig reads
+    /// it: a stray byte that isn't UTF-8 doesn't lose the whole file).
+    static func values() -> [String: String] {
+        guard let data = FileManager.default.contents(atPath: dir + "/config") else { return [:] }
+        var out: [String: String] = [:]
+        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            guard !t.hasPrefix("#"), let eq = t.firstIndex(of: "=") else { continue }
+            let key = t[..<eq].trimmingCharacters(in: .whitespaces)
+            if out[key] == nil {
+                out[key] = t[t.index(after: eq)...].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            }
         }
-        return nil
+        return out
     }
 }
 

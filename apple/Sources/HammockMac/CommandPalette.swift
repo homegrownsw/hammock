@@ -187,7 +187,7 @@ struct CommandPalette: View {
         }
         for group in model.groups {
             out.append(PaletteItem(id: "group:" + group.id, title: model.title(of: group), subtitle: "Group · \(group.tabIds.count) tab\(group.tabIds.count == 1 ? "" : "s")",
-                                   icon: !group.icon.isEmpty ? .emoji(group.icon) : model.groupPicture(group).flatMap(NSImage.init(data:)).map { .picture($0) } ?? .symbol("square.stack.3d.up", Color.themeAccent)) {
+                                   icon: !group.icon.isEmpty ? .emoji(group.icon) : model.groupImage(group).map { .picture($0) } ?? .symbol("square.stack.3d.up", Color.themeAccent)) {
                 model.selectGroup(group.id) // its tab you were last on, or the empty Group itself
             })
         }

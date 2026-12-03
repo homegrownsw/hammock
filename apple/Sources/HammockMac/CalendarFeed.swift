@@ -15,15 +15,21 @@ final class CalendarFeed {
 
     /// How far ahead events are sent, and how often they're sent again
     /// (besides when the calendars change).
-    private static let horizon: TimeInterval = 7 * 24 * 3600
+    private nonisolated static let horizon: TimeInterval = 7 * 24 * 3600
     private static let every: TimeInterval = 30 * 60
 
-    private let store = EKEventStore()
+    /// Read off the main thread too (refresh): EventKit's store may be
+    /// queried from any thread, its events used on the one that read them.
+    private nonisolated(unsafe) let store = EKEventStore()
     private weak var model: AppModel?
     private var timer: Timer?
     private var lastSent: Hammock_V1_CalendarEvents?
     private var lastSentAt = Date.distantPast
     private var observing = false
+    /// A read of the calendars is under way; another was asked for meanwhile
+    /// (forced, or not).
+    private var reading = false
+    private var again: Bool?
 
     /// Starts following the model's schedules (once the daemon's state is in).
     func attach(_ model: AppModel) {
@@ -67,17 +73,49 @@ final class CalendarFeed {
         var msg = Hammock_V1_CalendarEvents()
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess:
-            let now = Date()
-            let until = now.addingTimeInterval(Self.horizon)
-            msg.throughUnixMs = Int64(until.timeIntervalSince1970 * 1000)
-            let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-3600), end: until, calendars: nil)
-            msg.events = store.events(matching: pred).filter { !$0.isAllDay }.prefix(2000).map(Self.event)
+            // A week of events can take a while to read: off the main thread.
+            if reading {
+                again = (again ?? false) || force
+                return
+            }
+            reading = true
+            let store = store
+            Task.detached(priority: .utility) {
+                let msg = Self.upcoming(store)
+                await MainActor.run {
+                    let feed = CalendarFeed.shared
+                    feed.reading = false
+                    feed.send(msg, force: force)
+                    if let again = feed.again {
+                        feed.again = nil
+                        feed.refresh(force: again)
+                    }
+                }
+            }
+            return
         case .notDetermined:
             requestAccess()
             return
         default:
             msg.denied = true
         }
+        send(msg, force: force)
+    }
+
+    /// The events of the next few days, as the daemon takes them.
+    private nonisolated static func upcoming(_ store: EKEventStore) -> Hammock_V1_CalendarEvents {
+        var msg = Hammock_V1_CalendarEvents()
+        let now = Date()
+        let until = now.addingTimeInterval(horizon)
+        msg.throughUnixMs = Int64(until.timeIntervalSince1970 * 1000)
+        let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-3600), end: until, calendars: nil)
+        msg.events = store.events(matching: pred).filter { !$0.isAllDay }.prefix(2000).map(event)
+        return msg
+    }
+
+    /// Sends msg, unless it's what was sent last, not long ago (or force).
+    private func send(_ msg: Hammock_V1_CalendarEvents, force: Bool) {
+        guard let model, model.connected else { return }
         // The same as last time, and not long ago: nothing to say.
         var same = msg
         same.throughUnixMs = lastSent?.throughUnixMs ?? 0
@@ -87,7 +125,7 @@ final class CalendarFeed {
         Task { try? await model.sendCalendarEvents(msg) }
     }
 
-    private static func event(_ e: EKEvent) -> Hammock_V1_CalendarEvent {
+    private nonisolated static func event(_ e: EKEvent) -> Hammock_V1_CalendarEvent {
         var out = Hammock_V1_CalendarEvent()
         let start = e.startDate ?? Date()
         // Recurring events share an identifier: each occurrence is its start.
