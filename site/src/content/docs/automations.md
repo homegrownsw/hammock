@@ -264,7 +264,7 @@ The run gets the message's text, its author, the channel, its link, and the thre
 
 ### Webhooks
 
-A webhook trigger gives the automation a secret URL on [remote access](/hammock/docs/remote/)'s listener, so only the networks you chose in Settings ▸ Devices reach it. Choose **Copy Webhook URL** on the automation (or `hmk automation webhook NAME`), and `POST` to it. The body, up to 64 KB, is what happened:
+A webhook trigger gives the automation a secret URL on [remote access](/hammock/docs/remote/)'s listener, so only the networks you chose in Settings ▸ Remote Access reach it. Choose **Copy Webhook URL** on the automation (or `hmk automation webhook NAME`), and `POST` to it. The body, up to 64 KB, is what happened:
 
 ```sh
 curl -k -X POST --data @payload.json https://100.64.0.2:7433/hook/SECRET

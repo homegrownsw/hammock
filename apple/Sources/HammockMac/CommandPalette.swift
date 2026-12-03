@@ -845,7 +845,7 @@ struct CommandPalette: View {
         action("keyboard-shortcuts", "Keyboard Shortcuts…", "keyboard", .gray, "keybindings keybinds hotkeys keys customize rebind settings") { SettingsTab.select(.keyboard); openSettings() }
         action("ssh-settings", "SSH and Hammock Key…", "key", .gray, "ssh key hmk key agent 1password git signing secure enclave settings") { SettingsTab.select(.ssh); openSettings() }
         action("full-disk-access", "Full Disk Access…", "lock.open", .blue, "privacy permission files 1password op tcc security system settings") { FullDiskAccess.openSettingsWithGuide() }
-        action("remote-networks", "Remote Access Networks…", "network", .blue, "remote access network wifi lan local vpn wireguard tailscale listen address iphone settings") { DevicesSettingsFocus.shared.showRemoteAccess(openSettings) }
+        action("remote-networks", "Remote Access Networks…", "network", .blue, "remote access network wifi lan local vpn wireguard tailscale listen address iphone settings") { RemoteAccessSettingsOpener.show(openSettings) }
         if model.hammockKey.exists {
             let key = model.hammockKey.publicKey
             action("copy-hmk-key", "Copy Hammock Key", "key.fill", .orange, "ssh public key authorized_keys github") {

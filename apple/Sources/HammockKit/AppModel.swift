@@ -504,7 +504,7 @@ public final class AppModel {
     }
 
     /// The Mac refused a paired device's sign-in for good: it doesn't know
-    /// the device (removed in Settings ▸ Devices) or its key. The daemon
+    /// the device (removed in Settings ▸ Your Devices) or its key. The daemon
     /// says "authentication failed" for either (internal/daemon/remote.go
     /// authenticate), and something else for what may pass (its store, a
     /// dropped connection).
@@ -2412,6 +2412,8 @@ extension AppModel {
     /// A made-up state, for snapshots of views on a model of their own
     /// (HMK_DEBUG_NEEDS_YOU).
     public func debugApply(_ u: Hammock_V1_StateUpdate) { apply(u) }
+    /// Dev aid: whose model this is (`me`), for made-up state with no daemon.
+    public func debugSetUserID(_ id: String) { myUserID = id }
 
     nonisolated static func debugPutToSleep(_ p: inout Pane) {
         guard p.kind == .terminal || p.kind == .unspecified, !p.isLog, !p.exited else { return }

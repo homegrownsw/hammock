@@ -153,7 +153,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
                                         detail: c.kind == "guest" ? "guest" : "connected", run: devices))
                 }
             } else {
-                menu.addItem(action("Off", detail: "Settings ▸ Devices", run: devices))
+                menu.addItem(action("Off", detail: "Settings ▸ Remote Access", run: devices))
             }
             menu.addItem(.separator())
             if model.showAgents {

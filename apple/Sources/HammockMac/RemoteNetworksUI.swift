@@ -2,7 +2,7 @@ import HammockKit
 import SwiftUI
 
 // Where remote access listens: the networks (Tailscale, a local network, a
-// VPN) and extra addresses in Settings ▸ Devices ▸ Remote Access, and
+// VPN) and extra addresses in Settings ▸ Remote Access, and
 // "Where should Hammock listen?", asked the first time something needs remote
 // access (turning it on, pairing a device, linking a computer) and none of
 // the chosen networks is one this Mac is on.
@@ -93,7 +93,7 @@ struct NetworkChooser: View {
                     .padding(4)
                 }
             }
-            Text("Change them any time in Settings ▸ Devices ▸ Remote Access.")
+            Text("Change them any time in Settings ▸ Remote Access.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if let error {
@@ -167,23 +167,17 @@ extension View {
     }
 }
 
-/// Settings ▸ Devices: open at Remote Access (Remote Access Networks…).
+/// Opens Settings ▸ Remote Access (Remote Access Networks…).
 @MainActor
-@Observable
-final class DevicesSettingsFocus {
-    static let shared = DevicesSettingsFocus()
-    /// Bumped to scroll Settings ▸ Devices to Remote Access.
-    var remoteAccess = 0
-
-    func showRemoteAccess(_ openSettings: OpenSettingsAction) {
-        SettingsTab.select(.devices)
-        remoteAccess += 1
+enum RemoteAccessSettingsOpener {
+    static func show(_ openSettings: OpenSettingsAction) {
+        SettingsTab.select(.remoteAccess)
         openSettings()
     }
 }
 
-/// Settings ▸ Devices ▸ Remote Access: the networks remote access listens
-/// on, and the extra addresses given out with this Mac's own.
+/// Settings ▸ Remote Access: the networks remote access listens on, and
+/// the extra addresses given out with this Mac's own.
 struct RemoteNetworksSettings: View {
     let model: AppModel
     let status: Hammock_V1_Devices
@@ -195,6 +189,7 @@ struct RemoteNetworksSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Networks Hammock listens on").font(.headline)
+                .settingAnchor("remote.networks")
             if status.networks.isEmpty {
                 Text("This Mac isn't on a network Hammock can listen on.").foregroundStyle(.secondary)
             }
@@ -214,6 +209,7 @@ struct RemoteNetworksSettings: View {
         }
         VStack(alignment: .leading, spacing: 6) {
             Text("Extra addresses").font(.headline)
+                .settingAnchor("remote.addresses")
             Text("Added to pairing codes and links: a DNS name, VPN endpoint or forwarded port (host or host:port).")
                 .font(.callout)
                 .foregroundStyle(.secondary)

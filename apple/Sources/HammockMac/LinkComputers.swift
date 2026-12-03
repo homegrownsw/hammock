@@ -237,7 +237,7 @@ struct LinkComputerSheet: View {
                 }
             }
             Label(model.remoteEnabled
-                  ? "Linking turns on remote access on both computers, on the networks each listens on (Settings ▸ Devices). Your other linked computers link with it too."
+                  ? "Linking turns on remote access on both computers, on the networks each listens on (Settings ▸ Remote Access). Your other linked computers link with it too."
                   : "Remote access is off on this Mac: you choose whether the computer you link sees this Mac's Groups too.", systemImage: "info.circle")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -790,7 +790,7 @@ extension View {
     }
 }
 
-/// A computer's icon in Settings ▸ Devices: click it to pick its icon and
+/// A computer's icon in Settings ▸ Your Devices: click it to pick its icon and
 /// colour (in a popover).
 struct ComputerLookButton: View {
     let model: AppModel
@@ -856,98 +856,6 @@ func tintName(_ hex: String) -> String {
     if hex == neutralTint { return "Default" }
     return ["#2563EB": "Blue", "#7C3AED": "Purple", "#15803D": "Green", "#C2410C": "Orange", "#DB2777": "Pink",
      "#0891B2": "Teal", "#A16207": "Amber", "#4F46E5": "Indigo"][hex.uppercased()] ?? hex
-}
-
-/// Settings ▸ Devices ▸ Your Computers.
-struct YourComputersSection: View {
-    @Bindable var model: AppModel
-    /// Each row's last column (This Mac, Unlink…, Remove), by computer.
-    @State private var actionWidths: [String: CGFloat] = [:]
-    private var actionWidth: CGFloat {
-        model.computers.compactMap { actionWidths[$0.userID] }.max() ?? 0
-    }
-
-    var body: some View {
-        Section {
-            if !model.computersNote.isEmpty {
-                Label(model.computersNote, systemImage: "info.circle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            if !model.hasLinkedComputers && !model.computers.contains(where: { $0.needsAttention }) {
-                Text("Linked computers (Macs, or Linux running hmkd) show each other's Groups.")
-                    .foregroundStyle(.secondary)
-            }
-            Group {
-                // This Mac always (its icon can be picked before anything's
-                // linked); the others once linked.
-                ForEach(model.computers.filter { $0.thisComputer || model.hasLinkedComputers || $0.needsAttention }, id: \.userID) { c in
-                    HStack(spacing: 12) {
-                        ComputerLookButton(model: model, computer: c)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(c.name).fontWeight(.semibold)
-                            Text(detail(c)).font(.callout).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(c.fingerprint).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        ComputerLookButton(model: model, computer: c, titled: true)
-                        // The last column is as wide as the widest row's, so
-                        // the keys and Icon… buttons line up down the list.
-                        HStack(spacing: 12) {
-                            if c.thisComputer {
-                                Text("This Mac").foregroundStyle(.secondary)
-                            } else {
-                                if c.needsAttention, let addr = c.addresses.first {
-                                    // Link again: the code check, on both (it confirms
-                                    // a changed certificate too).
-                                    Button("Link Again…") { LinkUI.shared.open(link: addr) }
-                                }
-                                if c.needsLinking {
-                                    // Forget it here only; or, for a lost or stolen
-                                    // one, unlink it from all of them (asked first).
-                                    Menu("Remove") {
-                                        Button("Remove from This Mac") { Task { await model.unlinkComputer(c.userID, forget: true) } }
-                                        Button("Unlink from All Your Computers…") { LinkUI.shared.askUnlink(c, in: .settings) }
-                                    }
-                                    .fixedSize()
-                                    .help(c.suspect
-                                          ? "Removed, it isn't linked again by an introduction: only Link Again (its code checked) brings it back."
-                                          : "Remove forgets it on this Mac only.")
-                                } else {
-                                    Button("Unlink…") { LinkUI.shared.askUnlink(c, in: .settings) }
-                                }
-                            }
-                        }
-                        .fixedSize()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidths[c.userID] = $0 }
-                        .frame(minWidth: actionWidth, alignment: .trailing)
-                    }
-                }
-            }
-            HStack {
-                Spacer()
-                if model.hasLinkedComputers {
-                    Button("Unlink This Mac…") { if let me = model.thisComputer { LinkUI.shared.askUnlink(me, in: .settings) } }
-                }
-                Button("Link a Computer…") { LinkUI.shared.open() }
-            }
-        } header: {
-            Text("Your Computers")
-        } footer: {
-            Text("Unlinking one here unlinks it everywhere.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .unlinkConfirmation(model, in: .settings)
-    }
-
-    private func detail(_ c: Computer) -> String {
-        var s = c.status
-        if !c.thisComputer, c.linkedUnixMs > 0 {
-            s += " · linked " + Date(timeIntervalSince1970: Double(c.linkedUnixMs) / 1000).formatted(date: .abbreviated, time: .omitted)
-        }
-        return s
-    }
 }
 
 extension LinkRequest {

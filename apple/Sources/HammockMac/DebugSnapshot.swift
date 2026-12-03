@@ -18,22 +18,30 @@ enum DebugSnapshot {
                 InAppNotices.shared.post(InAppNotice(id: "debug-3", icon: .agent(.errored), title: "Migrate settings", subtitle: "🚀 Hammock", body: "Claude hit an error"))
             }
         }
-        // HMK_DEBUG_SETTINGS=notifications|about|keyboard|ssh|appearance|agentview|workspace (onboarding's drawing)|devices (with HMK_DEBUG_SNAPSHOT):
+        // HMK_DEBUG_SETTINGS=notifications|about|keyboard|ssh|appearance|agentview|workspace (onboarding's drawing)|sharing|devices|remoteaccess|activity (with HMK_DEBUG_SNAPSHOT):
         // that Settings pane rendered to <prefix>-settings-<light|dark>.png;
         // window: the whole Settings window, sidebar and all, on the pane last
         // shown (pick one with --args -settingsTab <name>);
         // HMK_DEBUG_SETTINGS_QUERY searches the keyboard one, or the window's sidebar;
         // HMK_DEBUG_SSH=key|none shows the SSH one with a made-up Hammock Key
         // (and 1Password not yet routed), or none.
-        if let pane = env["HMK_DEBUG_SETTINGS"], ["notifications", "keyboard", "ssh", "appearance", "agentview", "workspace", "devices", "editor", "tools", "window", "about"].contains(pane), let prefix = env["HMK_DEBUG_SNAPSHOT"] {
-            // Devices asks the daemon for its networks first, once it's connected
-            // (its own .task can't run while this renders).
+        // HMK_DEBUG_SETTINGS_SAMPLE=1: Sharing, Your Devices, Remote Access and
+        // Activity (and the window) with made-up people, devices and events
+        // (SettingsSample), not this daemon's.
+        if let pane = env["HMK_DEBUG_SETTINGS"], ["notifications", "keyboard", "ssh", "appearance", "agentview", "workspace", "sharing", "devices", "remoteaccess", "activity", "editor", "tools", "window", "about"].contains(pane), let prefix = env["HMK_DEBUG_SNAPSHOT"] {
+            // Your Devices, Remote Access and Activity ask the daemon first, once
+            // it's connected (their own .task can't run while this renders).
+            let asks = ["devices", "remoteaccess", "activity"].contains(pane)
+            let sample = SettingsSample.shared
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(pane == "devices" ? 6 : 2))
-                guard let model = AppModelRegistry.shared else { return }
-                var devices: Hammock_V1_Devices?
-                if pane == "devices" {
+                try? await Task.sleep(for: .seconds(asks && sample == nil ? 6 : 2))
+                guard let live = AppModelRegistry.shared else { return }
+                let model = sample?.model ?? live
+                var devices = sample?.devices
+                var events = sample?.events
+                if asks, sample == nil {
                     do { devices = try await model.deviceStatus() } catch { NSLog("Hammock: debug snapshot: devices: %@", "\(error)") }
+                    events = await model.listAudit(limit: 1000)
                 }
                 // Rendered off this task (it spins the run loop, which an async context mustn't).
                 DispatchQueue.main.async { MainActor.assumeIsolated {
@@ -53,13 +61,19 @@ enum DebugSnapshot {
                     ? AnyView(AgentViewSettings())
                     : pane == "workspace"
                     ? AnyView(MiniWorkspaceDebug())
+                    : pane == "sharing"
+                    ? AnyView(SharingSettings(model: model))
                     : pane == "devices"
                     ? AnyView(DevicesSettings(model: model, sample: devices))
+                    : pane == "remoteaccess"
+                    ? AnyView(RemoteAccessSettings(model: model, sample: devices))
+                    : pane == "activity"
+                    ? AnyView(ActivitySettings(model: model, sample: events))
                     : pane == "about"
                     ? AnyView(AboutSettings(model: model))
                     : AnyView(NotificationSettings(model: model))
                 // Appearance is long: all of it, to see its middle sections.
-                let height: CGFloat = pane == "appearance" ? (AppConfig.shared.isCustomTheme ? 2900 : 2000) : pane == "workspace" ? 480 : pane == "devices" || pane == "ssh" ? 1400 : pane == "about" ? 1150 : pane == "window" ? 720 : pane == "notifications" ? 1100 : 640
+                let height: CGFloat = pane == "appearance" ? (AppConfig.shared.isCustomTheme ? 2900 : 2000) : pane == "workspace" ? 480 : pane == "devices" || pane == "remoteaccess" || pane == "ssh" ? 1400 : pane == "sharing" || pane == "activity" ? 1000 : pane == "about" ? 1150 : pane == "window" ? 720 : pane == "notifications" ? 1100 : 640
                 let width: CGFloat = pane == "workspace" ? 1200 : pane == "window" ? 920 : 680
                 let host = NSHostingView(rootView: content.frame(width: width, height: height).background(Color(nsColor: .windowBackgroundColor)))
                 let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: false)

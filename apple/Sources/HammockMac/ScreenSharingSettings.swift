@@ -2,7 +2,7 @@ import AppKit
 import HammockKit
 import SwiftUI
 
-/// Settings ▸ Devices ▸ Screen Sharing (ADR-0014): whether your phone and
+/// Settings ▸ Remote Access ▸ Screen Sharing (ADR-0014): whether your phone and
 /// other Macs may see and control this Mac's screen (screen-sharing in the
 /// config file, read by the daemon), and the permissions macOS needs to
 /// give Hammock Screen Sharing for it.
@@ -20,6 +20,7 @@ struct ScreenSharingSection: View {
                 Text("Let your phone and other Macs see and control this Mac’s screen")
                 Text("Never guests or agents.")
             }
+            .settingAnchor("remote.screen")
             if on {
                 // Accessibility first: macOS has Hammock Screen Sharing quit and
                 // reopen after Screen Recording is allowed.

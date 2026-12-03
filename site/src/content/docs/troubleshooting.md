@@ -19,7 +19,7 @@ Hammock guesses the state from the agent's screen and can't resume its session. 
 
 Check each of these:
 
-- On the Mac, Settings ▸ Devices: **Allow paired devices to connect remotely** is on.
+- On the Mac, Settings ▸ Remote Access: **Allow paired devices to connect remotely** is on.
 - Under Remote Access, the network the phone is on is chosen. With none chosen, Hammock listens on Tailscale only.
 - If you use Tailscale, it's connected on both the Mac and the phone.
 - If you use your local network, the phone is on that Wi-Fi, not mobile data.

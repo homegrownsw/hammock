@@ -3,7 +3,7 @@ import HammockKit
 import SwiftUI
 
 // A linked computer's icon and colour (Icon…, from the footer's
-// switcher, the palette, the View menu and Settings ▸ Devices): its colour,
+// switcher, the palette, the View menu and Settings ▸ Your Devices): its colour,
 // then an SF Symbol (those that make sense for a computer) or any emoji,
 // suggested ones first, with a search. Each pick applies at once, on all
 // your computers (its record is its own: it's set there).

@@ -1,7 +1,7 @@
 import HammockKit
 import SwiftUI
 
-// Real devices (Device panes) away from their panes: Settings ▸ Devices'
+// Real devices (Device panes) away from their panes: Settings ▸ Your Devices'
 // list of them, with whether agents can ask to use each, and the menu bar's
 // and palette's devices an agent is using now.
 
@@ -91,7 +91,7 @@ struct DevicesInUseMenu: View {
     }
 }
 
-/// Settings ▸ Devices: the real devices this Mac sees, each with whether
+/// Settings ▸ Your Devices: the real devices this Mac sees, each with whether
 /// agents can ask to use it, and the agent using it now, with End.
 struct DeviceAgentsSection: View {
     let model: AppModel

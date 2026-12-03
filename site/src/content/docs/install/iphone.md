@@ -14,11 +14,11 @@ it asks, then install Hammock.
 
 ## Pair with your Mac
 
-1. On the Mac, open Hammock ▸ Settings ▸ Devices.
-2. Turn on **Allow paired devices to connect remotely**, and choose the networks your iPhone will reach the Mac on
-   (see [below](#networks)).
-3. Under **Pair a Device**, choose **Show Pairing Code** (or File ▸ Pair a Device…). A code works once, for 10
-   minutes.
+1. On the Mac, open Hammock ▸ Settings ▸ Your Devices and choose **Add a Device ▸ Pair a Phone…** (or File ▸ Pair a
+   Device…).
+2. If remote access is off, turn it on, and choose the networks your iPhone will reach the Mac on (see
+   [below](#networks)). They're in Settings ▸ Remote Access after that.
+3. The Mac shows a code. It works once, for 10 minutes.
 4. On the iPhone, open Hammock and scan the code, or paste its link and tap **Pair**.
 
 If you open a pairing link outside the app, only pair if you've just asked that computer for a code.
@@ -26,8 +26,8 @@ If you open a pairing link outside the app, only pair if you've just asked that 
 ### More than one computer
 
 To pair another Mac, or a Linux server, tap **Add Computer** in the **Devices** tab. On a server, `hmk pair` prints
-the code in the terminal ([Linux](/hammock/docs/install/linux/#pair-your-phone)). Revoke a paired iPhone in the
-Mac's Settings ▸ Devices ▸ **Paired Devices**.
+the code in the terminal ([Linux](/hammock/docs/install/linux/#pair-your-phone)). Remove a paired iPhone in the
+Mac's Settings ▸ Your Devices.
 
 ## Networks
 

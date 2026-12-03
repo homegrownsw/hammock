@@ -5,6 +5,8 @@ description: Remote access, pairing your phone, linking your other computers, sh
 
 Reach your panes from your iPhone or Android phone, your other computers, and other people. Everything here is off until you turn it on.
 
+Your phones, your other computers and the people you share with all see this Mac by its name: change it in Settings ▸ Your Devices or Settings ▸ Sharing (it's one name).
+
 ## Remote access
 
 Remote access lets your paired devices and linked computers connect to this Mac directly, encrypted, with no server of ours in between. It listens only on the networks you choose:
@@ -16,7 +18,7 @@ Remote access lets your paired devices and linked computers connect to this Mac 
 
 Every device and computer still has to be paired or linked first, and signs in with its own key.
 
-Turn it on in Settings ▸ Devices: switch on **Allow paired devices to connect remotely**, then choose the networks under **Networks Hammock listens on**. Off, nothing connects to this computer and it sends your phone no notifications; computers linked with it stay linked, [out only](#linking-out-only).
+Turn it on in Settings ▸ Remote Access: switch on **Allow paired devices to connect remotely**, then choose the networks under **Networks Hammock listens on**. Off, nothing connects to this computer and it sends your phone no notifications; computers linked with it stay linked, [out only](#linking-out-only).
 
 **Extra addresses**, such as a DNS name, a VPN endpoint or a port forwarded from your router (`mac.example.net:7433`), go into pairing codes and links too: add one when your phone reaches this Mac at an address the Mac can't see itself. Hammock's usual port is 7433.
 
@@ -36,15 +38,15 @@ A network chosen by its subnet also matches any other network with the same subn
 
 ## Pairing devices
 
-In Settings ▸ Devices, click **Show Pairing Code** (or File ▸ Pair a Device…) and scan it with Hammock on your iPhone or Android phone. A code works once, for 10 minutes; while it's showing, a new one replaces it when it runs out. See [Installing on iPhone](/hammock/docs/install/iphone/) or [on Android](/hammock/docs/install/android/). On a Linux server, `hmk pair --print` prints the code in the terminal.
+In Settings ▸ Your Devices, choose **Add a Device ▸ Pair a Phone…** (or File ▸ Pair a Device…) and scan the code with Hammock on your iPhone or Android phone. A code works once, for 10 minutes; while it's showing, a new one replaces it when it runs out. See [Installing on iPhone](/hammock/docs/install/iphone/) or [on Android](/hammock/docs/install/android/). On a Linux server, `hmk pair --print` prints the code in the terminal.
 
-**Revoke** a device under **Paired Devices** to cut it off, or with `hmk devices revoke ID`. What paired devices do is logged in **Recent Activity**, or `hmk audit`.
+Your paired phones are listed with your linked computers in Settings ▸ Your Devices: **Remove…** one to cut it off, or use `hmk devices revoke ID`. What they do is in [Settings ▸ Activity](#activity), or `hmk audit`.
 
 ## Linked computers
 
 Link your other Macs and Linux servers, and each one shows the others' Groups in its sidebar, badged with the computer they're on. You can open tabs, start agents and type in panes on any of them from whichever one you're at.
 
-To link one, choose File ▸ Link a Computer… (⌃⌘L). It lists the computers running Hammock it can find on your own tailnet and on the networks this Mac listens on; on a VPN, type the address. Both computers then show a six-digit code. Choose **They Match** on both only if they're the same, or **They're Different** if not. Linking turns remote access on for both (unless you [link out only](#linking-out-only)), and the new computer links with your other linked computers too.
+To link one, choose File ▸ Link a Computer… (⌃⌘L), or **Add a Device ▸ Link a Computer…** in Settings ▸ Your Devices. It lists the computers running Hammock it can find on your own tailnet and on the networks this Mac listens on; on a VPN, type the address. Both computers then show a six-digit code. Choose **They Match** on both only if they're the same, or **They're Different** if not. Linking turns remote access on for both (unless you [link out only](#linking-out-only)), and the new computer links with your other linked computers too.
 
 Off Tailscale, the other computer must be linking too (Link a Computer open, or `hmk link --accept`).
 
@@ -66,7 +68,7 @@ hmk computers                # your linked computers
 hmk agent claude --on Studio --dir ~/Developer/app
 ```
 
-To unlink, use Settings ▸ Devices ▸ Your Computers, or `hmk computers unlink COMPUTER`. That unlinks it from all your computers, so if one is lost or stolen, unlink it from another.
+To unlink, use **Unlink…** beside it in Settings ▸ Your Devices, or `hmk computers unlink COMPUTER`. That unlinks it from all your computers, so if one is lost or stolen, unlink it from another.
 
 :::caution
 A linked computer has full control of yours, and you of it: anything you can do in Hammock there, it can do here. Link only your own computers.
@@ -106,7 +108,7 @@ Requests also appear in Needs You on your Mac and phone. **Let Drive…** opens 
 
 People you share with reach your Mac over Tailscale only, so remote access must listen on Tailscale. If they're on another tailnet, share your Mac with them in Tailscale first.
 
-The share sheet changes anyone between **Can view** and **Can drive**, **Remove**s them, makes a **New Link** (the old one stops working), **Turn Off Link** or **Stop Sharing**. Removing someone ends their connection at once.
+The share sheet changes anyone between **Can view** and **Can drive**, **Remove**s them, makes a **New Link** (the old one stops working), **Turn Off Link** or **Stop Sharing**. Removing someone ends their connection at once. Settings ▸ Sharing lists every Group you share, with who's in it: **Manage…** opens its share sheet, and **Stop All Sharing** ends them all.
 
 From the command line:
 
@@ -120,7 +122,7 @@ hmk leave GROUP              # leave a Group someone shared with you
 
 ## Screen sharing
 
-Your phone and your other Macs can also see and control this Mac's whole screen, say for a macOS prompt an agent is stuck behind. Turn it on in Settings ▸ Devices ▸ Screen Sharing. See [Screen sharing](/hammock/docs/screen-sharing/).
+Your phone and your other Macs can also see and control this Mac's whole screen, say for a macOS prompt an agent is stuck behind. Turn it on in Settings ▸ Remote Access ▸ Screen Sharing. See [Screen sharing](/hammock/docs/screen-sharing/).
 
 ## The Hammock Key
 
@@ -142,12 +144,16 @@ To approve from your phone, allow it under **Who Can Approve**, or with `hmk key
 
 See [Permissions](/hammock/docs/permissions/#touch-id-and-the-hammock-key) for Touch ID.
 
+## Activity
+
+Settings ▸ Activity lists what was done through Hammock, newest first: by you, your devices (phones and linked computers), guests and agents, with the permissions asked and given, and failed sign-ins under **Security**. Pick one to see only theirs. `hmk audit` prints the same.
+
 ## What keeps this safe
 
 - **Pinned keys.** Every device and computer signs in with the key recorded when it was paired or linked, over TLS pinned to this Mac's certificate.
 - **You, not your agents.** Pairing, linking, sharing, turning on remote access and answering permission requests happen directly only in the Hammock app. Asked from anywhere else, such as `hmk`, they wait for you to allow them on your Mac or phone. Agents are refused them outright.
 - **Webhooks.** An [automation's webhook](/hammock/docs/automations/#webhooks) is the only thing on the listener that answers without signing in: only to a `POST` with its secret, and only to start that automation.
-- **The audit log.** What paired devices, linked computers and agents do is logged: `hmk audit`.
+- **The audit log.** What paired devices, linked computers, guests and agents do is logged: [Settings ▸ Activity](#activity), or `hmk audit`.
 
 Agents, and anything else running as you, could in the end do what you can. For a real boundary around an agent, use its own sandbox.
 

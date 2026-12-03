@@ -352,8 +352,10 @@ final class ShortcutRecording {
 }
 
 /// Which Settings pane shows (remembered, and set to open one directly).
+/// `devices` is Your Devices (it keeps the name it had when Devices also
+/// held remote access and the activity log, so links to it still work).
 enum SettingsTab: String {
-    case general, appearance, terminal, tools, editor, keyboard, agents, agentView, notifications, sharing, devices, ssh, about
+    case general, appearance, terminal, tools, editor, keyboard, agents, agentView, notifications, sharing, devices, remoteAccess, activity, ssh, about
     static let key = "settingsTab"
 
     static func select(_ tab: SettingsTab) { UserDefaults.standard.set(tab.rawValue, forKey: key) }

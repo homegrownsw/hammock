@@ -13,7 +13,7 @@ extension SettingsTab: Identifiable {
     static let sidebar: [[SettingsTab]] = [
         [.general, .appearance, .terminal, .tools, .editor, .keyboard],
         [.agents, .agentView, .notifications],
-        [.sharing, .devices, .ssh],
+        [.sharing, .devices, .remoteAccess, .ssh, .activity],
     ]
 
     var title: String {
@@ -28,7 +28,9 @@ extension SettingsTab: Identifiable {
         case .agentView: "Agent View"
         case .notifications: "Notifications"
         case .sharing: "Sharing"
-        case .devices: "Devices"
+        case .devices: "Your Devices"
+        case .remoteAccess: "Remote Access"
+        case .activity: "Activity"
         case .ssh: "SSH"
         case .about: "About"
         }
@@ -46,7 +48,9 @@ extension SettingsTab: Identifiable {
         case .agentView: "text.bubble.fill"
         case .notifications: "bell.badge.fill"
         case .sharing: "person.2.fill"
-        case .devices: "iphone"
+        case .devices: "laptopcomputer.and.iphone"
+        case .remoteAccess: "network"
+        case .activity: "list.bullet.rectangle.portrait.fill"
         case .ssh: "key.fill"
         case .about: "info.circle.fill"
         }
@@ -64,6 +68,8 @@ extension SettingsTab: Identifiable {
         case .notifications: .red
         case .sharing: .green
         case .devices: .blue
+        case .remoteAccess: .indigo
+        case .activity: .brown
         case .ssh: .teal
         case .about: .blue
         }
@@ -81,8 +87,10 @@ extension SettingsTab: Identifiable {
         case .agents: "Closing agents at work, keeping this Mac awake while they work, continuing them when a usage limit resets, putting idle ones to sleep, usage limits in the sidebar, and Hammock's hooks and tools for agents."
         case .agentView: "How agent panes open, and the agent view's colour and fonts."
         case .notifications: "Hear about agents that need you, in the Hammock window or as macOS notifications."
-        case .sharing: "Your name and picture, and the Groups you share with other people."
-        case .devices: "Your other computers, the phones paired with this Mac, remote access, the devices agents can ask to use, and screen sharing."
+        case .sharing: "Your name and picture, this Mac's name, and the Groups you share with other people."
+        case .devices: "This Mac, your other computers and the phones paired with it, and the devices agents can ask to use."
+        case .remoteAccess: "Whether your devices and guests can reach this Mac, on which networks, and screen sharing."
+        case .activity: "What you, your devices, guests and agents did through Hammock."
         case .ssh: "Your Hammock Key, and lending SSH keys between your computers."
         case .about: "Its version, updates, quitting with the server, uninstalling, and the software Hammock includes."
         }
@@ -496,17 +504,25 @@ enum SettingsIndex {
             e(.notifications, "Sounds", "Other notifications", "notify.sound.other", "sound alert chime kalimba system none mute review join link"),
             e(.notifications, "macOS", "Permission", "notify.permission", "allow ask macos system settings notification center banner turned off denied"),
 
-            e(.sharing, "You", "Your name and picture", nil, "avatar profile account"),
+            e(.sharing, "You", "Your name and picture", "sharing.you", "avatar profile account"),
+            e(.sharing, "You", "This Mac's name", "sharing.macname", "computer device host rename"),
+            e(.sharing, "You", "Your key", "sharing.key", "fingerprint identity join host"),
             e(.sharing, "Sharing", "Allow Group sharing", "sharing.groups", "share groups other people invite toolbar button"),
-            e(.sharing, "Sharing", "Shared Groups", nil, "people guests"),
+            e(.sharing, "Shared Groups", "Shared Groups", "sharing.shared", "people guests invite link members viewer driver"),
+            e(.sharing, "Sharing", "Stop all sharing", "sharing.stopall", "disconnect everyone invites"),
 
-            e(.devices, "Your Computers", "Your computers", nil, "linked mac linux"),
-            e(.devices, "Remote access", "Allow paired devices to connect remotely", "devices.remote", "iphone android phone tailscale"),
-            e(.devices, "Pair a Device", "Pair a device", nil, "iphone android phone code qr"),
-            e(.devices, "Paired Devices", "Paired devices", nil, "iphone android phone revoke"),
+            e(.devices, "This Mac", "This Mac's name", "devices.thismac", "computer device host rename icon colour"),
+            e(.devices, "Your Devices", "Your computers and phones", "devices.list", "linked mac linux iphone android phone paired unlink remove revoke"),
+            e(.devices, "Your Devices", "Add a device", "devices.add", "pair a phone link a computer iphone android code qr"),
             e(.devices, "Agents Can Ask to Use", "Devices agents can ask to use", "devices.deviceagents",
               "iphone ipad android phone real device pane usb agent control use end device-agents"),
-            e(.devices, "Screen Sharing", "Screen sharing", nil, "watching screen vnc"),
+
+            e(.remoteAccess, "Remote Access", "Allow paired devices to connect remotely", "devices.remote", "iphone android phone tailscale linked computers guests on off"),
+            e(.remoteAccess, "Remote Access", "Networks Hammock listens on", "remote.networks", "tailscale wifi wi-fi lan local ethernet vpn wireguard listen"),
+            e(.remoteAccess, "Remote Access", "Extra addresses", "remote.addresses", "dns name vpn endpoint forwarded port router remote-address"),
+            e(.remoteAccess, "Screen Sharing", "Screen sharing", "remote.screen", "watching screen vnc see control accessibility screen recording"),
+
+            e(.activity, "Activity", "Activity", "activity.log", "audit log history recent who did agents mcp guests devices security hmk audit"),
 
             e(.ssh, "Hammock Key", "Hammock Key", nil, "secure enclave touch id signing github"),
             e(.ssh, "Your Computers", "Use the SSH keys of the computer you're at", "ssh.forwarding", "agent forwarding 1password"),

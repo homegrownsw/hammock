@@ -2,172 +2,109 @@ import CoreImage.CIFilterBuiltins
 import HammockKit
 import SwiftUI
 
-/// Settings ▸ Devices: remote access (on the networks chosen: Tailscale, a
-/// local network, a VPN), pairing and revocation.
+/// Settings ▸ Your Devices: this Mac (its name, as Sharing's), then your
+/// other computers and the phones paired with this Mac in one list, adding
+/// one of either, and the real devices agents can ask to use.
 struct DevicesSettings: View {
-    let model: AppModel
-    @State private var remote = false
-    @State private var pairing: Pairing?
+    @Bindable var model: AppModel
     @State private var status = Hammock_V1_Devices()
+    @State private var pairing = false
+    @State private var removing: Hammock_V1_Device?
     @State private var error: String?
-    @State private var gate = NetworkGate()
-    /// Turning remote access off while computers are linked: asked first.
-    @State private var confirmOff = false
-    private var focus = DevicesSettingsFocus.shared
+    /// Each row's last column (Unlink…, Remove…), so they line up.
+    @State private var actionWidths: [String: CGFloat] = [:]
+    /// Made-up state for HMK_DEBUG_SETTINGS snapshots: no daemon asked.
+    private let sample: Bool
 
-    /// sample: what to show before the daemon's asked (debug snapshots).
+    /// sample: the paired phones to show without asking the daemon (debug snapshots).
     init(model: AppModel, sample: Hammock_V1_Devices? = nil) {
         self.model = model
+        self.sample = sample != nil
         if let sample { _status = State(initialValue: sample) }
     }
 
-    /// The computers linked with this one, by name: those that take
-    /// connections (they'd lose this Mac's Groups), or that connect out only
-    /// themselves (the link goes quiet both ways).
-    private func linkedNames(outOnly: Bool) -> [String] {
-        model.linkedComputers.filter { !$0.needsLinking && $0.outOnly == outOnly }.map(\.name)
-    }
+    /// A computer of yours or a phone paired with this Mac: one list.
+    private enum Row: Identifiable {
+        case computer(Computer)
+        case phone(Hammock_V1_Device)
 
-    private var confirmOffTitle: String {
-        let names = linkedNames(outOnly: false)
-        return names.isEmpty ? "Turn off remote access?" : names.formatted(.list(type: .and)) + " will no longer see this Mac's Groups."
-    }
-
-    private var confirmOffMessage: String {
-        var s = linkedNames(outOnly: false).isEmpty ? "" : "This Mac will still see theirs. "
-        let quiet = linkedNames(outOnly: true)
-        if !quiet.isEmpty {
-            s += quiet.formatted(.list(type: .and)) + " connect\(quiet.count == 1 ? "s" : "") out only too, so neither side reaches the other until one turns remote access on. "
+        var id: String {
+            switch self {
+            case .computer(let c): "c/" + c.userID
+            case .phone(let d): "p/" + d.id
+            }
         }
-        return s + "Paired devices can't connect, and aren't notified."
+
+        var name: String {
+            switch self {
+            case .computer(let c): c.name
+            case .phone(let d): d.name
+            }
+        }
     }
+
+    /// Linked computers (and any whose link needs you), and paired phones, by name.
+    private var rows: [Row] {
+        let computers = model.computers.filter { !$0.thisComputer && (model.hasLinkedComputers || $0.needsAttention) }.map(Row.computer)
+        return (computers + status.devices.map(Row.phone))
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var actionWidth: CGFloat { rows.compactMap { actionWidths[$0.id] }.max() ?? 0 }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            form
-                .onChange(of: focus.remoteAccess, initial: true) { _, n in
-                    guard n > 0 else { return }
-                    DispatchQueue.main.async {
-                        withAnimation { proxy.scrollTo("remote-access", anchor: .top) }
-                        focus.remoteAccess = 0 // once: not every time Devices shows
-                    }
-                }
-        }
-        .networkGate(gate, model: model)
-    }
-
-    private var form: some View {
         Form {
             SettingsPaneHeader(tab: .devices)
-            YourComputersSection(model: model)
-            Section {
-                Toggle("Allow paired devices to connect remotely", isOn: $remote)
-                    .settingAnchor("devices.remote")
-                    // It can't come on without this Mac's identity and certificate.
-                    .disabled(!remote && !status.remoteUnavailable.isEmpty)
-                    .onChange(of: remote) { _, on in
-                        guard on != model.remoteEnabled else { return }
-                        if !on, model.hasLinkedComputers {
-                            // They'd stop seeing this Mac's Groups: asked first.
-                            remote = true
-                            confirmOff = true
-                            return
-                        }
-                        Task {
-                            // The first time: where to listen.
-                            if on, !(await gate.ensure(model)) {
-                                remote = false
-                                await reload()
-                                return
-                            }
-                            do {
-                                try await model.setRemoteAccess(on)
-                                error = nil
-                            } catch {
-                                self.error = error.localizedDescription
-                                remote = model.remoteEnabled
-                            }
-                            await reload()
-                        }
-                    }
-                // Why it can't be on: this Mac's identity or certificate can't be read.
-                if !status.remoteUnavailable.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(status.remoteUnavailable, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                        Link("How to Fix This", destination: HammockLinks.damagedIdentity)
-                    }
-                    .font(.callout)
+            Section("This Mac") {
+                thisMac.settingAnchor("devices.thismac")
+            }
+            Section("Your Devices") {
+                if !model.computersNote.isEmpty {
+                    Label(model.computersNote, systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
-                // Why it didn't turn on (or a pairing code couldn't be made), by the switch.
-                if let error, error != status.remoteUnavailable {
+                let rows = rows
+                // Search jumps to the first row (an anchor on each would
+                // give them all one id).
+                if rows.isEmpty {
+                    Text("None yet").foregroundStyle(.secondary).settingAnchor("devices.list")
+                }
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                    if i == 0 { row(r).settingAnchor("devices.list") } else { row(r) }
+                }
+                if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
                         .foregroundStyle(.red)
                 }
-                Text("Direct, encrypted connections on the networks below. Everything a paired device does is logged.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                if !remote, model.hasLinkedComputers {
-                    Text("Linked computers can't see this Mac's Groups.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                RemoteNetworksSettings(model: model, status: status) { await reload() }
-                if let warning = networkWarning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                }
-            } header: {
-                Text("Remote Access")
-            }
-            .id("remote-access")
-            Section("Pair a Device") {
-                if let pairing, pairing.url != nil {
-                    PairingCodeView(pairing: pairing) { await newPairing() }
-                } else {
-                    Button("Show Pairing Code") {
-                        Task { if await gate.ensure(model) { await newPairing() } }
+                HStack {
+                    Spacer()
+                    if model.hasLinkedComputers {
+                        Button("Unlink This Mac…") { if let me = model.thisComputer { LinkUI.shared.askUnlink(me, in: .settings) } }
                     }
-                    .disabled(!remote)
-                }
-            }
-            Section("Paired Devices") {
-                if status.devices.isEmpty {
-                    Text("None yet").foregroundStyle(.secondary)
-                }
-                ForEach(status.devices) { d in
-                    HStack {
-                        Image(systemName: d.platform == "ios" ? "iphone" : d.platform == "android" ? "candybarphone" : "laptopcomputer")
-                        VStack(alignment: .leading) {
-                            Text(d.name)
-                            Text("Last seen \(Date(timeIntervalSince1970: Double(d.lastSeenUnixMs) / 1000).formatted(.relative(presentation: .named)))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Revoke", role: .destructive) {
-                            Task {
-                                try? await model.revoke(d.id)
-                                await reload()
-                            }
-                        }
+                    Menu("Add a Device") {
+                        Button("Pair a Phone…") { pairing = true }
+                        Button("Link a Computer…") { LinkUI.shared.open() }
                     }
+                    .fixedSize()
                 }
+                .settingAnchor("devices.add")
             }
             DeviceAgentsSection(model: model)
-            ScreenSharingSection(model: model)
-            RecentActivity(model: model)
         }
         .formStyle(.grouped)
         .settingsScrollTarget()
-        .alert(confirmOffTitle, isPresented: $confirmOff) {
-            Button("Turn Off") {
+        .unlinkConfirmation(model, in: .settings)
+        .sheet(isPresented: $pairing, onDismiss: { Task { await reload() } }) {
+            PairingSheet(model: model)
+        }
+        .confirmationDialog(removing.map { "Remove “\($0.name)”?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            presenting: removing) { d in
+            Button("Remove", role: .destructive) {
                 Task {
                     do {
-                        try await model.setRemoteAccess(false)
-                        remote = false
+                        try await model.revoke(d.id)
                         error = nil
                     } catch {
                         self.error = error.localizedDescription
@@ -175,13 +112,12 @@ struct DevicesSettings: View {
                     await reload()
                 }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(confirmOffMessage)
+        } message: { _ in
+            Text("It can't reach this Mac until it's paired again.")
         }
         .task {
-            remote = model.remoteEnabled
-            // Networks come and go (Wi-Fi, a VPN): keep the list current.
+            guard !sample else { return }
+            // A phone pairs, or is seen: keep the list current.
             while !Task.isCancelled {
                 await reload()
                 try? await Task.sleep(for: .seconds(5))
@@ -189,25 +125,159 @@ struct DevicesSettings: View {
         }
     }
 
-    private func newPairing() async {
-        do { pairing = try await model.createPairing() } catch { self.error = error.localizedDescription }
+    // MARK: Rows
+
+    @ViewBuilder private func row(_ r: Row) -> some View {
+        switch r {
+        case .computer(let c): computerRow(c)
+        case .phone(let d): phoneRow(d)
+        }
+    }
+
+    /// This Mac: its icon and name, both changed here (the name is
+    /// Sharing's too).
+    @ViewBuilder private var thisMac: some View {
+        HStack(spacing: 12) {
+            if let me = model.thisComputer {
+                ComputerLookButton(model: model, computer: me)
+            } else {
+                Image(systemName: "desktopcomputer").font(.title3).frame(width: 32, height: 32)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                MacNameField(model: model)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+                if let me = model.thisComputer {
+                    Text(me.status).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if let me = model.thisComputer {
+                Text(me.fingerprint).font(.caption.monospaced()).foregroundStyle(.secondary)
+                ComputerLookButton(model: model, computer: me, titled: true)
+            }
+        }
+    }
+
+    private func computerRow(_ c: Computer) -> some View {
+        HStack(spacing: 12) {
+            ComputerLookButton(model: model, computer: c)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(c.name).fontWeight(.semibold)
+                Text(detail(c)).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(c.fingerprint).font(.caption.monospaced()).foregroundStyle(.secondary)
+            ComputerLookButton(model: model, computer: c, titled: true)
+            actions(Row.computer(c).id) {
+                if c.needsAttention, let addr = c.addresses.first {
+                    // Link again: the code check, on both (it confirms
+                    // a changed certificate too).
+                    Button("Link Again…") { LinkUI.shared.open(link: addr) }
+                }
+                if c.needsLinking {
+                    // Forget it here only; or, for a lost or stolen
+                    // one, unlink it from all of them (asked first).
+                    Menu("Remove") {
+                        Button("Remove from This Mac") { Task { await model.unlinkComputer(c.userID, forget: true) } }
+                        Button("Unlink from All Your Computers…") { LinkUI.shared.askUnlink(c, in: .settings) }
+                    }
+                    .fixedSize()
+                    .help(c.suspect
+                          ? "Removed, it isn't linked again by an introduction: only Link Again (its code checked) brings it back."
+                          : "Remove forgets it on this Mac only.")
+                } else {
+                    Button("Unlink…") { LinkUI.shared.askUnlink(c, in: .settings) }
+                }
+            }
+        }
+    }
+
+    private func phoneRow(_ d: Hammock_V1_Device) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: Self.symbol(d))
+                .font(.system(size: 20))
+                .frame(width: 32, height: 32)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(d.name).fontWeight(.semibold)
+                Text(detail(d)).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            actions(Row.phone(d).id) {
+                Button("Remove…") { removing = d }
+            }
+        }
+    }
+
+    /// A row's last column, as wide as the widest row's, so the buttons
+    /// line up down the list.
+    private func actions(_ id: String, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 12) { content() }
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidths[id] = $0 }
+            .frame(minWidth: actionWidth, alignment: .trailing)
+    }
+
+    /// "Mac Studio · online · linked 3 Nov 2026".
+    private func detail(_ c: Computer) -> String {
+        var s = c.status
+        if c.linkedUnixMs > 0 {
+            s += " · linked " + Date(timeIntervalSince1970: Double(c.linkedUnixMs) / 1000).formatted(date: .abbreviated, time: .omitted)
+        }
+        return s
+    }
+
+    /// "iPhone · last seen 5 minutes ago".
+    private func detail(_ d: Hammock_V1_Device) -> String {
+        let kind = switch d.platform {
+        case "ios": "iPhone"
+        case "android": "Android phone"
+        default: "Phone"
+        }
+        guard d.lastSeenUnixMs > 0 else { return kind }
+        return kind + " · last seen " + Date(timeIntervalSince1970: Double(d.lastSeenUnixMs) / 1000).formatted(.relative(presentation: .named))
+    }
+
+    static func symbol(_ d: Hammock_V1_Device) -> String {
+        switch d.platform {
+        case "ios": "iphone"
+        case "android": "candybarphone"
+        default: "laptopcomputer"
+        }
     }
 
     private func reload() async {
         if let s = try? await model.deviceStatus() { status = s }
     }
+}
 
-    /// Another network on this Mac (a VPN such as Cloudflare WARP) with
-    /// addresses in Tailscale's range.
-    private var networkWarning: String? {
-        let otherRange = status.otherTailscaleRange
-        if !otherRange.isEmpty {
-            return "Another network on this Mac (\(otherRange.joined(separator: ", "))) uses Tailscale’s address range, as VPNs like Cloudflare WARP do. Hammock listens only on Tailscale’s own addresses."
-        }
-        if status.tailscaleUnknown {
-            return "More than one network on this Mac uses Tailscale’s address range, as VPNs like Cloudflare WARP do, and Hammock couldn’t ask Tailscale which is its own, so it listens on all of them."
-        }
-        return nil
+/// This Mac's name, as your devices, linked computers and the people you
+/// share with see it: one setting (profile.device in the daemon), changed
+/// in Settings ▸ Sharing or ▸ Your Devices. Empty: the name in System Settings.
+struct MacNameField: View {
+    let model: AppModel
+    @State private var name = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("This Mac's name", text: $name, prompt: Text(Host.current().localizedName ?? "This Mac"))
+            .focused($focused)
+            .onSubmit(save)
+            .onAppear { name = saved }
+            // Changed in the other pane, or on another computer of yours.
+            .onChange(of: model.me?.deviceName) { _, _ in if !focused { name = saved } }
+            .onChange(of: focused) { _, on in if !on { save() } }
+            .onDisappear(perform: save)
+    }
+
+    private var saved: String { model.me?.deviceName ?? "" }
+
+    private func save() {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard n != saved else { return }
+        Task { await model.setProfile(name: model.me?.name ?? NSFullUserName(), avatar: model.me?.avatar, deviceName: n) }
     }
 }
 
@@ -283,7 +353,7 @@ struct CopyButton: View {
 }
 
 /// Pairing a device from anywhere (File ▸ Pair a Device…, the palette, or
-/// `hmk pair`): the same code as Settings ▸ Devices, over the window.
+/// `hmk pair`): the same code as Settings ▸ Your Devices ▸ Add a Device, over the window.
 struct PairingSheet: View {
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -378,115 +448,5 @@ struct QRCodeView: View {
         let img = NSImage(size: rep.size)
         img.addRepresentation(rep)
         return img
-    }
-}
-
-/// Recent Activity (the audit log, as `hmk audit`): what agents, your
-/// phone and guests did through Hammock, the permissions asked and given, and
-/// failed sign-ins, in words, with runs of the same thing as one row.
-private struct RecentActivity: View {
-    let model: AppModel
-    @State private var events: [Hammock_V1_AuditEvent] = []
-    @State private var filter = Filter.all
-    @State private var shown = 25
-
-    enum Filter: String, CaseIterable, Identifiable {
-        case all = "Everything", agent = "Agents", device = "Devices", guest = "Guests", security = "Security"
-        var id: String { rawValue }
-    }
-
-    private var filtered: [Hammock_V1_AuditEvent] {
-        filter == .all ? events : events.filter { $0.kind == String(describing: filter) }
-    }
-
-    var body: some View {
-        Section {
-            let rows = filtered
-            if rows.isEmpty {
-                Text(events.isEmpty ? "Nothing yet" : "Nothing of this kind").foregroundStyle(.secondary)
-            }
-            ForEach(Array(rows.prefix(shown).enumerated()), id: \.offset) { _, e in
-                ActivityRow(event: e)
-            }
-            if rows.count > shown {
-                Button("Show More") { shown += 50 }
-            }
-        } header: {
-            HStack {
-                Text("Recent Activity")
-                Spacer()
-                Picker("Show", selection: $filter) {
-                    ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-        } footer: {
-            Text("Also in `hmk audit`.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .task {
-            while !Task.isCancelled {
-                events = await model.listAudit(limit: 1000)
-                try? await Task.sleep(for: .seconds(3))
-            }
-        }
-    }
-}
-
-private struct ActivityRow: View {
-    let event: Hammock_V1_AuditEvent
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol)
-                .foregroundStyle(tint)
-                .frame(width: 18)
-            VStack(alignment: .leading, spacing: 2) {
-                (Text(event.who).fontWeight(.medium) + Text(" " + event.summary))
-                    .lineLimit(3)
-                    .textSelection(.enabled)
-                Text(when)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .help(raw)
-    }
-
-    private var symbol: String {
-        switch event.kind {
-        case "agent": "sparkles"
-        case "device": "iphone"
-        case "guest": "person.2"
-        case "security": "exclamationmark.shield"
-        default: "person.crop.circle"
-        }
-    }
-
-    private var tint: Color {
-        switch event.kind {
-        case "agent": .orange
-        case "device": .blue
-        case "guest": .green
-        case "security": .red
-        default: .secondary
-        }
-    }
-
-    private var when: String {
-        let last = Date(timeIntervalSince1970: Double(event.timeUnixMs) / 1000)
-        var s = last.formatted(.relative(presentation: .named))
-        if event.count > 1 {
-            let first = Date(timeIntervalSince1970: Double(event.firstUnixMs) / 1000)
-            s = "\(event.count) times, \(first.formatted(date: .omitted, time: .shortened))–\(last.formatted(date: .omitted, time: .shortened)) · " + s
-        }
-        return s
-    }
-
-    /// The raw event, for a hover.
-    private var raw: String {
-        [event.actor, event.action, event.target, event.detail].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

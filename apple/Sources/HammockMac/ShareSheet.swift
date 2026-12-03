@@ -137,7 +137,7 @@ struct ShareSheet: View {
                     Button("Turn Off Link") { Task { await model.revokeInvite(groupID); link = "" } }
                 }
                 .buttonStyle(.link)
-                Text("Anyone with the link can ask to join; you choose who's let in, and whether they can view or drive. They reach this Mac on the networks remote access listens on (Settings ▸ Devices): over Tailscale, if they're on another tailnet, share this Mac with them in Tailscale first.")
+                Text("Anyone with the link can ask to join; you choose who's let in, and whether they can view or drive. They reach this Mac on the networks remote access listens on (Settings ▸ Remote Access): over Tailscale, if they're on another tailnet, share this Mac with them in Tailscale first.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -221,13 +221,15 @@ struct JoinSheet: View {
     }
 }
 
-/// Settings ▸ Sharing: how others see you.
+/// Settings ▸ Sharing: how others see you (your name and picture, and this
+/// Mac's name, which Your Devices changes too), and the Groups you share.
 struct SharingSettings: View {
     let model: AppModel
     @State private var name = ""
-    @State private var deviceName = ""
     @State private var confirmStop = false
     @State private var confirmTurnOff = false
+    /// The shared Group whose sheet (people, invite link) is open.
+    @State private var managing: String?
 
     var body: some View {
         Form {
@@ -246,38 +248,43 @@ struct SharingSettings: View {
                         .buttonStyle(.link)
                     }
                 }
-                Text("Shown to people you share Groups with.")
-                    .font(.caption).foregroundStyle(.secondary)
-                TextField("This Mac's name", text: $deviceName, prompt: Text(model.me?.deviceName ?? Host.current().localizedName ?? ""))
-                    .onSubmit { saveDeviceName() }
-                Text("Leave empty to use the name from System Settings.")
-                    .font(.caption).foregroundStyle(.secondary)
+                .settingAnchor("sharing.you")
+                MacNameField(model: model)
+                    .settingAnchor("sharing.macname")
                 if !model.myUserID.isEmpty {
                     LabeledContent("Your key", value: keyFingerprint(userID: model.myUserID))
                         .font(.body.monospaced())
                         .textSelection(.enabled)
-                    Text("Hosts see this when you ask to join.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .settingAnchor("sharing.key")
                 }
             }
             Section("Sharing") {
                 Toggle("Allow Group sharing", isOn: sharingBinding)
                     .settingAnchor("sharing.groups")
-                Text("Nothing is shared until you share a Group. Turning this off stops sharing all of them.")
-                    .font(.caption).foregroundStyle(.secondary)
                 let s = model.sharing
-                LabeledContent("Shared Groups", value: "\(s.groups)")
                 LabeledContent("People here now", value: "\(s.online)")
                 Button("Stop All Sharing", role: .destructive) { confirmStop = true }
                     .disabled(!isSharing)
+                    .settingAnchor("sharing.stopall")
+            }
+            Section("Shared Groups") {
+                let shared = sharedGroups
+                // Search jumps to the first row (an anchor on each would
+                // give them all one id).
+                if shared.isEmpty {
+                    Text("None").foregroundStyle(.secondary).settingAnchor("sharing.shared")
+                }
+                ForEach(Array(shared.enumerated()), id: \.element.id) { i, g in
+                    if i == 0 { sharedRow(g).settingAnchor("sharing.shared") } else { sharedRow(g) }
+                }
             }
         }
         .formStyle(.grouped)
-        .onAppear {
-            name = model.me?.name ?? ""
-            deviceName = model.me?.deviceName ?? ""
+        .settingsScrollTarget()
+        .onAppear { name = model.me?.name ?? "" }
+        .sheet(item: Binding(get: { managing.map(SheetID.init) }, set: { managing = $0?.id })) {
+            ShareSheet(model: model, groupID: $0.id)
         }
-        .onDisappear { if deviceName != (model.me?.deviceName ?? "") { saveDeviceName() } }
         .confirmationDialog("Stop sharing everything?", isPresented: $confirmStop) {
             Button("Stop All Sharing", role: .destructive) { Task { await model.stopSharing(nil) } }
         } message: {
@@ -293,6 +300,32 @@ struct SharingSettings: View {
         }
     }
 
+    /// Your Groups with guests in them or an invite link on.
+    private var sharedGroups: [WorkspaceGroup] {
+        model.groups.filter { $0.isShared || (!$0.isRemote && $0.inviteActive) }
+    }
+
+    /// A shared Group: who's in it (here now first) and whether its invite link works.
+    private func sharedRow(_ g: WorkspaceGroup) -> some View {
+        let guests = model.members(of: g).filter { $0.0.role != .host }
+            .sorted { $0.0.online && !$1.0.online }
+        let here = guests.filter { $0.0.online }.count
+        var detail = guests.isEmpty ? "No one yet" : "\(guests.count) \(guests.count == 1 ? "person" : "people")"
+        if here > 0 { detail += " · \(here) here now" }
+        if g.inviteActive { detail += " · invite link on" }
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.title(of: g)).fontWeight(.semibold)
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            HStack(spacing: -6) {
+                ForEach(guests.prefix(5), id: \.0.userID) { _, p in AvatarView(person: p, size: 22) }
+            }
+            Button("Manage…") { managing = g.id }
+        }
+    }
+
     /// Turning group sharing off while anything's shared asks first, then
     /// stops it all.
     private var sharingBinding: Binding<Bool> {
@@ -302,11 +335,6 @@ struct SharingSettings: View {
     }
 
     private var isSharing: Bool { model.sharing.groups > 0 || model.groups.contains(where: \.inviteActive) }
-
-    private func saveDeviceName() {
-        let d = deviceName.trimmingCharacters(in: .whitespaces)
-        Task { await model.setProfile(name: model.me?.name ?? NSFullUserName(), avatar: model.me?.avatar, deviceName: d) }
-    }
 
     private func save(avatar: Data?) {
         let n = name.trimmingCharacters(in: .whitespaces)

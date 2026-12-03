@@ -285,7 +285,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func notifyPaired(_ device: String) {
         let content = UNMutableNotificationContent()
         content.title = "\(device.isEmpty ? "A device" : device) paired"
-        content.body = "It can now reach this Mac’s Groups. Revoke it in Settings ▸ Devices."
+        content.body = "It can now reach this Mac’s Groups. Remove it in Settings ▸ Your Devices."
         deliver(UNNotificationRequest(identifier: "paired-\(Date().timeIntervalSince1970)", content: content, trigger: nil), sound: NotifyPrefs.soundOther,
                 icon: .symbol("iphone"))
     }

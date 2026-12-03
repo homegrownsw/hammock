@@ -53,7 +53,7 @@ macOS treats everything in a pane as part of Hammock. When a program in a pane w
 
 **What they're for.** [Screen sharing](/hammock/docs/screen-sharing/) only: letting your phone and other Macs see this Mac's screen (Screen Recording) and click and type on it (Accessibility). Browser and simulator panes don't need them.
 
-**When.** Once you turn on screen sharing in Settings ▸ Devices ▸ Screen Sharing and click **Allow…** beside each step. Allow Accessibility first.
+**When.** Once you turn on screen sharing in Settings ▸ Remote Access ▸ Screen Sharing and click **Allow…** beside each step. Allow Accessibility first.
 
 **Granting or revoking them.** System Settings ▸ Privacy & Security ▸ Accessibility, where the helper is **Hammock Screen Sharing**, and Screen & System Audio Recording, where it's **Hammock**.
 

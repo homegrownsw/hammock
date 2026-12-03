@@ -147,7 +147,10 @@ struct SettingsView: View {
         case .agentView: AgentViewSettings()
         case .notifications: NotificationSettings(model: model)
         case .sharing: SharingSettings(model: model)
-        case .devices: DevicesSettings(model: model)
+        // Made-up phones, networks and events with HMK_DEBUG_SETTINGS_SAMPLE (else nil: the daemon's).
+        case .devices: DevicesSettings(model: model, sample: SettingsSample.shared?.devices)
+        case .remoteAccess: RemoteAccessSettings(model: model, sample: SettingsSample.shared?.devices)
+        case .activity: ActivitySettings(model: model, sample: SettingsSample.shared?.events)
         case .ssh: SSHSettings(model: model)
         case .about: AboutSettings(model: model)
         }
