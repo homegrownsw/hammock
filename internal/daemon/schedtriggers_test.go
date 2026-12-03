@@ -77,6 +77,7 @@ func TestTriggerSpecs(t *testing.T) {
 	}
 	for spec, want := range map[string]string{
 		"github:ci-failed":                "github:ci-failed",
+		"github:ci-failed=main":           "github:ci-failed=main",
 		"github:label=needs review":       "github:label=needs review",
 		"agent:needs-you,finished@3":      "agent:finished,needs-you@p3",
 		"agent@Assistant":                 "agent:finished@g1",
@@ -364,6 +365,80 @@ func TestGitHubTrigger(t *testing.T) {
 	d.pollGitHub()
 	if e := schedOf(d, id).Events[0].Error; e != errGHAuth.Error() {
 		t.Fatalf("error: %q", e)
+	}
+}
+
+// CI failing on a named branch (github:ci-failed=main): that branch's newest
+// commit, the default branch included, whoever pushed it; not your pull
+// requests, which aren't asked about. A branch that isn't there says so.
+func TestGitHubCIFailedOnBranch(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("ENV", "")
+	work := t.TempDir()
+	useSchedClock(t, time.Now())
+	oldPoll, oldGH, oldGit, oldDef := ghPoll, ghRun, gitRun, ghDefaultRepo
+	ghPoll = time.Hour
+	ghDefaultRepo = func(string) string { return "" }
+	t.Cleanup(func() { ghPoll, ghRun, gitRun, ghDefaultRepo = oldPoll, oldGH, oldGit, oldDef })
+	gitRun = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[0] == "remote" {
+			return []byte("origin\tgit@github.com:acme/widgets.git (fetch)\n"), nil
+		}
+		return []byte("main\n"), nil
+	}
+	var mu sync.Mutex
+	head, state, queries := "aaa", "SUCCESS", []string{}
+	ghRun = func(_ context.Context, args ...string) ([]byte, error) {
+		if args[0] == "api" && args[1] == "user" {
+			return []byte("octocat\n"), nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, a := range args {
+			if strings.HasPrefix(a, "query=") {
+				queries = append(queries, a)
+			}
+		}
+		return []byte(`{"data":{"repo":{"defaultBranchRef":{"name":"main"},"branch0":null,"branch1":{"target":{"oid":"` + head +
+			`","statusCheckRollup":{"state":"` + state + `","contexts":{"nodes":[{"name":"macos","conclusion":"` + state + `"}]}}}}}}}`), nil
+	}
+	ghLoginCache.Lock()
+	ghLoginCache.login = ""
+	ghLoginCache.Unlock()
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	defer d.Shutdown()
+	c := dial(t, dir)
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}})
+	gh := func(branch string) *pb.EventTrigger {
+		return &pb.EventTrigger{Kind: &pb.EventTrigger_Github{Github: &pb.GitHubTrigger{Event: pb.GitHubTrigger_EVENT_CI_FAILED, Branch: branch}}}
+	}
+	id := eventSchedule(t, c, work, gh("main"), gh("gone"))
+	if g := schedOf(d, id).Events[0].GetGithub(); g.Branch != "main" {
+		t.Fatalf("branch not kept: %v", g)
+	}
+	d.pollGitHub() // the first look
+	s := schedOf(d, id)
+	if len(s.Runs) != 0 || s.Events[0].Error != "" || s.Events[1].Error != "acme/widgets has no branch “gone”" {
+		t.Fatalf("first look: %v", s)
+	}
+	mu.Lock()
+	if q := queries[len(queries)-1]; strings.Contains(q, "search(") || !strings.Contains(q, "branch1: ref(") {
+		t.Fatalf("asked about pull requests, or not the branch: %q", q)
+	}
+	head, state = "bbb", "FAILURE"
+	mu.Unlock()
+	d.mu.Lock()
+	d.sched.lastEvent = map[string]time.Time{}
+	d.mu.Unlock()
+	d.pollGitHub()
+	d.pollGitHub()
+	out := eventOutputs(t, work, 1)
+	if out[0] != "github|CI failed on main|" {
+		t.Fatalf("env: %q", out)
+	}
+	if r := schedOf(d, id).Runs; len(r) != 1 || r[0].Trigger != "CI failed on main" {
+		t.Fatalf("runs: %v", r)
 	}
 }
 

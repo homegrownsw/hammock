@@ -11458,7 +11458,7 @@ public nonisolated struct Hammock_V1_GitHubTrigger: Sendable {
   /// "owner/name" to watch instead of the folder's repository
   public var watch: String = String()
 
-  /// EVENT_COMMIT
+  /// EVENT_COMMIT, EVENT_CI_FAILED
   public var branch: String = String()
 
   /// EVENT_RELEASE: a glob the tag matches (blank: any)
@@ -11473,7 +11473,7 @@ public nonisolated struct Hammock_V1_GitHubTrigger: Sendable {
     public typealias RawValue = Int
     case unspecified // = 0
 
-    /// checks failed on your open pull request, or the folder's branch
+    /// checks failed on your open pull request or the folder's branch; with branch, on that branch
     case ciFailed // = 1
 
     /// your review was asked for

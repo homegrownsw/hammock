@@ -893,7 +893,7 @@ var githubEventTitles = []struct {
 	e     pb.GitHubTrigger_Event
 	title string
 }{
-	{pb.GitHubTrigger_EVENT_CI_FAILED, "CI Fails on My Pull Request"},
+	{pb.GitHubTrigger_EVENT_CI_FAILED, "CI Fails…"},
 	{pb.GitHubTrigger_EVENT_REVIEW_REQUESTED, "My Review Is Requested"},
 	{pb.GitHubTrigger_EVENT_REVIEWED, "My Pull Request Gets a Review or Comment"},
 	{pb.GitHubTrigger_EVENT_APPROVED, "My Pull Request Is Approved"},
@@ -1413,6 +1413,9 @@ func (ed *schedEditor) githubProps(g *pb.GitHubTrigger) []edProp {
 	switch g.Event {
 	case pb.GitHubTrigger_EVENT_LABELED:
 		props = append(props, edProp{label: "Label", value: g.Label, ask: textAsk("Label", g.Label, nil, func(v string) { g.Label = v }, required("which label?"))})
+	case pb.GitHubTrigger_EVENT_CI_FAILED:
+		props = append(props, edProp{label: "Branch", value: cmp.Or(g.Branch, "My pull request or branch"),
+			ask: textAsk("Branch", g.Branch, []string{"Empty for your pull requests and the folder's branch;", "a branch, like main, for that one only."}, func(v string) { g.Branch = v }, nil)})
 	case pb.GitHubTrigger_EVENT_COMMIT:
 		props = append(props, edProp{label: "Branch", value: cmp.Or(g.Branch, "The default branch"),
 			ask: textAsk("Branch", g.Branch, []string{"Empty for the default branch."}, func(v string) { g.Branch = v }, nil)})

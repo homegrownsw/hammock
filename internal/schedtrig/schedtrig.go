@@ -4,7 +4,7 @@
 //
 // A trigger written out (hmk schedule --trigger, MCP schedule_save):
 //
-//	github:ci-failed | github:review-requested | github:reviewed |
+//	github:ci-failed[=BRANCH] | github:review-requested | github:reviewed |
 //	github:label=NAME | github:assigned | github:merged |
 //	github:commit[=BRANCH] | github:release[=TAGS] | github:issue-opened |
 //	github:approved | github:workflow=NAME | github:notification
@@ -45,7 +45,7 @@ import (
 )
 
 // Usage lists the forms Parse reads, for usage texts.
-const Usage = `github:ci-failed|review-requested|reviewed|approved|label=NAME|assigned|merged|issue-opened|
+const Usage = `github:ci-failed[=BRANCH]|review-requested|reviewed|approved|label=NAME|assigned|merged|issue-opened|
   commit[=BRANCH]|release[=TAGS]|workflow=NAME|notification[@OWNER/NAME]
 agent:finished|needs-you[,…][@GROUP|PANE]   exit[@GROUP|PANE]   log:REGEX@PANE   files[:GLOB][@DIR]
 calendar:MINUTES|end|free[=MINUTES][,title=TEXT][,calendar=NAME][,attendees]
@@ -153,7 +153,7 @@ func Parse(spec string, resolve Resolver) (*pb.EventTrigger, error) {
 		val = strings.TrimSpace(val)
 		e, ok := githubEvents[strings.ToLower(ev)]
 		if !ok {
-			return nil, fmt.Errorf("%q: github:ci-failed, review-requested, reviewed, approved, label=NAME, assigned, merged, issue-opened, commit[=BRANCH], release[=TAGS], workflow=NAME or notification, then @OWNER/NAME for another repository", spec)
+			return nil, fmt.Errorf("%q: github:ci-failed[=BRANCH], review-requested, reviewed, approved, label=NAME, assigned, merged, issue-opened, commit[=BRANCH], release[=TAGS], workflow=NAME or notification, then @OWNER/NAME for another repository", spec)
 		}
 		g := &pb.GitHubTrigger{Event: e, Watch: watch}
 		switch e {
@@ -162,7 +162,7 @@ func Parse(spec string, resolve Resolver) (*pb.EventTrigger, error) {
 				return nil, errors.New("github:label=NAME: which label?")
 			}
 			g.Label = val
-		case pb.GitHubTrigger_EVENT_COMMIT:
+		case pb.GitHubTrigger_EVENT_COMMIT, pb.GitHubTrigger_EVENT_CI_FAILED:
 			g.Branch = val
 		case pb.GitHubTrigger_EVENT_RELEASE:
 			if err := CheckTags(val); err != nil {
@@ -324,6 +324,9 @@ func Describe(t *pb.EventTrigger, names Names) string {
 		}
 		switch g.Event {
 		case pb.GitHubTrigger_EVENT_CI_FAILED:
+			if g.Branch != "" {
+				return "CI fails on " + g.Branch + in
+			}
 			return "CI fails on my pull request or branch" + in
 		case pb.GitHubTrigger_EVENT_REVIEW_REQUESTED:
 			return "My review is requested" + in
@@ -446,7 +449,7 @@ func Spec(t *pb.EventTrigger) string {
 		switch {
 		case g.Event == pb.GitHubTrigger_EVENT_LABELED:
 			s += "=" + g.Label
-		case g.Event == pb.GitHubTrigger_EVENT_COMMIT && g.Branch != "":
+		case (g.Event == pb.GitHubTrigger_EVENT_COMMIT || g.Event == pb.GitHubTrigger_EVENT_CI_FAILED) && g.Branch != "":
 			s += "=" + g.Branch
 		case g.Event == pb.GitHubTrigger_EVENT_RELEASE && g.Tags != "":
 			s += "=" + g.Tags

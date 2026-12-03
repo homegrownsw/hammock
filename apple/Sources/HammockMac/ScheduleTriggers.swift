@@ -156,7 +156,7 @@ struct ScheduleWhenBox: View {
 
     /// GitHub's events: the menu's title, and the row's words.
     static let githubEvents: [(EventTrigger.GitHub.Event, String, String)] = [
-        (.ciFailed, "CI Fails on My Pull Request", "CI fails on my pull request or branch"),
+        (.ciFailed, "CI Fails…", "CI fails"),
         (.reviewRequested, "My Review Is Requested", "My review is requested"),
         (.reviewed, "My Pull Request Gets a Review or Comment", "My pull request gets a review or comment"),
         (.approved, "My Pull Request Is Approved", "My pull request is approved"),
@@ -435,6 +435,9 @@ struct TriggerEditorRow: View {
             switch github(\.event).wrappedValue {
             case .labeled:
                 field("Label", github(\.label), "needs triage", width: 110)
+            case .ciFailed:
+                word("on")
+                field("Branch", github(\.branch), "my pull request or branch", width: 180)
             case .commit:
                 word("on")
                 field("Branch", github(\.branch), "the default branch", width: 140)

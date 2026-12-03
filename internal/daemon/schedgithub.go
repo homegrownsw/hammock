@@ -523,6 +523,7 @@ func ghAsk(ctx context.Context, repo, login string, js []*ghJob) (*ghResult, err
 	labels := map[string]bool{}
 	branches := map[string]bool{}
 	heads := map[string]bool{} // "": the default branch
+	mine := false              // your open pull requests
 	for _, j := range js {
 		for _, t := range j.triggers {
 			g := t.GetGithub()
@@ -531,8 +532,13 @@ func ghAsk(ctx context.Context, repo, login string, js []*ghJob) (*ghResult, err
 			case pb.GitHubTrigger_EVENT_LABELED:
 				labels[g.Label] = true
 			case pb.GitHubTrigger_EVENT_CI_FAILED:
-				if j.branch != "" {
-					branches[j.branch] = true
+				if g.Branch != "" { // that branch only (the default one included)
+					branches[g.Branch] = true
+				} else {
+					mine = true
+					if j.branch != "" {
+						branches[j.branch] = true
+					}
 				}
 			case pb.GitHubTrigger_EVENT_COMMIT:
 				heads[g.Branch] = true
@@ -559,7 +565,7 @@ func ghAsk(ctx context.Context, repo, login string, js []*ghJob) (*ghResult, err
 		r.asked["issues"] = true
 		search("issues", base+"is:issue sort:created-desc", 20, "number title url author { login }")
 	}
-	if need[pb.GitHubTrigger_EVENT_CI_FAILED] || need[pb.GitHubTrigger_EVENT_REVIEWED] || need[pb.GitHubTrigger_EVENT_APPROVED] {
+	if mine || need[pb.GitHubTrigger_EVENT_REVIEWED] || need[pb.GitHubTrigger_EVENT_APPROVED] {
 		r.asked["mine"] = true
 		search("mine", base+"is:pr is:open author:"+login, 30,
 			"number title url headRefName author { login } commits(last: 1) { nodes { commit { oid "+ghRollup+" } } } reviews(last: 10) { nodes { id state body url author { login } } } comments(last: 10) { nodes { id body url author { login } } }")
@@ -777,6 +783,12 @@ func ghMissing(r *ghResult, g *pb.GitHubTrigger) string {
 	case pb.GitHubTrigger_EVENT_NOTIFICATION:
 		return r.failed["notifications"]
 	}
+	if g.Event == pb.GitHubTrigger_EVENT_CI_FAILED && g.Branch != "" && r.asked["repo"] {
+		if _, ok := r.branches[g.Branch]; !ok {
+			return r.repo + " has no branch “" + g.Branch + "”"
+		}
+		return ""
+	}
 	if g.Event != pb.GitHubTrigger_EVENT_COMMIT || !r.asked["repo"] {
 		return ""
 	}
@@ -846,6 +858,19 @@ func ghFacts(r *ghResult, g *pb.GitHubTrigger, branch string) ([]ghFact, bool) {
 	var out []ghFact
 	switch g.Event {
 	case pb.GitHubTrigger_EVENT_CI_FAILED:
+		if g.Branch != "" { // that branch's newest commit, whoever pushed it
+			if !r.asked["repo"] {
+				return nil, false
+			}
+			if c, ok := r.branches[g.Branch]; ok {
+				if failed, names := failedChecks(c); failed {
+					e := &schedEvent{Kind: "github", Summary: "CI failed on " + g.Branch, Source: "GitHub",
+						Fields: [][2]string{{"repo", r.repo}, {"branch", g.Branch}, {"commit", c.Oid}, {"url", "https://github.com/" + r.repo + "/commit/" + c.Oid}, {"failed_checks", strings.Join(names, ", ")}}}
+					out = append(out, ghFact{"ci:b:" + g.Branch + ":" + c.Oid, e})
+				}
+			}
+			return out, true
+		}
 		if !r.asked["mine"] {
 			return nil, false
 		}

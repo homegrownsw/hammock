@@ -229,7 +229,7 @@ object ScheduleWords {
                 val name = g.repo.ifEmpty { g.watch }
                 val repo = if (name.isEmpty()) "" else " ($name)"
                 when (g.event) {
-                    GitHubTrigger.Event.EVENT_CI_FAILED -> "CI fails on my pull request or branch"
+                    GitHubTrigger.Event.EVENT_CI_FAILED -> "CI fails on " + g.branch.ifEmpty { "my pull request or branch" }
                     GitHubTrigger.Event.EVENT_REVIEW_REQUESTED -> "My review is requested"
                     GitHubTrigger.Event.EVENT_REVIEWED -> "My pull request gets a review or comment"
                     GitHubTrigger.Event.EVENT_LABELED -> "An issue or pull request is labelled “${g.label}”"

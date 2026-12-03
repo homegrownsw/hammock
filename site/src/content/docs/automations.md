@@ -107,7 +107,7 @@ A trigger starts a run when something happens, as well as at the automation's ti
 
 | Trigger | `--trigger` | Runs when |
 |---|---|---|
-| GitHub | `github:ci-failed` | Checks fail on your open pull request, or on the folder's branch. |
+| GitHub | `github:ci-failed`, `github:ci-failed=BRANCH` | Checks fail on your open pull request or the folder's branch, or on `BRANCH` (`main`, say), whoever pushed to it. |
 | | `github:review-requested` | Your review is requested. |
 | | `github:reviewed` | Someone reviews or comments on your pull request. |
 | | `github:label=NAME` | An open issue or pull request has the label. |

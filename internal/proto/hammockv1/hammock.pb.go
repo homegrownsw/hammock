@@ -1410,7 +1410,7 @@ type GitHubTrigger_Event int32
 
 const (
 	GitHubTrigger_EVENT_UNSPECIFIED      GitHubTrigger_Event = 0
-	GitHubTrigger_EVENT_CI_FAILED        GitHubTrigger_Event = 1  // checks failed on your open pull request, or the folder's branch
+	GitHubTrigger_EVENT_CI_FAILED        GitHubTrigger_Event = 1  // checks failed on your open pull request or the folder's branch; with branch, on that branch
 	GitHubTrigger_EVENT_REVIEW_REQUESTED GitHubTrigger_Event = 2  // your review was asked for
 	GitHubTrigger_EVENT_REVIEWED         GitHubTrigger_Event = 3  // a review or comment on your pull request
 	GitHubTrigger_EVENT_LABELED          GitHubTrigger_Event = 4  // an open issue or pull request has label
@@ -26771,7 +26771,7 @@ type GitHubTrigger struct {
 	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`       // EVENT_LABELED
 	Repo          string                 `protobuf:"bytes,3,opt,name=repo,proto3" json:"repo,omitempty"`         // read only: "owner/name", watch or from the folder
 	Watch         string                 `protobuf:"bytes,4,opt,name=watch,proto3" json:"watch,omitempty"`       // "owner/name" to watch instead of the folder's repository
-	Branch        string                 `protobuf:"bytes,5,opt,name=branch,proto3" json:"branch,omitempty"`     // EVENT_COMMIT
+	Branch        string                 `protobuf:"bytes,5,opt,name=branch,proto3" json:"branch,omitempty"`     // EVENT_COMMIT, EVENT_CI_FAILED
 	Tags          string                 `protobuf:"bytes,6,opt,name=tags,proto3" json:"tags,omitempty"`         // EVENT_RELEASE: a glob the tag matches (blank: any)
 	Workflow      string                 `protobuf:"bytes,7,opt,name=workflow,proto3" json:"workflow,omitempty"` // EVENT_WORKFLOW: its name, or its file's (ci.yml)
 	unknownFields protoimpl.UnknownFields

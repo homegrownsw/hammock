@@ -562,7 +562,7 @@ extension EventTrigger {
             let name = g.repo.isEmpty ? g.watch : g.repo
             let repo = name.isEmpty ? "" : " (\(name))"
             switch g.event {
-            case .ciFailed: return "CI fails on my pull request or branch" + repo
+            case .ciFailed: return "CI fails on " + (g.branch.isEmpty ? "my pull request or branch" : g.branch) + repo
             case .reviewRequested: return "My review is requested" + repo
             case .reviewed: return "My pull request gets a review or comment" + repo
             case .labeled: return "An issue or pull request is labelled “\(g.label)”" + repo

@@ -571,7 +571,7 @@ func (d *Daemon) cleanTrigger(s *pb.Schedule, t *pb.EventTrigger) error {
 		if g.Event != pb.GitHubTrigger_EVENT_LABELED {
 			g.Label = ""
 		}
-		if g.Event != pb.GitHubTrigger_EVENT_COMMIT {
+		if g.Event != pb.GitHubTrigger_EVENT_COMMIT && g.Event != pb.GitHubTrigger_EVENT_CI_FAILED {
 			g.Branch = ""
 		} else if strings.ContainsAny(g.Branch, " ~^:?*[\\") || strings.Contains(g.Branch, "..") || strings.HasPrefix(g.Branch, "-") {
 			return fmt.Errorf("%q isn't a branch name", g.Branch)
