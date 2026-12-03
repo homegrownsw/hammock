@@ -71,6 +71,21 @@ func TestParentAndEnv(t *testing.T) {
 	}
 }
 
+// An empty argument (claude "") doesn't end the environment early.
+func TestEnvAfterAnEmptyArg(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "", "-test.run=TestHelperSleep", "")
+	cmd.Env = []string{"HMK_TEST_MARK=yes", "OTHER=1"}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	time.Sleep(200 * time.Millisecond) // exec'd
+	env := Env(cmd.Process.Pid)
+	if len(env) != 2 || env[0] != "HMK_TEST_MARK=yes" || env[1] != "OTHER=1" {
+		t.Fatalf("env %q", env)
+	}
+}
+
 func TestHelperSleep(t *testing.T) {
 	if os.Getenv("HMK_TEST_MARK") == "yes" {
 		time.Sleep(5 * time.Second)

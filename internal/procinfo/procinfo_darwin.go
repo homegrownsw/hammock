@@ -158,7 +158,9 @@ func Env(pid int) []string {
 	var out []string
 	for n := 0; len(b) > 0; n++ {
 		j := bytes.IndexByte(b, 0)
-		if j <= 0 {
+		// An empty string ends the environment, but an argument may be
+		// empty too (claude ""): only past argv is it the end.
+		if j < 0 || j == 0 && n >= argc {
 			break
 		}
 		if n >= argc {
