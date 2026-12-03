@@ -217,7 +217,7 @@ func (a *App) callErr(m *pb.ClientMessage, then func(*pb.ServerMessage, error)) 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		r, err := a.c.Call(ctx, m)
-		a.actions <- func() { then(r, err) }
+		a.do(func() { then(r, err) })
 	}()
 }
 

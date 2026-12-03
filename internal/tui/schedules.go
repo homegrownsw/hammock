@@ -662,7 +662,7 @@ func (a *App) scheduleThis(t *pb.Tab) {
 		defer cancel()
 		r, err := a.c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_SessionExcerpts{SessionExcerpts: &pb.SessionExcerpts{
 			Harness: agent.Harness, Id: agent.SessionId, FirstPrompt: true}}})
-		a.actions <- func() {
+		a.do(func() {
 			if ex := r.GetSessionExcerpt(); err == nil && ex != nil {
 				if si := ex.Session; s.Name == "" && si != nil && si.Title != si.FirstPrompt {
 					s.Name = si.Title
@@ -672,7 +672,7 @@ func (a *App) scheduleThis(t *pb.Tab) {
 				}
 			}
 			a.openScheduleEditor(s, nil)
-		}
+		})
 	}()
 }
 

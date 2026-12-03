@@ -708,7 +708,7 @@ func (ed *schedEditor) pickASession(a *App) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		r, err := a.c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_ListSessions{ListSessions: req}})
-		a.actions <- func() {
+		a.do(func() {
 			if err != nil {
 				return
 			}
@@ -722,7 +722,7 @@ func (ed *schedEditor) pickASession(a *App) {
 					glyph: a.harnessGlyph(kind), run: func() { pick(id, name) }})
 			}
 			a.dirty = true
-		}
+		})
 	}()
 }
 
@@ -1788,7 +1788,7 @@ func (ed *schedEditor) save(a *App) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		r, err := a.c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_SaveSchedule{SaveSchedule: &pb.SaveSchedule{Schedule: s}}})
-		a.actions <- func() {
+		a.do(func() {
 			if err != nil {
 				ed.err = err.Error()
 				a.dirty = true
@@ -1816,7 +1816,7 @@ func (ed *schedEditor) save(a *App) {
 					a.openSchedules(saved.Id)
 				}
 			}
-		}
+		})
 	}()
 }
 

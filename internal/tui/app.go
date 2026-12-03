@@ -70,6 +70,7 @@ type App struct {
 	prefix     bool
 	dirty      bool
 	actions    chan func()
+	ended      chan struct{} // closed as loop returns: nothing takes actions after
 	pendingTab string
 	focusCarry string // a Group you just made while focused: Focus moves to it (groupfocus.go)
 	// openingEmpty: an empty state's New Terminal is on its way (asked, not
@@ -157,7 +158,7 @@ func Run(c *client.Client, redial Dialer, in *os.File, out io.Writer) error {
 		c: newLink(c), redial: redial, in: in, out: out, w: w, h: h, scr: NewScreen(w, h), th: newTheme(bg, fg),
 		tabs: map[string]*pb.Tab{}, panes: map[string]*pb.Pane{},
 		terms: map[string]*paneTerm{}, sizes: map[string][2]int{},
-		actions: make(chan func(), 64), anim: newSprings(), prefs: loadPrefs(), cfg: newConfig(),
+		actions: make(chan func(), 64), ended: make(chan struct{}), anim: newSprings(), prefs: loadPrefs(), cfg: newConfig(),
 		paneRects: map[string]rect{}, floatCards: map[string]rect{}, floatLive: map[string]rect{},
 		editors: map[string]*editorView{}, tty: tty, fd: fd, rawOld: old,
 	}
@@ -180,6 +181,9 @@ func Run(c *client.Client, redial Dialer, in *os.File, out io.Writer) error {
 
 func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 	defer a.dropLive()
+	if a.ended != nil {
+		defer close(a.ended)
+	}
 	stop, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a.stop = stop
@@ -523,6 +527,33 @@ func (a *App) flash(msg string) {
 
 func (a *App) toastVisible() bool { return a.toast != "" && time.Since(a.toastAt) < a.toastFor }
 
+// do has f run on the loop, from another goroutine: false, and f never
+// runs, once the loop has ended (the TUI quit), rather than waiting for
+// it for good.
+func (a *App) do(f func()) bool {
+	select {
+	case a.actions <- f:
+		return true
+	case <-a.ended:
+		return false
+	}
+}
+
+// hasGroup says, from another goroutine, whether Group id has come, and
+// whether the loop still runs to say (on).
+func (a *App) hasGroup(id string) (found, on bool) {
+	ch := make(chan bool, 1)
+	if !a.do(func() { ch <- a.group(id) != nil }) {
+		return false, false
+	}
+	select {
+	case found = <-ch:
+		return found, true
+	case <-a.ended:
+		return false, false
+	}
+}
+
 func (a *App) call(m *pb.ClientMessage, then func(*pb.ServerMessage)) { a.callDone(m, then, nil) }
 
 // callDone is call, with done run once it's answered, either way (after
@@ -532,7 +563,7 @@ func (a *App) callDone(m *pb.ClientMessage, then func(*pb.ServerMessage), done f
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		r, err := a.c.Call(ctx, m)
-		a.actions <- func() {
+		a.do(func() {
 			if done != nil {
 				defer done()
 			}
@@ -543,7 +574,7 @@ func (a *App) callDone(m *pb.ClientMessage, then func(*pb.ServerMessage), done f
 			if then != nil {
 				then(r)
 			}
-		}
+		})
 	}()
 }
 
@@ -649,10 +680,10 @@ func (a *App) openNewGroupInFolder() {
 			})
 			go func() {
 				for range 50 {
-					found := make(chan bool, 1)
-					a.actions <- func() { found <- a.group(id) != nil }
-					if <-found {
-						a.actions <- func() { a.selectGroup(id) }
+					if found, on := a.hasGroup(id); !on {
+						return // the TUI has quit
+					} else if found {
+						a.do(func() { a.selectGroup(id) })
 						return
 					}
 					time.Sleep(40 * time.Millisecond)
@@ -674,10 +705,10 @@ func (a *App) newGroupOn(computer string) {
 		// Its copy comes back from the other computer a moment later.
 		go func() {
 			for range 50 {
-				found := make(chan bool, 1)
-				a.actions <- func() { found <- a.group(id) != nil }
-				if <-found {
-					a.actions <- func() { a.newTab(id, "") }
+				if found, on := a.hasGroup(id); !on {
+					return // the TUI has quit
+				} else if found {
+					a.do(func() { a.newTab(id, "") })
 					return
 				}
 				time.Sleep(40 * time.Millisecond)

@@ -94,7 +94,7 @@ func (f *sessionFinder) fetch(a *App) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		r, err := a.c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_ListSessions{ListSessions: req}})
-		a.actions <- func() {
+		a.do(func() {
 			if a.overlay != f || gen != f.gen {
 				return
 			}
@@ -105,14 +105,14 @@ func (f *sessionFinder) fetch(a *App) {
 			f.setList(r.GetSessionList())
 			if f.indexing {
 				time.AfterFunc(sessionRequery, func() {
-					a.actions <- func() {
+					a.do(func() {
 						if a.overlay == f && gen == f.gen {
 							f.fetch(a)
 						}
-					}
+					})
 				})
 			}
-		}
+		})
 	}()
 }
 
@@ -137,11 +137,11 @@ func (f *sessionFinder) queryChanged(a *App) {
 	gen := f.gen
 	f.sel = 0
 	time.AfterFunc(sessionDebounce, func() {
-		a.actions <- func() {
+		a.do(func() {
 			if a.overlay == f && gen == f.gen {
 				f.fetch(a)
 			}
-		}
+		})
 	})
 }
 

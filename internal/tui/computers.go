@@ -470,7 +470,7 @@ func (a *App) linkComputer(target string, found []*pb.DiscoveredComputer, outOnl
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 		defer cancel()
 		_, err := a.c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_LinkComputer{LinkComputer: &pb.LinkComputer{Address: target, OutOnly: outOnly}}})
-		a.actions <- func() {
+		a.do(func() {
 			a.linking = false
 			if err != nil {
 				a.flash("⚠ " + err.Error())
@@ -481,7 +481,7 @@ func (a *App) linkComputer(target string, found []*pb.DiscoveredComputer, outOnl
 				return
 			}
 			a.flash("Linked: its Groups show among yours")
-		}
+		})
 	}()
 }
 

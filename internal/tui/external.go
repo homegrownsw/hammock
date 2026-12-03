@@ -242,7 +242,7 @@ func (a *App) watchExternal(s *extSession, done chan struct{}) {
 			return
 		}
 		last = data
-		a.actions <- func() { a.extWritten(s, data) }
+		a.do(func() { a.extWritten(s, data) })
 	}
 	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
@@ -252,7 +252,7 @@ func (a *App) watchExternal(s *extSession, done chan struct{}) {
 			look()
 		case <-done:
 			look()
-			a.actions <- func() { a.endExternal(s) }
+			a.do(func() { a.endExternal(s) })
 			return
 		}
 	}

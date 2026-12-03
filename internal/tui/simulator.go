@@ -28,7 +28,7 @@ func (a *App) simOp(id, op string, args map[string]string) {
 		defer cancel()
 		_, err := a.c.Call(ctx, m)
 		if err != nil {
-			a.actions <- func() { a.flash("⚠ " + err.Error()) }
+			a.do(func() { a.flash("⚠ " + err.Error()) })
 		}
 	}()
 }
@@ -44,7 +44,7 @@ func (a *App) simClipboardGet(id string) {
 		if err == nil {
 			err = json.Unmarshal([]byte(r.GetSimulatorResult().GetJson()), &j)
 		}
-		a.actions <- func() {
+		a.do(func() {
 			switch {
 			case err != nil:
 				a.flash("⚠ " + err.Error())
@@ -53,7 +53,7 @@ func (a *App) simClipboardGet(id string) {
 			default:
 				a.copyText(j.Text)
 			}
-		}
+		})
 	}()
 }
 
@@ -66,13 +66,13 @@ func (a *App) simClipboardSet(id, text string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_, err := a.c.Call(ctx, m)
-		a.actions <- func() {
+		a.do(func() {
 			if err != nil {
 				a.flash("⚠ " + err.Error())
 			} else {
 				a.flash("✓ On the device's clipboard")
 			}
-		}
+		})
 	}()
 }
 
@@ -92,13 +92,13 @@ func (a *App) simScreenshot(id string) {
 		if err == nil {
 			path, err = simshot.Save(simshot.Folder(), simshot.FileName(device, time.Now()), r.GetSimulatorResult().GetPng())
 		}
-		a.actions <- func() {
+		a.do(func() {
 			if err != nil {
 				a.flash("⚠ " + err.Error())
 			} else {
 				a.flash("Screenshot saved to " + filepath.Base(filepath.Dir(path)))
 			}
-		}
+		})
 	}()
 }
 

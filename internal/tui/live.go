@@ -234,7 +234,7 @@ func (a *App) fetchLive(id string, p *pb.Pane, lv *liveView, cols, rows int) {
 				fr, err = makeFrame(shot, next, made[0], made[1], made[2], made[3])
 			}
 		}
-		a.actions <- func() {
+		a.do(func() {
 			lv.busy = false
 			if a.live[id] != lv {
 				return // gone from the screen meanwhile
@@ -255,7 +255,7 @@ func (a *App) fetchLive(id string, p *pb.Pane, lv *liveView, cols, rows int) {
 			lv.still = 0
 			lv.cur, lv.shown = 1-lv.cur, true
 			lv.cols, lv.rows, lv.sum, lv.made = fr.cols, fr.rows, sum, made
-		}
+		})
 	}()
 }
 

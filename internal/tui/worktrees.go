@@ -82,13 +82,13 @@ func (a *App) removeWorktree(t *pb.Tab) {
 				ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
 				defer cancel()
 				_, err := a.c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_RemoveWorktree{RemoveWorktree: &pb.RemoveWorktree{TabId: id, Force: force}}})
-				a.actions <- func() {
+				a.do(func() {
 					if err != nil {
 						a.flash("⚠ " + err.Error())
 						return
 					}
 					a.flash("Removed the worktree “" + name + "”")
-				}
+				})
 			}()
 		}})
 }
@@ -101,13 +101,13 @@ func (a *App) startInWorktree(m *pb.ClientMessage) {
 		ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
 		defer cancel()
 		r, err := a.c.Call(ctx, m)
-		a.actions <- func() {
+		a.do(func() {
 			if err != nil {
 				a.flash("⚠ " + err.Error())
 				return
 			}
 			a.selectTab(r.GetCreated().GetId())
-		}
+		})
 	}()
 }
 
@@ -123,6 +123,6 @@ func (a *App) worktreeCommandFor(group, dir, harness string, then func(how strin
 		defer cancel()
 		r, _ := a.c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_ListFolders{ListFolders: &pb.ListFolders{Path: dir, GroupId: group, Harness: harness}}})
 		how := r.GetFolderList().GetWorktreeCommand()
-		a.actions <- func() { then(how) }
+		a.do(func() { then(how) })
 	}()
 }
