@@ -700,7 +700,7 @@ struct TabRowIOS: View {
                 .staleWhenLinkDown()
             VStack(alignment: .leading) {
                 HStack(spacing: 5) {
-                    Text(model.title(of: tab))
+                    TabTitleText(model: model, tab: tab)
                     // Its branch's pull request, or a worktree's branch.
                     if tab.hasGit, tab.git.shown {
                         GitMark(tab.git, size: 11)

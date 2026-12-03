@@ -192,7 +192,7 @@ struct TabStrip: View {
                     StatusIcon(state: model.agentState(of: tab), resting: model.hasRestingAgent(tab), shells: model.hasRestingAgentWithWork(tab), subagents: model.hasRestingAgentWithSubagents(tab), size: 14,
                                program: model.focusedProgram(of: tab), asleep: model.hasSleepingAgent(tab), progress: model.agentProgress(of: tab), waiting: model.hasAgentWaitingOnLimit(tab))
                 }
-                Text(model.title(of: tab))
+                TabTitleText(model: model, tab: tab)
                     .font(.system(size: 12, weight: selected ? .medium : .regular))
                     .lineLimit(1)
                     .truncationMode(.middle)

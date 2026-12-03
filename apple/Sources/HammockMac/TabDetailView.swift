@@ -9,6 +9,8 @@ struct TabDetailView: View {
     @Environment(\.windowScope) private var scope
     /// No sidebar beside the panes: hidden, or a window of its own without one.
     private var sidebarHidden: Bool { scope.map { !$0.showsSidebar } ?? storedSidebarHidden }
+    /// The title dims in a window in the background, as the system's does.
+    @Environment(\.appearsActive) private var windowActive
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,7 +43,31 @@ struct TabDetailView: View {
             .background(PaneLook.spacious ? Color.clear : Color(nsColor: .separatorColor), ignoresSafeAreaEdges: [])
             .navigationTitle(model.title(of: tab))
             .navigationSubtitle(subtitle)
+            // The window's own title stays (the Window menu, Mission Control),
+            // but the toolbar draws ours, so it can type itself in as the
+            // sidebar's row does (TabTitleText).
+            .toolbar(removing: .title)
             .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        TabTitleText(model: model, tab: tab)
+                            .font(.headline)
+                            .foregroundStyle(windowActive ? .primary : .tertiary)
+                            .lineLimit(1)
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(windowActive ? .secondary : .tertiary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    .padding(.leading, 15) // where the system's title sits
+                    .allowsHitTesting(false) // the window still drags (and zooms) from it
+                }
+                .sharedBackgroundVisibility(.hidden)
+                // The buttons stay at the trailing edge, as with the system's title.
+                ToolbarSpacer(.flexible)
                 ToolbarItemGroup(placement: .primaryAction) {
                     // Each opens a menu of what to open: a terminal, browser or simulator.
                     Menu {
