@@ -1259,7 +1259,7 @@ func (p *pane) refreshSubagents() bool {
 		return false
 	}
 	n := 0
-	if path != "" {
+	if path = safeTranscript(path); path != "" { // (a hook's path: only an agent's own session files)
 		n = runningSubagents(path, &p.subWaits, p.agentAlive())
 	}
 	p.mu.Lock()

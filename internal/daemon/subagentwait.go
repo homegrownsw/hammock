@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -83,11 +84,11 @@ type subNotice struct {
 func (s *subagentWaits) lastNotice(transcript, id string) subNotice {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.files == nil {
-		s.files = map[string]*noticeFollow{}
-	}
 	f := s.files[transcript]
 	if f == nil {
+		if s.files == nil || len(s.files) >= maxFollowed {
+			s.files = map[string]*noticeFollow{} // (a pane's sessions come and go)
+		}
 		f = &noticeFollow{last: map[string]subNotice{}}
 		s.files[transcript] = f
 	}
@@ -132,18 +133,25 @@ func (f *noticeFollow) read(path string) {
 	if _, err := file.Seek(f.off, io.SeekStart); err != nil {
 		return
 	}
-	b, err := io.ReadAll(io.LimitReader(file, st.Size()-f.off))
-	if err != nil {
-		return
-	}
-	end := bytes.LastIndexByte(b, '\n')
-	if end < 0 {
-		return
-	}
-	f.off += int64(end + 1)
-	for line := range bytes.SplitSeq(b[:end], []byte{'\n'}) {
+	// A line at a time, not the whole of what's new at once: the first read
+	// of a long session's transcript is megabytes.
+	r := bufio.NewReaderSize(io.LimitReader(file, st.Size()-f.off), 64<<10)
+	for {
+		line, err := r.ReadSlice('\n')
+		if err == bufio.ErrBufferFull { // a long line: gather the rest of it
+			long := append([]byte(nil), line...)
+			for err == bufio.ErrBufferFull {
+				line, err = r.ReadSlice('\n')
+				long = append(long, line...)
+			}
+			line = long
+		}
+		if err != nil { // (the end, or a line still being written)
+			return
+		}
+		f.off += int64(len(line))
 		if bytes.Contains(line, []byte("<task-notification>")) {
-			f.line(line)
+			f.line(line[:len(line)-1])
 		}
 	}
 }
@@ -308,6 +316,10 @@ func (s *subagentWaits) names(dir string) ([]string, error) {
 
 // maxMetas bounds the records kept: a pane's sessions come and go.
 const maxMetas = 4096
+
+// maxFollowed bounds the transcripts followed for notices (lastNotice): a
+// session's own, and each subagent's that started others.
+const maxFollowed = 256
 
 // meta reads a subagent's record at path, from what was last read while the
 // file hasn't changed since: a session's are all read every poll, of every

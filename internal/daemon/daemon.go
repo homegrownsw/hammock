@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -1337,15 +1338,30 @@ func (d *Daemon) pollCwds() {
 	ticks := 0
 	for range t.C {
 		ticks++
+		// What each pane runs, its folder and its subagents are read off
+		// d.mu (process tables, transcripts), then published under it.
 		d.mu.Lock()
 		if d.stopped {
 			d.mu.Unlock()
 			return
 		}
-		for _, p := range d.panes {
+		panes := slices.Collect(maps.Values(d.panes))
+		d.mu.Unlock()
+		var changed []*pane
+		for _, p := range panes {
 			if c, s, r, g := p.refreshCwd(), p.refreshSubagents(), p.refreshProcesses(), p.refreshProgram(); c || s || r || g {
-				d.paneChanged(p)
+				changed = append(changed, p)
 			}
+		}
+		d.mu.Lock()
+		if d.stopped {
+			d.mu.Unlock()
+			return
+		}
+		for _, p := range changed {
+			d.paneChangedIfLive(p)
+		}
+		for _, p := range d.panes {
 			d.pollStatus(p)
 			d.refreshPrompt(p)
 		}

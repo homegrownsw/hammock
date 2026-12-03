@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -293,5 +294,39 @@ func TestSubagentPassReadsOnce(t *testing.T) {
 	appendTo(t, session, notice(t, "user", "a1", `Agent "One" is waiting on its own background work`, at.Add(2*time.Second)))
 	if !w.lastNotice(session, "a1").waiting {
 		t.Error("outside a pass: not read")
+	}
+}
+
+// TestNoticeFollowLines: a transcript is read a line at a time, lines longer
+// than the reader's buffer included, and a line still being written is left
+// for the next read.
+func TestNoticeFollowLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	at := time.Now().Add(-time.Minute)
+	long := `{"type":"assistant","message":{"content":"` + strings.Repeat("x", 200<<10) + `"}}` + "\n"
+	waiting := notice(t, "user", "a1", "Agent is waiting on its own background work", at)
+	appendTo(t, path, long+waiting[:len(waiting)/2])
+	var f noticeFollow
+	f.last = map[string]subNotice{}
+	f.read(path)
+	if f.off != int64(len(long)) || len(f.last) != 0 {
+		t.Fatalf("after a partial line: off %d (want %d), %d notices", f.off, len(long), len(f.last))
+	}
+	appendTo(t, path, waiting[len(waiting)/2:]+long)
+	f.read(path)
+	if n := f.last["a1"]; !n.waiting || f.off != int64(2*len(long)+len(waiting)) {
+		t.Fatalf("after the rest: %+v, off %d", n, f.off)
+	}
+}
+
+// TestSubagentWaitsFilesBounded: the transcripts followed are bounded.
+func TestSubagentWaitsFilesBounded(t *testing.T) {
+	var w subagentWaits
+	dir := t.TempDir()
+	for i := range maxFollowed + 10 {
+		w.lastNotice(filepath.Join(dir, strconv.Itoa(i)+".jsonl"), "x")
+	}
+	if len(w.files) > maxFollowed {
+		t.Fatalf("%d transcripts followed, want at most %d", len(w.files), maxFollowed)
 	}
 }
