@@ -243,12 +243,14 @@ func (m *ghosttyMirror) format(scrollback bool) string {
 	// of it (10,000 lines), which took milliseconds, and the screen is read
 	// several times a second. Two screenfuls cover it unless more than a
 	// screenful of blank lines ends it (cleared twice, say): then twice as
-	// many, until there's a screenful or there's no more.
+	// many, until there's a screenful or there's no more, or it has looked
+	// through maxScreens (a screen that ends in more blank lines than that
+	// shows what's in them, not all 10,000 lines formatted to find text).
 	for n := 2; ; n *= 2 {
 		sel, whole := m.lastScreens(n)
 		s := m.formatRows(sel)
 		lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
-		if len(lines) < m.rows && !whole {
+		if len(lines) < m.rows && !whole && n < maxScreens {
 			continue
 		}
 		if len(lines) > m.rows {
@@ -257,6 +259,10 @@ func (m *ghosttyMirror) format(scrollback bool) string {
 		return strings.Join(lines, "\n")
 	}
 }
+
+// maxScreens is the most screenfuls format looks through for the screen's
+// text.
+const maxScreens = 8
 
 // formatRows is the text of sel, or of the whole terminal if it's nil.
 func (m *ghosttyMirror) formatRows(sel *libghostty.Selection) string {

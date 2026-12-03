@@ -48,7 +48,7 @@ func TestTextIsLastScreenful(t *testing.T) {
 		"blank lines at the bottom": func(m Mirror) { fill(m, 100); m.Write([]byte("\x1b[5;1H\x1b[J")) },
 		// More than a screenful of blank lines, and more than two.
 		"blank lines after":      func(m Mirror) { fill(m, 100); m.Write([]byte(strings.Repeat("\r\n", 30))) },
-		"many blank lines after": func(m Mirror) { fill(m, 100); m.Write([]byte(strings.Repeat("\r\n", 200))) },
+		"many blank lines after": func(m Mirror) { fill(m, 100); m.Write([]byte(strings.Repeat("\r\n", 150))) },
 		"only blank lines":       func(m Mirror) { m.Write([]byte(strings.Repeat("\r\n", 200))) },
 		"cleared twice": func(m Mirror) {
 			fill(m, 100)
@@ -71,6 +71,24 @@ func TestTextIsLastScreenful(t *testing.T) {
 			t.Errorf("%s:\n got %q\nwant %q", name, got, want)
 		}
 		m.Close()
+	}
+}
+
+// A screen ending in more blank lines than maxScreens screenfuls shows
+// only what's in them: the text above isn't looked for through all of the
+// scrollback.
+func TestTextLooksBackBounded(t *testing.T) {
+	const cols, rows = 80, 24
+	m := New(cols, rows)
+	defer m.Close()
+	fill(m, 3000)
+	m.Write([]byte(strings.Repeat("\r\n", (maxScreens+1)*rows)))
+	if got := m.Text(false); strings.TrimSpace(got) != "" {
+		t.Fatalf("got %q, want the blank lines it ends in", got)
+	}
+	m.Write([]byte("prompt"))
+	if got := m.Text(false); !strings.HasSuffix(got, "prompt") {
+		t.Fatalf("got %q, want the screen's text", got)
 	}
 }
 
