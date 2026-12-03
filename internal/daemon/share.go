@@ -876,6 +876,23 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 		return false, nil
 	}
 	view := func(_ pb.Role, err error) (bool, error) { return false, err }
+	// A pane a guest opens: its role first, so a viewer is refused before
+	// anything is looked at, then where the pane would look. That may let
+	// go of the daemon's lock (git, for a diff): then the role is asked again.
+	opens := func(spec *pb.PaneSpec, groupID func() string, role func() (pb.Role, error)) (bool, error) {
+		if _, err := drive(role()); err != nil {
+			return false, err
+		}
+		relocked, err := d.guestEditorPath(spec, groupID())
+		if err != nil {
+			return false, err
+		}
+		if relocked {
+			sc = d.scope(c.peer)
+			return drive(role())
+		}
+		return false, nil
+	}
 	switch m := msg.Msg.(type) {
 	case *pb.ClientMessage_Presence:
 		// Only panes it can see count (it showing a pane of yours mutes
@@ -1015,15 +1032,11 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 	case *pb.ClientMessage_ClosePane:
 		return drive(pane(m.ClosePane.PaneId))
 	case *pb.ClientMessage_CreatePane:
-		if err := d.guestEditorPath(m.CreatePane.Spec, d.groupOfPane(m.CreatePane.SplitPaneId)); err != nil {
-			return false, err
-		}
-		return drive(pane(m.CreatePane.SplitPaneId))
+		id := m.CreatePane.SplitPaneId
+		return opens(m.CreatePane.Spec, func() string { return d.groupOfPane(id) }, func() (pb.Role, error) { return pane(id) })
 	case *pb.ClientMessage_CreateTab:
-		if err := d.guestEditorPath(m.CreateTab.Pane, m.CreateTab.GroupId); err != nil {
-			return false, err
-		}
-		return drive(roleOf(m.CreateTab.GroupId))
+		g := m.CreateTab.GroupId
+		return opens(m.CreateTab.Pane, func() string { return g }, func() (pb.Role, error) { return roleOf(g) })
 	case *pb.ClientMessage_CloseTab:
 		return drive(tab(m.CloseTab.TabId))
 	case *pb.ClientMessage_RenameTab:
@@ -1053,10 +1066,8 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 	case *pb.ClientMessage_BreakOutPane:
 		return drive(pane(m.BreakOutPane.PaneId))
 	case *pb.ClientMessage_ReplacePane:
-		if err := d.guestEditorPath(m.ReplacePane.Spec, d.groupOfPane(m.ReplacePane.PaneId)); err != nil {
-			return false, err
-		}
-		return drive(pane(m.ReplacePane.PaneId))
+		id := m.ReplacePane.PaneId
+		return opens(m.ReplacePane.Spec, func() string { return d.groupOfPane(id) }, func() (pb.Role, error) { return pane(id) })
 	case *pb.ClientMessage_ClearAttention:
 		if a := d.attention[m.ClearAttention.Id]; a != nil {
 			return drive(pane(a.PaneId))

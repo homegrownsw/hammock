@@ -901,3 +901,28 @@ func TestPeerPageSizeNeedsDrive(t *testing.T) {
 		})
 	}
 }
+
+// A viewer opening a diff, files or editor pane is refused for its role
+// before the path is looked at: nothing (git included) runs on its behalf,
+// and the answer says nothing of the host's folders.
+func TestViewerRefusedBeforePathChecks(t *testing.T) {
+	_, _, peer, _, gid, _, paneID := sharedSetup(t, pb.Role_ROLE_VIEWER)
+	specs := map[string]*pb.PaneSpec{
+		"diff":   {Diff: &pb.DiffOpen{Repo: "/"}},
+		"files":  {Files: &pb.FilesOpen{Root: "/"}},
+		"editor": {Editor: &pb.EditorOpen{Path: "/etc/hosts"}},
+	}
+	for name, spec := range specs {
+		msgs := []*pb.ClientMessage{
+			{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: gid, Pane: spec}}},
+			{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{SplitPaneId: paneID, Spec: spec}}},
+			{Msg: &pb.ClientMessage_ReplacePane{ReplacePane: &pb.ReplacePane{PaneId: paneID, Spec: spec}}},
+		}
+		for _, m := range msgs {
+			_, err := try(peer, m)
+			if err == nil || !strings.Contains(err.Error(), "not drive it") {
+				t.Errorf("%s, %T: %v, want the viewer's refusal", name, m.Msg, err)
+			}
+		}
+	}
+}

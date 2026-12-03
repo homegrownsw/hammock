@@ -669,7 +669,7 @@ func TestReviewSharedAndHeld(t *testing.T) {
 	// A guest in a Group whose folder is inside the repository can't diff all of it.
 	d.mu.Lock()
 	d.groups[g].Folder = filepath.Join(repo, "docs")
-	err := d.guestEditorPath(&pb.PaneSpec{Diff: &pb.DiffOpen{}}, g)
+	_, err := d.guestEditorPath(&pb.PaneSpec{Diff: &pb.DiffOpen{}}, g)
 	d.mu.Unlock()
 	if err == nil {
 		t.Error("a guest's diff of the repository around the Group's folder")

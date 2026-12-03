@@ -1432,8 +1432,10 @@ func (d *Daemon) folderOf(groupID string) string {
 
 // guestEditorPath refuses a guest an editor pane on a file outside the
 // Group's folder, a diff pane on a repository outside it, or a files pane on
-// a folder outside it. Callers hold d.mu.
-func (d *Daemon) guestEditorPath(spec *pb.PaneSpec, groupID string) error {
+// a folder outside it. Callers hold d.mu; for a diff it's let go while git
+// finds the repository (relocked says so: what was decided under it before
+// may have changed).
+func (d *Daemon) guestEditorPath(spec *pb.PaneSpec, groupID string) (relocked bool, err error) {
 	if fo := spec.GetFiles(); fo != nil {
 		folder := d.folderOf(groupID)
 		root := fo.Root
@@ -1442,7 +1444,7 @@ func (d *Daemon) guestEditorPath(spec *pb.PaneSpec, groupID string) error {
 		}
 		path, err := resolveEditorPath(root, folder)
 		if err != nil || !insideFolder(path, folder) {
-			return errors.New("guests browse only inside the Group's folder")
+			return false, errors.New("guests browse only inside the Group's folder")
 		}
 		if fo.Root != "" {
 			fo.Root, spec.Cwd = path, ""
@@ -1456,31 +1458,35 @@ func (d *Daemon) guestEditorPath(spec *pb.PaneSpec, groupID string) error {
 		}
 		path, err := resolveEditorPath(repo, folder)
 		if err != nil || !insideFolder(path, folder) {
-			return errors.New("guests open diffs only inside the Group's folder")
+			return false, errors.New("guests open diffs only inside the Group's folder")
 		}
 		// The repository as a whole, too: a diff is all of it, and a
-		// folder inside a repository isn't all of it.
+		// folder inside a repository isn't all of it. Asked of git off the
+		// daemon's lock (it can take seconds, and everyone waits on the lock).
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		d.mu.Unlock()
 		top, err := gitdiff.TopLevel(ctx, path)
+		d.mu.Lock()
 		cancel()
+		relocked = true
 		if err != nil {
-			return err
+			return relocked, err
 		}
-		if !insideFolder(top, folder) {
-			return errors.New("guests open diffs only of repositories inside the Group's folder")
+		if !insideFolder(top, d.folderOf(groupID)) { // the folder as it is now
+			return relocked, errors.New("guests open diffs only of repositories inside the Group's folder")
 		}
 		df.Repo, spec.Cwd = top, ""
 	}
 	open := spec.GetEditor()
 	if open == nil || open.Path == "" {
-		return nil
+		return relocked, nil
 	}
 	folder := d.folderOf(groupID)
 	path, err := resolveEditorPath(open.Path, folder)
 	if err != nil || !insideFolder(path, folder) {
-		return errors.New("guests open files only inside the Group's folder")
+		return relocked, errors.New("guests open files only inside the Group's folder")
 	}
 	// Relative to the folder, so the pane opens what was checked.
 	open.Path, open.Cwd = path, ""
-	return nil
+	return relocked, nil
 }
