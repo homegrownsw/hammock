@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Set changes the key's line where it is, removes repeats, appends a new
@@ -236,5 +237,32 @@ func TestValueFollowsChanges(t *testing.T) {
 	os.Remove(path)
 	if _, ok := Value("screen-sharing"); ok {
 		t.Error("still set once the file's gone")
+	}
+}
+
+// Value reads the first value set, as Values does; a caller changing what
+// Values gave it changes nothing else's.
+func TestValuesParsedOnce(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HMK_CONFIG_DIR", dir)
+	path := filepath.Join(dir, "config")
+	if err := os.WriteFile(path, []byte("# a = 0\na = \"1\"\na = 2\n b= 3 \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Minute) // settled: it's kept
+	os.Chtimes(path, old, old)
+	if v, ok := Value("a"); !ok || v != "1" {
+		t.Fatalf("a = %q, %v; want the first, 1", v, ok)
+	}
+	vs := Values()
+	if vs["a"] != "1" || vs["b"] != "3" {
+		t.Fatalf("Values %v", vs)
+	}
+	vs["a"] = "changed"
+	if v, _ := Value("a"); v != "1" {
+		t.Fatalf("a caller's change to Values reached Value: %q", v)
+	}
+	if _, ok := Value("c"); ok {
+		t.Fatal("an unset key is set")
 	}
 }

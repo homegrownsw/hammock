@@ -6,6 +6,7 @@
 package hammockconfig
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -77,33 +78,41 @@ func seed(dir string) {
 // daemon's pollers, every hmk mcp), and a stat is far cheaper than reading
 // and scanning it.
 func read() ([]byte, error) {
+	data, _, err := load()
+	return data, err
+}
+
+// load is read, and the file's keys as parseValues has them, parsed once
+// for each version of the file read. Neither is to be changed.
+func load() ([]byte, map[string]string, error) {
 	path := Path()
 	st, err := os.Stat(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	id := stamp{path, st.Size(), st.ModTime(), changed(st), inode(st)}
 	cached.Lock()
 	if cached.stamp == id {
-		data := cached.data
+		data, values := cached.data, cached.values
 		cached.Unlock()
-		return data, nil
+		return data, values, nil
 	}
 	cached.Unlock()
 	// Stamped as of before reading: a change meanwhile is read again next time.
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	values := parseValues(data)
 	// Changed in the last second, it's read again next time: some
 	// filesystems' clocks tick every few milliseconds, so a change in the
 	// same tick as this one could look like none.
 	if time.Since(id.chg) > time.Second && time.Since(id.mod) > time.Second {
 		cached.Lock()
-		cached.stamp, cached.data = id, data
+		cached.stamp, cached.data, cached.values = id, data, values
 		cached.Unlock()
 	}
-	return data, nil
+	return data, values, nil
 }
 
 // stamp tells one version of the config file from another.
@@ -117,27 +126,19 @@ type stamp struct {
 var cached struct {
 	sync.Mutex
 	stamp
-	data []byte
+	data   []byte
+	values map[string]string // data's keys (parseValues)
 }
 
 // Value is key's value (the first one set, as the Mac app reads it), and
 // whether it's set.
 func Value(key string) (string, bool) {
-	data, err := read()
+	_, values, err := load()
 	if err != nil {
 		return "", false
 	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(line, "=")
-		if ok && strings.TrimSpace(k) == key {
-			return strings.Trim(strings.TrimSpace(v), `"`), true
-		}
-	}
-	return "", false
+	v, ok := values[key]
+	return v, ok
 }
 
 // Bool is a true/false key, def when unset or neither.
@@ -154,10 +155,15 @@ func Bool(key string, def bool) bool {
 // Values is every key's first value, as Value reads them, in one read of
 // the file (nil when there's none).
 func Values() map[string]string {
-	data, err := read()
+	_, values, err := load()
 	if err != nil {
 		return nil
 	}
+	return maps.Clone(values) // (callers may change theirs)
+}
+
+// parseValues is every key's first value in a config file's contents.
+func parseValues(data []byte) map[string]string {
 	out := map[string]string{}
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
