@@ -138,6 +138,8 @@ final class TabPreview {
     /// the pointer stays on another tab before the card goes to it.
     static let sweep: Duration = .milliseconds(100)
     private var overCard = false
+    /// Checks where the pointer is while the card shows (see `watchPointer`).
+    private var watchdog: Task<Void, Never>?
 
     private init() {
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
@@ -299,6 +301,41 @@ final class TabPreview {
             }
         }
         watchEvents()
+        watchPointer()
+    }
+
+    /// The pointer leaving a tab or the card doesn't always say so: an exit
+    /// AppKit or SwiftUI never sends (a fast flick out of the window, the
+    /// card resized or redrawn under the pointer, a row rebuilt) would leave
+    /// the card up until the pointer came back and left again. So while it
+    /// shows, look: the pointer away from its tab, the card and any tab it's
+    /// on for as long as `linger`, and it goes.
+    private func watchPointer() {
+        guard watchdog == nil else { return }
+        watchdog = Task {
+            var awaySince: ContinuousClock.Instant?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, self.anchor != nil, !self.pinned, !self.pointerNearCard else {
+                    awaySince = nil
+                    continue
+                }
+                let now = ContinuousClock.now
+                if let awaySince, now - awaySince >= Self.linger { self.hide(); return }
+                if awaySince == nil { awaySince = now }
+            }
+        }
+    }
+
+    /// The pointer on the card's tab, the card or the gap between them, or
+    /// on a tab it may go to next.
+    private var pointerNearCard: Bool {
+        let p = NSEvent.mouseLocation
+        func near(_ r: CGRect?) -> Bool { r?.insetBy(dx: -12, dy: -12).contains(p) ?? false }
+        if near(anchor?.screenRect) { return true }
+        if let panel, panel.isVisible, near(panel.frame) { return true }
+        if let under, under.window?.isVisible == true, near(under.screenRect) { return true }
+        return false
     }
 
     /// The card grew or shrank (a line of what it's up to came or went).
@@ -334,6 +371,8 @@ final class TabPreview {
         guard !pinned || force else { return }
         waiting?.cancel()
         closing?.cancel()
+        watchdog?.cancel()
+        watchdog = nil
         waiting = nil
         waitingOn = nil
         closing = nil
