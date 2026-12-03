@@ -293,14 +293,7 @@ struct RestingRing: View {
                 .stroke(.secondary, lineWidth: max(1, 1.5 * k))
                 .frame(width: 14.5 * k, height: 14.5 * k)
             if shells {
-                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { context in
-                    let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10) / 10
-                    Circle()
-                        .fill(subagents ? StatusPalette.indigo : StatusPalette.grey)
-                        .frame(width: max(3.5, 5 * k), height: max(3.5, 5 * k))
-                        .offset(y: -7.25 * k)
-                        .rotationEffect(.degrees(t * 360))
-                }
+                Orbit(mark: .dot(diameter: max(3.5, 5 * k), radius: 7.25 * k), color: subagents ? StatusPalette.indigo : StatusPalette.grey, period: 10, still: reduceMotion)
             }
         }
         .frame(width: size, height: size)

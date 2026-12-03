@@ -35,14 +35,8 @@ public struct WorkingDot: View {
                     .rotationEffect(.degrees(-90))
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: progress)
             } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
-                let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
-                Circle()
-                    .trim(from: 0, to: 0.28)
-                    .stroke(StatusPalette.indigo, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                    .rotationEffect(.degrees(t * 360 - 90))
-                    .opacity(starting ? 0.55 : 1)
-            }
+            Orbit(mark: .arc(length: 0.28, width: line, inset: 0), color: StatusPalette.indigo, period: period, still: reduceMotion)
+                .opacity(starting ? 0.55 : 1)
             }
         }
         .frame(width: 14.5 * k, height: 14.5 * k)

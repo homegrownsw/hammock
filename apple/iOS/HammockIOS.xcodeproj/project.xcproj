@@ -104,6 +104,7 @@
       "path": "../Sources/HammockKit",
       "children": [
         { "path": "AgentMark.swift", "target-membership": [ "HammockWidgets/compile-sources", "HammockWatch/compile-sources" ] },
+        { "path": "Orbit.swift", "target-membership": [ "HammockWatch/compile-sources" ] },
         { "path": "StatusIcon.swift", "target-membership": [ "HammockWatch/compile-sources" ] },
         { "path": "WorkingDot.swift", "target-membership": [ "HammockWatch/compile-sources" ] },
         { "path": "WatchWire.swift", "target-membership": [ "HammockWatch/compile-sources", "HammockWatchWidgets/compile-sources" ] },
