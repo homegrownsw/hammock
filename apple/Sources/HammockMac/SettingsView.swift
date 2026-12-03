@@ -34,6 +34,11 @@ struct SettingsView: View {
             pane(selected)
                 .id(selected)
                 .settingsPaneCard()
+                // The detail takes the width it's given: a pane wider than
+                // its column (a control too wide for it) is clipped rather
+                // than pushing the window's layout out and the sidebar over.
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                .clipped()
                 .navigationTitle(selected.title)
                 .toolbar {
                     ToolbarItemGroup(placement: .navigation) {
