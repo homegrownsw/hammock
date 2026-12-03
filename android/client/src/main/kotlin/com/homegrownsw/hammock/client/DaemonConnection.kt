@@ -116,6 +116,9 @@ class DaemonConnection private constructor(
     private val shutDown = AtomicBoolean(false)
     private var nextID = 0L
     private val pending = HashMap<Long, CompletableDeferred<ServerMessage>>()
+
+    /** Calls waiting on their replies (for tests: read it on the connection's thread, through [post]). */
+    internal val waitingCalls: Int get() = pending.size
     private var ws: WebSocket? = null
     private var dial: Dial? = null
     private var standInOpen = false
@@ -354,7 +357,13 @@ class DaemonConnection private constructor(
             }
         }
         try { queue.execute(work) } catch (_: RejectedExecutionException) { d.completeExceptionally(DaemonException("Not connected")) }
-        return d.await()
+        try {
+            return d.await()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Its caller gave up: nothing waits on the reply now.
+            onQueue { pending.entries.removeIf { it.value === d } }
+            throw e
+        }
     }
 
     /** Sends a message without waiting for a reply. */

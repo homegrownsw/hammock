@@ -68,7 +68,13 @@ import com.homegrownsw.hammock.media.ScreenShareBar
 import com.homegrownsw.hammock.media.ScreenViewer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The four tabs, as on the iPhone. */
@@ -166,10 +172,20 @@ private fun UpdatePrompt() {
     )
 }
 
+/** A part of a state, as a state of its own: it changes only when that part does. */
+private fun <T, R> StateFlow<T>.part(scope: CoroutineScope, of: (T) -> R): StateFlow<R> =
+    map(of).distinctUntilChanged().stateIn(scope, SharingStarted.WhileSubscribed(), of(value))
+
 @Composable
 private fun Workspace(session: Session, model: AppModel, opening: OpenRequest?, opened: () -> Unit) {
     val nav = remember(model) { Nav() }
-    val ws by model.workspace.collectAsStateWithLifecycle()
+    // Only what this screen uses of the workspace, each changing on its own:
+    // the whole of it changes with every pane's output and state.
+    val needsYou by remember(model) { model.workspace.part(model.scope) { it.badgeCount } }.collectAsStateWithLifecycle()
+    val paneCount by remember(model) { model.workspace.part(model.scope) { it.panes.size } }.collectAsStateWithLifecycle()
+    val keyState by remember(model) {
+        model.workspace.part(model.scope) { w -> w.hammockKey.approversList.map { it.deviceId } to w.hammockKeyRequests }
+    }.collectAsStateWithLifecycle()
     // Messages as snackbars: TalkBack reads them, and they swipe away. A new
     // one replaces the one showing.
     val snackbars = remember { SnackbarHostState() }
@@ -219,22 +235,23 @@ private fun Workspace(session: Session, model: AppModel, opening: OpenRequest?, 
     }
     var dismissedKeys by remember { mutableStateOf(setOf<String>()) }
     val me = host?.deviceID
-    val keyRequest = if (me != null && ws.hammockKey.approversList.any { it.deviceId == me })
-        ws.hammockKeyRequests.firstOrNull { it.id !in dismissedKeys } else null
+    val keyRequest = if (me != null && me in keyState.first)
+        keyState.second.firstOrNull { it.id !in dismissedKeys } else null
     keyRequest?.let { r ->
+        val ws by model.workspace.collectAsStateWithLifecycle() // (only while it shows)
         HammockKeySheet(model, ws, r, host?.shortName ?: "your computer") { dismissedKeys = dismissedKeys + r.id }
     }
 
     var answer by remember { mutableStateOf<com.homegrownsw.hammock.NotificationAnswer?>(null) }
     // A notification opened: its pane once the computer's state is here; Needs You at the top of Sessions.
-    LaunchedEffect(opening, ws.panes.size) {
+    LaunchedEffect(opening, paneCount) {
         val o = opening ?: return@LaunchedEffect
         if (o.hostID != null && session.host.value?.id != o.hostID) {
             session.hosts.value.firstOrNull { it.id == o.hostID }?.let { session.show(it) }
             return@LaunchedEffect
         }
         if (o.paneID != null) {
-            if (ws.panes[o.paneID] == null) return@LaunchedEffect
+            if (model.workspace.value.panes[o.paneID] == null) return@LaunchedEffect
             nav.dest = Dest.Sessions
             nav.open("pane:${o.paneID}")
         } else {
@@ -257,7 +274,6 @@ private fun Workspace(session: Session, model: AppModel, opening: OpenRequest?, 
         }
     }
 
-    val needsYou = ws.badgeCount
     // A computer's screen: over everything while it's open, a bar on every
     // screen while it's minimised (above the navigation bar, or under a
     // screen's top bar where that's hidden). Another computer shown ends it.
