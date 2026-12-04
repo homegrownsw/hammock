@@ -33,6 +33,7 @@ type browserOpenArgs struct {
 	SplitPane string `json:"split_pane_id,omitempty" jsonschema:"pane to split; defaults to your own pane"`
 	NewTab    string `json:"new_tab_name,omitempty" jsonschema:"if set, open in a new tab with this name instead of splitting"`
 	Name      string `json:"name,omitempty" jsonschema:"what to call the pane, e.g. 'Dev server'; by default the page's title"`
+	Minimised bool   `json:"minimised,omitempty" jsonschema:"open it as a minimised floating pane on split_pane_id's tab's shelf, without taking focus: for a page only you need (rendering a file to check it, a screenshot, running its JS). Close it when you're done"`
 }
 
 type browserPaneArgs struct {
@@ -335,7 +336,8 @@ func (s *mcpServer) registerBrowser(server *mcp.Server) {
 	addTool(s, server, &mcp.Tool{
 		Name: "browser_open",
 		Description: "Open a web page in a new browser pane in the user's workspace (split next to your pane, or in a new tab). " +
-			"It's a real Chromium the user can see and use, sharing their logins. Returns the pane id once the page has loaded.",
+			"It's a real Chromium the user can see and use, sharing their logins; a path opens the file. " +
+			"For a page only you need, open it minimised. Returns the pane id once the page has loaded.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a browserOpenArgs) (*mcp.CallToolResult, any, error) {
 		w, err := s.world(ctx)
 		if err != nil {
@@ -383,7 +385,7 @@ func (s *mcpServer) registerBrowser(server *mcp.Server) {
 			if a.Direction == "down" {
 				dir = pb.Split_DIRECTION_VERTICAL
 			}
-			r, err := s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{SplitPaneId: target, Direction: dir, Spec: spec}}})
+			r, err := s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{SplitPaneId: target, Direction: dir, Floating: a.Minimised, Minimised: a.Minimised, Spec: spec}}})
 			if err != nil {
 				return nil, nil, err
 			}

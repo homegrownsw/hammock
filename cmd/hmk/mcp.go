@@ -115,7 +115,10 @@ func mcpInstructions(values map[string]string) string {
 		"Commands in panes run as the user, outside any sandbox you have: from a sandboxed shell, hmk asks the user first. "}
 	kinds := map[string]string{
 		"browser": "Browser panes are real Chromium pages the user can see: open one with browser_open (e.g. your dev server), read it with browser_snapshot, " +
-			"act with browser_click/browser_type, and check browser_console and browser_network when debugging. ",
+			"act with browser_click/browser_type, and check browser_console and browser_network when debugging. " +
+			"They're also your own browser: for anything you'd use headless Chrome, Playwright or Puppeteer for (rendering an HTML, SVG or diagram file to check it, " +
+			"screenshotting a page with browser_screenshot, running a page's JS with browser_evaluate), use a browser pane rather than looking for a browser on the Mac; a path opens the file. " +
+			"When the user needn't see it, open it with minimised and close it with close_pane when you're done. ",
 		"simulator": "Simulator panes show iOS simulators: open one with sim_open, look with sim_screenshot, act with sim_tap/sim_swipe/sim_type, " +
 			"and install, launch and debug apps with sim_install_app, sim_launch_app and sim_logs; sim_shutdown when you're done. ",
 		"log": "Log panes follow a file, the Mac's or a simulator's log, logcat or a command, parsed into entries: open one with log_open and read it filtered with log_read. ",
