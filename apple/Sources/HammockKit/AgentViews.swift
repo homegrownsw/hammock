@@ -1003,7 +1003,7 @@ struct PromptCard: View {
         typing = false
         otherText = ""
         notes = ""
-        chosen = p.selected > 0 ? Int(p.selected) : 1
+        chosen = p.selected > 0 && isPreviewed(Int(p.selected)) ? Int(p.selected) : 1
         focus = nil
         if let initialOther {
             typing = true
@@ -1190,7 +1190,7 @@ struct PromptCard: View {
             focus = .other
         } else if isCheckbox(n) {
             if ticked.contains(n) { ticked.remove(n) } else { ticked.insert(n) }
-        } else if p.notes {
+        } else if p.notes && isPreviewed(n) {
             chosen = n // answered with Answer, under its preview
         } else {
             tapped = n
@@ -1388,6 +1388,13 @@ struct PromptCard: View {
     /// doesn't say: all of them.)
     private func isCheckbox(_ n: Int) -> Bool {
         p.multiSelect && (p.checkboxes == 0 || n <= Int(p.checkboxes))
+    }
+
+    /// In a question with previews, whether option n is picked and then
+    /// answered with Answer: the options after them ("Chat about this")
+    /// answer at once. (A daemon that doesn't say: all of them.)
+    private func isPreviewed(_ n: Int) -> Bool {
+        p.previewed == 0 || n <= Int(p.previewed)
     }
 }
 

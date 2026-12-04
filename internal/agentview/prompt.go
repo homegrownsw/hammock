@@ -60,6 +60,9 @@ type Screen struct {
 	// and Enter, and notes can go with it ("n", the text, Enter).
 	Previews     bool
 	NotesEditing bool // its notes field is open (typing goes there, Esc closes it)
+	// Previews: options 1 to this are the numbered ones; those after are
+	// under the list's rule ("Chat about this"), reached with ↓.
+	Numbered int
 	// Body is the prompt's whole text above its options, as shown (the
 	// command a permission prompt asks about, every line of it), and Key
 	// which prompt it is: a digest of that text and the options, the same
@@ -164,7 +167,9 @@ func promptKey(body string, options []string) string {
 //	Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel
 //
 // A number only moves the selection there; labels wrap onto the lines under
-// them (no descriptions are shown), and the answered option says ✔.
+// them (no descriptions are shown), and the answered option says ✔. The
+// options under the rule aren't numbered: ↓ past the last reaches them
+// ("❯ Chat about this", while the list's ❯ stays on the last option).
 var (
 	previewBeside = regexp.MustCompile(`\s{2,}[┌│└├╭╰].*$`)
 	notesLine     = regexp.MustCompile(`^\s*Notes:\s*(.*?)\s*$`)
@@ -247,6 +252,34 @@ func ReadScreen(text string) Screen {
 			lines[i] = l
 		}
 	}
+	// A question with previews puts its own options ("Chat about this")
+	// under a rule below the list, unnumbered.
+	var extra []string
+	extraSel := 0 // 1-based among them
+	if sc.Previews {
+		var found []string
+		sel := 0
+		for i := footer - 1; i >= 0 && i >= footer-8; i-- {
+			t := strings.TrimSpace(lines[i])
+			if t == "" {
+				continue
+			}
+			if utf8.RuneCountInString(t) >= 10 && strings.Trim(t, "─━") == "" {
+				extra = found
+				if sel > 0 {
+					extraSel = len(found) - sel + 1
+				}
+				break
+			}
+			if optionLine.MatchString(lines[i]) {
+				break
+			}
+			found = append([]string{strings.TrimSpace(strings.TrimPrefix(t, "❯"))}, found...)
+			if strings.HasPrefix(t, "❯") {
+				sel = len(found) // counted from the bottom
+			}
+		}
+	}
 	// Options are the numbered lines above the footer, read upward; the lines
 	// between them are their descriptions.
 	type opt struct {
@@ -317,6 +350,17 @@ func ReadScreen(text string) Screen {
 		}
 	}
 	sc.Selected = sel
+	if len(sc.Options) > 0 && len(extra) > 0 {
+		sc.Numbered = len(sc.Options)
+		for k, o := range extra {
+			sc.Options = append(sc.Options, o)
+			sc.Descriptions = append(sc.Descriptions, "")
+			sc.Checked = append(sc.Checked, false)
+			if k+1 == extraSel {
+				sc.Selected = sc.Numbered + k + 1 // (the list's ❯ stays on its last)
+			}
+		}
+	}
 	if len(sc.Options) == 0 {
 		readArrowMenu(&sc, lines, footer)
 		return sc
@@ -528,7 +572,7 @@ func Prompt(sc Screen, pending *pb.AgentBlock) *pb.AgentPrompt {
 	}
 	p := &pb.AgentPrompt{Kind: pb.AgentPrompt_KIND_QUESTION, Title: sc.Title, Options: sc.Options, Selected: int32(sc.Selected),
 		Descriptions: sc.Descriptions, MultiSelect: sc.Multi, Tabs: sc.Tabs, Other: int32(otherOption(sc.Options)), Notes: sc.Previews,
-		PromptId: sc.Key, Body: sc.Body, Review: sc.Review}
+		PromptId: sc.Key, Body: sc.Body, Review: sc.Review, Previewed: int32(sc.Numbered)}
 	if sc.Multi {
 		p.Checked, p.Checkboxes = sc.Checked, int32(sc.Checkboxes)
 	}

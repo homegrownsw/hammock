@@ -114,9 +114,36 @@ func AnswerSteps(cur *pb.AgentPrompt, a *pb.AgentAnswer, arrows, kitty bool) ([]
 		// and Esc closes them, keeping what was typed. Not Enter: from the
 		// notes, it picks only an option a number just moved to (the one
 		// already selected is left unpicked, "notes only").
+		// The options under the list ("Chat about this") have no number: ↓
+		// past the last numbered one reaches them, and a number does
+		// nothing while one of them is selected.
 		o := int(a.Option)
-		selected := func(sc Screen) bool { return sameOptions(sc.Options, a.OptionsSeen) && sc.Selected == o }
-		steps := []Step{{Ready: showing, Keys: digit(o), What: cur.Options[o-1]}}
+		numbered := int(cur.Previewed)
+		if numbered == 0 {
+			numbered = n
+		}
+		at := func(k int) func(Screen) bool {
+			return func(sc Screen) bool { return showing(sc) && sc.Selected == k }
+		}
+		selected := at(o)
+		var steps []Step
+		for k := int(cur.Selected); k > numbered; k-- {
+			steps = append(steps, Step{Ready: at(k), Keys: keyUp, What: "up"})
+		}
+		if o > numbered {
+			if a.Notes != "" {
+				return nil, errors.New("notes only go with the numbered options")
+			}
+			if int(cur.Selected) == o {
+				return []Step{{Ready: selected, Keys: Enter(kitty), What: "enter"}}, nil
+			}
+			steps = append(steps, Step{Ready: showing, Keys: digit(numbered), What: cur.Options[numbered-1]})
+			for k := numbered; k < o; k++ {
+				steps = append(steps, Step{Ready: at(k), Keys: keyDown, What: "down to " + cur.Options[k]})
+			}
+			return append(steps, Step{Ready: selected, Keys: Enter(kitty), What: "enter"}), nil
+		}
+		steps = append(steps, Step{Ready: func(sc Screen) bool { return showing(sc) && sc.Selected <= numbered }, Keys: digit(o), What: cur.Options[o-1]})
 		if note := oneLine(a.Notes); note != "" {
 			editing := func(sc Screen) bool { return selected(sc) && sc.NotesEditing }
 			steps = append(steps,

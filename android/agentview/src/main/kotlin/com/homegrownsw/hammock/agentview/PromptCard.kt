@@ -112,7 +112,11 @@ internal fun PromptCard(session: AgentSession, state: AgentViewState, maxHeight:
     var typing by remember(key) { mutableStateOf(false) }
     var otherText by remember(key) { mutableStateOf("") }
     var notes by remember(key) { mutableStateOf("") }
-    var chosen by remember(key) { mutableIntStateOf(if (p.selected > 0) p.selected else 1) }
+    // In a question with previews, whether option n is picked and then
+    // answered with Answer: the options after them ("Chat about this")
+    // answer at once. (A daemon that doesn't say: all of them.)
+    fun isPreviewed(n: Int) = p.previewed == 0 || n <= p.previewed
+    var chosen by remember(key) { mutableIntStateOf(if (p.selected > 0 && isPreviewed(p.selected)) p.selected else 1) }
     var tapped by remember(key) { mutableIntStateOf(0) }
     LaunchedEffect(state.answering) { if (!state.answering) tapped = 0 }
 
@@ -190,7 +194,7 @@ internal fun PromptCard(session: AgentSession, state: AgentViewState, maxHeight:
         when {
             n == p.other -> typing = true
             isCheckbox(n) -> ticked = if (n in ticked) ticked - n else ticked + n
-            p.notes -> { chosen = n; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+            p.notes && isPreviewed(n) -> { chosen = n; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
             else -> answer(n)
         }
     }

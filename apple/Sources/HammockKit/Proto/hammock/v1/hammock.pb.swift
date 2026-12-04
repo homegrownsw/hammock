@@ -5973,64 +5973,120 @@ public nonisolated struct Hammock_V1_AgentImage: Sendable {
 /// a time (the question tool shows one question per tab; answer it and the
 /// next appears). The transcript adds context when it has it (the command a
 /// permission is for, a plan's text).
-public nonisolated struct Hammock_V1_AgentPrompt: Sendable {
+public nonisolated struct Hammock_V1_AgentPrompt: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var kind: Hammock_V1_AgentPrompt.Kind = .none
+  public var kind: Hammock_V1_AgentPrompt.Kind {
+    get {_storage._kind}
+    set {_uniqueStorage()._kind = newValue}
+  }
 
   /// the pending call it's for, when the transcript has it
-  public var blockID: String = String()
+  public var blockID: String {
+    get {_storage._blockID}
+    set {_uniqueStorage()._blockID = newValue}
+  }
 
   /// the question, or e.g. "Do you want to proceed?"
-  public var title: String = String()
+  public var title: String {
+    get {_storage._title}
+    set {_uniqueStorage()._title = newValue}
+  }
 
   /// as shown, numbered from 1
-  public var options: [String] = []
+  public var options: [String] {
+    get {_storage._options}
+    set {_uniqueStorage()._options = newValue}
+  }
 
   /// 1-based; 0 unknown
-  public var selected: Int32 = 0
+  public var selected: Int32 {
+    get {_storage._selected}
+    set {_uniqueStorage()._selected = newValue}
+  }
 
   /// per option ("" when none)
-  public var descriptions: [String] = []
+  public var descriptions: [String] {
+    get {_storage._descriptions}
+    set {_uniqueStorage()._descriptions = newValue}
+  }
 
   /// options are checkboxes
-  public var multiSelect: Bool = false
+  public var multiSelect: Bool {
+    get {_storage._multiSelect}
+    set {_uniqueStorage()._multiSelect = newValue}
+  }
 
   /// per option, for multi-select
-  public var checked: [Bool] = []
+  public var checked: [Bool] {
+    get {_storage._checked}
+    set {_uniqueStorage()._checked = newValue}
+  }
 
   /// the question tool's tab bar, when several questions
-  public var tabs: String = String()
+  public var tabs: String {
+    get {_storage._tabs}
+    set {_uniqueStorage()._tabs = newValue}
+  }
 
   /// the option that takes typed text ("Type something", "Tell Claude what to change"); 0 none
-  public var other: Int32 = 0
+  public var other: Int32 {
+    get {_storage._other}
+    set {_uniqueStorage()._other = newValue}
+  }
 
   /// A question with previews (Claude Code shows each option's beside the
   /// list, and takes notes with the pick instead of typed text): per option
   /// ("" when none), from the question call.
-  public var previews: [String] = []
+  public var previews: [String] {
+    get {_storage._previews}
+    set {_uniqueStorage()._previews = newValue}
+  }
 
   /// notes can go with the pick (AgentAnswer.notes)
-  public var notes: Bool = false
+  public var notes: Bool {
+    get {_storage._notes}
+    set {_uniqueStorage()._notes = newValue}
+  }
 
   /// Multi-select: options 1 to this are checkboxes (ticked with toggles);
   /// those after them ("Chat about this") are picked at once, with option.
-  public var checkboxes: Int32 = 0
+  public var checkboxes: Int32 {
+    get {_storage._checkboxes}
+    set {_uniqueStorage()._checkboxes = newValue}
+  }
 
   /// Which prompt this is: a digest of its text and options as the screen
   /// shows them (not the selection or ticks). Sent back with an answer.
-  public var promptID: String = String()
+  public var promptID: String {
+    get {_storage._promptID}
+    set {_uniqueStorage()._promptID = newValue}
+  }
 
   /// The prompt's whole text above its options, as shown (a permission
   /// prompt's tool and command, and what it warns), for when the transcript
   /// doesn't have its call yet to show instead.
-  public var body: String = String()
+  public var body: String {
+    get {_storage._body}
+    set {_uniqueStorage()._body = newValue}
+  }
 
   /// The question tool's Submit step: each question and the answer given,
   /// as its review lists them (title is then the line asking to submit).
-  public var review: [Hammock_V1_AgentReviewItem] = []
+  public var review: [Hammock_V1_AgentReviewItem] {
+    get {_storage._review}
+    set {_uniqueStorage()._review = newValue}
+  }
+
+  /// A question with previews: options 1 to this are picked, then answered
+  /// with Answer (and notes); those after them ("Chat about this") are
+  /// answered at once. 0: all of them.
+  public var previewed: Int32 {
+    get {_storage._previewed}
+    set {_uniqueStorage()._previewed = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -6077,6 +6133,8 @@ public nonisolated struct Hammock_V1_AgentPrompt: Sendable {
   }
 
   public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Hammock_V1_AgentReviewItem: Sendable {
@@ -23743,104 +23801,177 @@ nonisolated extension Hammock_V1_AgentImage: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Hammock_V1_AgentPrompt: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentPrompt"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{3}block_id\0\u{1}title\0\u{1}options\0\u{1}selected\0\u{1}descriptions\0\u{3}multi_select\0\u{1}checked\0\u{1}tabs\0\u{1}other\0\u{1}previews\0\u{1}notes\0\u{1}checkboxes\0\u{3}prompt_id\0\u{1}body\0\u{1}review\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{3}block_id\0\u{1}title\0\u{1}options\0\u{1}selected\0\u{1}descriptions\0\u{3}multi_select\0\u{1}checked\0\u{1}tabs\0\u{1}other\0\u{1}previews\0\u{1}notes\0\u{1}checkboxes\0\u{3}prompt_id\0\u{1}body\0\u{1}review\0\u{1}previewed\0")
+
+  fileprivate class _StorageClass {
+    var _kind: Hammock_V1_AgentPrompt.Kind = .none
+    var _blockID: String = String()
+    var _title: String = String()
+    var _options: [String] = []
+    var _selected: Int32 = 0
+    var _descriptions: [String] = []
+    var _multiSelect: Bool = false
+    var _checked: [Bool] = []
+    var _tabs: String = String()
+    var _other: Int32 = 0
+    var _previews: [String] = []
+    var _notes: Bool = false
+    var _checkboxes: Int32 = 0
+    var _promptID: String = String()
+    var _body: String = String()
+    var _review: [Hammock_V1_AgentReviewItem] = []
+    var _previewed: Int32 = 0
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _kind = source._kind
+      _blockID = source._blockID
+      _title = source._title
+      _options = source._options
+      _selected = source._selected
+      _descriptions = source._descriptions
+      _multiSelect = source._multiSelect
+      _checked = source._checked
+      _tabs = source._tabs
+      _other = source._other
+      _previews = source._previews
+      _notes = source._notes
+      _checkboxes = source._checkboxes
+      _promptID = source._promptID
+      _body = source._body
+      _review = source._review
+      _previewed = source._previewed
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.blockID) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.title) }()
-      case 4: try { try decoder.decodeRepeatedStringField(value: &self.options) }()
-      case 5: try { try decoder.decodeSingularInt32Field(value: &self.selected) }()
-      case 6: try { try decoder.decodeRepeatedStringField(value: &self.descriptions) }()
-      case 7: try { try decoder.decodeSingularBoolField(value: &self.multiSelect) }()
-      case 8: try { try decoder.decodeRepeatedBoolField(value: &self.checked) }()
-      case 9: try { try decoder.decodeSingularStringField(value: &self.tabs) }()
-      case 10: try { try decoder.decodeSingularInt32Field(value: &self.other) }()
-      case 11: try { try decoder.decodeRepeatedStringField(value: &self.previews) }()
-      case 12: try { try decoder.decodeSingularBoolField(value: &self.notes) }()
-      case 13: try { try decoder.decodeSingularInt32Field(value: &self.checkboxes) }()
-      case 14: try { try decoder.decodeSingularStringField(value: &self.promptID) }()
-      case 15: try { try decoder.decodeSingularStringField(value: &self.body) }()
-      case 16: try { try decoder.decodeRepeatedMessageField(value: &self.review) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularEnumField(value: &_storage._kind) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._blockID) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._title) }()
+        case 4: try { try decoder.decodeRepeatedStringField(value: &_storage._options) }()
+        case 5: try { try decoder.decodeSingularInt32Field(value: &_storage._selected) }()
+        case 6: try { try decoder.decodeRepeatedStringField(value: &_storage._descriptions) }()
+        case 7: try { try decoder.decodeSingularBoolField(value: &_storage._multiSelect) }()
+        case 8: try { try decoder.decodeRepeatedBoolField(value: &_storage._checked) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._tabs) }()
+        case 10: try { try decoder.decodeSingularInt32Field(value: &_storage._other) }()
+        case 11: try { try decoder.decodeRepeatedStringField(value: &_storage._previews) }()
+        case 12: try { try decoder.decodeSingularBoolField(value: &_storage._notes) }()
+        case 13: try { try decoder.decodeSingularInt32Field(value: &_storage._checkboxes) }()
+        case 14: try { try decoder.decodeSingularStringField(value: &_storage._promptID) }()
+        case 15: try { try decoder.decodeSingularStringField(value: &_storage._body) }()
+        case 16: try { try decoder.decodeRepeatedMessageField(value: &_storage._review) }()
+        case 17: try { try decoder.decodeSingularInt32Field(value: &_storage._previewed) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    if self.kind != .none {
-      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
-    }
-    if !self.blockID.isEmpty {
-      try visitor.visitSingularStringField(value: self.blockID, fieldNumber: 2)
-    }
-    if !self.title.isEmpty {
-      try visitor.visitSingularStringField(value: self.title, fieldNumber: 3)
-    }
-    if !self.options.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.options, fieldNumber: 4)
-    }
-    if self.selected != 0 {
-      try visitor.visitSingularInt32Field(value: self.selected, fieldNumber: 5)
-    }
-    if !self.descriptions.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.descriptions, fieldNumber: 6)
-    }
-    if self.multiSelect != false {
-      try visitor.visitSingularBoolField(value: self.multiSelect, fieldNumber: 7)
-    }
-    if !self.checked.isEmpty {
-      try visitor.visitPackedBoolField(value: self.checked, fieldNumber: 8)
-    }
-    if !self.tabs.isEmpty {
-      try visitor.visitSingularStringField(value: self.tabs, fieldNumber: 9)
-    }
-    if self.other != 0 {
-      try visitor.visitSingularInt32Field(value: self.other, fieldNumber: 10)
-    }
-    if !self.previews.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.previews, fieldNumber: 11)
-    }
-    if self.notes != false {
-      try visitor.visitSingularBoolField(value: self.notes, fieldNumber: 12)
-    }
-    if self.checkboxes != 0 {
-      try visitor.visitSingularInt32Field(value: self.checkboxes, fieldNumber: 13)
-    }
-    if !self.promptID.isEmpty {
-      try visitor.visitSingularStringField(value: self.promptID, fieldNumber: 14)
-    }
-    if !self.body.isEmpty {
-      try visitor.visitSingularStringField(value: self.body, fieldNumber: 15)
-    }
-    if !self.review.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.review, fieldNumber: 16)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      if _storage._kind != .none {
+        try visitor.visitSingularEnumField(value: _storage._kind, fieldNumber: 1)
+      }
+      if !_storage._blockID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._blockID, fieldNumber: 2)
+      }
+      if !_storage._title.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._title, fieldNumber: 3)
+      }
+      if !_storage._options.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._options, fieldNumber: 4)
+      }
+      if _storage._selected != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._selected, fieldNumber: 5)
+      }
+      if !_storage._descriptions.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._descriptions, fieldNumber: 6)
+      }
+      if _storage._multiSelect != false {
+        try visitor.visitSingularBoolField(value: _storage._multiSelect, fieldNumber: 7)
+      }
+      if !_storage._checked.isEmpty {
+        try visitor.visitPackedBoolField(value: _storage._checked, fieldNumber: 8)
+      }
+      if !_storage._tabs.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._tabs, fieldNumber: 9)
+      }
+      if _storage._other != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._other, fieldNumber: 10)
+      }
+      if !_storage._previews.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._previews, fieldNumber: 11)
+      }
+      if _storage._notes != false {
+        try visitor.visitSingularBoolField(value: _storage._notes, fieldNumber: 12)
+      }
+      if _storage._checkboxes != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._checkboxes, fieldNumber: 13)
+      }
+      if !_storage._promptID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._promptID, fieldNumber: 14)
+      }
+      if !_storage._body.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._body, fieldNumber: 15)
+      }
+      if !_storage._review.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._review, fieldNumber: 16)
+      }
+      if _storage._previewed != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._previewed, fieldNumber: 17)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hammock_V1_AgentPrompt, rhs: Hammock_V1_AgentPrompt) -> Bool {
-    if lhs.kind != rhs.kind {return false}
-    if lhs.blockID != rhs.blockID {return false}
-    if lhs.title != rhs.title {return false}
-    if lhs.options != rhs.options {return false}
-    if lhs.selected != rhs.selected {return false}
-    if lhs.descriptions != rhs.descriptions {return false}
-    if lhs.multiSelect != rhs.multiSelect {return false}
-    if lhs.checked != rhs.checked {return false}
-    if lhs.tabs != rhs.tabs {return false}
-    if lhs.other != rhs.other {return false}
-    if lhs.previews != rhs.previews {return false}
-    if lhs.notes != rhs.notes {return false}
-    if lhs.checkboxes != rhs.checkboxes {return false}
-    if lhs.promptID != rhs.promptID {return false}
-    if lhs.body != rhs.body {return false}
-    if lhs.review != rhs.review {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._kind != rhs_storage._kind {return false}
+        if _storage._blockID != rhs_storage._blockID {return false}
+        if _storage._title != rhs_storage._title {return false}
+        if _storage._options != rhs_storage._options {return false}
+        if _storage._selected != rhs_storage._selected {return false}
+        if _storage._descriptions != rhs_storage._descriptions {return false}
+        if _storage._multiSelect != rhs_storage._multiSelect {return false}
+        if _storage._checked != rhs_storage._checked {return false}
+        if _storage._tabs != rhs_storage._tabs {return false}
+        if _storage._other != rhs_storage._other {return false}
+        if _storage._previews != rhs_storage._previews {return false}
+        if _storage._notes != rhs_storage._notes {return false}
+        if _storage._checkboxes != rhs_storage._checkboxes {return false}
+        if _storage._promptID != rhs_storage._promptID {return false}
+        if _storage._body != rhs_storage._body {return false}
+        if _storage._review != rhs_storage._review {return false}
+        if _storage._previewed != rhs_storage._previewed {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -14103,7 +14103,11 @@ type AgentPrompt struct {
 	Body string `protobuf:"bytes,15,opt,name=body,proto3" json:"body,omitempty"`
 	// The question tool's Submit step: each question and the answer given,
 	// as its review lists them (title is then the line asking to submit).
-	Review        []*AgentReviewItem `protobuf:"bytes,16,rep,name=review,proto3" json:"review,omitempty"`
+	Review []*AgentReviewItem `protobuf:"bytes,16,rep,name=review,proto3" json:"review,omitempty"`
+	// A question with previews: options 1 to this are picked, then answered
+	// with Answer (and notes); those after them ("Chat about this") are
+	// answered at once. 0: all of them.
+	Previewed     int32 `protobuf:"varint,17,opt,name=previewed,proto3" json:"previewed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -14248,6 +14252,13 @@ func (x *AgentPrompt) GetReview() []*AgentReviewItem {
 		return x.Review
 	}
 	return nil
+}
+
+func (x *AgentPrompt) GetPreviewed() int32 {
+	if x != nil {
+		return x.Previewed
+	}
+	return 0
 }
 
 type AgentReviewItem struct {
@@ -33123,7 +33134,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"AgentImage\x12\x10\n" +
 	"\x03ref\x18\x01 \x01(\tR\x03ref\x12\x1d\n" +
 	"\n" +
-	"media_type\x18\x02 \x01(\tR\tmediaType\"\xb7\x04\n" +
+	"media_type\x18\x02 \x01(\tR\tmediaType\"\xd5\x04\n" +
 	"\vAgentPrompt\x120\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1c.hammock.v1.AgentPrompt.KindR\x04kind\x12\x19\n" +
 	"\bblock_id\x18\x02 \x01(\tR\ablockId\x12\x14\n" +
@@ -33143,7 +33154,8 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"checkboxes\x12\x1b\n" +
 	"\tprompt_id\x18\x0e \x01(\tR\bpromptId\x12\x12\n" +
 	"\x04body\x18\x0f \x01(\tR\x04body\x123\n" +
-	"\x06review\x18\x10 \x03(\v2\x1b.hammock.v1.AgentReviewItemR\x06review\"L\n" +
+	"\x06review\x18\x10 \x03(\v2\x1b.hammock.v1.AgentReviewItemR\x06review\x12\x1c\n" +
+	"\tpreviewed\x18\x11 \x01(\x05R\tpreviewed\"L\n" +
 	"\x04Kind\x12\r\n" +
 	"\tKIND_NONE\x10\x00\x12\x11\n" +
 	"\rKIND_QUESTION\x10\x01\x12\x13\n" +

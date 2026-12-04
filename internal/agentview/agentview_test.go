@@ -713,7 +713,7 @@ func TestPreviewQuestion(t *testing.T) {
 			t.Fatal(err)
 		}
 		sc := ReadScreen(string(b))
-		if !sc.Previews || sc.NotesEditing || !slices.Equal(sc.Options, []string{"Cmd-P quick open (Recommended)", "Cmd-O quick open"}) ||
+		if !sc.Previews || sc.NotesEditing || !slices.Equal(sc.Options, []string{"Cmd-P quick open (Recommended)", "Cmd-O quick open", "Chat about this"}) ||
 			sc.Selected != 1 || sc.Title != "Which shortcut set?" || sc.Descriptions[0] != "" || sc.Descriptions[1] != "" {
 			t.Errorf("%s: %+v", f, sc)
 		}
@@ -730,7 +730,7 @@ func TestPreviewQuestion(t *testing.T) {
 		}
 		sc := ReadScreen(string(b))
 		if !sc.Previews || sc.NotesEditing || sc.Selected != 1 || !slices.Equal(sc.Options, []string{"Real geography, board styling (Recommended)",
-			"Schematic, like a control board", "Both: geographic, with a schematic toggle"}) || sc.Tabs == "" {
+			"Schematic, like a control board", "Both: geographic, with a schematic toggle", "Chat about this"}) || sc.Tabs == "" {
 			t.Errorf("%s: %q %+v", f, sc.Options, sc)
 		}
 	}
@@ -744,7 +744,7 @@ func TestPreviewQuestion(t *testing.T) {
 		},
 	}}}
 	cur := Prompt(sc, pending)
-	if !cur.Notes || len(cur.Previews) != 2 || cur.Previews[1] != "⌘O" || cur.Descriptions[0] != "Cmd-P opens files" || cur.Other != 0 {
+	if !cur.Notes || len(cur.Previews) != 3 || cur.Previews[2] != "" || cur.Previews[1] != "⌘O" || cur.Descriptions[0] != "Cmd-P opens files" || cur.Other != 0 {
 		t.Fatalf("prompt %+v", cur)
 	}
 	// A number only selects here: then Enter, once it shows selected.
@@ -782,6 +782,50 @@ func TestPreviewQuestion(t *testing.T) {
 	plain := Prompt(ReadScreen(string(q)), nil)
 	if _, err := AnswerSteps(plain, &pb.AgentAnswer{OptionsSeen: plain.Options, Option: 1, Notes: "x"}, false, true); err == nil {
 		t.Error("notes typed into a prompt without them")
+	}
+}
+
+// A question with previews puts "Chat about this" under its list, without
+// a number: it's an option, answered at once, reached with ↓ from the last
+// numbered one (and ↑ back from it, as a number does nothing there).
+func TestPreviewChatAboutThis(t *testing.T) {
+	b, _ := os.ReadFile("testdata/preview.txt")
+	sc := ReadScreen(string(b))
+	if !slices.Equal(sc.Options, []string{"Cmd-P quick open (Recommended)", "Cmd-O quick open", "Chat about this"}) || sc.Numbered != 2 || sc.Selected != 1 {
+		t.Fatalf("options %q, numbered %d, selected %d", sc.Options, sc.Numbered, sc.Selected)
+	}
+	cur := Prompt(sc, nil)
+	if cur.Previewed != 2 || !cur.Notes {
+		t.Fatalf("prompt %+v", cur)
+	}
+	steps, err := AnswerSteps(cur, &pb.AgentAnswer{OptionsSeen: cur.Options, Option: 3}, false, true)
+	if err != nil || len(steps) != 3 || string(steps[0].Keys) != "2" || string(steps[1].Keys) != "\x1b[B" || string(steps[2].Keys) != "\x1b[13u" {
+		t.Fatalf("steps %v, %v", steps, err)
+	}
+	if _, err := AnswerSteps(cur, &pb.AgentAnswer{OptionsSeen: cur.Options, Option: 3, Notes: "x"}, false, true); err == nil {
+		t.Error("notes typed with Chat about this")
+	}
+
+	// Selected (the list's ❯ stays on its last option).
+	b, _ = os.ReadFile("testdata/preview-chat-selected.txt")
+	on := ReadScreen(string(b))
+	if !slices.Equal(on.Options, []string{"Cmd-P quick open", "Cmd-O quick open", "Chat about this"}) || on.Selected != 3 {
+		t.Fatalf("selected: options %q, selected %d", on.Options, on.Selected)
+	}
+	cur = Prompt(on, nil)
+	steps, err = AnswerSteps(cur, &pb.AgentAnswer{OptionsSeen: cur.Options, Option: 3}, false, true)
+	if err != nil || len(steps) != 1 || string(steps[0].Keys) != "\x1b[13u" || !steps[0].Ready(on) {
+		t.Fatalf("already selected: %v, %v", steps, err)
+	}
+	steps, err = AnswerSteps(cur, &pb.AgentAnswer{OptionsSeen: cur.Options, Option: 1}, false, true)
+	if err != nil || len(steps) != 3 || string(steps[0].Keys) != "\x1b[A" || !steps[0].Ready(on) || string(steps[1].Keys) != "1" || steps[1].Ready(on) {
+		t.Fatalf("back up: %v, %v", steps, err)
+	}
+
+	// The narrow screen's footer wraps under it.
+	b, _ = os.ReadFile("testdata/preview-narrow60.txt")
+	if n := ReadScreen(string(b)); n.Numbered != 3 || n.Options[3] != "Chat about this" {
+		t.Errorf("narrow: %q", n.Options)
 	}
 }
 

@@ -1474,6 +1474,10 @@ message AgentPrompt {
   // The question tool's Submit step: each question and the answer given,
   // as its review lists them (title is then the line asking to submit).
   repeated AgentReviewItem review = 16;
+  // A question with previews: options 1 to this are picked, then answered
+  // with Answer (and notes); those after them ("Chat about this") are
+  // answered at once. 0: all of them.
+  int32 previewed = 17;
 }
 
 message AgentReviewItem {
