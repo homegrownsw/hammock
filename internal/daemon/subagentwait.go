@@ -21,8 +21,10 @@ import (
 // … is waiting on its own background work". The same task id notifies again
 // when it resumes or is done.
 //
-// One stopped (TaskStop, or Esc on it) is never recorded as finished at
-// all: its parent's notice says it was killed, and nothing else does.
+// One stopped (TaskStop, or Esc on it) was, in older Claude Codes, never
+// recorded as finished at all: its parent's notice says it was killed, and
+// nothing else does. Newer ones record it as finished and stoppedByUser,
+// with no notice, so a parent's last word may still be that it's waiting.
 //
 // Nor does anything say when a waiting one's work ends without resuming it
 // (its shells killed, its Monitors expired): Claude Code just stops listing
@@ -308,6 +310,9 @@ func subRunning(waits *subagentWaits, session, id string, m subagentMeta, alive 
 		}
 		parent = filepath.Join(subs, "agent-"+m.ParentAgentID+".jsonl")
 	}
+	if m.StoppedByUser {
+		return resumedSinceStop(subs, id)
+	}
 	if !m.Finished {
 		if waits == nil {
 			return true
@@ -333,6 +338,18 @@ func subRunning(waits *subagentWaits, session, id string, m subagentMeta, alive 
 	}
 	pm, ok := readSubagentMeta(waits, subs, m.ParentAgentID)
 	return ok && depth < 8 && subRunning(waits, session, m.ParentAgentID, pm, alive, depth+1)
+}
+
+// resumedSinceStop: a subagent recorded as stopped by the person has
+// written to its transcript since that record (it was resumed, and the
+// record not yet rewritten).
+func resumedSinceStop(subs, id string) bool {
+	meta, err := os.Stat(filepath.Join(subs, "agent-"+id+".meta.json"))
+	if err != nil {
+		return false
+	}
+	st, err := os.Stat(filepath.Join(subs, "agent-"+id+".jsonl"))
+	return err == nil && st.ModTime().After(meta.ModTime().Add(subNoticeSlack))
 }
 
 // readSubagentMeta reads a subagent's record (agent-<id>.meta.json).

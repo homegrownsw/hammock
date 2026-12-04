@@ -186,6 +186,54 @@ func TestStoppedSubagent(t *testing.T) {
 	}
 }
 
+// TestStoppedWhileWaiting: newer Claude Codes record a stopped subagent as
+// finished and stoppedByUser, with no notice. One stopped while waiting on
+// its own background work (its parent's last word) isn't running, though
+// that work never said it ended, unless it wrote after the record (resumed).
+func TestStoppedWhileWaiting(t *testing.T) {
+	session := filepath.Join(t.TempDir(), "s.jsonl")
+	subs := filepath.Join(strings.TrimSuffix(session, ".jsonl"), "subagents")
+	if err := os.MkdirAll(subs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, s string, mod time.Time) {
+		t.Helper()
+		p := filepath.Join(subs, name)
+		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mod, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := time.Now().Add(-time.Hour)
+	waited := start.Add(time.Minute)
+	waits := &subagentWaits{}
+
+	// It handed back with a shell still running, which never reported.
+	write("agent-w1.jsonl", `{"type":"user","toolUseResult":{"stdout":"","backgroundTaskId":"bsh1"}}`+"\n", waited)
+	appendTo(t, session, notice(t, "queue-operation", "w1", `Agent "Shop" is waiting on its own background work`, waited))
+	write("agent-w1.meta.json", `{"description":"Shop","finished":true}`, waited)
+	if !subagentRunning(waits, session, "w1", subagentMeta{Finished: true}, start) {
+		t.Fatal("waiting, before it was stopped: not running")
+	}
+
+	stopped := time.Now().Add(-10 * time.Minute)
+	write("agent-w1.meta.json", `{"description":"Shop","finished":true,"stoppedByUser":true}`, stopped)
+	m := subagentMeta{Finished: true, StoppedByUser: true}
+	if subagentRunning(waits, session, "w1", m, start) {
+		t.Fatal("stopped while waiting: still running")
+	}
+	if n := runningSubagents(session, waits, start); n != 0 {
+		t.Fatalf("running %d, want 0", n)
+	}
+	// Resumed (SendMessage) since: running again.
+	write("agent-w1.jsonl", "{}\n{}\n", time.Now())
+	if !subagentRunning(waits, session, "w1", m, start) {
+		t.Fatal("resumed after it was stopped: not running")
+	}
+}
+
 // TestSubagentWorkEnded: a subagent waiting on its own background work
 // stops running once each task it started has said it ended (a shell's
 // exit, a Monitor's expiry, a subagent of its own done), though no notice

@@ -534,6 +534,9 @@ type subagentMeta struct {
 	AgentType   string `json:"agentType"`
 	Description string `json:"description"`
 	Finished    bool   `json:"finished"`
+	// StoppedByUser: stopped (TaskStop, or Esc on it). Claude Code records
+	// it as finished, with no notice to its parent.
+	StoppedByUser bool `json:"stoppedByUser"`
 	// ParentAgentID: the subagent that started it, if one did (its
 	// notices are in that one's transcript, not the main one).
 	ParentAgentID string `json:"parentAgentId"`
