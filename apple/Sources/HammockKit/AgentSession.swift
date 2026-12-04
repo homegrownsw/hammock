@@ -9,6 +9,7 @@ import AppKit
 public typealias AgentBlock = Hammock_V1_AgentBlock
 public typealias AgentSubagent = Hammock_V1_AgentSubagent
 public typealias AgentShell = Hammock_V1_AgentShell
+public typealias AgentShellProgress = Hammock_V1_AgentShellProgress
 public typealias AgentPrompt = Hammock_V1_AgentPrompt
 public typealias AgentTask = Hammock_V1_AgentTask
 public typealias SessionLink = Hammock_V1_AgentLink
@@ -30,6 +31,8 @@ public final class AgentSession {
     public private(set) var shells: [AgentShell] = []
     /// A shell's view: its output, the last of it.
     public private(set) var shellOutput = ""
+    /// A shell's view: how far its command has got (nil: not known yet).
+    public private(set) var shellProgress: AgentShellProgress?
     /// The agent's task list as it stands (empty: none, or none left).
     public private(set) var tasks: [AgentTask] = []
     /// The session's pull requests and artifacts, oldest first.
@@ -229,6 +232,7 @@ public final class AgentSession {
         if v.replace || v.hasLinks { set(\.links, v.links.links) }
         if !shellID.isEmpty {
             set(\.shellOutput, v.replace ? Self.appendOutput("", v.shellOutput) : Self.appendOutput(shellOutput, v.shellOutput))
+            if v.hasShellProgress { set(\.shellProgress, v.shellProgress) } else if v.replace { set(\.shellProgress, nil) }
         }
         if !v.older {
             set(\.agentModel, v.model)

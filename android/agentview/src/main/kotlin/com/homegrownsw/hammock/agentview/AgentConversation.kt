@@ -204,8 +204,10 @@ private fun Conversation(
                 key(shown) {
                     val shownState = if (side == null) state else side.state.collectAsStateWithLifecycle().value
                     // The rows are drawn by the page the Mac and the iPhone draw them with (WebConversation).
-                    if (shown.shellID.isNotEmpty()) ShellOutputView(shownState, Modifier.weight(1f).fillMaxWidth())
-                    else WebConversation(shown, shownState, Modifier.weight(1f).fillMaxWidth())
+                    if (shown.shellID.isNotEmpty()) {
+                        shownState.shellProgress?.let { ShellProgressView(it) }
+                        ShellOutputView(shownState, Modifier.weight(1f).fillMaxWidth())
+                    } else WebConversation(shown, shownState, Modifier.weight(1f).fillMaxWidth())
                 }
                 if (side == null) {
                     Column(

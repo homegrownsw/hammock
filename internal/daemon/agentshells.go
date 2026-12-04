@@ -135,7 +135,8 @@ func (w *agentWatch) refreshShell() *pb.AgentView {
 		u.Replace = true
 	}
 	running := w.shellRunning()
-	if st.Size() == w.off && !u.Replace && running == w.working {
+	prog := w.refreshProgress(path, u.Replace || running != w.working)
+	if st.Size() == w.off && !u.Replace && running == w.working && prog == nil {
 		return nil
 	}
 	w.working = running
@@ -170,7 +171,7 @@ func (w *agentWatch) refreshShell() *pb.AgentView {
 	if u.Replace {
 		return w.snapshot()
 	}
-	u.ShellOutput, u.Working = text, running
+	u.ShellOutput, u.Working, u.ShellProgress = text, running, prog
 	return u
 }
 

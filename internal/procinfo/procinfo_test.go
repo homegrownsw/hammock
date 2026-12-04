@@ -107,3 +107,29 @@ func TestStartTime(t *testing.T) {
 		}
 	}
 }
+
+// A command whose output goes to a file: Stdout names it, and a busy one
+// has used processor time.
+func TestStdoutAndCPUTime(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "x.output")
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cmd := exec.Command("sh", "-c", "while :; do :; done")
+	cmd.Stdout = f
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	time.Sleep(300 * time.Millisecond)
+	got, err := Stdout(cmd.Process.Pid)
+	want, _ := filepath.EvalSymlinks(out)
+	if g, _ := filepath.EvalSymlinks(got); err != nil || g != want {
+		t.Fatalf("Stdout = %q, %v; want %q", got, err, want)
+	}
+	if c, err := CPUTime(cmd.Process.Pid); err != nil || c < 50*time.Millisecond || c > 5*time.Second {
+		t.Fatalf("CPUTime = %v, %v", c, err)
+	}
+}

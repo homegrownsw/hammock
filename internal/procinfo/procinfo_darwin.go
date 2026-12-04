@@ -6,6 +6,7 @@ package procinfo
 #include <libproc.h>
 #include <string.h>
 #include <sys/proc_info.h>
+#include <mach/mach_time.h>
 
 static int pid_start(int pid, long long *sec, int *usec) {
 	struct proc_bsdinfo bi;
@@ -13,6 +14,22 @@ static int pid_start(int pid, long long *sec, int *usec) {
 	if (n != sizeof(bi)) return -1;
 	*sec = (long long)bi.pbi_start_tvsec;
 	*usec = (int)bi.pbi_start_tvusec;
+	return 0;
+}
+
+static int pid_fd_path(int pid, int fd, char *buf, int len) {
+	struct vnode_fdinfowithpath vi;
+	int n = proc_pidfdinfo(pid, fd, PROC_PIDFDVNODEPATHINFO, &vi, sizeof(vi));
+	if (n != sizeof(vi)) return -1;
+	strlcpy(buf, vi.pvip.vip_path, len);
+	return 0;
+}
+
+static int pid_cpu(int pid, unsigned long long *t) {
+	struct proc_taskinfo ti;
+	int n = proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &ti, sizeof(ti));
+	if (n != sizeof(ti)) return -1;
+	*t = ti.pti_total_user + ti.pti_total_system;
 	return 0;
 }
 
@@ -208,4 +225,29 @@ func StartTime(pid int) (time.Time, error) {
 		return time.Time{}, errors.New("procinfo: start time unavailable")
 	}
 	return time.Unix(int64(sec), int64(usec)*1000), nil
+}
+
+// Stdout returns the path of the file pid's standard output goes to (not
+// a pipe's or a terminal's: those have none).
+func Stdout(pid int) (string, error) {
+	buf := make([]byte, C.MAXPATHLEN)
+	if C.pid_fd_path(C.int(pid), 1, (*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf))) != 0 {
+		return "", errors.New("procinfo: stdout unavailable")
+	}
+	return C.GoString((*C.char)(unsafe.Pointer(&buf[0]))), nil
+}
+
+// CPUTime returns the processor time pid has used, user and system.
+func CPUTime(pid int) (time.Duration, error) {
+	var t C.ulonglong
+	if C.pid_cpu(C.int(pid), &t) != 0 {
+		return 0, errors.New("procinfo: cpu time unavailable")
+	}
+	// In Mach time units, not nanoseconds, on Apple silicon.
+	var tb C.mach_timebase_info_data_t
+	C.mach_timebase_info(&tb)
+	if tb.denom == 0 {
+		return time.Duration(t), nil
+	}
+	return time.Duration(uint64(t) * uint64(tb.numer) / uint64(tb.denom)), nil
 }

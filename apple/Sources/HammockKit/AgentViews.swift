@@ -368,6 +368,7 @@ public struct AgentConversationView: View {
         if !s.shellID.isEmpty {
             VStack(spacing: 0) {
                 ShellHeader(shell: session?.shells.first { $0.id == s.shellID }) { viewing = nil }
+                if let p = s.shellProgress { ShellProgressView(progress: p) }
                 ShellOutputView(session: s)
             }
         } else {

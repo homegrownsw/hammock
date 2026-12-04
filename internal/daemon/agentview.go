@@ -62,6 +62,7 @@ type agentWatch struct {
 	// and the output kept for a client that starts watching.
 	shell     string
 	shellText []byte
+	progress  *shellProgress // how far it has got (shellprogress.go)
 	// The main view's list of the session's background shells, and where
 	// each one's output goes.
 	shells     []*pb.AgentShell
@@ -778,7 +779,11 @@ func (w *agentWatch) withState(v *pb.AgentView) {
 // snapshot is the latest turns, replacing what a client shows. Callers hold w.mu.
 func (w *agentWatch) snapshot() *pb.AgentView {
 	if w.shell != "" {
-		return &pb.AgentView{PaneId: w.p.id, ShellId: w.shell, Replace: true, Working: w.working, Error: w.errText, ShellOutput: string(w.shellText)}
+		v := &pb.AgentView{PaneId: w.p.id, ShellId: w.shell, Replace: true, Working: w.working, Error: w.errText, ShellOutput: string(w.shellText)}
+		if w.progress != nil {
+			v.ShellProgress = w.progress.sent
+		}
+		return v
 	}
 	v := &pb.AgentView{PaneId: w.p.id, SubagentId: w.sub, Replace: true, Prompt: w.prompt, Working: w.working, Status: w.status,
 		Commands: w.commands, StartCommands: w.starts, Error: w.errText, Subagents: w.subs, Shells: w.shells, Draft: w.draft}

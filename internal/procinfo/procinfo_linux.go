@@ -229,3 +229,41 @@ var bootTime = sync.OnceValues(func() (time.Time, error) {
 	}
 	return now.Add(-time.Duration(secs * float64(time.Second))).Round(10 * time.Millisecond), nil
 })
+
+// Stdout returns the path of the file pid's standard output goes to (not
+// a pipe's or a terminal's: those have none).
+func Stdout(pid int) (string, error) {
+	p, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/1", pid))
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(p, "/") {
+		return "", errors.New("procinfo: stdout isn't a file") // pipe:[…], socket:[…]
+	}
+	return strings.TrimSuffix(p, " (deleted)"), nil
+}
+
+// CPUTime returns the processor time pid has used, user and system
+// (/proc/<pid>/stat, fields 14 and 15).
+func CPUTime(pid int) (time.Duration, error) {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return 0, err
+	}
+	s := string(b)
+	i := strings.LastIndexByte(s, ')')
+	if i < 0 {
+		return 0, errors.New("procinfo: bad stat")
+	}
+	f := strings.Fields(s[i+1:])
+	if len(f) < 13 {
+		return 0, errors.New("procinfo: bad stat")
+	}
+	u, err1 := strconv.ParseInt(f[11], 10, 64)
+	k, err2 := strconv.ParseInt(f[12], 10, 64)
+	if err1 != nil || err2 != nil {
+		return 0, errors.New("procinfo: bad stat")
+	}
+	const hz = 100 // USER_HZ
+	return time.Duration(u+k) * time.Second / hz, nil
+}

@@ -6334,11 +6334,129 @@ public nonisolated struct Hammock_V1_AgentView: @unchecked Sendable {
     set {_uniqueStorage()._composerWriter = newValue}
   }
 
+  /// with shell_id: how far its command has got (sent when it changes; unset: unchanged)
+  public var shellProgress: Hammock_V1_AgentShellProgress {
+    get {_storage._shellProgress ?? Hammock_V1_AgentShellProgress()}
+    set {_uniqueStorage()._shellProgress = newValue}
+  }
+  /// Returns true if `shellProgress` has been explicitly set.
+  public var hasShellProgress: Bool {_storage._shellProgress != nil}
+  /// Clears the value of `shellProgress`. Subsequent reads from it will return its default value.
+  public mutating func clearShellProgress() {_uniqueStorage()._shellProgress = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// How far a background shell's command has got: its steps (the command
+/// split at &&, || and ;), which one is running (by the processes it
+/// runs), and those processes. Read from outside the command: a step
+/// passed is one it moved on from, not one known to have succeeded.
+public nonisolated struct Hammock_V1_AgentShellProgress: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var steps: [Hammock_V1_AgentShellStep] = []
+
+  /// running now, in tree order (unset when it's ended)
+  public var processes: [Hammock_V1_AgentShellProcess] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hammock_V1_AgentShellStep: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var text: String = String()
+
+  public var state: Hammock_V1_AgentShellStep.State = .pending
+
+  /// running: when it was first seen running
+  public var startedUnixMs: Int64 = 0
+
+  /// running: e.g. a for loop's item ("build-tv · 3 of 4")
+  public var detail: String = String()
+
+  /// running: what its output is piped through (grep, cut): it may only arrive when the step ends
+  public var filters: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum State: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+    case pending // = 0
+    case running // = 1
+    case done // = 2
+    case failed // = 3
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .pending
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .pending
+      case 1: self = .running
+      case 2: self = .done
+      case 3: self = .failed
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .pending: return 0
+      case .running: return 1
+      case .done: return 2
+      case .failed: return 3
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [Hammock_V1_AgentShellStep.State] = [
+      .pending,
+      .running,
+      .done,
+      .failed,
+    ]
+
+  }
+
+  public init() {}
+}
+
+public nonisolated struct Hammock_V1_AgentShellProcess: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// its arguments, on one line, shortened
+  public var command: String = String()
+
+  /// 0: run by the shell itself; 1: by that one…
+  public var depth: Int32 = 0
+
+  public var startedUnixMs: Int64 = 0
+
+  /// of one core, over the last second
+  public var cpuPercent: Int32 = 0
+
+  /// more than 1: this many alike, side by side (their CPU added)
+  public var count: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// An agent's task list: Claude Code's (TodoWrite, or TaskCreate and
@@ -24018,7 +24136,7 @@ nonisolated extension Hammock_V1_AgentReviewItem: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentView"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}replace\0\u{1}blocks\0\u{1}older\0\u{3}has_more\0\u{1}prompt\0\u{1}working\0\u{1}status\0\u{1}commands\0\u{3}session_id\0\u{1}error\0\u{1}subagents\0\u{3}subagent_id\0\u{1}model\0\u{3}context_tokens\0\u{3}context_window\0\u{1}draft\0\u{1}shells\0\u{3}shell_id\0\u{3}shell_output\0\u{1}tasks\0\u{1}links\0\u{3}start_commands\0\u{1}effort\0\u{3}bang_output\0\u{3}composer_draft\0\u{3}composer_rev\0\u{3}composer_writer\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}replace\0\u{1}blocks\0\u{1}older\0\u{3}has_more\0\u{1}prompt\0\u{1}working\0\u{1}status\0\u{1}commands\0\u{3}session_id\0\u{1}error\0\u{1}subagents\0\u{3}subagent_id\0\u{1}model\0\u{3}context_tokens\0\u{3}context_window\0\u{1}draft\0\u{1}shells\0\u{3}shell_id\0\u{3}shell_output\0\u{1}tasks\0\u{1}links\0\u{3}start_commands\0\u{1}effort\0\u{3}bang_output\0\u{3}composer_draft\0\u{3}composer_rev\0\u{3}composer_writer\0\u{3}shell_progress\0")
 
   fileprivate class _StorageClass {
     var _paneID: String = String()
@@ -24049,6 +24167,7 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
     var _composerDraft: String = String()
     var _composerRev: Int64 = 0
     var _composerWriter: String = String()
+    var _shellProgress: Hammock_V1_AgentShellProgress? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -24087,6 +24206,7 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
       _composerDraft = source._composerDraft
       _composerRev = source._composerRev
       _composerWriter = source._composerWriter
+      _shellProgress = source._shellProgress
     }
   }
 
@@ -24133,6 +24253,7 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
         case 26: try { try decoder.decodeSingularStringField(value: &_storage._composerDraft) }()
         case 27: try { try decoder.decodeSingularInt64Field(value: &_storage._composerRev) }()
         case 28: try { try decoder.decodeSingularStringField(value: &_storage._composerWriter) }()
+        case 29: try { try decoder.decodeSingularMessageField(value: &_storage._shellProgress) }()
         default: break
         }
       }
@@ -24229,6 +24350,9 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
       if !_storage._composerWriter.isEmpty {
         try visitor.visitSingularStringField(value: _storage._composerWriter, fieldNumber: 28)
       }
+      try { if let v = _storage._shellProgress {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -24266,10 +24390,150 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._composerDraft != rhs_storage._composerDraft {return false}
         if _storage._composerRev != rhs_storage._composerRev {return false}
         if _storage._composerWriter != rhs_storage._composerWriter {return false}
+        if _storage._shellProgress != rhs_storage._shellProgress {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_AgentShellProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AgentShellProgress"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}steps\0\u{1}processes\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.steps) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.processes) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.steps.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.steps, fieldNumber: 1)
+    }
+    if !self.processes.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.processes, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_AgentShellProgress, rhs: Hammock_V1_AgentShellProgress) -> Bool {
+    if lhs.steps != rhs.steps {return false}
+    if lhs.processes != rhs.processes {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_AgentShellStep: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AgentShellStep"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{1}state\0\u{3}started_unix_ms\0\u{1}detail\0\u{1}filters\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.startedUnixMs) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      case 5: try { try decoder.decodeRepeatedStringField(value: &self.filters) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 1)
+    }
+    if self.state != .pending {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 2)
+    }
+    if self.startedUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.startedUnixMs, fieldNumber: 3)
+    }
+    if !self.detail.isEmpty {
+      try visitor.visitSingularStringField(value: self.detail, fieldNumber: 4)
+    }
+    if !self.filters.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.filters, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_AgentShellStep, rhs: Hammock_V1_AgentShellStep) -> Bool {
+    if lhs.text != rhs.text {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.startedUnixMs != rhs.startedUnixMs {return false}
+    if lhs.detail != rhs.detail {return false}
+    if lhs.filters != rhs.filters {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_AgentShellStep.State: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0STATE_PENDING\0\u{1}STATE_RUNNING\0\u{1}STATE_DONE\0\u{1}STATE_FAILED\0")
+}
+
+nonisolated extension Hammock_V1_AgentShellProcess: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AgentShellProcess"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}command\0\u{1}depth\0\u{3}started_unix_ms\0\u{3}cpu_percent\0\u{1}count\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.command) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.depth) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.startedUnixMs) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.cpuPercent) }()
+      case 5: try { try decoder.decodeSingularInt32Field(value: &self.count) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.command.isEmpty {
+      try visitor.visitSingularStringField(value: self.command, fieldNumber: 1)
+    }
+    if self.depth != 0 {
+      try visitor.visitSingularInt32Field(value: self.depth, fieldNumber: 2)
+    }
+    if self.startedUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.startedUnixMs, fieldNumber: 3)
+    }
+    if self.cpuPercent != 0 {
+      try visitor.visitSingularInt32Field(value: self.cpuPercent, fieldNumber: 4)
+    }
+    if self.count != 0 {
+      try visitor.visitSingularInt32Field(value: self.count, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_AgentShellProcess, rhs: Hammock_V1_AgentShellProcess) -> Bool {
+    if lhs.command != rhs.command {return false}
+    if lhs.depth != rhs.depth {return false}
+    if lhs.startedUnixMs != rhs.startedUnixMs {return false}
+    if lhs.cpuPercent != rhs.cpuPercent {return false}
+    if lhs.count != rhs.count {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

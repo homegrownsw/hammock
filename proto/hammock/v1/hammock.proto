@@ -1518,6 +1518,33 @@ message AgentView {
   string composer_draft = 26;
   int64 composer_rev = 27;
   string composer_writer = 28;
+  AgentShellProgress shell_progress = 29; // with shell_id: how far its command has got (sent when it changes; unset: unchanged)
+}
+
+// How far a background shell's command has got: its steps (the command
+// split at &&, || and ;), which one is running (by the processes it
+// runs), and those processes. Read from outside the command: a step
+// passed is one it moved on from, not one known to have succeeded.
+message AgentShellProgress {
+  repeated AgentShellStep steps = 1;
+  repeated AgentShellProcess processes = 2; // running now, in tree order (unset when it's ended)
+}
+
+message AgentShellStep {
+  string text = 1;
+  State state = 2;
+  enum State { STATE_PENDING = 0; STATE_RUNNING = 1; STATE_DONE = 2; STATE_FAILED = 3; }
+  int64 started_unix_ms = 3;   // running: when it was first seen running
+  string detail = 4;           // running: e.g. a for loop's item ("build-tv · 3 of 4")
+  repeated string filters = 5; // running: what its output is piped through (grep, cut): it may only arrive when the step ends
+}
+
+message AgentShellProcess {
+  string command = 1;          // its arguments, on one line, shortened
+  int32 depth = 2;             // 0: run by the shell itself; 1: by that one…
+  int64 started_unix_ms = 3;
+  int32 cpu_percent = 4;       // of one core, over the last second
+  int32 count = 5;             // more than 1: this many alike, side by side (their CPU added)
 }
 
 // An agent's task list: Claude Code's (TodoWrite, or TaskCreate and

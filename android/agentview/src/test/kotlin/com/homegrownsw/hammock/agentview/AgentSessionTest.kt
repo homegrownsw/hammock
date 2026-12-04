@@ -214,6 +214,19 @@ class AgentSessionTest {
     }
 
     @Test
+    fun aShellsProgressIsKeptUntilReplaced() {
+        val s = session(shell = "sh1")
+        val p = Hammock.AgentShellProgress.newBuilder().addSteps(Hammock.AgentShellStep.newBuilder().setText("make")).build()
+        s.apply(view { replace = true; shellProgress = p })
+        s.apply(view { shellOutput = "x\n" })
+        assertEquals(p, s.state.value.shellProgress)
+        s.apply(view { replace = true })
+        assertEquals(null, s.state.value.shellProgress)
+        assertEquals("pipes", pipedList(listOf("pipes")))
+        assertEquals("grep, sort and cut", pipedList(listOf("grep", "sort", "cut")))
+    }
+
+    @Test
     fun rowIDsAreUniqueEvenIfABlockComesTwice() {
         val items = AgentItem.group(listOf(block("t", Kind.KIND_TEXT, "A"), block("t", Kind.KIND_TEXT, "B")))
         assertEquals(listOf("t", "t#1"), items.map { it.id })

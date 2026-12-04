@@ -34,6 +34,8 @@ Type `/` for the agent's commands, matched by any part of their name, or `@` (in
 
 The gauge beside the model shows how full the agent's context is. Click it to see how many tokens are left, or to compact or clear the conversation (`/compact`, `/clear`; New Chat in Codex). A message sent while Claude Code works can wait until its turn ends: right-click it (touch and hold on a phone) and choose **Send Now** to give it to Claude straight away, as Ctrl+Enter does in its terminal.
 
+Above the conversation are the agent's subagents and background commands while they run: click one (tap, on a phone) to watch it. A background command shows its output, and while it runs, its steps (the command split at `&&`, `||` and `;`) with the one it's on, how long that's taken and the processes it's running. A ticked step is one the command has moved past, which doesn't always mean it succeeded.
+
 When the agent asks for permission or asks a question, its options appear as a card: click one, or press its number (1–9). ← and → move between questions, and Esc switches to the terminal.
 
 When Hammock asks you to allow something for the agent (an [MCP request](/hammock/docs/agents/mcp/#answering-an-agents-request), like adding an automation or searching past sessions), all of it shows as a card there too.

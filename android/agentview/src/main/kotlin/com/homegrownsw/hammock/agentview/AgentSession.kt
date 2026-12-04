@@ -64,6 +64,8 @@ data class AgentViewState(
     val shells: List<AgentShell> = emptyList(),
     /** A shell's view: its output, the last of it. */
     val shellOutput: String = "",
+    /** A shell's view: how far its command has got (null: not known yet). */
+    val shellProgress: Hammock.AgentShellProgress? = null,
     val tasks: List<AgentTask> = emptyList(),
     val links: List<AgentLink> = emptyList(),
     /** Messages sent from here that the transcript hasn't shown yet. */
@@ -255,6 +257,7 @@ class AgentSession(
         if (v.replace || v.hasLinks()) n = n.copy(links = v.links.linksList)
         if (shellID.isNotEmpty()) {
             n = n.copy(shellOutput = ShellOutput.append(if (v.replace) "" else s.shellOutput, v.shellOutput))
+            if (v.hasShellProgress()) n = n.copy(shellProgress = v.shellProgress) else if (v.replace) n = n.copy(shellProgress = null)
         }
         if (!v.older) {
             if (s.prompt.kind != AgentPrompt.Kind.KIND_NONE && v.prompt.kind == AgentPrompt.Kind.KIND_NONE) promptEndedAtMs = PromptKeys.now()

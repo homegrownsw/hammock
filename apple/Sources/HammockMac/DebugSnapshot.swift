@@ -341,6 +341,14 @@ enum DebugSnapshot {
                 render(PromptCardSample(model: model, kind: kind), size: NSSize(width: 520, height: kind == "preview" ? 640 : kind == "tasks" ? 640 : 460), to: "\(prefix)-prompt")
             }
         }
+        // HMK_DEBUG_SHELL_PROGRESS=1: a made-up background shell's view part
+        // way through (ShellProgressSample), to <prefix>-shell-progress-<light|dark>.png.
+        if env["HMK_DEBUG_SHELL_PROGRESS"] == "1", let prefix = env["HMK_DEBUG_SNAPSHOT"] {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                render(ShellProgressSample(), size: NSSize(width: 760, height: 420), to: "\(prefix)-shell-progress")
+            }
+        }
         // HMK_DEBUG_COMPOSER=<text>: the composer with <text> typed
         // (ComposerSample: start it with "!" for a shell command), to
         // <prefix>-composer-<light|dark>.png.
