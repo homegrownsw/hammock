@@ -346,7 +346,7 @@ enum DebugSnapshot {
         if env["HMK_DEBUG_SHELL_PROGRESS"] == "1", let prefix = env["HMK_DEBUG_SNAPSHOT"] {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1))
-                render(ShellProgressSample(), size: NSSize(width: 760, height: 420), to: "\(prefix)-shell-progress")
+                render(ShellProgressSample(), size: NSSize(width: 760, height: 340), to: "\(prefix)-shell-progress")
             }
         }
         // HMK_DEBUG_COMPOSER=<text>: the composer with <text> typed
