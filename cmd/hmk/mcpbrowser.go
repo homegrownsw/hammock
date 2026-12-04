@@ -335,8 +335,9 @@ func (s *mcpServer) pressKey(ctx context.Context, pane, key string) error {
 func (s *mcpServer) registerBrowser(server *mcp.Server) {
 	addTool(s, server, &mcp.Tool{
 		Name: "browser_open",
-		Description: "Open a web page in a new browser pane in the user's workspace (split next to your pane, or in a new tab). " +
-			"It's a real Chromium the user can see and use, sharing their logins; a path opens the file. " +
+		Description: "Browse the web: open a web page in a new browser pane in the user's workspace (split next to your pane, or in a new tab). " +
+			"Use it for any browsing (a dev server, research, shopping, a site the user is logged into) rather than another browser tool. " +
+			"It's a real Chromium the user can see and use, with the logins they've made in it; a path opens the file. " +
 			"For a page only you need, open it minimised. Returns the pane id once the page has loaded.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a browserOpenArgs) (*mcp.CallToolResult, any, error) {
 		w, err := s.world(ctx)

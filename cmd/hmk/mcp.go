@@ -114,8 +114,10 @@ func mcpInstructions(values map[string]string) string {
 		"If the pane's terminal couldn't start, it exits 125 and says why on stderr: CMD never ran, so the user never saw it. " +
 		"Commands in panes run as the user, outside any sandbox you have: from a sandboxed shell, hmk asks the user first. "}
 	kinds := map[string]string{
-		"browser": "Browser panes are real Chromium pages the user can see: open one with browser_open (e.g. your dev server), read it with browser_snapshot, " +
+		"browser": "Browser panes are real Chromium pages the user can see: open one with browser_open, read it with browser_snapshot, " +
 			"act with browser_click/browser_type, and check browser_console and browser_network when debugging. " +
+			"Use them for all web browsing: your dev server, and browsing the web for the user (research, shopping, reading a site, anything they're logged into), " +
+			"instead of another browser tool, so the user sees what you're doing beside you; it keeps its own logins, so ask them to sign in there if a site needs it. " +
 			"They're also your own browser: for anything you'd use headless Chrome, Playwright or Puppeteer for (rendering an HTML, SVG or diagram file to check it, " +
 			"screenshotting a page with browser_screenshot, running a page's JS with browser_evaluate), use a browser pane rather than looking for a browser on the Mac; a path opens the file. " +
 			"When the user needn't see it, open it with minimised and close it with close_pane when you're done. ",
