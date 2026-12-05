@@ -114,6 +114,15 @@
       "files": ["{repo}/third_party/licenses/JetBrainsMono-OFL.txt"]
     },
     {
+      "name": "Maple Mono",
+      "version": "7.9",
+      "url": "https://github.com/subframe7536/maple-font",
+      "license": "OFL-1.1",
+      "apps": ["mac", "ios"],
+      "note": "A terminal font.",
+      "files": ["{repo}/third_party/licenses/MapleMono-OFL.txt"]
+    },
+    {
       "name": "Obel Mono",
       "version": "1.003",
       "url": "https://typographic.systems/obel-mono",

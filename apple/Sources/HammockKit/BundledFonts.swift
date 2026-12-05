@@ -8,7 +8,7 @@ import WebKit
 /// show in any font. Registered for this process only: nothing is installed.
 public enum BundledFonts {
     /// The families offered in Settings, alphabetically.
-    public static let families = ["Cascadia Code", "Fira Code", "Hack", "JetBrains Mono", "Obel Mono"]
+    public static let families = ["Cascadia Code", "Fira Code", "Hack", "JetBrains Mono", "Maple Mono", "Obel Mono"]
     /// Symbols Nerd Font Mono, the icons alone: the fallback for every
     /// terminal font, so prompt glyphs render whatever font is chosen.
     public static let symbolsFamily = "Symbols Nerd Font Mono"
@@ -33,6 +33,8 @@ public enum BundledFonts {
         Face(file: "Hack-BoldItalic.ttf", family: "Hack", weight: "700", italic: true),
         Face(file: "JetBrainsMono-VF.ttf", family: "JetBrains Mono", weight: "100 800", italic: false),
         Face(file: "JetBrainsMono-Italic-VF.ttf", family: "JetBrains Mono", weight: "100 800", italic: true),
+        Face(file: "MapleMono-VF.ttf", family: "Maple Mono", weight: "100 800", italic: false),
+        Face(file: "MapleMono-Italic-VF.ttf", family: "Maple Mono", weight: "100 800", italic: true),
         Face(file: "ObelMono-VF.ttf", family: "Obel Mono", weight: "100 900", italic: false),
         Face(file: "ObelMono-Italic-VF.ttf", family: "Obel Mono", weight: "100 900", italic: true),
         Face(file: "SymbolsNerdFontMono-Regular.ttf", family: symbolsFamily, weight: "400", italic: false),
