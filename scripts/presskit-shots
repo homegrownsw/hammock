@@ -4,24 +4,31 @@
 #
 #   just presskit-shots    # builds β first (just mac-dev); needs the screen unlocked and β's Screen Recording
 #
-# iPhone: the App Store's scenes (marketing/appstore/scenes.json), dark, in Hammock's own green theme (the demo's
-# made-up Mac uses Tokyo Night otherwise), into marketing/press/iphone/. They're taken into the App Store's own
-# output folder first, so run `just appstore-screenshots` again before pushing the App Store's.
-# Mac: the README demo's scene, captured at its key moments (STILLS, scripts/readme-demo), into marketing/press/mac/.
+# Each in light and dark, into marketing/press/<mac|iphone>/<light|dark>/.
+# iPhone: the App Store's scenes (marketing/appstore/scenes.json), in Hammock's own green theme (the demo's made-up
+# Mac uses Tokyo Night otherwise). They're taken into the App Store's own output folders first, so run
+# `just appstore-screenshots` again before pushing the App Store's.
+# Mac: the README demo's scene, captured at its key moments (STILLS, scripts/readme-demo), once in each.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=marketing/press
 
-SIMCTL_CHILD_HMK_DEBUG_MAC_THEME=Hammock marketing/scripts/appstore-screenshots --dark --device iphone
-mkdir -p "$out/iphone" "$out/mac"
-rm -f "$out/iphone/"*.png "$out/mac/"*.png
-for f in marketing/appstore/screenshots-dark/en-GB/*-iphone69.png; do
-  name=$(basename "$f" -iphone69.png)
-  cp "$f" "$out/iphone/${name/schedules/automations}.png"
+SIMCTL_CHILD_HMK_DEBUG_MAC_THEME=Hammock marketing/scripts/appstore-screenshots --device iphone
+rm -rf "$out/iphone" "$out/mac"
+for look in light dark; do
+  mkdir -p "$out/iphone/$look" "$out/mac/$look"
+  src=marketing/appstore/screenshots/en-GB
+  [ "$look" = dark ] && src=marketing/appstore/screenshots-dark/en-GB
+  for f in "$src"/*-iphone69.png; do
+    name=$(basename "$f" -iphone69.png)
+    cp "$f" "$out/iphone/$look/${name/schedules/automations}.png"
+  done
 done
 
 stills=$(mktemp -d)
 trap 'rm -rf "$stills"' EXIT
-STILLS=$stills scripts/readme-demo
-cp "$stills/"*.png "$out/mac/"
-ls -la "$out/iphone" "$out/mac"
+for look in light dark; do
+  STILLS=$stills/$look STILLS_APPEARANCE=$look scripts/readme-demo
+  cp "$stills/$look/"*.png "$out/mac/$look/"
+done
+ls -R "$out"

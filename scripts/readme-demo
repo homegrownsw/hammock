@@ -10,7 +10,8 @@
 #   just readme-demo            # build β first: just mac-dev
 #   KEEP=1 scripts/readme-demo  # keep the scratch dir (movie, logs)
 #   STILLS=DIR scripts/readme-demo  # the press kit's Mac screenshots instead: the window captured at the
-#                                   # scene's key moments, into DIR/NN-<moment>.png (no GIF)
+#                                   # scene's key moments, into DIR/NN-<moment>.png (no GIF), in dark mode
+#                                   # (STILLS_APPEARANCE=light for light)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -38,8 +39,8 @@ cp "$demo/zshrc" "$home/.zshrc"
 # Settings of its own: the default theme, notices in the window, agents in
 # the agent view.
 printf 'notify-style = in-app\nagent-default-view = agent\n' >"$scratch/config/config"
-# The press kit's stills are dark, as its phones are.
-[ -z "${STILLS:-}" ] || echo 'appearance = dark' >>"$scratch/config/config"
+# The press kit's stills: dark, or light with STILLS_APPEARANCE=light.
+[ -z "${STILLS:-}" ] || echo "appearance = ${STILLS_APPEARANCE:-dark}" >>"$scratch/config/config"
 
 # A made-up repository for the shell to show.
 (
@@ -157,7 +158,7 @@ at 2.8;  typein "$p_shell" "pnpm test"
 at 4.8;  p_browser=$("$hmk" browser "http://127.0.0.1:$port/" --split "$p_shell" | tail -1)
 at 6.3;  p_dev=$("$hmk" split "$p_browser" --down --cwd "$home/Developer/storefront" -- "$scratch/shell.sh" | tail -1)
 at 7;    typein "$p_dev" "pnpm dev"
-at 8.1;  still 01-workspace
+at 8.35; still 01-workspace
 at 8.4;  say "collapse dotfiles"
 at 9;    say "collapse Docs"
 at 10.5; say "focus $p_widgets"

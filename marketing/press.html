@@ -63,21 +63,22 @@
   </section>
 
   <h2>Screenshots</h2>
-  <p class="small">Click one for the full size. They show made-up projects, not anyone's real work.</p>
+  <p class="small">Click one for the full size. They show made-up projects, not anyone's real work, and the zip has each in light and dark.</p>
+  <div class="looks" role="group" aria-label="Appearance" hidden><button type="button" data-look="dark" aria-pressed="true">Dark</button><button type="button" data-look="light" aria-pressed="false">Light</button></div>
   <div class="shots mac">
-    <a href="mac/01-workspace.png"><img src="thumbs/mac-01-workspace.jpg" alt="Hammock on the Mac: Groups of agents in the sidebar, a shell, and a browser and dev server split beside it" loading="lazy"></a>
-    <a href="mac/02-agent-asks.png"><img src="thumbs/mac-02-agent-asks.jpg" alt="An agent asking a question, with its options as a card" loading="lazy"></a>
-    <a href="mac/03-command-palette.png"><img src="thumbs/mac-03-command-palette.jpg" alt="The command palette, searching for release notes" loading="lazy"></a>
-    <a href="mac/04-agent-view.png"><img src="thumbs/mac-04-agent-view.jpg" alt="An agent's conversation in the agent view" loading="lazy"></a>
-    <a href="mac/05-browser.png"><img src="thumbs/mac-05-browser.jpg" alt="A browser pane showing a dev server's page beside a shell" loading="lazy"></a>
+    <a href="mac/dark/01-workspace.png"><img src="thumbs/mac-dark-01-workspace.jpg" alt="Hammock on the Mac: Groups of agents in the sidebar, a shell, and a browser and dev server split beside it" loading="lazy"></a>
+    <a href="mac/dark/02-agent-asks.png"><img src="thumbs/mac-dark-02-agent-asks.jpg" alt="An agent asking a question, with its options as a card" loading="lazy"></a>
+    <a href="mac/dark/03-command-palette.png"><img src="thumbs/mac-dark-03-command-palette.jpg" alt="The command palette, searching for release notes" loading="lazy"></a>
+    <a href="mac/dark/04-agent-view.png"><img src="thumbs/mac-dark-04-agent-view.jpg" alt="An agent's conversation in the agent view" loading="lazy"></a>
+    <a href="mac/dark/05-browser.png"><img src="thumbs/mac-dark-05-browser.jpg" alt="A browser pane showing a dev server's page beside a shell" loading="lazy"></a>
   </div>
   <div class="shots phone">
-    <a href="iphone/01-needs-you.png"><img src="thumbs/iphone-01-needs-you.jpg" alt="Hammock for iPhone: agents that need you, and what they've finished" loading="lazy"></a>
-    <a href="iphone/02-allow.png"><img src="thumbs/iphone-02-allow.jpg" alt="A permission prompt from Claude Code, answered on the iPhone" loading="lazy"></a>
-    <a href="iphone/03-agent-view.png"><img src="thumbs/iphone-03-agent-view.jpg" alt="An agent's conversation on the iPhone" loading="lazy"></a>
-    <a href="iphone/04-terminal.png"><img src="thumbs/iphone-04-terminal.jpg" alt="A Mac's terminal on the iPhone, with the keyboard's extra keys" loading="lazy"></a>
-    <a href="iphone/05-groups.png"><img src="thumbs/iphone-05-groups.jpg" alt="The Mac's Groups and their tabs on the iPhone" loading="lazy"></a>
-    <a href="iphone/06-automations.png"><img src="thumbs/iphone-06-automations.jpg" alt="Automations on the iPhone" loading="lazy"></a>
+    <a href="iphone/dark/01-needs-you.png"><img src="thumbs/iphone-dark-01-needs-you.jpg" alt="Hammock for iPhone: agents that need you, and what they've finished" loading="lazy"></a>
+    <a href="iphone/dark/02-allow.png"><img src="thumbs/iphone-dark-02-allow.jpg" alt="A permission prompt from Claude Code, answered on the iPhone" loading="lazy"></a>
+    <a href="iphone/dark/03-agent-view.png"><img src="thumbs/iphone-dark-03-agent-view.jpg" alt="An agent's conversation on the iPhone" loading="lazy"></a>
+    <a href="iphone/dark/04-terminal.png"><img src="thumbs/iphone-dark-04-terminal.jpg" alt="A Mac's terminal on the iPhone, with the keyboard's extra keys" loading="lazy"></a>
+    <a href="iphone/dark/05-groups.png"><img src="thumbs/iphone-dark-05-groups.jpg" alt="The Mac's Groups and their tabs on the iPhone" loading="lazy"></a>
+    <a href="iphone/dark/06-automations.png"><img src="thumbs/iphone-dark-06-automations.jpg" alt="Automations on the iPhone" loading="lazy"></a>
   </div>
 
   <h2>Using the name, icon and screenshots</h2>
@@ -90,6 +91,21 @@
 </footer>
 </div>
 <script>
+  // The screenshots' Dark | Light switch: swaps every picture and link for the other appearance's.
+  (() => {
+    const looks = document.querySelector('.looks');
+    looks.hidden = false;
+    looks.addEventListener('click', e => {
+      const look = e.target.dataset.look;
+      if (!look) return;
+      looks.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.target));
+      document.querySelectorAll('.shots a').forEach(a => {
+        a.href = a.getAttribute('href').replace(/\/(dark|light)\//, `/${look}/`);
+        const img = a.querySelector('img');
+        img.src = img.getAttribute('src').replace(/-(dark|light)-/, `-${look}-`);
+      });
+    });
+  })();
   // The nav: its bar fades in with the first 80px scrolled (--bar), rather than snapping in; on a phone, the menu button opens and closes its links.
   (() => {
     const nav = document.querySelector('nav[aria-label="Main"]'), menu = nav.querySelector('.menu');

@@ -391,20 +391,26 @@ site: docs
     # The press kit (homegrownsw.com/hammock/press/): the page, its screenshots at full size (`just presskit-shots`)
     # with smaller copies for the page, and one zip of them with the icon, the banner, the videos and the fact
     # sheet, which is the page's facts section as plain text.
-    mkdir -p "$out/press/thumbs" "$out/press/mac" "$out/press/iphone"
+    kitdir=$(mktemp -d); kit="$kitdir/Hammock press kit"
+    mkdir -p "$out/press/thumbs" "$kit/Icon" "$kit/Video"
     strip marketing/press.html > "$out/press/index.html"
     for d in mac iphone; do
-      cp marketing/press/$d/*.png "$out/press/$d/"
-      for f in marketing/press/$d/*.png; do
-        sips -s format jpeg -s formatOptions 82 -Z 900 "$f" --out "$out/press/thumbs/$d-$(basename "$f" .png).jpg" >/dev/null
+      for look in dark light; do
+        mkdir -p "$out/press/$d/$look"
+        cp marketing/press/$d/$look/*.png "$out/press/$d/$look/"
+        for f in marketing/press/$d/$look/*.png; do
+          sips -s format jpeg -s formatOptions 82 -Z 900 "$f" --out "$out/press/thumbs/$d-$look-$(basename "$f" .png).jpg" >/dev/null
+        done
       done
     done
-    kitdir=$(mktemp -d); kit="$kitdir/Hammock press kit"
-    mkdir -p "$kit/Icon" "$kit/Screenshots/Mac" "$kit/Screenshots/iPhone" "$kit/Video"
+    for look in Dark Light; do
+      l=$(echo "$look" | tr '[:upper:]' '[:lower:]')
+      mkdir -p "$kit/Screenshots/Mac/$look" "$kit/Screenshots/iPhone/$look"
+      cp marketing/press/mac/$l/*.png "$kit/Screenshots/Mac/$look/"
+      cp marketing/press/iphone/$l/*.png "$kit/Screenshots/iPhone/$look/"
+    done
     for s in 1024 512 256; do sips -Z $s apple/Resources/AppIcon-1024.png --out "$kit/Icon/Hammock icon $s.png" >/dev/null; done
     cp marketing/banner.png "$kit/Hammock banner.png"
-    cp marketing/press/mac/*.png "$kit/Screenshots/Mac/"
-    cp marketing/press/iphone/*.png "$kit/Screenshots/iPhone/"
     cp marketing/demo.gif "$kit/Video/Hammock for Mac.gif"
     cp marketing/app-review-demo.mp4 "$kit/Video/Hammock for iPhone.mp4"
     perl -0ne 'print $1 if m{(<section id="facts">.*?</section>)}s' marketing/press.html |

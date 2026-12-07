@@ -66,6 +66,10 @@ nav .links a:hover { color: var(--text); }
   font: 600 15.5px Inter, sans-serif; color: #06140e; background: var(--mint); box-shadow: 0 0 30px rgba(61, 255, 162, 0.28);
 }
 .dl:hover { background: #a8ffd6; }
+.looks { display: inline-flex; gap: 4px; padding: 4px; margin-top: 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--card-line); }
+.looks[hidden] { display: none; }
+.looks button { font: 500 14px Inter, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.looks button[aria-pressed="true"] { color: #06140e; background: var(--mint); }
 .shots { display: grid; gap: 14px; margin: 18px 0 26px; }
 .shots.mac { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .shots.mac a:first-child { grid-column: 1 / -1; }
