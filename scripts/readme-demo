@@ -9,6 +9,8 @@
 #
 #   just readme-demo            # build β first: just mac-dev
 #   KEEP=1 scripts/readme-demo  # keep the scratch dir (movie, logs)
+#   STILLS=DIR scripts/readme-demo  # the press kit's Mac screenshots instead: the window captured at the
+#                                   # scene's key moments, into DIR/NN-<moment>.png (no GIF)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -36,6 +38,8 @@ cp "$demo/zshrc" "$home/.zshrc"
 # Settings of its own: the default theme, notices in the window, agents in
 # the agent view.
 printf 'notify-style = in-app\nagent-default-view = agent\n' >"$scratch/config/config"
+# The press kit's stills are dark, as its phones are.
+[ -z "${STILLS:-}" ] || echo 'appearance = dark' >>"$scratch/config/config"
 
 # A made-up repository for the shell to show.
 (
@@ -145,26 +149,34 @@ at() { # SECONDS: waits until then
   if (( $(echo "$d > 0" | bc -l) )); then sleep "$d"; fi
 }
 t0=$(now)
+still() { [ -z "${STILLS:-}" ] || say "capture $STILLS/$1"; } # NAME: the window, for the press kit
+[ -z "${STILLS:-}" ] || mkdir -p "$STILLS"
 touch "$scratch/go-storefront" "$scratch/go-docs" "$scratch/go-widgets"
 at 0.8;  typein "$p_shell" "git log --oneline -4"
 at 2.8;  typein "$p_shell" "pnpm test"
 at 4.8;  p_browser=$("$hmk" browser "http://127.0.0.1:$port/" --split "$p_shell" | tail -1)
 at 6.3;  p_dev=$("$hmk" split "$p_browser" --down --cwd "$home/Developer/storefront" -- "$scratch/shell.sh" | tail -1)
 at 7;    typein "$p_dev" "pnpm dev"
+at 8.1;  still 01-workspace
 at 8.4;  say "collapse dotfiles"
 at 9;    say "collapse Docs"
 at 10.5; say "focus $p_widgets"
+at 12.8; still 02-agent-asks
 at 13.5; say "palette release notes"
+at 15.2; still 03-command-palette
 at 15.8; say "palette close"; say "expand Docs"
 at 16.4; say "focus $p_docs"
 at 18.2; say "focus $p_store"
+at 20.1; still 04-agent-view
 at 20.4; say "focus $p_shell"
 at 21.2; cp "$scratch/site/after.html" "$scratch/site/index.html"; "$hmk" nav "$p_browser" reload
+at 22.3; still 05-browser
 at 22.6; say "zoom 2"
 at 24.2; say "zoom 2"
 at 25.6; touch "$movie.stop"
 "$hmk" ls >"$scratch/ls.txt" 2>&1 || true
 for _ in $(seq 100); do [ -f "$movie.done" ] && break; sleep 0.1; done
+if [ -n "${STILLS:-}" ]; then ls "$STILLS"/*.png; exit 0; fi
 # The GIF: 960 wide, 15 fps, one palette for the whole film. The movie has
 # black outside the window's rounded corners: they're made transparent
 # (a corner's radius is 16 points of the 1280 the window is wide, so W/80),

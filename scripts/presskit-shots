@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Takes the press kit's screenshots into marketing/press/ (committed; `just site` builds the press page and its
+# zip from them). Retake them when the apps look different enough that the old ones mislead.
+#
+#   just presskit-shots    # builds β first (just mac-dev); needs the screen unlocked and β's Screen Recording
+#
+# iPhone: the App Store's scenes (marketing/appstore/scenes.json), dark, in Hammock's own green theme (the demo's
+# made-up Mac uses Tokyo Night otherwise), into marketing/press/iphone/. They're taken into the App Store's own
+# output folder first, so run `just appstore-screenshots` again before pushing the App Store's.
+# Mac: the README demo's scene, captured at its key moments (STILLS, scripts/readme-demo), into marketing/press/mac/.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=marketing/press
+
+SIMCTL_CHILD_HMK_DEBUG_MAC_THEME=Hammock marketing/scripts/appstore-screenshots --dark --device iphone
+mkdir -p "$out/iphone" "$out/mac"
+rm -f "$out/iphone/"*.png "$out/mac/"*.png
+for f in marketing/appstore/screenshots-dark/en-GB/*-iphone69.png; do
+  name=$(basename "$f" -iphone69.png)
+  cp "$f" "$out/iphone/${name/schedules/automations}.png"
+done
+
+stills=$(mktemp -d)
+trap 'rm -rf "$stills"' EXIT
+STILLS=$stills scripts/readme-demo
+cp "$stills/"*.png "$out/mac/"
+ls -la "$out/iphone" "$out/mac"

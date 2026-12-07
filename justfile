@@ -359,6 +359,11 @@ appstore-preview-video *args:
 readme-demo: mac-dev
     scripts/readme-demo
 
+# Take the press kit's screenshots (marketing/press/: the iPhone's from the Simulator, the Mac's from β's demo scene),
+# which `just site` builds the press page and its zip from.
+presskit-shots: mac-dev
+    scripts/presskit-shots
+
 # What's New for an iPhone version, from its release notes (--pending: with the notes not cut yet).
 appstore-whats-new version *args:
     marketing/scripts/appstore-whats-new {{version}} {{args}}
@@ -383,6 +388,29 @@ site: docs
     if [ -f marketing/android.json ]; then cp marketing/android.json "$out/"; fi
     # The iPhone app's demo video (pairing, then answering an agent), linked from App Review.
     cp marketing/app-review-demo.mp4 "$out/demo.mp4"
+    # The press kit (homegrownsw.com/hammock/press/): the page, its screenshots at full size (`just presskit-shots`)
+    # with smaller copies for the page, and one zip of them with the icon, the banner, the videos and the fact
+    # sheet, which is the page's facts section as plain text.
+    mkdir -p "$out/press/thumbs" "$out/press/mac" "$out/press/iphone"
+    strip marketing/press.html > "$out/press/index.html"
+    for d in mac iphone; do
+      cp marketing/press/$d/*.png "$out/press/$d/"
+      for f in marketing/press/$d/*.png; do
+        sips -s format jpeg -s formatOptions 82 -Z 900 "$f" --out "$out/press/thumbs/$d-$(basename "$f" .png).jpg" >/dev/null
+      done
+    done
+    kitdir=$(mktemp -d); kit="$kitdir/Hammock press kit"
+    mkdir -p "$kit/Icon" "$kit/Screenshots/Mac" "$kit/Screenshots/iPhone" "$kit/Video"
+    for s in 1024 512 256; do sips -Z $s apple/Resources/AppIcon-1024.png --out "$kit/Icon/Hammock icon $s.png" >/dev/null; done
+    cp marketing/banner.png "$kit/Hammock banner.png"
+    cp marketing/press/mac/*.png "$kit/Screenshots/Mac/"
+    cp marketing/press/iphone/*.png "$kit/Screenshots/iPhone/"
+    cp marketing/demo.gif "$kit/Video/Hammock for Mac.gif"
+    cp marketing/app-review-demo.mp4 "$kit/Video/Hammock for iPhone.mp4"
+    perl -0ne 'print $1 if m{(<section id="facts">.*?</section>)}s' marketing/press.html |
+      textutil -stdin -format html -inputencoding UTF-8 -convert txt -encoding UTF-8 -stdout > "$kit/Hammock fact sheet.txt"
+    (cd "$kitdir" && zip -qrX - "Hammock press kit") > "$out/press/hammock-press-kit.zip"
+    rm -rf "$kitdir"
     find "$out" -type f -exec chmod 644 {} +
     echo "Built $out ($(find "$out" -type f | wc -l | tr -d ' ') files)."
 
