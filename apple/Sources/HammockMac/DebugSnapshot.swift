@@ -315,6 +315,25 @@ enum DebugSnapshot {
                 render(StartAgentSheet(model: model, request: request), size: NSSize(width: 520, height: 600), to: "\(prefix)-start-agent")
             }
         }
+        // HMK_DEBUG_PAIRING=code|paired: the Pair a Phone sheet with a
+        // made-up code (or the phone that has just paired), rendered to
+        // <prefix>-pairing-<light|dark>.png.
+        if let kind = env["HMK_DEBUG_PAIRING"], let prefix = env["HMK_DEBUG_SNAPSHOT"] {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                guard let model = AppModelRegistry.shared else { return }
+                let code = Pairing.with {
+                    $0.hostName = "Studio.local"
+                    $0.addresses = ["100.64.0.2:7443"]
+                    $0.certSha256 = String(repeating: "ab", count: 32)
+                    $0.secret = Data(repeating: 7, count: 32)
+                    $0.expiresUnixMs = Int64((Date().timeIntervalSince1970 + 588) * 1000)
+                    $0.remoteEnabled = true
+                }
+                let phone = kind == "paired" ? Hammock_V1_Device.with { $0.name = "Sam's iPhone"; $0.platform = "ios" } : nil
+                render(PairingSheet(model: model, sample: code, paired: phone).themeTint(), size: NSSize(width: 560, height: 420), to: "\(prefix)-pairing")
+            }
+        }
         // HMK_DEBUG_OPEN_DIFF=1: the Open a Diff sheet beside the focused
         // pane; with HMK_DEBUG_SNAPSHOT also rendered on its own to
         // <prefix>-open-diff-<light|dark>.png.

@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import HammockKit
 import SwiftUI
 
@@ -83,11 +82,7 @@ struct DevicesSettings: View {
                     if model.hasLinkedComputers {
                         Button("Unlink This Mac…") { if let me = model.thisComputer { LinkUI.shared.askUnlink(me, in: .settings) } }
                     }
-                    Menu("Add a Device") {
-                        Button("Pair a Phone…") { pairing = true }
-                        Button("Link a Computer…") { LinkUI.shared.open() }
-                    }
-                    .fixedSize()
+                    AddDeviceMenu(pairing: $pairing)
                 }
                 .settingAnchor("devices.add")
             }
@@ -283,62 +278,17 @@ struct MacNameField: View {
 
 extension Hammock_V1_Device: Identifiable {}
 
-/// A pairing code: the QR, and its link to copy. It counts down to when it
-/// expires, then `renew` makes a new one in its place.
-struct PairingCodeView: View {
-    let pairing: Pairing
-    let renew: () async -> Void
-
-    private var expires: Date { Date(timeIntervalSince1970: Double(pairing.expiresUnixMs) / 1000) }
-
-    var body: some View {
-        if let url = pairing.url {
-            HStack(alignment: .top, spacing: 16) {
-                QRCodeView(text: url.absoluteString)
-                    .frame(width: 160, height: 160)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Scan with Hammock on your phone, or open this link on it:")
-                        .font(.callout)
-                    Text(url.absoluteString)
-                        .font(.system(.caption2, design: .monospaced))
-                        .textSelection(.enabled)
-                        .lineLimit(4)
-                    TimelineView(.periodic(from: .now, by: 1)) { t in
-                        Text("Single use · \(Self.expiry(expires.timeIntervalSince(t.date)))")
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    CopyButton(title: "Copy Link", text: url.absoluteString)
-                }
-            }
-            // A new code when this one runs out (while it's showing).
-            .task(id: pairing.secret) {
-                guard pairing.expiresUnixMs > 0 else { return }
-                try? await Task.sleep(for: .seconds(max(expires.timeIntervalSinceNow, 0) + 0.5))
-                guard !Task.isCancelled else { return }
-                await renew()
-            }
-        }
-    }
-
-    /// "expires in 9:41", or "renewing…" once it has.
-    static func expiry(_ left: TimeInterval) -> String {
-        guard left > 0 else { return "renewing…" }
-        let s = Int(left.rounded(.up))
-        return String(format: "expires in %d:%02d", s / 60, s % 60)
-    }
-}
-
 /// Copy (or Copy Link): copies text, then says "Copied" for a moment.
 struct CopyButton: View {
     var title = "Copy"
     let text: String
+    /// Shown beside the title (a checkmark once copied).
+    var systemImage: String?
     @State private var copied = false
     @State private var reset: Task<Void, Never>?
 
     var body: some View {
-        Button(copied ? "Copied" : title) {
+        Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             copied = true
@@ -347,106 +297,13 @@ struct CopyButton: View {
                 try? await Task.sleep(for: .seconds(1.5))
                 if !Task.isCancelled { copied = false }
             }
+        } label: {
+            if let systemImage {
+                Label(copied ? "Copied" : title, systemImage: copied ? "checkmark" : systemImage)
+            } else {
+                Text(copied ? "Copied" : title)
+            }
         }
         .accessibilityValue(copied ? "Copied" : "")
-    }
-}
-
-/// Pairing a device from anywhere (File ▸ Pair a Device…, the palette, or
-/// `hmk pair`): the same code as Settings ▸ Your Devices ▸ Add a Device, over the window.
-struct PairingSheet: View {
-    let model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var pairing: Pairing?
-    @State private var error: String?
-    @State private var remote = true
-    /// Set when remote access has no network to listen on yet: where to listen, first.
-    @State private var choosing: Hammock_V1_Devices?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if let choosing {
-                NetworkChooser(model: model, status: choosing) { ok in
-                    if ok {
-                        self.choosing = nil
-                        Task { await start() }
-                    } else {
-                        dismiss()
-                    }
-                }
-            } else {
-                pairingView
-            }
-        }
-        .padding(20)
-        .frame(width: 520)
-        .task {
-            if let s = try? await model.deviceStatus(), s.needsNetworkChoice, !s.networks.isEmpty {
-                choosing = s
-            } else {
-                await start()
-            }
-        }
-    }
-
-    @ViewBuilder private var pairingView: some View {
-        Text("Pair a Device").font(.title3.weight(.semibold))
-        if !remote {
-            Text("Remote access is off, so your phone can't reach this Mac yet.")
-                .foregroundStyle(.secondary)
-            Button("Turn On Remote Access") {
-                Task {
-                    do {
-                        try await model.setRemoteAccess(true)
-                        remote = true
-                        await load()
-                    } catch { self.error = error.localizedDescription }
-                }
-            }
-        } else if let pairing {
-            PairingCodeView(pairing: pairing) { await load() }
-        } else if error == nil {
-            ProgressView().frame(maxWidth: .infinity)
-        }
-        if let error {
-            Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-        }
-        HStack {
-            Spacer()
-            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).themeTint()
-        }
-    }
-
-    private func start() async {
-        remote = model.remoteEnabled
-        if remote { await load() }
-    }
-
-    private func load() async {
-        do { pairing = try await model.createPairing() } catch { self.error = error.localizedDescription }
-    }
-}
-
-struct QRCodeView: View {
-    let text: String
-
-    var body: some View {
-        if let image = Self.render(text) {
-            Image(nsImage: image)
-                .interpolation(.none)
-                .resizable()
-                .accessibilityLabel("Pairing QR code")
-        }
-    }
-
-    static func render(_ text: String) -> NSImage? {
-        let f = CIFilter.qrCodeGenerator()
-        f.message = Data(text.utf8)
-        f.correctionLevel = "M"
-        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else { return nil }
-        let rep = NSCIImageRep(ciImage: out)
-        let img = NSImage(size: rep.size)
-        img.addRepresentation(rep)
-        return img
     }
 }

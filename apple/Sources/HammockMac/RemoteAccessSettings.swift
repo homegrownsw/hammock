@@ -12,6 +12,7 @@ struct RemoteAccessSettings: View {
     @State private var gate = NetworkGate()
     /// Turning remote access off while computers are linked: asked first.
     @State private var confirmOff = false
+    @State private var pairing = false
     private let sample: Bool
 
     /// sample: what to show without asking the daemon (debug snapshots).
@@ -74,6 +75,12 @@ struct RemoteAccessSettings: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
+                // The next step once it's on: a device to connect with.
+                HStack {
+                    Spacer()
+                    AddDeviceMenu(pairing: $pairing)
+                }
+                .settingAnchor("remote.add")
             } header: {
                 Text("Remote Access")
             }
@@ -91,6 +98,9 @@ struct RemoteAccessSettings: View {
         .formStyle(.grouped)
         .settingsScrollTarget()
         .networkGate(gate, model: model)
+        .sheet(isPresented: $pairing, onDismiss: { Task { remote = model.remoteEnabled; await reload() } }) {
+            PairingSheet(model: model)
+        }
         .alert(confirmOffTitle, isPresented: $confirmOff) {
             Button("Turn Off") {
                 Task {

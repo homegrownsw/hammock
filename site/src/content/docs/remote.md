@@ -38,7 +38,7 @@ A network chosen by its subnet also matches any other network with the same subn
 
 ## Pairing devices
 
-In Settings ▸ Your Devices, choose **Add a Device ▸ Pair a Phone…** (or File ▸ Pair a Device…) and scan the code with Hammock on your iPhone or Android phone. A code works once, for 10 minutes; while it's showing, a new one replaces it when it runs out. See [Installing on iPhone](/hammock/docs/install/iphone/) or [on Android](/hammock/docs/install/android/). On a Linux server, `hmk pair --print` prints the code in the terminal.
+In Settings ▸ Your Devices or Remote Access, choose **Add a Device ▸ Pair a Phone…** (or File ▸ Pair a Device…) and scan the code with Hammock on your iPhone or Android phone. A code works once, for 10 minutes; while it's showing, a new one replaces it when it runs out. See [Installing on iPhone](/hammock/docs/install/iphone/) or [on Android](/hammock/docs/install/android/). On a Linux server, `hmk pair --print` prints the code in the terminal.
 
 Your paired phones are listed with your linked computers in Settings ▸ Your Devices: **Remove…** one to cut it off, or use `hmk devices revoke ID`. What they do is in [Settings ▸ Activity](#activity), or `hmk audit`.
 

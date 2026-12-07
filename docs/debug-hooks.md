@@ -38,6 +38,7 @@ titlebar geometry. With it:
 | `HMK_DEBUG_SLACK=connect\|connected` | With `HMK_DEBUG_SCHEDULES`: the Connect Slack sheet over the Automations window (`connected`: as it shows a made-up workspace once the tokens are checked). Captured with the window by `HMK_DEBUG_SNAPSHOT`. |
 | `HMK_DEBUG_START_AGENT=1` | The Start an Agent sheet on the current Group, also rendered on its own to `<prefix>-start-agent-<light\|dark>.png`. |
 | `HMK_DEBUG_OPEN_DIFF=1` | The Open a Diff sheet beside the focused pane, also rendered on its own to `<prefix>-open-diff-<light\|dark>.png`, though without its repository's branches and commits, which it reads once shown. |
+| `HMK_DEBUG_PAIRING=code\|paired` | With `HMK_DEBUG_SNAPSHOT`: the Pair a Phone sheet with a made-up code (`paired`: as a phone has just paired), to `<prefix>-pairing-<light\|dark>.png`. |
 | `HMK_MOVE_PROMPT=1` | The launch prompt to move Hammock to Applications, which only release builds outside Applications show. Move really moves the app. |
 | `HMK_OWN_SCREEN=1` | Show Screen offers This Mac too (View menu, command palette, the computer's right-click menu), to try the screen viewer with one Mac. |
 | `HMK_CONFIG_DIR=<dir>` | A scratch config. |

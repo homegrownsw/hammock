@@ -518,6 +518,7 @@ enum SettingsIndex {
               "iphone ipad android phone real device pane usb agent control use end device-agents"),
 
             e(.remoteAccess, "Remote Access", "Allow paired devices to connect remotely", "devices.remote", "iphone android phone tailscale linked computers guests on off"),
+            e(.remoteAccess, "Remote Access", "Add a Device", "remote.add", "pair a phone link a computer iphone android code qr"),
             e(.remoteAccess, "Remote Access", "Networks Hammock listens on", "remote.networks", "tailscale wifi wi-fi lan local ethernet vpn wireguard listen"),
             e(.remoteAccess, "Remote Access", "Extra addresses", "remote.addresses", "dns name vpn endpoint forwarded port router remote-address"),
             e(.remoteAccess, "Screen Sharing", "Screen sharing", "remote.screen", "watching screen vnc see control accessibility screen recording"),
