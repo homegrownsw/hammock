@@ -298,17 +298,46 @@
       #0b231a;
   }
   .island { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); width: 96px; height: 28px; border-radius: 20px; background: #000; }
-  .clock { text-align: center; font: 600 64px/1 var(--display); letter-spacing: -.03em; color: rgba(255,255,255,.92); }
-  .date { text-align: center; color: rgba(255,255,255,.75); font-weight: 500; font-size: 14px; margin: 6px 0 26px; }
-  .notif { background: rgba(255,255,255,.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 18px; padding: 11px 12px; color: #fff; font-size: 12.5px; line-height: 1.4; margin-bottom: 8px; }
-  .notif .h { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: rgba(255,255,255,.75); margin-bottom: 3px; }
-  .notif .h img { width: 18px; height: 18px; border-radius: 5px; }
-  .notif .h em { margin-left: auto; font-style: normal; }
-  .notif b { display: block; font-size: 13px; }
-  .notif.big { animation: drop .7s cubic-bezier(.2,.9,.3,1.2) .3s both; }
-  .acts2 { display: grid; gap: 6px; margin-top: 4px; }
-  .acts2 span { display: block; background: rgba(255,255,255,.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 14px; padding: 10px 14px; color: #fff; font-weight: 600; font-size: 13.5px; }
-  .acts2 span.no { color: #ff8a80; }
+  /* The lock screen, at an iPhone's proportions (the screen is about 0.68 of its points): the date over a big
+     clock, notifications stacked at the bottom, the torch and camera, and the home bar. Each time it's shown, a
+     notification arrives and is pressed, as iOS shows actions: the wallpaper blurs and its menu opens. Every
+     animation ends where the static picture is, so without motion it's simply the pressed state. */
+  .ls-bar { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 19px 0 28px; }
+  .ls-bar svg { display: block; height: 9.5px; width: auto; }
+  .ls-lk { position: absolute; top: 50px; left: 0; right: 0; display: flex; justify-content: center; color: rgba(255,255,255,.9); }
+  .ls-date { position: absolute; top: 70px; left: 0; right: 0; text-align: center; font-weight: 600; font-size: 13.5px; color: rgba(255,255,255,.85); }
+  .ls-time { position: absolute; top: 84px; left: 0; right: 0; text-align: center; font: 600 80px/1 -apple-system, BlinkMacSystemFont, Inter, sans-serif; letter-spacing: -.035em;
+    color: rgba(255,255,255,.9); text-shadow: 0 1px 12px rgba(0,0,0,.12); font-variant-numeric: tabular-nums; }
+  .ls-stack { position: absolute; left: 9px; right: 9px; bottom: 78px; display: grid; gap: 7px; }
+  .ls-n { position: relative; display: grid; grid-template-columns: 26px 1fr; gap: 9px; align-items: center; padding: 10px 12px 10px 10px; border-radius: 17px; color: #fff; font-size: 11.5px; line-height: 1.32;
+    background: rgba(70,82,76,.42); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12); }
+  .ls-n img { width: 26px; height: 26px; border-radius: 6.5px; }
+  .ls-n .t { display: flex; gap: 6px; }
+  .ls-n .t b { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ls-n .t em { font-style: normal; font-size: 10.5px; color: rgba(255,255,255,.6); }
+  .ls-n p { margin: 0; }
+  .ls-n.old { margin: 0 6px; padding-top: 8px; padding-bottom: 8px; opacity: .9; }
+  /* Pressed: everything but the notification and its menu blurs behind a scrim. */
+  .ls-dim { position: absolute; inset: 0; z-index: 2; background: rgba(0,0,0,.28); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .ls-n.new { z-index: 3; }
+  .ls-menu { position: absolute; z-index: 3; top: calc(100% + 7px); left: 0; width: 168px; border-radius: 14px; overflow: hidden; transform-origin: 20% 0;
+    background: rgba(48,52,50,.78); backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 0 .5px rgba(255,255,255,.1); }
+  .ls-menu span { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; font-size: 12px; color: #fff; }
+  .ls-menu span + span { border-top: .5px solid rgba(255,255,255,.14); }
+  .ls-menu span.no { color: #ff453a; }
+  .ls-ft { position: absolute; z-index: 1; bottom: 24px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+    background: rgba(255,255,255,.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .ls-ft.l { left: 30px; }
+  .ls-ft.r { right: 30px; }
+  .ls-home { position: absolute; z-index: 1; bottom: 6px; left: 50%; width: 92px; height: 4px; margin-left: -46px; border-radius: 2px; background: rgba(255,255,255,.85); }
+  .ips.lock.on .ls-dim { animation: ls-fade .3s ease 1.7s both; }
+  .ips.lock.on .ls-n.new { animation: ls-in .55s cubic-bezier(.2,.9,.3,1.1) .4s both, ls-press .45s ease 1.55s; }
+  .ips.lock.on .ls-menu { animation: ls-menu .32s cubic-bezier(.2,.9,.3,1.15) 1.8s both; }
+  @keyframes ls-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+  @keyframes ls-fade { from { opacity: 0; } }
+  @keyframes ls-press { 40% { transform: scale(.97); } }
+  @keyframes ls-menu { from { opacity: 0; transform: scale(.6); } }
+  @media (prefers-reduced-motion: reduce) { .ips.lock.on * { animation: none !important; } }
 
   /* The iPhone app, drawn from its demo's screens (HMK_DEBUG_SAMPLE: dark, the Hammock theme). The lock screen
      is the first, and all there is without JavaScript; the buttons under the phone switch between them. */
@@ -317,7 +346,7 @@
     font: 12px/1.35 -apple-system, BlinkMacSystemFont, Inter, sans-serif; color: #f2f2f7; background: #000; }
   /* The new screen fades in over the old, which goes once it's covered. */
   .ips.on { z-index: 1; opacity: 1; transform: none; transition: opacity .35s ease, transform .35s cubic-bezier(.3,.7,.2,1); }
-  .ips.lock { padding: 58px 12px 12px; background:
+  .ips.lock { padding: 0; background:
       radial-gradient(260px 300px at 20% 10%, rgba(97,216,54,.35), transparent 70%),
       radial-gradient(260px 300px at 90% 60%, rgba(10,132,255,.35), transparent 70%),
       radial-gradient(260px 300px at 30% 100%, rgba(191,90,242,.35), transparent 70%),
@@ -611,7 +640,7 @@
     .audet { padding: 18px 16px; }
     .aubtns span:last-child, .autrig small { display: none; }
     .phone { width: 270px; height: 560px; }
-    .clock { font-size: 56px; }
+    .ls-time { font-size: 70px; }
     .final { padding: 48px 18px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -829,19 +858,29 @@
       <div class="phone" aria-hidden="true">
         <div class="screen app">
           <div class="ips lock on" data-ip="Notifications">
-            <div class="clock">9:41</div>
-            <div class="date">Saturday 14 June</div>
-            <div class="notif big">
-              <div class="h"><img src="icon-256.png" alt="">HAMMOCK<em>now</em></div>
-              <b>Docs site needs you</b>
-              claude wants to run npm run check-links
+            <div class="ls-bar">
+              <svg width="17" height="11" viewBox="0 0 17 11" fill="#fff"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+              <svg width="15" height="11" viewBox="0 0 15 11" fill="#fff"><path d="M7.5 2.3a8.6 8.6 0 0 1 6 2.4l1.1-1.1A10.1 10.1 0 0 0 7.5.7 10.1 10.1 0 0 0 .4 3.6l1.1 1.1a8.6 8.6 0 0 1 6-2.4Zm0 3.2a5.4 5.4 0 0 1 3.8 1.5l1.1-1.1a7 7 0 0 0-9.8 0L3.7 7a5.4 5.4 0 0 1 3.8-1.5Zm0 3.2c.6 0 1.1.2 1.6.6L7.5 11 5.9 9.3c.5-.4 1-.6 1.6-.6Z"/></svg>
+              <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".5" y=".5" width="21" height="11" rx="3.5" stroke="#fff" stroke-opacity=".45"/><rect x="2" y="2" width="15" height="8" rx="2" fill="#fff"/><path d="M23 4v4c.8-.3 1.3-1.1 1.3-2S23.8 4.3 23 4Z" fill="#fff" fill-opacity=".45"/></svg>
             </div>
-            <div class="acts2"><span>Allow</span><span class="no">Deny</span></div>
-            <div class="notif" style="margin-top:14px;opacity:.85">
-              <div class="h"><img src="icon-256.png" alt="">HAMMOCK<em>4m ago</em></div>
-              <b>api finished</b>
-              Added rate limiting to /login. All 212 tests pass.
+            <div class="ls-lk"><svg width="10" height="13" viewBox="0 0 10 13" fill="currentColor"><path d="M2 5V3.5a3 3 0 0 1 6 0V5h.5A1.5 1.5 0 0 1 10 6.5v5A1.5 1.5 0 0 1 8.5 13h-7A1.5 1.5 0 0 1 0 11.5v-5A1.5 1.5 0 0 1 1.5 5H2Zm1.3 0h3.4V3.5a1.7 1.7 0 0 0-3.4 0V5Z"/></svg></div>
+            <div class="ls-date">Saturday 14 June</div>
+            <div class="ls-time">9:41</div>
+            <div class="ls-dim"></div>
+            <div class="ls-stack">
+              <div class="ls-n new">
+                <img src="icon-256.png" alt="">
+                <div><div class="t"><b>Docs site needs you</b><em>now</em></div><p>claude wants to run npm run check-links</p></div>
+                <div class="ls-menu"><span>Allow</span><span class="no">Deny</span></div>
+              </div>
+              <div class="ls-n old">
+                <img src="icon-256.png" alt="">
+                <div><div class="t"><b>api finished</b><em>4m ago</em></div><p>Added rate limiting to /login. All 212 tests pass.</p></div>
+              </div>
             </div>
+            <div class="ls-ft l"><svg width="14" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 2h10v4l-2 4v12H9V10L7 6V2ZM7 6h10M12 13v3"/></svg></div>
+            <div class="ls-ft r"><svg width="16" height="14" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 6.5A2.5 2.5 0 0 1 4.5 4h3l2-3h5l2 3h3A2.5 2.5 0 0 1 22 6.5v10a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-10Z"/><circle cx="12" cy="11" r="4"/></svg></div>
+            <div class="ls-home"></div>
           </div>
 
           <div class="ips" data-ip="Sessions">
