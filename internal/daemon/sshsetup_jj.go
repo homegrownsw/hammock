@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/homegrownsw/hammock/internal/gitdiff"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
@@ -30,34 +31,8 @@ import (
 // conditions they don't know, so the file would apply everywhere.
 var jjMinVersion = [2]int{0, 39}
 
-// jjInstallDirs are where jj is usually installed, besides the daemon's PATH
-// (launchd's, without Homebrew's).
-var jjInstallDirs = []string{
-	"/opt/homebrew/bin", "/usr/local/bin", "~/.cargo/bin", "~/.local/bin",
-	"~/.nix-profile/bin", "/run/current-system/sw/bin", "/nix/var/nix/profiles/default/bin",
-	"~/.local/share/mise/shims", "~/.asdf/shims",
-}
-
 // findJJ is jj's path, "" if it isn't installed (replaceable in tests).
-var findJJ = func() string {
-	if p, err := exec.LookPath("jj"); err == nil {
-		return p
-	}
-	home, _ := os.UserHomeDir()
-	for _, d := range jjInstallDirs {
-		if rest, ok := strings.CutPrefix(d, "~/"); ok {
-			if home == "" {
-				continue
-			}
-			d = filepath.Join(home, rest)
-		}
-		p := filepath.Join(d, "jj")
-		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
-			return p
-		}
-	}
-	return ""
-}
+var findJJ = func() string { return gitdiff.FindJJ() }
 
 // runJJ runs jj with args (from home, outside any repo and any pane), its
 // trimmed output (replaceable in tests).

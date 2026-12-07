@@ -52,10 +52,20 @@ type Resolved struct {
 func (r *Resolved) Worktree() bool { return r.Head == "" }
 
 // Live reports whether the diff can change without its source changing:
-// the working tree, or a branch (HEAD and its base move).
+// the working tree, a branch (HEAD and its base move), or a commit or range
+// given by a name that can move on (HEAD, main..HEAD, a jj change, which
+// jj rewrites as it's amended).
 func (r *Resolved) Live() bool {
-	k := r.Source.GetKind()
-	return k == pb.DiffSource_KIND_UNCOMMITTED || k == pb.DiffSource_KIND_BRANCH
+	s := r.Source
+	switch s.GetKind() {
+	case pb.DiffSource_KIND_UNCOMMITTED, pb.DiffSource_KIND_BRANCH:
+		return true
+	case pb.DiffSource_KIND_COMMIT:
+		return !fixed(s.Rev)
+	case pb.DiffSource_KIND_RANGE:
+		return !fixed(s.Base) || !fixed(s.Rev)
+	}
+	return false
 }
 
 // git runs git in dir (through gitcmd, which keeps the repository's config
@@ -230,8 +240,8 @@ func Resolve(ctx context.Context, dir string, src *pb.DiffSource) (*Resolved, er
 		if s.Rev == "" {
 			s.Rev = "HEAD"
 		}
-		c, err := line(ctx, repo, "rev-parse", "--verify", "-q", s.Rev+"^{commit}")
-		if err != nil || c == "" {
+		c, err := commit(ctx, repo, s.Rev)
+		if err != nil {
 			return nil, gone("no commit %s", s.Rev)
 		}
 		r.Head = c
@@ -242,13 +252,17 @@ func Resolve(ctx context.Context, dir string, src *pb.DiffSource) (*Resolved, er
 		}
 		subject, _ := line(ctx, repo, "log", "-1", "--format=%s", c)
 		r.Title = strings.TrimSpace(short(c) + " " + subject)
-		s.Rev = c
+		// A name (HEAD, a jj change) stays one, to follow; an id is kept
+		// whole (in a jj repository, as its change).
+		if isHex(s.Rev) {
+			s.Rev = follow(ctx, repo, c, c)
+		}
 	case pb.DiffSource_KIND_RANGE:
 		if s.Base == "" || s.Rev == "" {
 			return nil, errors.New("a range needs where it starts and where it ends")
 		}
-		from, err := line(ctx, repo, "rev-parse", "--verify", "-q", s.Base+"^{commit}")
-		if err != nil || from == "" {
+		from, err := commit(ctx, repo, s.Base)
+		if err != nil {
 			// first^..last from the first commit of all: from nothing, as
 			// that commit alone is.
 			if c, ok := strings.CutSuffix(s.Base, "^"); !ok || s.MergeBase || !isRoot(ctx, repo, c) {
@@ -256,9 +270,13 @@ func Resolve(ctx context.Context, dir string, src *pb.DiffSource) (*Resolved, er
 			}
 			from = EmptyTree
 		}
-		to, err := line(ctx, repo, "rev-parse", "--verify", "-q", s.Rev+"^{commit}")
-		if err != nil || to == "" {
+		to, err := commit(ctx, repo, s.Rev)
+		if err != nil {
 			return nil, gone("no commit %s", s.Rev)
+		}
+		base, rev := s.Base, follow(ctx, repo, s.Rev, to)
+		if from != EmptyTree {
+			base = follow(ctx, repo, s.Base, from)
 		}
 		dots := ".."
 		if s.MergeBase {
@@ -270,6 +288,7 @@ func Resolve(ctx context.Context, dir string, src *pb.DiffSource) (*Resolved, er
 		}
 		r.Title = name(s.Base) + dots + name(s.Rev)
 		r.Base, r.Head = from, to
+		s.Base, s.Rev = base, rev
 	default:
 		return nil, fmt.Errorf("unknown kind of diff %v", s.Kind)
 	}
@@ -291,10 +310,14 @@ func IsGone(err error) bool {
 	return errors.As(err, &g)
 }
 
-// name shortens a commit's id for a title; a ref's name stays.
+// name shortens a commit's id, or a jj change's, for a title; a ref's
+// name stays.
 func name(rev string) string {
 	if len(rev) >= 12 && strings.Trim(rev, "0123456789abcdef") == "" {
 		return short(rev)
+	}
+	if len(rev) >= 12 && strings.Trim(rev, "klmnopqrstuvwxyz") == "" {
+		return rev[:8]
 	}
 	return rev
 }
@@ -682,6 +705,15 @@ func Fingerprint(ctx context.Context, r *Resolved) (string, error) {
 	if r.BaseRef != "" {
 		b, _ := line(ctx, r.Repo, "rev-parse", "--verify", "-q", r.BaseRef+"^{commit}")
 		fmt.Fprintf(h, "base %s\n", b)
+	}
+	// A commit or range by name: where its names are now.
+	if k := r.Source.GetKind(); k == pb.DiffSource_KIND_COMMIT || k == pb.DiffSource_KIND_RANGE {
+		for _, rev := range []string{r.Source.Base, r.Source.Rev} {
+			if rev != "" && !fixed(rev) {
+				c, _ := commit(ctx, r.Repo, rev)
+				fmt.Fprintf(h, "rev %s %s\n", rev, c)
+			}
+		}
 	}
 	if r.Worktree() {
 		out, err := git(ctx, r.Repo, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=dirty")

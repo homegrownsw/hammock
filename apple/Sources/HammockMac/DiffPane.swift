@@ -322,9 +322,11 @@ struct DiffSettingsSection: View {
                 .settingAnchor("diff.whitespace")
             Toggle("Wrap long lines", isOn: prefs.boolBinding(.diffWrap))
                 .settingAnchor("diff.wrap")
-            Text("A diff pane's own choices, from its settings button, take precedence.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            Picker("⌘Return in a comment", selection: prefs.stringBinding(.diffCommentAction)) {
+                Text("Send to Agent").tag("send")
+                Text("Add Comment").tag("comment")
+            }
+            .settingAnchor("diff.commentAction")
         }
     }
 }

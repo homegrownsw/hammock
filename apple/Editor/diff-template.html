@@ -173,6 +173,7 @@ input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 
 .crow .btn:hover, .tact .btn:hover { background: var(--hover); }
 .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.08); background: var(--accent) !important; }
+.mods .crow .btn[data-key]::after { content: attr(data-key); margin-left: 6px; font-size: 11px; opacity: 0.75; font-weight: 400; }
 .btn.link, .who .btn.link, .thread > .btn.link { border: none; background: none; padding: 0 2px; height: auto; color: var(--accent); }
 .thread > .btn.link { margin: 6px 10px 0; font-size: 12px; }
 .btn.link:hover { text-decoration: underline; }

@@ -39,7 +39,7 @@ data class EditorSettings(
     val vim: Boolean = false,
 )
 
-/** The diff settings (diff-whitespace, diff-wrap); the pane's own choices win over them. */
+/** The diff settings (diff-whitespace, diff-wrap, diff-comment-action); the pane's own choices win over them. */
 @Immutable
 data class DiffSettings(
     val fontFamily: String = "",
@@ -47,6 +47,8 @@ data class DiffSettings(
     /** "show" or "ignore". */
     val whitespace: String = "show",
     val wrap: Boolean = false,
+    /** The main button in a comment box, and what Ctrl+Enter does: "send" (to the agent) or "comment". */
+    val commentAction: String = "send",
 )
 
 internal fun hex(argb: Int): String = String.format("#%06x", argb and 0xFFFFFF)

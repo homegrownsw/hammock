@@ -169,7 +169,7 @@ func TestCommitAndRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rg.Title != "main..feature" || rg.Worktree() || rg.Live() {
+	if rg.Title != "main..feature" || rg.Worktree() || !rg.Live() {
 		t.Fatalf("%q %v", rg.Title, rg.Head)
 	}
 	if _, err := Resolve(ctx, dir, ParseRev("nope")); err == nil {
@@ -185,6 +185,108 @@ func TestCommitAndRange(t *testing.T) {
 	}
 	if _, err := Resolve(ctx, dir, &pb.DiffSource{Kind: pb.DiffSource_KIND_RANGE, Base: "nope^", Rev: "main"}); err == nil {
 		t.Error("no such commit's parent")
+	}
+}
+
+// A commit or range given by name follows it: the diff is live, and its
+// fingerprint moves when the name does (an amend). One given by id doesn't.
+func TestNamedCommitFollows(t *testing.T) {
+	ctx := context.Background()
+	dir := repo(t)
+	r, err := Resolve(ctx, dir, ParseRev("HEAD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Source.Rev != "HEAD" || !r.Live() {
+		t.Fatalf("HEAD: %v live %v", r.Source, r.Live())
+	}
+	rg, err := Resolve(ctx, dir, ParseRev("main..HEAD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := Resolve(ctx, dir, ParseRev(run(t, dir, "rev-parse", "--short", "HEAD")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isSHA(id.Source.Rev) || id.Live() {
+		t.Fatalf("an id is kept whole, and fixed: %v live %v", id.Source, id.Live())
+	}
+	before, _ := Fingerprint(ctx, r)
+	beforeRange, _ := Fingerprint(ctx, rg)
+	write(t, dir, "a.txt", "one\n2\nthree\nfour\nfive\n")
+	run(t, dir, "commit", "-q", "-a", "--amend", "--no-edit")
+	if after, _ := Fingerprint(ctx, r); after == before {
+		t.Error("amending HEAD left its diff's fingerprint the same")
+	}
+	if after, _ := Fingerprint(ctx, rg); after == beforeRange {
+		t.Error("amending HEAD left main..HEAD's fingerprint the same")
+	}
+	again, err := Resolve(ctx, dir, r.Source)
+	if err != nil || again.Head != run(t, dir, "rev-parse", "HEAD") {
+		t.Fatalf("refreshed HEAD: %v %v", again, err)
+	}
+}
+
+// In a jj repository, a commit's diff follows its change as jj rewrites
+// it, and jj's names for revisions work.
+func TestJJFollowsChange(t *testing.T) {
+	if FindJJ() == "" {
+		t.Skip("jj isn't installed")
+	}
+	ctx := context.Background()
+	dir := t.TempDir()
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	jj := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command(FindJJ(), append([]string{"--no-pager", "--color=never"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "JJ_CONFIG=/dev/null", "JJ_USER=Sam", "JJ_EMAIL=sam@example.com")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("jj %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	jj("git", "init", "--colocate")
+	write(t, dir, "a.txt", "one\n")
+	jj("commit", "-m", "First")
+	write(t, dir, "a.txt", "one\ntwo\n")
+	jj("describe", "-m", "Second")
+	jj("new")
+	id := jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+	change := jj("log", "--no-graph", "-r", "@-", "-T", "change_id")
+
+	r, err := Resolve(ctx, dir, ParseRev(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Source.Rev != change || !r.Live() || r.Head != id {
+		t.Fatalf("by id: %v live %v head %s, want change %s", r.Source, r.Live(), r.Head, change)
+	}
+	if byJJ, err := Resolve(ctx, dir, ParseRev("@-")); err != nil || byJJ.Head != id {
+		t.Fatalf("@-: %v %v", byJJ, err)
+	}
+	before, _ := Fingerprint(ctx, r)
+
+	// The agent addresses a comment: an edit squashed into the change.
+	write(t, dir, "a.txt", "one\ntwo\nthree\n")
+	jj("squash")
+	if after, _ := Fingerprint(ctx, r); after == before {
+		t.Fatal("rewriting the change left the diff's fingerprint the same")
+	}
+	again, err := Resolve(ctx, dir, r.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Head == id || again.Source.Rev != change {
+		t.Fatalf("refreshed: head %s (was %s), source %v", again.Head, id, again.Source)
+	}
+	files, _ := Files(ctx, again)
+	text, err := FileText(ctx, again, byPath(files)["a.txt"])
+	if err != nil || text.NewText != "one\ntwo\nthree\n" {
+		t.Fatalf("a.txt: %v %v", text, err)
 	}
 }
 

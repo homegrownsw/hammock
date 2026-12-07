@@ -39,6 +39,8 @@ class DiffSession internal constructor(
     private var stops: List<() -> Unit> = emptyList()
 
     internal var onOpenFile: ((path: String, line: Int) -> Unit)? = null
+    /** A view choice made in the page, to keep as the setting (null: unchanged). */
+    internal var onSettings: ((whitespace: String?, wrap: Boolean?) -> Unit)? = null
 
     fun start() {
         if (stops.isNotEmpty()) return
@@ -215,9 +217,19 @@ class DiffSession internal constructor(
         }
     }
 
-    /** The pane's own view (null: back to the settings'). */
+    /**
+     * A choice made in the page is the setting from now on, so the next diff
+     * pane opens the same way; the pane keeps only its other choices of its
+     * own. (null: back to the settings'.)
+     */
     private fun setView(v: JSONObject?) {
-        val view = DiffJson.view(v)
+        val view = if (v == null) DiffJson.view(null) else {
+            val own = model.workspace.value.panes[paneID]?.diff?.view ?: Hammock.DiffView.getDefaultInstance()
+            val shown = config?.let { runCatching { JSONObject(it).optJSONObject("view") }.getOrNull() }
+            val change = DiffJson.viewChange(v, shown, own)
+            if (change.whitespace != null || change.wrap != null) onSettings?.invoke(change.whitespace, change.wrap)
+            change.own
+        }
         model.scope.launch {
             try {
                 command { setAction(DiffCommand.Action.ACTION_SET_VIEW).setView(view) }

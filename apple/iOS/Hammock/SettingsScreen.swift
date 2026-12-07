@@ -137,6 +137,10 @@ struct SettingsScreen: View {
                 }
                 Section("Editors and Diffs") {
                     FontPickerLink(title: "Font", selection: Prefs.shared.stringBinding(.editorFontFamily), defaultName: "Same as Terminal", families: monoFamilies)
+                    Picker("Main Comment Button", selection: Prefs.shared.stringBinding(.diffCommentAction)) {
+                        Text("Send to Agent").tag("send")
+                        Text("Add Comment").tag("comment")
+                    }
                 }
                 Section {
                     AppLockSettings()

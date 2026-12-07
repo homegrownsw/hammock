@@ -60,6 +60,7 @@ import com.homegrownsw.hammock.agentview.AttachmentSize
 import com.homegrownsw.hammock.agentview.GrantPromptOverlay
 import com.homegrownsw.hammock.client.AppModel
 import com.homegrownsw.hammock.client.Link
+import com.homegrownsw.hammock.rememberBoolPref
 import com.homegrownsw.hammock.rememberPref
 import hammock.v1.Hammock.Pane
 
@@ -248,7 +249,15 @@ fun EditorContent(model: AppModel, pane: Pane, drive: Boolean, paneActions: @Com
 @Composable
 fun DiffContent(model: AppModel, pane: Pane, drive: Boolean) {
     val font = rememberTerminalFont()
-    DiffPane(model, pane, drive, rememberPaneTheme(model), settings = DiffSettings(fontFamily = rememberEditorFontFamily(), fontSize = font.size.toDouble()))
+    var whitespace by rememberPref(Prefs.DIFF_WHITESPACE, "show")
+    var wrap by rememberBoolPref(Prefs.DIFF_WRAP, false)
+    val commentAction by rememberPref(Prefs.DIFF_COMMENT_ACTION, "send")
+    val settings = DiffSettings(fontFamily = rememberEditorFontFamily(), fontSize = font.size.toDouble(),
+        whitespace = whitespace, wrap = wrap, commentAction = commentAction)
+    DiffPane(model, pane, drive, rememberPaneTheme(model), settings = settings) { ws, w ->
+        if (ws != null) whitespace = ws
+        if (w != null) wrap = w
+    }
 }
 
 @Composable

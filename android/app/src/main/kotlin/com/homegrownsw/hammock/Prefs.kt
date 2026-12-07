@@ -32,6 +32,9 @@ object Prefs {
     const val CODE_SIZE = "agentCodeSize"
     const val CODE_WRAP = "codeWrap"            // prose, always, never
     const val EDITOR_FONT = "editorFont"        // "" (the terminal's) or a family
+    const val DIFF_WHITESPACE = "diffWhitespace" // show, ignore: set from a diff pane's own menu
+    const val DIFF_WRAP = "diffWrap"            // true, false: likewise
+    const val DIFF_COMMENT_ACTION = "diffCommentAction" // send, comment: a comment box's main button
     const val ATTACHMENT_SIZE = "attachmentSize" // small, medium, large, original
     const val DICTATION = "dictation"
     const val WARN_CLOSE_BUSY = "warnCloseBusyAgent" // ask before closing an agent at work (the Mac's confirm-close-busy-agent)

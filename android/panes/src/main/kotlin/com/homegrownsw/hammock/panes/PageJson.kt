@@ -175,7 +175,25 @@ object DiffJson {
             .put("target", target?.json() ?: JSONObject.NULL)
             .put("agents", JSONArray(agents.map { it.json() }))
             .put("canSend", canSend).put("accent", hex(theme.accent)).put("keyboard", keyboard).put("editorName", "")
+            .put("commentAction", if (s.commentAction == "comment") "comment" else "send")
     }
+
+    /**
+     * A choice made in the page (its "setView", [j]) against what it showed
+     * ([shown], the configured view): what changed becomes the setting
+     * (null: unchanged), and the pane keeps only its other choices of its own.
+     * (Style isn't the phone's to choose: it's always one column here.)
+     */
+    fun viewChange(j: JSONObject, shown: JSONObject?, own: Hammock.DiffView): ViewChange {
+        val b = own.toBuilder()
+        val ws = j.optString("whitespace", "").takeIf { it.isNotEmpty() && it != shown?.optString("whitespace") }
+        if (ws != null) b.whitespace = ""
+        val wrap = if (j.has("wrap") && !j.isNull("wrap")) j.optBoolean("wrap").takeIf { shown == null || it != shown.optBoolean("wrap") } else null
+        if (wrap != null) b.wrap = ""
+        return ViewChange(ws, wrap, b.build())
+    }
+
+    data class ViewChange(val whitespace: String?, val wrap: Boolean?, val own: Hammock.DiffView)
 
     fun info(d: DiffInfo): JSONObject = JSONObject()
         .put("title", d.title).put("stale", d.stale).put("error", d.error).put("generation", d.generation)

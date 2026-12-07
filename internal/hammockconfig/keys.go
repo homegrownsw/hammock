@@ -224,11 +224,13 @@ var Keys = []Key{
 
 	// Diff panes
 	{Name: "diff-style", Group: "Diff panes", Value: "unified | split", Default: "unified",
-		Doc: "old and new in one column, or side by side; a pane's own choice beats it"},
+		Doc: "old and new in one column, or side by side; changing it in a diff pane changes this"},
 	{Name: "diff-whitespace", Group: "Diff panes", Value: "show | ignore", Default: "show",
 		Doc: "ignore lines that differ only in their spaces, as git diff -w"},
 	{Name: "diff-wrap", Group: "Diff panes", Value: "false", Default: "false",
 		Doc: "wrap long lines instead of scrolling sideways"},
+	{Name: "diff-comment-action", Group: "Diff panes", Value: "send | comment", Default: "send",
+		Doc: "what ⌘Return does in a comment box when there's an agent to send to: send it to the agent, or add it as a comment to send later (⌥⌘Return does the other); the main button"},
 	{Name: "diff-editor", Group: "Diff panes", Value: "$EDITOR | code | zed | COMMAND",
 		Doc:     "what e opens the file at the cursor in, the diff refreshing once you close it: unset, a Hammock editor pane; $EDITOR, your shell's editor, in a pane beside the diff; or a command, with {file} and {line} where they go. Editors with windows of their own (code, cursor, windsurf, zed, subl, mate, bbedit) open there",
 		Example: "diff-editor = $EDITOR\ndiff-editor = nvim +{line} {file}", Only: "Mac"},

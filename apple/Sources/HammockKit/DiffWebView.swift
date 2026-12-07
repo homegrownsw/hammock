@@ -20,6 +20,9 @@ extension Pref {
     /// What e opens a file in: "" a Hammock editor pane; "$EDITOR"; an
     /// editor's command (code, zed…), or a command with {file} and {line}.
     public static let diffEditor = Pref("diff-editor", defaults: "diffEditor", .string, "")
+    /// What ⌘Return does in a comment box: "send" it to the agent, or
+    /// "comment" (keep it, to send later); ⌥⌘Return does the other.
+    public static let diffCommentAction = Pref("diff-comment-action", defaults: "diffCommentAction", .string, "send")
 
     public static var diff: [Pref] { [diffStyle, diffWhitespace, diffWrap] }
 }
@@ -53,6 +56,8 @@ public struct DiffConfig: Equatable {
     public var keyboard = true
     /// What e opens files in, for its tooltips ("" a Hammock editor pane).
     public var editorName = ""
+    /// What ⌘Return does in a comment box: "send" or "comment".
+    public var commentAction = "send"
 
     /// From the settings (Prefs), the pane's choices and the platform's theme and font.
     @MainActor public static func from(theme: TerminalTheme, dark: Bool, fontFamily: String, fontSize: Double,
@@ -67,7 +72,8 @@ public struct DiffConfig: Equatable {
         return DiffConfig(theme: theme, dark: dark, fontFamily: family, fontSize: size,
                           style: style == "split" ? "split" : "unified", whitespace: ws == "ignore" ? "ignore" : "show", wrap: wrap,
                           overridden: !(view.style.isEmpty && view.whitespace.isEmpty && view.wrap.isEmpty), canDrive: canDrive,
-                          target: target, agents: agents, canSend: canSend, accent: accent.map(Self.hex) ?? "")
+                          target: target, agents: agents, canSend: canSend, accent: accent.map(Self.hex) ?? "",
+                          commentAction: p.string(.diffCommentAction) == "comment" ? "comment" : "send")
     }
 
     /// A colour as #rrggbb (sRGB).
@@ -97,7 +103,7 @@ public struct DiffConfig: Equatable {
             "view": ["style": style, "whitespace": whitespace, "wrap": wrap],
             "overridden": overridden, "canDrive": canDrive, "platform": platform,
             "target": target.map { $0.json } ?? NSNull(), "agents": agents.map(\.json), "canSend": canSend,
-            "accent": accent, "keyboard": keyboard, "editorName": editorName,
+            "accent": accent, "keyboard": keyboard, "editorName": editorName, "commentAction": commentAction,
         ]
     }
 }
@@ -600,11 +606,25 @@ public final class DiffBridge: NSObject, WKScriptMessageHandler, WKNavigationDel
             if let s = m["source"] as? [String: Any] { session.setSource(DiffSession.source(s)) }
         case "setView":
             if let v = m["view"] as? [String: Any] {
-                session.setView(.with {
-                    $0.style = v["style"] as? String ?? ""
-                    $0.whitespace = v["whitespace"] as? String ?? ""
-                    if let w = v["wrap"] as? Bool { $0.wrap = w ? "on" : "off" }
-                })
+                // A choice made in a pane is the setting from now on, so the
+                // next diff pane opens the same way: it's saved, and the
+                // pane keeps only its other choices of its own (an agent's
+                // split, say).
+                var own = session.model?.panes[session.paneID]?.diff.view ?? .init()
+                let p = Prefs.shared
+                if let s = v["style"] as? String, !s.isEmpty, s != config?.style {
+                    p.set(.diffStyle, s)
+                    own.style = ""
+                }
+                if let w = v["whitespace"] as? String, !w.isEmpty, w != config?.whitespace {
+                    p.set(.diffWhitespace, w)
+                    own.whitespace = ""
+                }
+                if let w = v["wrap"] as? Bool, w != config?.wrap {
+                    p.set(.diffWrap, w)
+                    own.wrap = ""
+                }
+                session.setView(own)
             } else {
                 session.setView(nil)
             }

@@ -42,6 +42,8 @@ fun DiffPane(
     theme: PaneTheme,
     modifier: Modifier = Modifier,
     settings: DiffSettings = DiffSettings(),
+    /** Keeps a view choice made in the pane as the setting (null: unchanged). */
+    onSettings: (whitespace: String?, wrap: Boolean?) -> Unit = { _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     val session = remember(model, pane.id) { DiffSession(model, pane.id) }
@@ -65,6 +67,7 @@ fun DiffPane(
     LaunchedEffect(session, infoJSON.toString()) { session.setInfo(infoJSON) }
 
     SideEffect {
+        session.onSettings = onSettings
         session.onOpenFile = { path, line ->
             if (canDrive && info.repo.isNotEmpty()) {
                 val full = if (path.startsWith("/")) path else info.repo.trimEnd('/') + "/" + path

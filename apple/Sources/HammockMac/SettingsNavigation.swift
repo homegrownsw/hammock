@@ -465,6 +465,7 @@ enum SettingsIndex {
             e(.editor, "Diff panes", "Split or unified layout", "diff.style", "diff review changes side by side one column"),
             e(.editor, "Diff panes", "Ignore whitespace", "diff.whitespace", "diff review changes spaces indentation -w"),
             e(.editor, "Diff panes", "Wrap long lines", "diff.wrap", "diff review changes word wrap"),
+            e(.editor, "Diff panes", "⌘Return in a comment", "diff.commentAction", "diff review comment send agent add shortcut command return enter keyboard primary"),
 
             e(.agents, "New Agents", "Default agent", "agents.default", "new agent tab claude codex start quick without asking default-agent shortcut"),
             e(.agents, "Closing", "Warn before closing an agent that's at work", "agents.closeguard", "quit confirm"),

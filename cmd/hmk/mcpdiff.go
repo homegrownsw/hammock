@@ -17,7 +17,7 @@ import (
 )
 
 type diffOpenArgs struct {
-	Source          string `json:"source,omitempty" jsonschema:"what to compare: 'branch' (this branch against its base, a pull request's diff), 'uncommitted', a commit ('HEAD', 'a1b2c3d'), or a range as git writes them ('main..HEAD', 'main...feature'); empty: the branch with uncommitted changes, or on the default branch what's uncommitted"`
+	Source          string `json:"source,omitempty" jsonschema:"what to compare: 'branch' (this branch against its base, a pull request's diff), 'uncommitted', a commit ('HEAD', 'a1b2c3d'), or a range as git writes them ('main..HEAD', 'main...feature'); in a jj repository also a revision as jj writes it ('@-', a change id). Give a name ('HEAD', '@-') rather than a commit id when you'll be changing it, so the diff follows your changes (a commit's id in a jj repository follows its change); empty: the branch with uncommitted changes, or on the default branch what's uncommitted"`
 	Base            string `json:"base,omitempty" jsonschema:"for 'branch': the branch it's compared with (default: the repository's default branch)"`
 	WithUncommitted *bool  `json:"with_uncommitted,omitempty" jsonschema:"for 'branch': include changes not yet committed (default true)"`
 	Repo            string `json:"repo,omitempty" jsonschema:"a folder in the repository (default: your pane's directory)"`

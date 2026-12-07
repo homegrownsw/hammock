@@ -124,11 +124,13 @@ hmk diff                           # this branch against its base
 hmk diff main...feature --split    # a range, side by side
 ```
 
-Layout, whitespace and wrapping are in the pane's settings button, with defaults in Settings ▸ Editor.
+Layout, whitespace and wrapping are in the pane's settings button; a change there is kept for the next diff too (Settings ▸ Editor has them as well).
+
+When what the diff compares moves on (you or an agent edit, commit or amend), the pane offers to refresh. A commit or range given by name (`HEAD`, `main..HEAD`) follows the name; one given by its id stays put. In a repository [jj](https://jj-vcs.github.io/jj/) shares with git, a commit follows its change as jj rewrites it, and revisions can be given as jj writes them (`@-`, a change id).
 
 ### Reviewing an agent's work
 
-Comment on lines as you would on a pull request. When you send them, your comments go to the agent that opened the diff, or another in the Group that you pick. The agent answers in the threads and marks each addressed; only you resolve one. Close the diff with threads open and they come back when you open it again.
+Comment on lines as you would on a pull request: ⌘Return sends a comment to the agent and ⌥⌘Return adds it to send later (hold ⌘ to see them on the buttons), or the other way round with Settings ▸ Editor ▸ ⌘Return in a comment. When you send them, your comments go to the agent that opened the diff, or another in the Group that you pick. The agent answers in the threads and marks each addressed; only you resolve one. Close the diff with threads open and they come back when you open it again.
 
 **Finish Review** (q), in the bar once an agent is waiting on the diff or you've commented, is how you tell the agent you're done: pick Approve, Request Changes or Comment, add a summary if you like, and it goes to the agent with any comments not yet sent, then the diff closes. A comment on its own is only ever about its lines; only finishing speaks for the whole diff. Closing a diff with comments not yet sent asks whether to finish first.
 

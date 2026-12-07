@@ -95,6 +95,7 @@ fun SettingsScreen(session: Session, model: AppModel) {
     var termSize by rememberPref(Prefs.TERMINAL_FONT_SIZE, DefaultSizes.TERMINAL.toString())
     var termSpacing by rememberPref(Prefs.TERMINAL_LINE_SPACING, "0")
     var editorFont by rememberPref(Prefs.EDITOR_FONT, "")
+    var commentAction by rememberPref(Prefs.DIFF_COMMENT_ACTION, "send")
     val fonts = rememberAgentFonts()
     val terminalFont = rememberTerminalFont()
     val bundledMono = remember { runCatching { FontFamily(Font("fonts/JetBrainsMono-VF.ttf", ctx.assets)) }.getOrDefault(FontFamily.Monospace) }
@@ -216,6 +217,8 @@ fun SettingsScreen(session: Session, model: AppModel) {
                 GroupedCard {
                     Choice("Font", editorFont, listOf("" to "Same as Terminal", TerminalFonts.BUNDLED to TerminalFonts.BUNDLED) + TerminalFonts.systemFamilies,
                         optionFont = { if (it.isEmpty()) null else monoFamily(it) }) { editorFont = it }
+                    CardDivider()
+                    Choice("Main comment button", commentAction, listOf("send" to "Send to Agent", "comment" to "Add Comment")) { commentAction = it }
                 }
             }
             item {

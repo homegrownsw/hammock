@@ -159,6 +159,22 @@ class PageJsonTest {
         assertEquals(Hammock.DiffView.getDefaultInstance(), DiffJson.view(null))
     }
 
+    @Test fun diffViewChangeBecomesTheSetting() {
+        val own = Hammock.DiffView.newBuilder().setStyle("split").setWrap("off").build()
+        val shown = JSONObject("""{"style":"unified","whitespace":"show","wrap":false}""")
+        val c = DiffJson.viewChange(JSONObject("""{"style":"unified","whitespace":"show","wrap":true}"""), shown, own)
+        assertEquals(true, c.wrap)
+        assertEquals(null, c.whitespace)
+        assertEquals("", c.own.wrap) // now the setting's
+        assertEquals("split", c.own.style) // the pane's other choice stays
+        val ws = DiffJson.viewChange(JSONObject("""{"whitespace":"ignore","wrap":false}"""), shown, own)
+        assertEquals("ignore", ws.whitespace)
+        assertEquals(null, ws.wrap)
+        assertEquals("off", ws.own.wrap)
+        val c2 = DiffJson.config(theme, DiffSettings(commentAction = "comment"), Hammock.DiffView.getDefaultInstance(), true, null, emptyList(), true, true)
+        assertEquals("comment", c2.getString("commentAction"))
+    }
+
     @Test fun review() {
         val r = Hammock.Review.newBuilder().setId("r1")
             .addThreads(

@@ -32,6 +32,7 @@ let config = {
   accent: "", // the app's (the theme's); "" the palette's blue
   keyboard: true, // a keyboard to use the shortcuts with: their button shows
   editorName: "", // what e opens files in ("" a Hammock editor pane), for tooltips
+  commentAction: "send", // what ⌘Return does in a comment box with an agent to send to: "send" or "comment" (keep it)
 }
 let info = { title: "", stale: false, error: "", generation: 0, files: 0, added: 0, removed: 0, source: { kind: "uncommitted" }, branch: "" }
 let content = null // { generation, files, commits, branches, defaultBranch }
@@ -1502,24 +1503,42 @@ function linesText(c) {
 }
 
 // buttons is a comment box's row: Cancel, then keep it (Add Comment,
-// Reply), and with an agent to send to, Send to it, the main one.
-// submit(send) posts it; ⌘Return does the main one.
+// Reply), and with an agent to send to, Send to it. The main one, last,
+// is the setting's (diff-comment-action): ⌘Return does it, ⌥⌘Return the
+// other. submit(send) posts it.
 function buttons(keep, submit, cancel) {
   const row = el("div", "crow")
   const can = !!config.target && config.canSend
+  const sends = can && config.commentAction !== "comment" // ⌘Return sends
   const no = el("button", "btn", "Cancel")
   no.onclick = cancel
-  const add = el("button", (can ? "btn" : "btn primary") + " needs", keep)
+  const add = el("button", (sends ? "btn" : "btn primary") + " needs", keep)
   add.onclick = () => submit(false)
-  row.append(el("span", "spacer"), no, add)
+  add.title = "Post it, to send later, or keep as a note"
+  row.append(el("span", "spacer"), no)
   if (can) {
-    const send = el("button", "btn primary needs", `Send to ${agentName()}`)
+    const send = el("button", (sends ? "btn primary" : "btn") + " needs", `Send to ${agentName()}`)
     send.onclick = () => submit(true)
-    send.title = "Post it and send it to the agent now (⌘Return)"
-    add.title = "Post it, to send later, or keep as a note (⌥⌘Return)"
-    row.append(send)
+    send.title = "Post it and send it to the agent now"
+    const [main, other] = sends ? [send, add] : [add, send]
+    main.dataset.key = "⌘↩"
+    other.dataset.key = "⌥⌘↩"
+    row.append(other, main)
+  } else {
+    add.dataset.key = "⌘↩"
+    row.append(add)
   }
-  return { row, main: () => submit(can), keep: () => submit(false) }
+  if (config.keyboard) for (const b of row.querySelectorAll("[data-key]")) b.title += ` (${b.dataset.key})`
+  return { row, main: () => submit(sends), other: () => submit(can && !sends) }
+}
+
+// Holding ⌘ (Control off the Mac) shows the comment boxes' shortcuts on
+// their buttons.
+{
+  const held = (e) => document.body.classList.toggle("mods", !!config.keyboard && (e.metaKey || e.ctrlKey))
+  addEventListener("keydown", held, true)
+  addEventListener("keyup", held, true)
+  addEventListener("blur", () => document.body.classList.remove("mods"))
 }
 
 // needsText greys out row's buttons that post (.needs) while ta is empty.
@@ -1555,7 +1574,7 @@ for (const target of [window.visualViewport, window].filter(Boolean)) {
   target.addEventListener("resize", () => { const b = typingBox(); if (b) requestAnimationFrame(() => keepInView(b)) })
 }
 
-function textBox(key, placeholder, submit, cancel) { // submit(keep): ⌘Return (or ⇧⌘Return, as on GitHub); keep: ⌥⌘Return
+function textBox(key, placeholder, submit, cancel) { // submit(other): ⌘Return (or ⇧⌘Return, as on GitHub); other: ⌥⌘Return
   const ta = el("textarea")
   ta.addEventListener("focus", () => {
     // Now, and once the keyboard has finished coming up.
@@ -1608,7 +1627,7 @@ function composerDOM(c) {
     refreshThreads(c.path)
   }
   const b = buttons("Add Comment", submit, closeComposer)
-  const ta = textBox(key, "Leave a comment (Markdown)", (keep) => keep ? b.keep() : b.main(), closeComposer)
+  const ta = textBox(key, "Leave a comment (Markdown)", (other) => other ? b.other() : b.main(), closeComposer)
   needsText(ta, b.row)
   box.append(ta, b.row)
   return box
@@ -1677,7 +1696,7 @@ function threadDOM(t) {
     }
     const cancel = () => { openReplies.delete(t.id); refreshThreads(t.path) }
     const b = buttons("Reply", submit, cancel)
-    const ta = textBox(key, "Reply (Markdown)", (keep) => keep ? b.keep() : b.main(), cancel)
+    const ta = textBox(key, "Reply (Markdown)", (other) => other ? b.other() : b.main(), cancel)
     needsText(ta, b.row)
     actions.append(ta, b.row)
     actions.classList.add("open")
