@@ -930,13 +930,11 @@ struct ZoomButton: View {
 
 /// Panes folded away while another is zoomed, where they were in the
 /// layout: a strip (vertical) beside the zoomed pane in a side-by-side split,
-/// a bar above or below it in a stacked one. Shaded on the side facing the
-/// zoomed pane, as if it lies over them; click one to zoom it instead.
+/// a bar above or below it in a stacked one. Click one to zoom it instead.
 struct FoldedPanes: View {
     let model: AppModel
     let layout: PaneLayout
     let vertical: Bool
-    let towardZoomed: Edge
 
     var body: some View {
         FoldedLayout(model: model, layout: layout, vertical: vertical)
@@ -944,22 +942,6 @@ struct FoldedPanes: View {
             .frame(maxWidth: vertical ? nil : .infinity, maxHeight: vertical ? .infinity : nil)
         .background(Color.primary.opacity(0.04))
         .background(Color(nsColor: .windowBackgroundColor))
-        .overlay(alignment: Alignment(horizontal: towardZoomed == .leading ? .leading : towardZoomed == .trailing ? .trailing : .center,
-                                      vertical: towardZoomed == .top ? .top : towardZoomed == .bottom ? .bottom : .center)) {
-            shade.allowsHitTesting(false)
-        }
-    }
-
-    /// Darkest at the edge by the zoomed pane.
-    private var shade: some View {
-        let (start, end): (UnitPoint, UnitPoint) = switch towardZoomed {
-        case .leading: (.trailing, .leading)
-        case .trailing: (.leading, .trailing)
-        case .top: (.bottom, .top)
-        case .bottom: (.top, .bottom)
-        }
-        return LinearGradient(colors: [.clear, .black.opacity(0.14)], startPoint: start, endPoint: end)
-            .frame(width: vertical ? 6 : nil, height: vertical ? nil : 6)
     }
 }
 

@@ -221,7 +221,7 @@ struct LayoutView: View {
     }
 
     private func bar(_ b: PanePlan.Bar, in area: CGRect) -> some View {
-        FoldedPanes(model: model, layout: b.layout, vertical: b.vertical, towardZoomed: b.toward)
+        FoldedPanes(model: model, layout: b.layout, vertical: b.vertical)
             .frame(width: b.rect.width, height: b.rect.height)
             .clipShape(shape(at: b.rect, in: area))
             .offset(x: b.rect.minX, y: b.rect.minY)
@@ -340,7 +340,6 @@ struct PanePlan {
         let layout: PaneLayout
         let rect: CGRect
         let vertical: Bool
-        let toward: Edge
     }
     struct Divider: Identifiable {
         var id: String { path.map(String.init).joined(separator: ".") + ":\(index)" }
@@ -411,8 +410,7 @@ struct PanePlan {
                     }
                     place(child, in: content, clip: clip.map { $0.intersection(slot) } ?? slot, path: path + [i])
                     if clip == nil {
-                        let toward: Edge = horizontal ? (before ? .trailing : .leading) : (before ? .bottom : .top)
-                        bars.append(Bar(id: "fold." + child.stableKey, layout: child, rect: slot, vertical: horizontal, toward: toward))
+                        bars.append(Bar(id: "fold." + child.stableKey, layout: child, rect: slot, vertical: horizontal))
                     }
                 } else {
                     place(child, in: slot, clip: clip, path: path + [i], horizontal: horizontal)
