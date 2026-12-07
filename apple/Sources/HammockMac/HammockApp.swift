@@ -431,10 +431,13 @@ struct HammockApp: App {
                 Button("Next Pane") { cyclePane(by: 1) }.keyboardShortcut(Keys.nextPane)
                 Button("Previous Pane") { cyclePane(by: -1) }.keyboardShortcut(Keys.previousPane)
                 Divider()
-                Button("Split Right") { split(.horizontal) }.keyboardShortcut(Keys.splitRight)
-                Button("Split Down") { split(.vertical) }.keyboardShortcut(Keys.splitDown)
-                Button("Split Left") { split(.horizontal, before: true) }.keyboardShortcut(Keys.splitLeft)
-                Button("Split Up") { split(.vertical, before: true) }.keyboardShortcut(Keys.splitUp)
+                Group {
+                    Button("Split Right", systemImage: SplitSymbol.right) { split(.horizontal) }.keyboardShortcut(Keys.splitRight)
+                    Button("Split Down", systemImage: SplitSymbol.down) { split(.vertical) }.keyboardShortcut(Keys.splitDown)
+                    Button("Split Left", systemImage: SplitSymbol.left) { split(.horizontal, before: true) }.keyboardShortcut(Keys.splitLeft)
+                    Button("Split Up", systemImage: SplitSymbol.up) { split(.vertical, before: true) }.keyboardShortcut(Keys.splitUp)
+                }
+                .menuIcons()
                 Button(focusedIsLog ? "Toggle Log View" : "Toggle Agent View") {
                     guard let id = focused else { return }
                     if focusedIsLog { LogUI.shared.setRaw(id, !LogUI.shared.showsRaw(id)) } else { AgentModes.shared.toggle(id) }

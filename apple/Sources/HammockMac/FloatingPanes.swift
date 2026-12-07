@@ -626,7 +626,8 @@ struct FloatCommands: View {
     private var floats: Bool { paneID.flatMap { model.floating($0) } != nil }
 
     var body: some View {
-        Button("New Floating Pane") { if let paneID { Task { await model.newFloating(over: paneID) } } }
+        Button("New Floating Pane", systemImage: SplitSymbol.floating) { if let paneID { Task { await model.newFloating(over: paneID) } } }
+            .labelStyle(.titleAndIcon)
             .keyboardShortcut(Keys.newFloatingPane)
             .disabled(paneID == nil)
         Button(floats ? "Dock Pane" : "Float Pane") { if let paneID { FloatMotion.shared.toggle(model, paneID) } }

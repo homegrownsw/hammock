@@ -594,9 +594,9 @@ struct CommandPalette: View {
                     model.restartAgent(focused)
                 }
             }
-            action("split-right", "Split Right", "rectangle.split.2x1", .teal, "pane", keys: Keys.splitRight) { Task { await model.split(focused, direction: .horizontal) } }
+            action("split-right", "Split Right", SplitSymbol.right, .teal, "pane", keys: Keys.splitRight) { Task { await model.split(focused, direction: .horizontal) } }
             action("split-browser", "Split Right with Browser", "rectangle.split.2x1", .blue, "pane web", keys: Keys.splitBrowserRight) { Task { await model.splitBrowser(focused, direction: .horizontal) } }
-            action("split-down", "Split Down", "rectangle.split.1x2", .teal, "pane", keys: Keys.splitDown) { Task { await model.split(focused, direction: .vertical) } }
+            action("split-down", "Split Down", SplitSymbol.down, .teal, "pane", keys: Keys.splitDown) { Task { await model.split(focused, direction: .vertical) } }
             action("split-browser-down", "Split Down with Browser", "rectangle.split.1x2", .blue, "pane web", keys: Keys.splitBrowserDown) { Task { await model.splitBrowser(focused, direction: .vertical) } }
             for (dir, word, symbol) in [(SplitDirection.horizontal, "Right", "rectangle.split.2x1"), (.vertical, "Down", "rectangle.split.1x2")] {
                 let split = AgentSplit(paneID: focused, direction: dir)
@@ -609,8 +609,8 @@ struct CommandPalette: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { AgentLauncher.shared.open(model, beside: split) }
                 }
             }
-            action("split-left", "Split Left","rectangle.split.2x1", .teal, "pane", keys: Keys.splitLeft) { Task { await model.split(focused, direction: .horizontal, before: true) } }
-            action("split-up", "Split Up", "rectangle.split.1x2", .teal, "pane above", keys: Keys.splitUp) { Task { await model.split(focused, direction: .vertical, before: true) } }
+            action("split-left", "Split Left", SplitSymbol.left, .teal, "pane", keys: Keys.splitLeft) { Task { await model.split(focused, direction: .horizontal, before: true) } }
+            action("split-up", "Split Up", SplitSymbol.up, .teal, "pane above", keys: Keys.splitUp) { Task { await model.split(focused, direction: .vertical, before: true) } }
             action("split-browser-left", "Split Left with Browser", "rectangle.split.2x1", .blue, "pane web") { Task { await model.splitBrowser(focused, direction: .horizontal, before: true) } }
             action("split-browser-up", "Split Up with Browser", "rectangle.split.1x2", .blue, "pane web above") { Task { await model.splitBrowser(focused, direction: .vertical, before: true) } }
             action("split-log", "Split Right with Log…", "list.bullet.rectangle", .blue, "pane console logs logcat tail file stream", keys: Keys.splitLogRight) {
@@ -750,7 +750,7 @@ struct CommandPalette: View {
                 }
             }
             // Floating panes.
-            action("new-floating", "New Floating Pane", "macwindow.on.rectangle", .teal, "float floating popup overlay scratch terminal pane", keys: Keys.newFloatingPane) {
+            action("new-floating", "New Floating Pane", SplitSymbol.floating, .teal, "float floating popup overlay scratch terminal pane", keys: Keys.newFloatingPane) {
                 Task { await model.newFloating(over: focused) }
             }
             if model.floating(focused) != nil {

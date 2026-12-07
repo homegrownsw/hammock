@@ -165,6 +165,16 @@ enum PaneKindSymbol {
     static let log = "list.bullet.rectangle"
 }
 
+/// Where a new pane goes, for the menus and palette that offer it: the
+/// half it takes, or floating over the tab.
+enum SplitSymbol {
+    static let right = "rectangle.righthalf.inset.filled"
+    static let down = "rectangle.bottomhalf.inset.filled"
+    static let left = "rectangle.lefthalf.inset.filled"
+    static let up = "rectangle.tophalf.inset.filled"
+    static let floating = "macwindow.on.rectangle"
+}
+
 /// An agent's mark as a menu item's icon, drawn like the menu's symbols
 /// beside it (menuIcons): a template, and no bigger than they are.
 @MainActor
@@ -379,11 +389,14 @@ struct PaneMenuItems: View {
     }
 
     var body: some View {
-        Menu("Split Right") { SplitMenuItems(model: model, paneID: paneID, direction: .horizontal) }
-        Menu("Split Down") { SplitMenuItems(model: model, paneID: paneID, direction: .vertical) }
-        Menu("Split Left") { SplitMenuItems(model: model, paneID: paneID, direction: .horizontal, before: true) }
-        Menu("Split Up") { SplitMenuItems(model: model, paneID: paneID, direction: .vertical, before: true) }
-        Menu("New Floating Pane") { SplitMenuItems(model: model, paneID: paneID, floating: true) }
+        Group {
+            Menu("Split Right", systemImage: SplitSymbol.right) { SplitMenuItems(model: model, paneID: paneID, direction: .horizontal) }
+            Menu("Split Down", systemImage: SplitSymbol.down) { SplitMenuItems(model: model, paneID: paneID, direction: .vertical) }
+            Menu("Split Left", systemImage: SplitSymbol.left) { SplitMenuItems(model: model, paneID: paneID, direction: .horizontal, before: true) }
+            Menu("Split Up", systemImage: SplitSymbol.up) { SplitMenuItems(model: model, paneID: paneID, direction: .vertical, before: true) }
+            Menu("New Floating Pane", systemImage: SplitSymbol.floating) { SplitMenuItems(model: model, paneID: paneID, floating: true) }
+        }
+        .menuIcons()
         Divider()
         FloatPaneItems(model: model, paneID: paneID)
         Button("Rotate Split") { withAnimation(PaneMotion.when(.snappy(duration: 0.22))) { model.rotateSplit(paneID) } }
