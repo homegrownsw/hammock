@@ -39,6 +39,7 @@ titlebar geometry. With it:
 | `HMK_DEBUG_START_AGENT=1` | The Start an Agent sheet on the current Group, also rendered on its own to `<prefix>-start-agent-<light\|dark>.png`. |
 | `HMK_DEBUG_OPEN_DIFF=1` | The Open a Diff sheet beside the focused pane, also rendered on its own to `<prefix>-open-diff-<light\|dark>.png`, though without its repository's branches and commits, which it reads once shown. |
 | `HMK_MOVE_PROMPT=1` | The launch prompt to move Hammock to Applications, which only release builds outside Applications show. Move really moves the app. |
+| `HMK_OWN_SCREEN=1` | Show Screen offers This Mac too (View menu, command palette, the computer's right-click menu), to try the screen viewer with one Mac. |
 | `HMK_CONFIG_DIR=<dir>` | A scratch config. |
 
 Make scratch dirs, and any scratch `HMK_DIR`, with `mktemp -d`, not a fixed path under /tmp.

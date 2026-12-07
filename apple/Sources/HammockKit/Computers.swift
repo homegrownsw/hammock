@@ -109,8 +109,7 @@ extension AppModel {
     public var linkedComputers: [Computer] { computers.filter { !$0.thisComputer } }
     /// Computers whose screens you can open (screen sharing): your linked
     /// Macs that are online, and the one a phone connects to. A Mac shows
-    /// its own only in the dev build (Hammock β) or with HMK_OWN_SCREEN=1, to
-    /// try it out on one Mac.
+    /// its own only with HMK_OWN_SCREEN=1, to try it out on one Mac.
     public var screenComputers: [Computer] {
         computers.filter { c in
             if c.thisComputer { return Self.showsOwnScreen }
@@ -120,8 +119,7 @@ extension AppModel {
     #if os(iOS)
     static let showsOwnScreen = true
     #else
-    static let showsOwnScreen = Bundle.main.bundleIdentifier?.hasSuffix(".beta") == true
-        || ProcessInfo.processInfo.environment["HMK_OWN_SCREEN"] == "1"
+    static let showsOwnScreen = ProcessInfo.processInfo.environment["HMK_OWN_SCREEN"] == "1"
     #endif
 
     /// Whether any computers are linked (the switcher and badges show).
