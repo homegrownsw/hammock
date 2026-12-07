@@ -91,8 +91,7 @@ struct SplitMenuItems: View {
 
     // In PaneKindSymbol's sections: terminal and agents; browser and
     // simulator; editor, files and diff; log.
-    // Symbols in a menu only show when the label asks for them.
-    var body: some View { Group { items }.labelStyle(.titleAndIcon) }
+    var body: some View { Group { items }.menuIcons() }
 
     @ViewBuilder private var items: some View {
         if floating {
@@ -167,23 +166,29 @@ enum PaneKindSymbol {
 }
 
 /// An agent's mark as a menu item's icon, drawn like the menu's symbols
-/// beside it: in the theme's colour (a menu tints symbols, not images), and
-/// no bigger than they are.
+/// beside it (menuIcons): a template, and no bigger than they are.
 @MainActor
 enum AgentMenuIcon {
     private static var cache: [String: Image] = [:]
 
     static func image(_ harness: String) -> Image {
-        let accent = Color.themeAccent
-        let key = "\(harness) \(accent.description)"
-        if let i = cache[key] { return i }
-        let r = ImageRenderer(content: AgentMark(harness: harness, size: 12, tint: accent).padding(2))
+        if let i = cache[harness] { return i }
+        let r = ImageRenderer(content: AgentMark(harness: harness, size: 12, tint: .black).padding(2))
         r.scale = 2
         guard let ns = r.nsImage else { return Image(systemName: PaneKindSymbol.agent) }
+        ns.isTemplate = true
         let i = Image(nsImage: ns)
-        cache[key] = i
+        cache[harness] = i
         return i
     }
+}
+
+extension View {
+    /// A menu's items with their icons (a menu shows symbols only when the
+    /// label asks), drawn as the system draws a menu's: in its text's colour,
+    /// white on the highlighted row. Not the window's tint, which SwiftUI
+    /// would draw them in, the highlight's colour too, where they vanish.
+    func menuIcons() -> some View { labelStyle(.titleAndIcon).tint(nil) }
 }
 
 extension View {
@@ -635,8 +640,7 @@ struct NewTabMenuItems: View {
     let groupID: String
 
     // In PaneKindSymbol's sections.
-    // Symbols in a menu only show when the label asks for them.
-    var body: some View { Group { items }.labelStyle(.titleAndIcon) }
+    var body: some View { Group { items }.menuIcons() }
 
     @ViewBuilder private var items: some View {
         Button("Terminal Tab", systemImage: PaneKindSymbol.terminal) { Task { await model.createTab(in: groupID) } }.keyboardShortcut(Keys.newTab)
@@ -715,7 +719,7 @@ struct PaneKindMenu<Label: View>: View {
 
     private var menu: some View {
         Menu {
-            Menu("Show") { kinds.labelStyle(.titleAndIcon) }
+            Menu("Show") { kinds.menuIcons() }
             if let pane, pane.isEditor, model.group(ofPane: paneID)?.canDrive != false {
                 Section("Open in This Pane") {
                     Button("Quick Open…") { EditorUI.shared.showQuickOpen(model, replacePane: paneID) }
