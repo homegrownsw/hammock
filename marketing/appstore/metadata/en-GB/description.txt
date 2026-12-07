@@ -16,6 +16,6 @@ ALL YOUR COMPUTERS
 Pair as many Macs as you like, and Linux servers running Hammock, and switch between them. See your agents' usage limits at a glance.
 
 PRIVATE BY DESIGN
-No account and no cloud service: your iPhone pairs directly with Hammock on your own Mac, by scanning a code, and talks to it over your local network or your VPN. Notifications are encrypted so only your iPhone can read them. Lock the app with Face ID if you like.
+No account, no analytics and no cloud service: your iPhone pairs directly with Hammock on your own Mac, by scanning a code, and talks to it over your local network or your VPN. Notifications are encrypted so only your iPhone can read them. Lock the app with Face ID if you like.
 
 Hammock for iPhone needs Hammock on your Mac (macOS 26 or later), which is free and open source: homegrownsw.com/hammock. No Mac to hand? Tap "See a demo" to look around first.

@@ -173,6 +173,10 @@ capture_device() {
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100
+  # The keyboard's one-time "slide to type" tip would cover the terminal scene's keyboard: mark it seen.
+  for key in DidShowContinuousPathIntroduction DidShowGestureKeyboardIntroduction; do
+    xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences "$key" -bool true
+  done
   # A fresh install, so nothing left from an earlier run (paired Macs, settings) shows up.
   xcrun simctl uninstall "$udid" "$bundle_id" >/dev/null 2>&1 || true
   xcrun simctl install "$udid" "$app"

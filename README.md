@@ -14,7 +14,7 @@
   <a href="https://github.com/homegrownsw/hammock/releases/latest"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fhomegrownsw.com%2Fhammock%2Fandroid.json&query=%24.version&label=version&color=3fb88a" alt="Latest version"></a>
   <a href="https://testflight.apple.com/join/sxdESS64"><img src="https://img.shields.io/badge/iPhone-TestFlight-0a84ff" alt="iPhone app on TestFlight"></a>
   <a href="https://homegrownsw.com/hammock/docs/install/android/"><img src="https://img.shields.io/badge/Android-APK-3ddc84" alt="Android app as an APK"></a>
-  <img src="https://img.shields.io/badge/macOS-26%2B-555" alt="macOS 26 or later">
+  <a href="https://homegrownsw.com/hammock/docs/install/mac/"><img src="https://img.shields.io/badge/macOS-26%2B-555" alt="macOS 26 or later"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/homegrownsw/hammock?color=555" alt="MIT licence"></a>
 </p>
 
@@ -25,12 +25,14 @@ browsers and simulators, organised into Groups, tabs and panes, so they keep run
 window: a terminal multiplexer, like tmux or Zellij, as a native app. The Mac and iPhone apps, a TUI and the
 `hmk` CLI all show the same workspace, and agents can drive it too, through MCP.
 
+Free and open source, with no account and no telemetry ([privacy](https://homegrownsw.com/hammock/privacy/)).
+
 <p align="center">
   <img src="marketing/demo.gif" alt="Hammock on the Mac: a shell running tests, a browser and a dev server split beside it, Groups collapsing, an agent asking a question and the command palette" width="100%">
 </p>
 
 <p align="center">
-  <img src="marketing/phone.png" alt="Hammock on iPhone: agents that need you and what they've finished, a permission prompt from Claude Code, and the Mac's Groups" width="100%">
+  <img src="marketing/phone.png" alt="Hammock on iPhone: agents that need you and what they've finished, a permission prompt from Claude Code, and a terminal with the keyboard's extra keys" width="100%">
 </p>
 
 | | |
