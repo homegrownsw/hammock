@@ -28,7 +28,7 @@ window: a terminal multiplexer, like tmux or Zellij, as a native app. The Mac an
 | 🟠 **Finds you** | A notification on the Mac you're using, or on your iPhone when you're away from it. Answer from there. |
 | 🔴 **More than terminals** | Chromium browser, iOS Simulator and log panes, side by side with your shells. |
 | 🟣 **Agents drive it too** | Through `hmk mcp`, agents open panes, run dev servers, check pages and tap through simulators, inside their own Group. |
-| 🔵 **Native, and quick** | SwiftUI on the Mac and iPhone, terminals drawn by libghostty, plus a TUI and the `hmk` CLI. |
+| 🔵 **Native, and quick** | SwiftUI on the Mac and iPhone, terminals built on libghostty, plus a TUI and the `hmk` CLI. |
 
 ## Project status
 
