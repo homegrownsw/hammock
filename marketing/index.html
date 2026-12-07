@@ -395,9 +395,11 @@
   .ipnav button[aria-pressed="true"] { color: #06140e; background: var(--mint); border-color: var(--mint); }
 
   /* Screen sharing: a phone on its side, showing the Mac's screen, with the viewer's controls over it */
-  .ss { container-type: inline-size; position: relative; width: 100%; max-width: 880px; margin: 44px auto 0; aspect-ratio: 19.5 / 9; border-radius: 8cqw; padding: 2.4cqw;
+  /* The wrapper is the container the frame's own cqw units measure (a box's cqw resolve against an ancestor, not itself) */
+  .ssw { container-type: inline-size; max-width: 880px; margin: 44px auto 0; }
+  .ss { container-type: inline-size; position: relative; width: 100%; aspect-ratio: 19.5 / 9; border-radius: 8cqw; padding: 2.4cqw;
     background: linear-gradient(160deg, #3a4a43, #1a2420); box-shadow: 0 40px 90px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.12); }
-  .ss .scr { position: relative; height: 100%; border-radius: 6cqw; overflow: hidden; background: #000; display: grid; place-items: center; }
+  .ss .scr { position: relative; height: 100%; border-radius: 5.88cqw; overflow: hidden; background: #000; display: grid; place-items: center; }
   .ss .island { top: 50%; left: 1.6cqw; transform: translateY(-50%); width: 3.4cqw; height: 12cqw; border-radius: 2cqw; z-index: 3; }
   /* The Mac's display, zoomed in a little to fill the phone's screen */
   .ss .mac { position: relative; width: 100%; height: 100%; overflow: hidden; font: 1.45cqw/1.35 -apple-system, BlinkMacSystemFont, Inter, sans-serif; color: #fff;
@@ -1075,7 +1077,7 @@
     <h2 id="ss-h" style="text-wrap:balance">Your Mac’s whole screen, wherever you are.</h2>
     <p class="sub">An agent stuck behind a macOS prompt, a Keychain dialog, an app with no command line: open your Mac’s screen on your phone, or on another of your Macs, and click and type as if you were sitting at it. It’s built in, with nothing else to install.</p>
   </div>
-  <div class="ss" aria-label="An illustration of an iPhone on its side, showing a Mac’s screen with a permission prompt waiting to be answered">
+  <div class="ssw"><div class="ss" aria-label="An illustration of an iPhone on its side, showing a Mac’s screen with a permission prompt waiting to be answered">
     <div class="scr" aria-hidden="true">
       <div class="island"></div>
       <div class="mac">
@@ -1103,7 +1105,7 @@
         <span class="end"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
       </div>
     </div>
-  </div>
+  </div></div>
   <ul class="points sspts">
     <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span><strong>Smooth and sharp.</strong> Up to 60 frames a second, hardware-encoded in full-colour HEVC 4:4:4, so text stays crisp, and what’s stopped moving sharpens as it settles.</span></li>
     <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span><strong>Made for real networks.</strong> It adapts to the link as it changes, at home or over your VPN, and never stalls waiting for a lost frame.</span></li>
