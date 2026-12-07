@@ -106,6 +106,12 @@ the iPhone app, and a full reference for the config file, keyboard shortcuts, `h
 - [UI direction](docs/design/ui-direction.md) · [Decision records](docs/adr/)
 - [Benchmarks](docs/benchmarks.md) · [Linux and Unraid](docs/linux.md) · [Releases](release-notes/README.md)
 
+## AI policy
+
+Hammock is written almost entirely with AI coding agents (mainly Claude Code), directed by an experienced software
+engineer who designs and tests each feature. I believe this has made Hammock better than it would otherwise be. If it
+puts you off, that's a fair choice, and there are good alternatives out there.
+
 ## Licence
 
 Hammock's code is under the [MIT licence](LICENSE). The Hammock name and icon aren't: a fork may use the
