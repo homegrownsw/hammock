@@ -5,9 +5,17 @@
 <p align="center">
   <a href="https://homegrownsw.com/hammock/"><b>Website</b></a> ·
   <a href="https://homegrownsw.com/hammock/download"><b>Download for Mac</b></a> ·
+  <a href="https://homegrownsw.com/hammock/docs/install/iphone/"><b>iPhone app</b></a> ·
   <a href="https://homegrownsw.com/hammock/docs/"><b>Documentation</b></a> ·
-  <a href="docs/product-spec.md">Product spec</a> ·
-  <a href="docs/build-plan.md">Build plan</a>
+  <a href="https://homegrownsw.com/hammock/docs/whats-new/">What's new</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/homegrownsw/hammock/releases/latest"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fhomegrownsw.com%2Fhammock%2Fandroid.json&query=%24.version&label=version&color=3fb88a" alt="Latest version"></a>
+  <a href="https://testflight.apple.com/join/sxdESS64"><img src="https://img.shields.io/badge/iPhone-TestFlight-0a84ff" alt="iPhone app on TestFlight"></a>
+  <a href="https://homegrownsw.com/hammock/docs/install/android/"><img src="https://img.shields.io/badge/Android-APK-3ddc84" alt="Android app as an APK"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-555" alt="macOS 26 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/homegrownsw/hammock?color=555" alt="MIT licence"></a>
 </p>
 
 # Hammock
@@ -21,13 +29,20 @@ window: a terminal multiplexer, like tmux or Zellij, as a native app. The Mac an
   <img src="marketing/demo.gif" alt="Hammock on the Mac: a shell running tests, a browser and a dev server split beside it, Groups collapsing, an agent asking a question and the command palette" width="100%">
 </p>
 
+<p align="center">
+  <img src="marketing/phone.png" alt="Hammock on iPhone: agents that need you and what they've finished, a permission prompt from Claude Code, and the Mac's Groups" width="100%">
+</p>
+
 | | |
 |---|---|
 | 🟢 **Always on** | Every pane lives in its own process: quit the app, update it or crash it, and your terminals and agents keep running. After a reboot, agents resume their sessions. |
 | 🟡 **An agent cockpit** | See at a glance which agent is working, which needs you and which has finished, across every Group. |
-| 🟠 **Finds you** | A notification on the Mac you're using, or on your iPhone when you're away from it. Answer from there. |
-| 🔴 **More than terminals** | Chromium browser, iOS Simulator and log panes, side by side with your shells. |
+| 🟠 **Finds you** | A notification on the Mac you're using, or on your phone when you're away from it. Answer from there. |
+| 🟤 **In your pocket** | The iPhone and Android apps show your whole workspace, live: read an agent's conversation, answer it, or type in any terminal. Apple Watch, Live Activities and a widget too. |
+| 🔴 **More than terminals** | Chromium browser, iOS Simulator, real device, log, editor, files and diff panes, side by side with your shells. |
 | 🟣 **Agents drive it too** | Through `hmk mcp`, agents open panes, run dev servers, check pages and tap through simulators, inside their own Group. |
+| ⚪ **Automations** | Run an agent or a command on a schedule, or when something happens: CI fails, someone reviews your pull request, a release goes out. |
+| ⚫ **Your Mac's screen, anywhere** | See and control your Mac's whole screen from your phone or another Mac, for the prompt or app no terminal can reach. |
 | 🔵 **Native, and quick** | SwiftUI on the Mac and iPhone, terminals built on libghostty, plus a TUI and the `hmk` CLI. |
 
 ## Project status
