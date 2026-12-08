@@ -140,7 +140,9 @@ Settings ▸ SSH also has **Add to GitHub…** and **Copy to a Server…**. You 
 
 To approve from your phone, allow it under **Who Can Approve**, or with `hmk key allow DEVICE`. Requests then reach it as a notification.
 
-`ssh` and `git` in Hammock's panes go through Hammock's own SSH agent, which offers your usual keys and the Hammock Key. If your `~/.ssh/config` sends ssh to another agent (a password manager's, say), run `hmk ssh setup` to check, and `hmk ssh setup --apply` to fix it for Hammock's panes only. Settings ▸ SSH ▸ Your SSH Setup does the same.
+`ssh` and `git` in Hammock's panes go through Hammock's own SSH agent. It passes requests on to your usual agent (1Password's, say) and adds the Hammock Key: at your Mac, your usual keys come first and the Hammock Key last; while you're away, the Hammock Key comes first, so you can approve it on your phone. Git signs commits with your usual key, and with the Hammock Key when that can't sign. If your `~/.ssh/config` sends ssh straight to another agent, run `hmk ssh setup` to check, and `hmk ssh setup --apply` to fix it for Hammock's panes only. Settings ▸ SSH ▸ SSH in Hammock's Panes does the same.
+
+To have Hammock's panes try the Hammock Key before your usual keys (and git sign with it), or to keep it but stop them using it, change **Use the Hammock Key** in Settings ▸ SSH, or run `hmk key use first` or `hmk key use off`.
 
 See [Permissions](/hammock/docs/permissions/#touch-id-and-the-hammock-key) for Touch ID.
 

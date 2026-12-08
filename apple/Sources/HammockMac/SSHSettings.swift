@@ -19,6 +19,9 @@ struct SSHSettings: View {
     @State private var note: String?
 
     private var key: HammockKeyStatus { sample?.key ?? model.hammockKey }
+    /// When panes' agent offers the key (hammock-key).
+    private var use: HammockKeyUse { AppConfig.shared.hammockKeyUse }
+    private var keyInPanes: Bool { key.exists && use != .off }
 
     struct Sample {
         var key = HammockKeyStatus()
@@ -68,7 +71,7 @@ struct SSHSettings: View {
         .confirmationDialog("Delete the Hammock Key?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) { run { try await model.hammockKeyCommand(.delete) } }
         } message: {
-            Text("Servers and GitHub that have it won't take it any more. A new one is a new key: you'd add it to them again.")
+            Text("Servers and GitHub that have it won't take it any more. A new one is a new key: you'd add it to them again. To stop using it but keep it, set Use the Hammock Key to Off instead.")
         }
         .sheet(isPresented: $askHost) { copySheet }
     }
@@ -78,6 +81,12 @@ struct SSHSettings: View {
     @ViewBuilder private var keySection: some View {
         Section {
             if key.exists {
+                Picker("Use the Hammock Key", selection: Binding(
+                    get: { use },
+                    set: { AppConfig.shared.set("hammock-key", $0 == .after ? nil : $0.rawValue) })) {
+                    ForEach(HammockKeyUse.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .settingAnchor("ssh.hammockKey")
                 Text(key.publicKey)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
@@ -104,9 +113,6 @@ struct SSHSettings: View {
                 Text("This Mac has no Secure Enclave, so it can't have a Hammock Key.")
                     .foregroundStyle(.secondary)
             } else {
-                Text("An SSH key in this Mac's Secure Enclave that signs only when you approve, with Touch ID here, or Face ID or a fingerprint on your phone. For ssh, git push and signing commits.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
                 HStack {
                     Spacer()
                     Button("Create Hammock Key…") { run { try await model.hammockKeyCommand(.create) } }
@@ -160,7 +166,7 @@ struct SSHSettings: View {
                     LabeledContent("Your SSH agent") { Text(setup.agentName).foregroundStyle(.secondary) }
                 }
                 if setup.routed {
-                    Label("ssh in Hammock's panes goes through Hammock's agent.", systemImage: "checkmark.circle.fill")
+                    Label(sshUse(setup), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {
                     Text("\(abbreviated(setup.configPath)) points ssh straight at \(setup.agentName), so ssh in Hammock's panes skips Hammock's agent and can't use the Hammock Key. Hammock can add this to it (only Hammock's panes are affected; the old file is kept):")
@@ -176,7 +182,7 @@ struct SSHSettings: View {
                     }
                 }
                 if !setup.gitProgram.isEmpty {
-                    Text("Git signs commits with \(abbreviated(setup.gitProgram)). In Hammock's panes it signs with your key when it can and with the Hammock Key when it can't.")
+                    Text(gitUse(setup))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -185,8 +191,28 @@ struct SSHSettings: View {
                 ProgressView().controlSize(.small)
             }
         } header: {
-            Text("Your SSH Setup")
+            Text("SSH in Hammock's Panes")
         }
+    }
+
+    /// What git signs with in Hammock's panes (hmk-ssh-sign).
+    private func gitUse(_ setup: SSHSetup) -> String {
+        let program = abbreviated(setup.gitProgram)
+        switch keyInPanes ? use : .off {
+        case .first: return "Git signs commits with the Hammock Key, not \(program)."
+        case .after: return "Git signs commits with \(program), or with the Hammock Key when that can't sign, such as while you're away."
+        case .off: return "Git signs commits with \(program)."
+        }
+    }
+
+    /// Which keys ssh in Hammock's panes uses, in the order the agent offers
+    /// them (sshAgentConn.List): your own agent's first and the Hammock Key
+    /// last at this Mac; while you're away, the Hammock Key.
+    private func sshUse(_ setup: SSHSetup) -> String {
+        let own = setup.agentName.isEmpty ? "your own keys" : "your \(setup.agentName) keys"
+        guard keyInPanes else { return "ssh uses \(own)." }
+        if use == .first { return "ssh tries the Hammock Key first, then \(own)." }
+        return "ssh tries \(own) first, then the Hammock Key. While you're away from this Mac, it uses the Hammock Key, approved on your phone."
     }
 
     /// jj signs with its own program, not git's (sshsetup_jj.go): shown only
@@ -198,7 +224,7 @@ struct SSHSettings: View {
                 .font(.callout)
                 .foregroundStyle(.orange)
         } else if setup.jjRouted {
-            Label("jj in Hammock's panes signs with \(program) at this Mac; at another of your computers, with its key; otherwise, the Hammock Key.", systemImage: "checkmark.circle.fill")
+            Label("jj signs with \(program) at this Mac, and with the key of the computer you're at\(keyInPanes ? "; otherwise, the Hammock Key" : "").", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         } else {
             Text("jj signs commits with \(program), not git's setting, so in Hammock's panes it can't use keys from your other computers or the Hammock Key: while you're at another computer, it waits on a prompt on this Mac. Hammock can add this file to jj's config (it applies only in Hammock's panes):")

@@ -91,7 +91,7 @@ extension SettingsTab: Identifiable {
         case .devices: "This Mac, your other computers and the phones paired with it, and the devices agents can ask to use."
         case .remoteAccess: "Whether your devices and guests can reach this Mac, on which networks, and screen sharing."
         case .activity: "What you, your devices, guests and agents did through Hammock."
-        case .ssh: "Your Hammock Key, and lending SSH keys between your computers."
+        case .ssh: "The Hammock Key is an SSH key kept in this Mac's Secure Enclave that signs only when you approve, here or on your phone, so ssh and git keep working in your panes while you're away."
         case .about: "Its version, updates, quitting with the server, uninstalling, and the software Hammock includes."
         }
     }
@@ -528,6 +528,7 @@ enum SettingsIndex {
             e(.activity, "Activity", "Activity", "activity.log", "audit log history recent who did agents mcp guests devices security hmk audit"),
 
             e(.ssh, "Hammock Key", "Hammock Key", nil, "secure enclave touch id signing github"),
+            e(.ssh, "Hammock Key", "Use the Hammock Key", "ssh.hammockKey", "turn off disable enable first before after order priority secure enclave"),
             e(.ssh, "Your Computers", "Use the SSH keys of the computer you're at", "ssh.forwarding", "agent forwarding 1password"),
         ]
     }()

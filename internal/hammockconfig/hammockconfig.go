@@ -152,6 +152,25 @@ func Bool(key string, def bool) bool {
 	return def
 }
 
+// How ssh and signing in Hammock's panes use the Hammock Key (hammock-key).
+const (
+	HammockKeyAfter = "after" // after your own keys (at your Mac; first while you're away)
+	HammockKeyFirst = "first" // before them
+	HammockKeyOff   = "off"   // not at all: kept, but unused
+)
+
+// HammockKeyUse reads hammock-key: after (unset, true or anything else),
+// first, or off (false too).
+func HammockKeyUse() string {
+	switch v, _ := Value("hammock-key"); v {
+	case HammockKeyFirst:
+		return HammockKeyFirst
+	case HammockKeyOff, "false":
+		return HammockKeyOff
+	}
+	return HammockKeyAfter
+}
+
 // Values is every key's first value, as Value reads them, in one read of
 // the file (nil when there's none).
 func Values() map[string]string {

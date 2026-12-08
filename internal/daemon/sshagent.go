@@ -58,6 +58,11 @@ func SSHAgentSocketPath(dir string) string { return filepath.Join(dir, "run", "s
 // it says true). Read each time: Settings changes it while the daemon runs.
 func sshForwarding() bool { return hammockconfig.Bool("ssh-agent-forwarding", false) }
 
+// hammockKeyUse reads hammock-key (after, first or off): off, panes' agent
+// neither lists nor signs with the Hammock Key (it isn't deleted); first, it
+// lists it before your own keys. Read each time, like sshForwarding.
+func hammockKeyUse() string { return hammockconfig.HammockKeyUse() }
+
 // sshHub is the agent socket's listener and what it knows.
 type sshHub struct {
 	d   *Daemon
@@ -257,13 +262,17 @@ type remoteKey struct {
 
 var errNoOwnAgent = errors.New("no SSH agent on this computer")
 
+// errHammockKeyOff: hammock-key is off in Settings ▸ SSH.
+var errHammockKeyOff = errors.New("the Hammock Key is turned off in Settings ▸ SSH")
+
 // errOutOnlyBorrows: a computer that links out only never uses another's
 // keys (it lends its own).
 var errOutOnlyBorrows = errors.New("a computer with remote access off uses only its own SSH keys")
 
 // List offers your keys in the order ssh should try them (it gives up
 // after a few: servers' MaxAuthTries): at this Mac, this computer's own
-// agent's first and the Hammock Key last; away from it, the Hammock Key first,
+// agent's first and the Hammock Key last (first with hammock-key = first, none
+// with off); away from it, the Hammock Key first,
 // after the keys of the computer you're at (they ask you there), and the
 // own agent's keys only if it doesn't need you here to approve.
 func (a *sshAgentConn) List() ([]*agent.Key, error) {
@@ -277,6 +286,7 @@ func (a *sshAgentConn) List() ([]*agent.Key, error) {
 	}
 	d := a.h.d
 	on := sshForwarding() // (reads the config file: not under d.mu)
+	use := hammockKeyUse()
 	away := a.h.awayFrom(a.pane)
 	d.mu.Lock()
 	uid, label := "", ""
@@ -286,7 +296,10 @@ func (a *sshAgentConn) List() ([]*agent.Key, error) {
 		uid, label = a.h.source(a.pane), d.tabPath(a.pane)
 	}
 	name := d.computerName(uid)
-	fk := d.hammockKey.agentKey()
+	var fk *agentKeyEntry
+	if use != hammockconfig.HammockKeyOff {
+		fk = d.hammockKey.agentKey()
+	}
 	d.mu.Unlock()
 	if away && a.upAsks {
 		keys = nil // nobody's here to approve them
@@ -302,7 +315,7 @@ func (a *sshAgentConn) List() ([]*agent.Key, error) {
 	if uid != "" {
 		remote = a.remoteKeys(uid, name, label, keys)
 	}
-	if away {
+	if away || use == hammockconfig.HammockKeyFirst {
 		return slices.Concat(remote, fkKey, keys), nil
 	}
 	return slices.Concat(keys, remote, fkKey), nil
@@ -381,6 +394,9 @@ func (a *sshAgentConn) SignWithFlags(key ssh.PublicKey, data []byte, flags agent
 	isHammock := d0.hammockKey.isKey(blob)
 	d0.mu.Unlock()
 	if isHammock {
+		if hammockKeyUse() == hammockconfig.HammockKeyOff {
+			return nil, errHammockKeyOff
+		}
 		// The Hammock Key: you approve each use (or a while of them in the
 		// pane: an agent's only if you choose), so it needs no grant first.
 		return d0.hammockKey.sign(a.pane, a.agent, a.pid, data)

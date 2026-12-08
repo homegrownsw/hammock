@@ -64,6 +64,7 @@ func TestSSHSignFallsBackToHammockKey(t *testing.T) {
 	script := `#!/bin/sh
 f=""; last=""
 while [ $# -gt 0 ]; do case "$1" in -f|-n|-Y) [ "$1" = -f ] && f="$2"; shift 2;; *) last="$1"; shift;; esac; done
+basename "$f" >> "$(dirname "$0")/tried"
 case "$(basename "$f")" in hmk-key-*) cat "$f" > "$last.sig"; exit 0;; esac
 echo "Couldn't sign message (signer): agent refused operation?" >&2
 exit 255
@@ -90,6 +91,20 @@ exit 255
 	// From stdin it can't be tried twice: the first answer stands.
 	if code := runSSHSign([]string{"-Y", "sign", "-n", "file", "-f", pubFile}, ownSSHProgram()); code == 0 {
 		t.Fatal("stdin: fell back")
+	}
+
+	// hammock-key = first: the Hammock Key signs without your usual key
+	// being tried first.
+	cfg := filepath.Join(dir, "config")
+	_ = os.Mkdir(cfg, 0o755)
+	_ = os.WriteFile(filepath.Join(cfg, "config"), []byte("hammock-key = first\n"), 0o600)
+	t.Setenv("HMK_CONFIG_DIR", cfg)
+	_ = os.Remove(filepath.Join(bin, "tried"))
+	if code := runSSHSign([]string{"-Y", "sign", "-n", "git", "-f", pubFile, data}, ownSSHProgram()); code != 0 {
+		t.Fatalf("first: exit %d", code)
+	}
+	if tried, _ := os.ReadFile(filepath.Join(bin, "tried")); !strings.HasPrefix(string(tried), "hmk-key-") || strings.Contains(string(tried), "usual") {
+		t.Fatalf("first: tried %q", tried)
 	}
 }
 

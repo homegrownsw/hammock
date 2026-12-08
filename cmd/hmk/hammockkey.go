@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
+	"github.com/homegrownsw/hammock/internal/hammockconfig"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
@@ -31,6 +32,25 @@ func runKey(args []string) error {
 		"allow": pb.HammockKeyCommand_OP_ADD_APPROVER, "disallow": pb.HammockKeyCommand_OP_REMOVE_APPROVER,
 	}
 	switch sub {
+	case "use":
+		// hammock-key: when panes' agent offers it; off keeps the key, unused.
+		msg := map[string]string{
+			hammockconfig.HammockKeyAfter: "Hammock's panes use the Hammock Key after your own keys (first while you're away).",
+			hammockconfig.HammockKeyFirst: "Hammock's panes use the Hammock Key before your own keys.",
+			hammockconfig.HammockKeyOff:   "Hammock's panes don't use the Hammock Key: only your own keys.",
+		}
+		if len(args) < 2 || msg[args[1]] == "" {
+			return errors.New("usage: hmk key use after|first|off")
+		}
+		v := args[1]
+		if v == hammockconfig.HammockKeyAfter {
+			v = "" // the default
+		}
+		if err := hammockconfig.Set("hammock-key", v); err != nil {
+			return err
+		}
+		fmt.Println(msg[args[1]])
+		return nil
 	case "copy-id":
 		if len(args) < 2 {
 			return errors.New("usage: hmk key copy-id [USER@]HOST")
@@ -135,6 +155,12 @@ func printKey(st *pb.HammockKeyStatus) {
 	case !st.Exists:
 		fmt.Println("No Hammock Key yet: hmk key create")
 	default:
+		switch hammockconfig.HammockKeyUse() {
+		case hammockconfig.HammockKeyOff:
+			fmt.Println("Off: Hammock's panes don't use it (hmk key use after)")
+		case hammockconfig.HammockKeyFirst:
+			fmt.Println("Used before your own keys")
+		}
 		fmt.Println(st.PublicKey)
 		fmt.Println("Fingerprint: " + st.Fingerprint)
 		fmt.Println("File:        " + st.PublicKeyPath)
@@ -223,7 +249,8 @@ func printJJSetup(s *pb.SshSetupReply, applied bool) {
 // gpg.ssh.program, then ssh-keygen. If your usual key can't sign (1Password
 // said no, or nobody answered it), the Hammock Key is asked instead, as ssh
 // goes on to the next key. hmk-jj-ssh-sign is the same for jj, orig being
-// jj's own program.
+// jj's own program. With hammock-key = first, a key that isn't the Hammock
+// Key is passed over for it at your desk too.
 func runSSHSign(args []string, orig string) int {
 	keygen, err := exec.LookPath("ssh-keygen")
 	if err != nil {
@@ -247,6 +274,9 @@ func runSSHSign(args []string, orig string) int {
 	}
 	if isPub && fk != nil && bytes.Equal(fk.Blob, pub.Marshal()) {
 		fk = nil // asked for the Hammock Key itself: nothing to fall back to
+	}
+	if fk != nil && hammockconfig.HammockKeyUse() == hammockconfig.HammockKeyFirst {
+		return signWithHammockKey(keygen, args, fk) // you put it first (Settings ▸ SSH)
 	}
 	if !isPub || fileExistsCLI(strings.TrimSuffix(keyFile, ".pub")) && strings.HasSuffix(keyFile, ".pub") {
 		// A key in a file: signed with it (by the agent, if it has it too).

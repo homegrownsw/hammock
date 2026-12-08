@@ -298,6 +298,8 @@ var Keys = []Key{
 		Doc: "panes on your linked computers use the SSH keys of the one you're at"},
 	{Name: "ssh-upstream-agent", Group: "Remote access and linked computers", Value: "PATH",
 		Doc: "the SSH agent Hammock's passes requests on to; unset: ~/.ssh/config's IdentityAgent for every host, else SSH_AUTH_SOCK"},
+	{Name: "hammock-key", Group: "Remote access and linked computers", Value: "after | first | off", Default: "after",
+		Doc: "when ssh and commit signing in panes use the Hammock Key: after your own keys (first while you're away from this Mac), before them, or off (the key is kept, unused)", Only: "Mac"},
 
 	// Usage limits
 	{Name: "usage-limits-AGENT", Group: "Usage limits", Value: "false", Default: "false",

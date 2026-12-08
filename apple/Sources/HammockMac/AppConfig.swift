@@ -109,6 +109,10 @@ final class AppConfig {
     /// Hammock's agent, which adds the keys of the computer you're at (the
     /// daemon reads the key; this is for Settings).
     private(set) var sshAgentForwarding = false
+    /// hammock-key: when ssh and signing in panes use the Hammock Key
+    /// (after, first or off: kept but unused); the daemon reads the key,
+    /// this is for Settings.
+    private(set) var hammockKeyUse = HammockKeyUse.after
     /// Screen sharing (ADR-0014): your paired phones and linked computers
     /// may see and control this Mac's screen (the daemon reads the key).
     private(set) var screenSharing = false
@@ -361,6 +365,7 @@ final class AppConfig {
         browserNewTabExternal = ours["browser-new-tab"] != "hammock"
         linkOpen = ours["link-open"].flatMap { LinkTarget(rawValue: $0.lowercased()) } ?? .browser
         sshAgentForwarding = ours["ssh-agent-forwarding"] == "true"
+        hammockKeyUse = HammockKeyUse(config: ours["hammock-key"])
         screenSharing = ours["screen-sharing"] == "true"
         usageLive = ours["usage-live"] == "true"
         claudeUsageLive = ours["claude-usage-live"] == "true"
@@ -834,4 +839,25 @@ enum LinkTarget: String, CaseIterable {
 
     /// ⌘⇧-click's: the default browser, or set to it, a pane beside.
     var alternate: LinkTarget { self == .browser ? .pane : .browser }
+}
+
+/// hammock-key's values (hammockconfig.HammockKeyUse in Go).
+enum HammockKeyUse: String, CaseIterable {
+    case first, after, off
+
+    init(config: String?) {
+        switch config {
+        case "first": self = .first
+        case "off", "false": self = .off
+        default: self = .after
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .first: "Before Your Keys"
+        case .after: "After Your Keys"
+        case .off: "Off"
+        }
+    }
 }

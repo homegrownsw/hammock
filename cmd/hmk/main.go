@@ -52,6 +52,7 @@ Usage:
   hmk key [show|pub]                       this Mac's Hammock Key: an SSH key in its Secure Enclave that
                                             signs only when you approve (Touch ID here, or your phone)
   hmk key create|delete                    make or delete it (Touch ID)
+  hmk key use after|first|off              when Hammock's panes use it: after your own keys, before them, or not
   hmk key allow|disallow DEVICE            let a paired phone approve it (Touch ID), or stop it
   hmk key copy-id [USER@]HOST              add it to a server's authorized_keys (ssh-copy-id)
   hmk ssh setup [--apply] [--apply-jj]     how ssh, git and jj signing in Hammock's panes reach Hammock's agent

@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
@@ -507,6 +508,62 @@ func TestHammockKeyTouchID(t *testing.T) {
 	start := time.Now()
 	if _, err := d.hammockKey.sign("", false, 0, data); err == nil || time.Since(start) > 10*time.Second {
 		t.Fatalf("%v after %v", err, time.Since(start))
+	}
+}
+
+// hammock-key says where panes' agent offers the Hammock Key: after your own
+// agent's keys (unset), before them (first), or not at all (off: the key is
+// kept, but neither listed nor signed with).
+func TestHammockKeyUse(t *testing.T) {
+	sshConfig(t, "")
+	useFakeKeyHelper(t, "allow")
+	d := startDaemon(t, shortDir(t))
+	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
+	_, own, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring := agent.NewKeyring()
+	if err := ring.Add(agent.AddedKey{PrivateKey: own, Comment: "own"}); err != nil {
+		t.Fatal(err)
+	}
+	conn := &sshAgentConn{h: d.sshHub, own: ring.(agent.ExtendedAgent), remote: map[string]remoteKey{}}
+	order := func() string {
+		t.Helper()
+		keys, err := conn.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, k := range keys {
+			names = append(names, strings.SplitN(k.Comment, "-", 2)[0])
+		}
+		return strings.Join(names, ",")
+	}
+	use := func(v string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(os.Getenv("HMK_CONFIG_DIR"), "config"), []byte("hammock-key = "+v+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got := order(); got != "own,Hammock" {
+		t.Fatalf("unset: %s", got)
+	}
+	use("first")
+	if got := order(); got != "Hammock,own" {
+		t.Fatalf("first: %s", got)
+	}
+	use("off")
+	if got := order(); got != "own" {
+		t.Fatalf("off: %s", got)
+	}
+	pub, _ := ssh.ParsePublicKey(d.hammockKey.agentKey().blob)
+	if _, err := conn.Sign(pub, []byte("hello")); err == nil {
+		t.Fatal("signed with the Hammock Key while it's off")
+	}
+	if !keyStatus(t, d, pb.HammockKeyCommand_OP_STATUS, "").Exists {
+		t.Fatal("turning it off deleted the key")
 	}
 }
 

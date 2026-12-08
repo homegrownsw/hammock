@@ -147,6 +147,7 @@ extension AppConfig {
         #   screen-sharing = false                 (your phone and other Macs may see and control this Mac's screen; Mac only)
         #   ssh-agent-forwarding = false           (panes on your linked computers use the SSH keys of the one you're at)
         #   ssh-upstream-agent = PATH              (the SSH agent Hammock's passes requests on to; unset: ~/.ssh/config's IdentityAgent for every host, else SSH_AUTH_SOCK)
+        #   hammock-key = after | first | off      (when ssh and commit signing in panes use the Hammock Key: after your own keys (first while you're away from this Mac), before them, or off (the key is kept, unused); Mac only)
         #
         # Usage limits
         #   usage-limits-AGENT = false             (an agent's usage limits in the sidebar; AGENT is its id: usage-limits-claude, usage-limits-codex, usage-limits-gemini, …)
