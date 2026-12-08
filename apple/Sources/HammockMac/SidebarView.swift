@@ -314,7 +314,9 @@ struct SidebarView: View {
             }
             .onHover { inside in
                 hover(group.id, row: group.id, inside)
-                if horizontal || empty { if inside, !PaletteState.shared.isOpen { hoveredTab = "group:" + group.id } else if hoveredTab == "group:" + group.id { hoveredTab = nil } }
+                // An empty Group hovers like any other (the group's background),
+                // not with a tab's pill as well; its pill only shows it selected.
+                if horizontal { if inside, !PaletteState.shared.isOpen { hoveredTab = "group:" + group.id } else if hoveredTab == "group:" + group.id { hoveredTab = nil } }
             }
             // Drag a Group by its header: it moves through the list as you
             // go (its place dimmed), its header following the pointer.
