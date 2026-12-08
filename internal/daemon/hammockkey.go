@@ -825,7 +825,7 @@ func (d *Daemon) pairedName(id string) string {
 // Touch ID prompt is enough. Off d.mu.
 func (k *hammockKeyHub) pushWhenAway(ctx context.Context, id string) {
 	d := k.d
-	if d.waitUntilAway(ctx, hammockKeyTimeout, true, func() bool { return k.reqs[id] != nil }) {
+	if d.waitUntilAway(ctx, hammockKeyTimeout, awayAfter, true, func() bool { return k.reqs[id] != nil }) {
 		k.pushIfPending(id)
 	}
 }

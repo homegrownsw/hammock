@@ -225,7 +225,7 @@ func (d *Daemon) sampleMac(now time.Time, need macNeed) macSample {
 func (d *Daemon) finishSample(sm *macSample, need macNeed) {
 	if need.away {
 		locked := sm.away
-		sm.away = awayRule(d.usingPhone(sm.idle), d.inUseElsewhere(), true, locked, sm.idle)
+		sm.away = awayRule(d.usingPhone(sm.idle), d.inUseElsewhere(), true, locked, sm.idle, awayAfter)
 	}
 }
 

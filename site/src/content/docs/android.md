@@ -54,7 +54,8 @@ in **Devices** under **Show Screen**: see [Screen sharing](/hammock/docs/screen-
 
 ## Notifications and the Hammock Key
 
-Notifications come while you're away from your Mac, each in its channel (Needs You, Finished, Errors, Hammock Key,
+Notifications come while you're away from your Mac (it's locked, or hasn't been touched for 5 minutes, as set in its
+Settings ▸ Notifications), each in its channel (Needs You, Finished, Errors, Hammock Key,
 Join Requests), and carry the count the Sessions tab shows: agents that need your input, and permission, join and
 Hammock Key requests. **Allow** and **Deny** on a permission request or an agent's permission prompt, and **Let View**
 on a join request, answer it once you've unlocked the phone; with **Require Unlock** on, they open Hammock and answer

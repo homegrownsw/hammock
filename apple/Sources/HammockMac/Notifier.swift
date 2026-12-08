@@ -24,6 +24,9 @@ enum NotifyPrefs {
     static let whenVisible = Pref("notify-current-tab", defaults: "notify.whenVisible", false)
     /// The count on the Dock icon.
     static let badge = Pref("dock-badge", defaults: "notify.badge", true)
+    /// How long the Mac goes untouched before notifications go to paired
+    /// phones: a duration hmkd reads ("5m").
+    static let phoneAfter = Pref("notify-phone-after", defaults: "notify.phoneAfter", .string, "5m")
     /// Where they show: a NotifyStyle.
     static let style = Pref("notify-style", defaults: "notify.style", .string, NotifyStyle.auto.rawValue, renamed: ["inApp": NotifyStyle.inApp.rawValue])
 

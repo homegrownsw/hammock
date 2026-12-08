@@ -497,6 +497,7 @@ enum SettingsIndex {
             e(.notifications, "How to notify me", "Also notify for the tab I'm looking at", "notify.visible", "alert"),
             e(.notifications, "How to notify me", "Mute other Groups while focused", "notify.focusMutes", "focus silence quiet do not disturb other groups"),
             e(.notifications, "How to notify me", "Show a count on the Dock icon", "notify.badge", "badge"),
+            e(.notifications, "How to notify me", "Notify my phone when this Mac is idle for", "notify.phoneAfter", "iphone android phone push away idle minutes timeout delay notify-phone-after"),
             e(.notifications, "How to notify me", "Send a test notification", "notify.test"),
             e(.notifications, "Sounds", "Waiting for my input", "notify.sound.needsInput", "sound alert chime kalimba system none mute needs you"),
             e(.notifications, "Sounds", "Asking for permission", "notify.sound.permission", "sound alert chime kalimba system none mute approve"),

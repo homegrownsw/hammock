@@ -85,6 +85,7 @@ extension AppConfig {
         #   notify-current-tab = false             (also notify me about the tab I'm looking at; Mac only)
         #   focus-mutes-other-groups = false       (while I'm focused on a Group, the others don't notify me, count on the Dock or show in Needs You; Mac only)
         #   dock-badge = true                      (count what waits on me on the Dock icon: agents needing input, and permission, join and Hammock Key requests; Mac only)
+        #   notify-phone-after = 2m | 5m | 10m | 30m   (how long this Mac's keyboard and mouse go untouched before what would notify me goes to my paired phones instead (at once when its screen locks); any duration of a minute or more works; Mac only)
         #   notify-sound-needs-input = Hammock Chime   (each kind's sound: Hammock Chime, Kalimba, Low, Marimba or Bell, a macOS sound like Glass, or none; Mac only)
         #   notify-sound-permission = Hammock Chime   (Mac only)
         #   notify-sound-finished = Hammock Kalimba   (Mac only)

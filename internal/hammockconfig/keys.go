@@ -192,6 +192,8 @@ var Keys = []Key{
 		Doc: "while I'm focused on a Group, the others don't notify me, count on the Dock or show in Needs You", Only: "Mac"},
 	{Name: "dock-badge", Group: "Notifications", Value: "true", Default: "true",
 		Doc: "count what waits on me on the Dock icon: agents needing input, and permission, join and Hammock Key requests", Only: "Mac"},
+	{Name: "notify-phone-after", Group: "Notifications", Value: "2m | 5m | 10m | 30m", Default: "5m",
+		Doc: "how long this Mac's keyboard and mouse go untouched before what would notify me goes to my paired phones instead (at once when its screen locks); any duration of a minute or more works", Only: "Mac"},
 	{Name: "notify-sound-needs-input", Group: "Notifications", Value: "Hammock Chime", Default: "Hammock Chime",
 		Doc: "each kind's sound: Hammock Chime, Kalimba, Low, Marimba or Bell, a macOS sound like Glass, or none", Only: "Mac"},
 	{Name: "notify-sound-permission", Group: "Notifications", Value: "Hammock Chime", Default: "Hammock Chime", Only: "Mac"},

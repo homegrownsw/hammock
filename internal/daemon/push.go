@@ -22,12 +22,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/homegrownsw/hammock/internal/hammockconfig"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
 // Push notifications to paired phones (ADR-0007), while you're away from
-// the Mac: its screen is locked, or you haven't touched it for a couple of
-// minutes. Each phone registers a relay id and its own
+// the Mac: its screen is locked, or you haven't touched it for a few
+// minutes (notify-phone-after). Each phone registers a relay id and its own
 // key; notifications are encrypted for it here and the relay only ever
 // forwards ciphertext. The phone's notification extension decrypts them.
 //
@@ -41,7 +42,26 @@ import (
 // ciphertext only: the relay learns when something a phone was told of is
 // dealt with, not what.
 
+// awayAfter is how long the Mac goes untouched before you count as gone
+// from it: for which computer you're at, Hammock Key requests and
+// automations. Pushes wait pushAwayAfter.
 const awayAfter = 2 * time.Minute
+
+// pushAwayAfter is how long the Mac goes untouched before a push goes to
+// your phones (the config file's notify-phone-after).
+func pushAwayAfter() time.Duration {
+	v, _ := hammockconfig.Value("notify-phone-after")
+	return parsePushAwayAfter(v)
+}
+
+// parsePushAwayAfter reads notify-phone-after: a duration of a minute or
+// more; anything else is the default, 5 minutes.
+func parsePushAwayAfter(v string) time.Duration {
+	if d, err := time.ParseDuration(strings.TrimSpace(v)); err == nil && d >= time.Minute {
+		return d
+	}
+	return 5 * time.Minute
+}
 
 // pushClient sends to relays (replaceable in tests).
 var pushClient = http.DefaultClient
@@ -293,12 +313,12 @@ var (
 )
 
 // waitUntilAway waits for you to leave the Mac (its screen locked, left
-// untouched for awayAfter, or Hammock used on your phone since; with
+// untouched for after, or Hammock used on your phone since; with
 // elsewhereIsAway, at another of your computers too) while
 // pending holds and for at most hold: true once you're away, false if it
 // stopped being pending, the time ran out or ctx ended. Off d.mu; pending is called
 // under it.
-func (d *Daemon) waitUntilAway(ctx context.Context, hold time.Duration, elsewhereIsAway bool, pending func() bool) bool {
+func (d *Daemon) waitUntilAway(ctx context.Context, hold, after time.Duration, elsewhereIsAway bool, pending func() bool) bool {
 	still := func() bool {
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -313,7 +333,7 @@ func (d *Daemon) waitUntilAway(ctx context.Context, hold time.Duration, elsewher
 		elsewhere := d.inUseElsewhere() // at another of your computers, which tells you
 		phone := d.usingPhone(idle)
 		d.mu.Unlock()
-		if awayRule(phone, elsewhere, elsewhereIsAway, screenLocked(), idle) {
+		if awayRule(phone, elsewhere, elsewhereIsAway, screenLocked(), idle, after) {
 			return true
 		}
 		if elsewhere {
@@ -322,7 +342,7 @@ func (d *Daemon) waitUntilAway(ctx context.Context, hold time.Duration, elsewher
 		select {
 		case <-ctx.Done():
 			return false
-		case <-time.After(min(awayAfter-idle+100*time.Millisecond, pushPoll)):
+		case <-time.After(min(after-idle+100*time.Millisecond, pushPoll)):
 		}
 	}
 }
@@ -333,10 +353,10 @@ const headlessIdle = 1000 * time.Hour
 
 // awayRule: you're away from this computer, as pushes wait for
 // (waitUntilAway): you've used Hammock on a phone since you last touched
-// it, or it's locked or untouched for awayAfter while you're not at
+// it, or it's locked or untouched for after while you're not at
 // another of your computers (or, elsewhereIsAway, you are).
-func awayRule(phone, elsewhere, elsewhereIsAway, locked bool, idle time.Duration) bool {
-	return phone || elsewhere && elsewhereIsAway || (locked || idle >= awayAfter) && !elsewhere
+func awayRule(phone, elsewhere, elsewhereIsAway, locked bool, idle, after time.Duration) bool {
+	return phone || elsewhere && elsewhereIsAway || (locked || idle >= after) && !elsewhere
 }
 
 // phoneUsed records you doing something in Hammock on a paired phone now
@@ -549,7 +569,7 @@ const pushHold = time.Hour
 // you last touched the Mac. Until then it waits, and drops it if it's no
 // longer pending: answered, seen, or moved on.
 func (d *Daemon) pushWhenAway(event, collapse string, n pushNote, pending func() bool) {
-	if !d.waitUntilAway(context.Background(), pushHold, false, pending) {
+	if !d.waitUntilAway(context.Background(), pushHold, pushAwayAfter(), false, pending) {
 		return
 	}
 	n.At = time.Now().Unix()

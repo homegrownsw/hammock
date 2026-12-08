@@ -308,6 +308,10 @@ struct NotificationSettings: View {
     private var prefs: Prefs { .shared }
     private var style: NotifyStyle { .current }
     @State private var status: UNAuthorizationStatus?
+    /// A phone is paired with this Mac: only then does notify-phone-after matter.
+    @State private var phonePaired = false
+    /// notify-phone-after's choices, in minutes.
+    private static let phoneAfterMinutes = [2, 5, 10, 30]
     /// macOS's sounds and yours, read when the pane opens.
     @State private var systemSounds = AlertSound.system().keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 
@@ -351,6 +355,15 @@ struct NotificationSettings: View {
                 Toggle("Show a count on the Dock icon", isOn: prefs.boolBinding(NotifyPrefs.badge))
                     .onChange(of: prefs.bool(NotifyPrefs.badge)) { Notifier.shared.updateBadge(model) }
                     .settingAnchor("notify.badge")
+                if phonePaired {
+                    Picker("Notify my phone when this Mac is idle for", selection: prefs.stringBinding(NotifyPrefs.phoneAfter)) {
+                        ForEach(Self.phoneAfterMinutes, id: \.self) { Text("\($0) minutes").tag("\($0)m") }
+                        // Set by hand to something else: shown as it is.
+                        let v = prefs.string(NotifyPrefs.phoneAfter)
+                        if !Self.phoneAfterMinutes.map({ "\($0)m" }).contains(v) { Text(v).tag(v) }
+                    }
+                    .settingAnchor("notify.phoneAfter")
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Button("Send a Test Notification") { Notifier.shared.sendTest() }
                         .disabled(testBlocked)
@@ -402,6 +415,7 @@ struct NotificationSettings: View {
         .formStyle(.grouped)
         .settingsScrollTarget()
         .task { status = await Notifier.shared.authorization() }
+        .task { phonePaired = (try? await model.deviceStatus())?.devices.isEmpty == false }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { status = await Notifier.shared.authorization() }
         }
