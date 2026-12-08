@@ -1,8 +1,8 @@
 This build
 
 New
-• Background commands: watching an agent's background command shows its steps, the one it's on and what it's running.
-• Maple Mono is now one of the bundled terminal fonts: pick it in Settings.
+• Diff panes: choose the main comment button, Send to Agent or Add Comment, in Settings.
 
 Fixed
-• Questions with previews in the agent view now offer Chat about this, as the terminal does.
+• Diff panes offer to refresh when the commit or range you're reviewing is amended, in jj repositories too.
+• Diff panes remember Wrap long lines, the layout and whitespace for the next diff.
