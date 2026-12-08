@@ -165,17 +165,22 @@ func hostNetworks(addrs []ifAddr, ts tsNet, labels map[string]string) []hostNet 
 		}
 		n := &net.IPNet{IP: ip.Mask(mask), Mask: mask}
 		id := n.String()
+		label := labels[a.name]
+		if label == "" {
+			label = a.name
+		}
 		if i, ok := byID[id]; ok {
+			// Two of this computer's interfaces on one network (Wi-Fi and
+			// an Ethernet adapter): it's named after both.
 			out[i].ips = append(out[i].ips, ip)
+			if !slices.Contains(strings.Split(out[i].label, " & "), label) {
+				out[i].label += " & " + label
+			}
 			continue
 		}
 		kind := kindLAN
 		if vpnInterface(a.name) || isTailscaleIP(ip) { // (another VPN in Tailscale's range: Cloudflare WARP)
 			kind = kindVPN
-		}
-		label := labels[a.name]
-		if label == "" {
-			label = a.name
 		}
 		byID[id] = len(out)
 		out = append(out, hostNet{id: id, label: label, kind: kind, iface: a.name, ips: []net.IP{ip},
@@ -202,11 +207,21 @@ var portLabels = sync.OnceValue(func() map[string]string {
 		if v, ok := strings.CutPrefix(line, "Hardware Port: "); ok {
 			port = v
 		} else if v, ok := strings.CutPrefix(line, "Device: "); ok && port != "" {
-			out[v] = port
+			out[v] = portLabel(port)
 		}
 	}
 	return out
 })
+
+// portLabel is a hardware port's name as Settings shows it: a wired
+// adapter's own ("USB 10/100/1G/2.5G LAN", "Ethernet Adapter (en4)",
+// "Thunderbolt Ethernet Slot 1") is Ethernet.
+func portLabel(port string) string {
+	if strings.Contains(port, "Ethernet") || strings.HasSuffix(port, " LAN") {
+		return "Ethernet"
+	}
+	return port
+}
 
 // netSnapshot is what remote access knows of this computer's networks:
 // those it's on, and which are chosen. Taken off the lock (Tailscale may

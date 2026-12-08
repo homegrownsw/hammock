@@ -109,10 +109,11 @@ func runRemote(call func(*pb.ClientMessage) (*pb.ServerMessage, error), args []s
 			return err
 		}
 		id := args[1]
-		// A network's name works too, when only one has it ("Wi-Fi").
+		// A network's name works too, when only one has it ("Wi-Fi", or
+		// either half of "Wi-Fi & Ethernet").
 		var named []string
 		for _, n := range d.Networks {
-			if strings.EqualFold(n.Label, id) {
+			if slices.ContainsFunc(append(strings.Split(n.Label, " & "), n.Label), func(l string) bool { return strings.EqualFold(l, id) }) {
 				named = append(named, n.Id)
 			}
 		}

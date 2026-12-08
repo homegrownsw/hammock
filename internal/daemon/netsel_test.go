@@ -36,6 +36,7 @@ func TestHostNetworks(t *testing.T) {
 		ifa("en0", "fe80::1/64"),
 		ifa("en0", "2a02:c7c::5/64"), // a local network's IPv6: not a network here
 		ifa("en7", "10.0.0.5/24"),
+		ifa("en9", "10.0.0.6/24"), // a second adapter on the same network
 		ifa("utun3", "100.86.15.86/32"),
 		ifa("utun3", "fd7a:115c:a1e0::1/128"),
 		ifa("utun4", "10.8.0.2/24"),   // WireGuard
@@ -59,6 +60,9 @@ func TestHostNetworks(t *testing.T) {
 	if n := got["192.168.1.0/24"]; n.kind != kindLAN || n.label != "Wi-Fi" || n.iface != "en0" || n.public {
 		t.Errorf("wi-fi: %+v", n)
 	}
+	if n := got["10.0.0.0/24"]; n.label != "Ethernet & en9" || len(n.ips) != 2 {
+		t.Errorf("two interfaces on one network: %+v", n)
+	}
 	if n := got["10.8.0.0/24"]; n.kind != kindVPN || n.label != "utun4" {
 		t.Errorf("wireguard: %+v", n)
 	}
@@ -67,6 +71,17 @@ func TestHostNetworks(t *testing.T) {
 	}
 	if !got["203.0.113.0/24"].public {
 		t.Error("a public range isn't marked so")
+	}
+}
+
+func TestPortLabel(t *testing.T) {
+	for port, want := range map[string]string{
+		"Wi-Fi": "Wi-Fi", "Thunderbolt Bridge": "Thunderbolt Bridge", "USB 10/100/1G/2.5G LAN": "Ethernet",
+		"Ethernet Adapter (en4)": "Ethernet", "Thunderbolt Ethernet Slot 1": "Ethernet", "Ethernet": "Ethernet",
+	} {
+		if got := portLabel(port); got != want {
+			t.Errorf("portLabel(%q) = %q, want %q", port, got, want)
+		}
 	}
 }
 
