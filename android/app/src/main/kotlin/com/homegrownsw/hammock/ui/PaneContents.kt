@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +33,7 @@ import com.homegrownsw.hammock.client.exitedStatusLabel
 import com.homegrownsw.hammock.client.runAgainTitle
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.homegrownsw.hammock.media.BrowserPane
@@ -71,15 +73,20 @@ fun AgentContent(model: AppModel, pane: Pane, drive: Boolean, active: Boolean = 
     val session = remember(model, pane.id) { AgentSession.of(model, pane.id) }
     val size by rememberPref(Prefs.ATTACHMENT_SIZE, "medium")
     val theme = LocalHammockTheme.current
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    AgentConversation(
-        session, canDrive = drive, onOpenTerminal = openTerminal, bubble = theme.bubble(dark),
-        imageSize = when (size) {
-            "small" -> AttachmentSize.SMALL; "large" -> AttachmentSize.LARGE; "original" -> AttachmentSize.ORIGINAL; else -> AttachmentSize.MEDIUM
-        },
-        fonts = rememberAgentFonts(),
-        active = active,
-    )
+    // On the terminal theme's background, as the pane's terminal is, light or dark as it is.
+    val bg = Color(0xFF000000 or rememberTerminalTheme(model).background.toLong())
+    val scheme = remember(theme, bg) { theme.agentColorScheme(bg) }
+    val dark = isDarkBackground(bg)
+    MaterialTheme(colorScheme = scheme) {
+        AgentConversation(
+            session, canDrive = drive, onOpenTerminal = openTerminal, modifier = Modifier.background(bg), bubble = theme.bubble(dark),
+            imageSize = when (size) {
+                "small" -> AttachmentSize.SMALL; "large" -> AttachmentSize.LARGE; "original" -> AttachmentSize.ORIGINAL; else -> AttachmentSize.MEDIUM
+            },
+            fonts = rememberAgentFonts(),
+            active = active,
+        )
+    }
 }
 
 /** Settings ▸ Text: how agent conversations read. */

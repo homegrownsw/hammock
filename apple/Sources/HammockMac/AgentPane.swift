@@ -94,7 +94,7 @@ struct AgentPaneView: View {
         // An edit's Open in Diff Pane: this branch's changes (uncommitted
         // too), as Review Changes shows them, in a diff pane beside this one.
         .environment(\.agentOpenDiff, HammockTool.diff.on && model.group(ofPane: paneID)?.canDrive != false ? openDiff : nil)
-        .background(Color(nsColor: .textBackgroundColor))
+        .environment(\.agentBackground, AgentAutomatic.background)
         .sheet(item: Binding(get: { preview.map(PreviewPath.init) }, set: { preview = $0?.id })) {
             RemoteFilePreview(model: model, paneID: paneID, path: $0.id)
         }
@@ -253,6 +253,10 @@ enum FileLink {
 enum AgentAutomatic {
     @MainActor static var color: Color { AppConfig.shared.agentColors.color }
     @MainActor static var bubble: Color { AppConfig.shared.agentColors.bubble }
+    /// What it sits on: the terminal theme's background, as the pane's terminal has.
+    @MainActor static var background: AgentBackground {
+        AgentBackground(light: AppConfig.shared.theme(isDark: false).background, dark: AppConfig.shared.theme(isDark: true).background)
+    }
 }
 
 /// Settings ▸ Agent View.

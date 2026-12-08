@@ -234,7 +234,8 @@ struct MiniWindow: View {
             if agent(focused) { agentContent } else { terminalContent(focused: focused) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(agent(focused) ? (look.dark ? Color(white: 0.12) : .white) : look.terminal.background.color)
+        // The agent view's on the terminal's background too.
+        .background(look.terminal.background.color)
         .overlay { if !focused && options.dim { Color.black.opacity(look.dark ? 0.35 : 0.18) } }
         .clipShape(shape)
         .overlay { if focused && options.border { shape.strokeBorder(look.border, lineWidth: 1.25) } }
@@ -273,7 +274,9 @@ struct MiniWindow: View {
     }
 
     private var agentContent: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        // Its text light or dark as the terminal's background is (AgentBackdrop).
+        let ink: Color = AgentBackground.isDark(look.terminal.background) ? .white : .black
+        return VStack(alignment: .leading, spacing: 3) {
             HStack { Spacer(); Capsule().fill(look.bubble).frame(width: 26, height: 6) }
             Capsule().fill(ink.opacity(0.5)).frame(width: 30, height: 2.5)
             Capsule().fill(ink.opacity(0.35)).frame(width: 22, height: 2.5)

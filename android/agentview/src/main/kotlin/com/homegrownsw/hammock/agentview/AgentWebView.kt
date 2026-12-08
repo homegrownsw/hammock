@@ -464,7 +464,7 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
                 .put("accent", css(c.accent)).put("bubble", css(c.bubble)).put("bubbleFill", css(c.bubble))
             return JSONObject()
                 // The app's light or dark, which can differ from the system's the WebView follows.
-                .put("scheme", if (cs.surface.luminance() < 0.5f) "dark" else "light")
+                .put("scheme", if (cs.surface.luminance() < 0.18f) "dark" else "light")
                 .put("platform", "android").put("codeWrap", f.codeWrap).put("canOpenDiff", false).put("agentName", agentName)
                 .put("fonts", fonts).put("metrics", metrics)
                 .put("colors", JSONObject().put("light", palette).put("dark", palette))

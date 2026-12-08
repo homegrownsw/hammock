@@ -866,7 +866,7 @@ private struct AgentTile: View {
             // The pane's colours, as AgentPaneView gives them.
             .environment(\.agentAutomaticColor, AgentAutomatic.color)
             .environment(\.agentAutomaticBubble, AgentAutomatic.bubble)
-            .background(Color(nsColor: .textBackgroundColor))
+            .environment(\.agentBackground, AgentAutomatic.background)
     }
 }
 

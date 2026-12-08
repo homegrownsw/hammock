@@ -205,7 +205,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Themes everything below: the tint, the agent view's colours, and (for
+    /// Themes everything below: the tint, the agent view's colours and background, and (for
     /// UIKit) the terminal's.
     func phoneTheme(_ t: PhoneTheme) -> some View {
         tint(t.accent)
@@ -213,6 +213,7 @@ extension View {
             .environment(\.agentBubble, t.bubble)
             .environment(\.agentAutomaticColor, t.accent)
             .environment(\.agentAutomaticBubble, t.bubble)
+            .environment(\.agentBackground, AgentBackground(light: t.light.background, dark: t.dark.background))
             .environment(\.themedScreenWash, t.screenWash)
             .onChange(of: t, initial: true) { PhoneTheme.current = t }
     }

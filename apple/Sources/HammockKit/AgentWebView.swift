@@ -25,6 +25,9 @@ struct AgentWebStyle: Equatable {
     var agentName: String
     /// Pictured for a tab's preview: no scroller.
     var preview = false
+    /// Light or dark, as what it's drawn on is (AgentBackdrop), not the
+    /// web view's own appearance.
+    var dark = false
 }
 
 @MainActor
@@ -684,6 +687,7 @@ extension AgentWebBridge {
                 "lines": Self.lines(f),
             ],
             "preview": st.preview,
+            "scheme": st.dark ? "dark" : "light",
             // A sample's width in the native fonts: the page matches its tracking to it.
             "calibrate": [
                 "body": ["text": Self.sample, "width": Self.width(Self.sample, body)],
@@ -1193,13 +1197,19 @@ struct AgentPage: View {
     @Environment(\.agentAutomaticColor) private var accent
     @Environment(\.agentAutomaticBubble) private var bubble
     @Environment(\.openURL) private var openURL
+    @Environment(\.agentBackground) private var background
+    @Environment(\.colorScheme) private var outerScheme
+    private var backdrop: AgentBackdrop { AgentBackdrop(background, outer: outerScheme) }
 
     private var style: AgentWebStyle {
-        AgentWebStyle(fonts: AgentFonts.current, accent: accent, bubble: bubble, canOpenDiff: false, agentName: session.agentName)
+        AgentWebStyle(fonts: AgentFonts.current, accent: accent, bubble: bubble, canOpenDiff: false, agentName: session.agentName,
+                      dark: backdrop.scheme == .dark)
     }
 
     var body: some View {
         AgentWebTranscript(bridge: web.bridge("past:" + (session.pastSession.map { $0.id } ?? "")))
+            .background(backdrop.color)
+            .environment(\.colorScheme, backdrop.scheme)
             .onChange(of: style, initial: true) { _, st in web.bridge.configure(st) }
             .onChange(of: ObjectIdentifier(session), initial: true) {
                 web.bridge.onLink = { url in
@@ -1302,6 +1312,9 @@ public struct AgentPreview: View {
     @State private var image: PlatformImage?
     @Environment(\.agentAutomaticColor) private var accent
     @Environment(\.agentAutomaticBubble) private var bubble
+    @Environment(\.agentBackground) private var background
+    @Environment(\.colorScheme) private var outerScheme
+    private var backdrop: AgentBackdrop { AgentBackdrop(background, outer: outerScheme) }
 
     public init(model: AppModel, paneID: String, size: CGSize) {
         self.model = model
@@ -1321,16 +1334,14 @@ public struct AgentPreview: View {
                         .frame(width: size.width, height: size.height)
                         .opacity(0.011)
                         .onChange(of: ObjectIdentifier(s), initial: true) {
-                            web.bridge.configure(AgentWebStyle(fonts: AgentFonts.current, accent: accent, bubble: bubble, canOpenDiff: false, agentName: s.agentName, preview: true))
+                            web.bridge.configure(AgentWebStyle(fonts: AgentFonts.current, accent: accent, bubble: bubble, canOpenDiff: false,
+                                                               agentName: s.agentName, preview: true, dark: backdrop.scheme == .dark))
                             web.bridge.attach(s)
                         }
                 }
-                // Over the page drawn underneath (its background is clear).
-                #if os(macOS)
-                Color(nsColor: .textBackgroundColor)
-                #else
-                Color(uiColor: .systemBackground)
-                #endif
+                // Over the page drawn underneath (its background is clear):
+                // the terminal theme's, as the pane has it.
+                backdrop.color
                 if let image {
                     // The picture shrunk to the tile's width, its latest at the bottom.
                     #if os(macOS)

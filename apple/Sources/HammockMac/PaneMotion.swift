@@ -287,6 +287,12 @@ enum PaneLook {
         return Color(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
     }
 
+    /// Light or dark as the terminal theme's background is, for what's drawn
+    /// on it (a dark theme can be picked for light mode too).
+    static func backgroundScheme(dark: Bool) -> ColorScheme {
+        AgentBackground.isDark(config.theme(isDark: dark).background) ? .dark : .light
+    }
+
     /// The focused pane's border: drawn on the pane's edge, half over it
     /// and half in the gap, so it takes little from what's in the pane.
     static let borderWidth: CGFloat = 1.5

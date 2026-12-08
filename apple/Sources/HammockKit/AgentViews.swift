@@ -231,6 +231,10 @@ public struct AgentConversationView: View {
     @Environment(\.agentAutomaticColor) private var automaticColor
     @Environment(\.agentAutomaticBubble) private var automaticBubble
     @Environment(\.agentOpenDiff) private var openDiff
+    @Environment(\.agentBackground) private var background
+    /// The app's appearance (inside, it's the backdrop's).
+    @Environment(\.colorScheme) private var outerScheme
+    private var backdrop: AgentBackdrop { AgentBackdrop(background, outer: outerScheme) }
     /// The web page drawing the conversation (AgentWebView.swift).
     @State private var web = AgentWebHost()
 
@@ -256,6 +260,9 @@ public struct AgentConversationView: View {
                 Color.clear
             }
         }
+        // On the terminal theme's background, light or dark as it is.
+        .background(backdrop.color)
+        .environment(\.colorScheme, backdrop.scheme)
         .environment(\.agentFonts, AgentFonts.current)
         .environment(\.openURL, linkAction)
         .environment(\.agentAccent, automaticColor)
@@ -389,7 +396,7 @@ public struct AgentConversationView: View {
 
     private var webStyle: AgentWebStyle {
         AgentWebStyle(fonts: AgentFonts.current, accent: automaticColor, bubble: automaticBubble,
-                      canOpenDiff: openDiff != nil, agentName: session?.agentName ?? "Claude")
+                      canOpenDiff: openDiff != nil, agentName: session?.agentName ?? "Claude", dark: backdrop.scheme == .dark)
     }
 
     /// The conversation drawn by a web page (AgentWebView.swift), under the

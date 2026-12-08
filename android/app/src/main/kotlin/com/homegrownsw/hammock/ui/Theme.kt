@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.activity.enableEdgeToEdge
 import hammock.v1.Hammock.HostTheme
 
@@ -139,11 +140,29 @@ data class HammockTheme(
         }
     }
 
+    /**
+     * The agent view's scheme on the terminal's background [bg], as terminal
+     * panes are: light or dark as [bg] is (a dark terminal theme stays
+     * readable with the app light), its surfaces and cards shades of [bg].
+     */
+    fun agentColorScheme(bg: Color): ColorScheme {
+        val dark = isDarkBackground(bg)
+        val ink = if (dark) Color.White else Color.Black
+        fun shade(t: Float) = blend(bg, ink, t)
+        return colorScheme(dark).copy(
+            background = bg, surface = bg, surfaceContainerLowest = bg, surfaceContainerLow = shade(0.04f),
+            surfaceContainer = shade(0.07f), surfaceContainerHigh = shade(0.1f), surfaceContainerHighest = shade(0.13f),
+        )
+    }
+
     private fun blend(base: Color, over: Color, t: Float) = Color(
         red = base.red + (over.red - base.red) * t, green = base.green + (over.green - base.green) * t,
         blue = base.blue + (over.blue - base.blue) * t, alpha = 1f,
     )
 }
+
+/** Whether [c] wants light text: darker than where black and white text read equally well (the iPhone's AgentBackground.isDark). */
+fun isDarkBackground(c: Color): Boolean = c.luminance() < 0.18f
 
 /** The theme in use, for colours Material's scheme doesn't name (your messages' bubble). */
 val LocalHammockTheme = staticCompositionLocalOf { HammockTheme.default }

@@ -31,7 +31,8 @@ them.
 
 ## Themes
 
-`app-theme` picks one of Hammock's themes, which colour the terminal, the window and the agent view together.
+`app-theme` picks one of Hammock's themes, which colour the terminal, the window and the agent view together. The
+agent view sits on the terminal's background.
 
 ```sh
 hmk theme              # list them
