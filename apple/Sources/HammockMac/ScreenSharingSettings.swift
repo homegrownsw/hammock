@@ -14,6 +14,10 @@ struct ScreenSharingSection: View {
 
     private var on: Bool { AppConfig.shared.screenSharing }
 
+    /// macOS 27.3 and later: input is allowed in System & App Protection
+    /// Override (Accessibility is for assistive apps only), with no prompt.
+    private static let overrideFlow = FullDiskAccess.addedWithReview
+
     var body: some View {
         Section {
             Toggle(isOn: Binding(get: { on }, set: { AppConfig.shared.set("screen-sharing", $0 ? "true" : nil) })) {
@@ -24,9 +28,20 @@ struct ScreenSharingSection: View {
             if on {
                 // Accessibility first: macOS has Hammock Screen Sharing quit and
                 // reopen after Screen Recording is allowed.
-                step(done: input, title: "Allow Accessibility",
-                     detail: "So clicks and typing from your devices reach this Mac.", enabled: true) {
+                step(done: input, title: Self.overrideFlow ? "Allow Control of This Mac" : "Allow Accessibility",
+                     detail: Self.overrideFlow
+                        ? "So clicks and typing from your devices reach this Mac. In System & App Protection Override, add Hammock Screen and let it control your entire Mac."
+                        : "So clicks and typing from your devices reach this Mac.", enabled: true) {
                     await ask("input")
+                    // From 27.3 macOS shows no prompt: asking lists the
+                    // helper (by its file name, Hammock Screen) under the
+                    // pane's + ▸ Recently Requested.
+                    if Self.overrideFlow, !input {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!)
+                        SettingsGuide.shared.show(.screenControl) { [model] in
+                            await model.listDisplays()?.accessibility ?? false
+                        }
+                    }
                 }
                 step(done: screen, title: "Allow Screen Recording",
                      detail: "So your devices can see the screen. macOS lists it as \(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Hammock").", enabled: input) {

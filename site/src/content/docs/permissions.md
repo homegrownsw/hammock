@@ -14,7 +14,7 @@ Setup asks for Full Disk Access, which programs in your panes rely on for a lot.
 **Granting it.** Setup offers it, as do Settings ▸ General ▸ Privacy and the command palette's **Full Disk Access…**:
 
 1. Open System Settings ▸ Privacy & Security ▸ Full Disk Access.
-2. Drag Hammock's icon into the list.
+2. Drag Hammock's icon into the list. On macOS 27.3 or later, click **+** and choose Hammock instead. macOS then warns you what Full Disk Access allows: choose **Bypass System Protections**, **OK** beside each item, then **Turn On Full Disk Access**.
 3. Choose **Quit & Reopen** when macOS asks.
 
 Settings ▸ General ▸ Privacy shows whether it's on.
@@ -49,13 +49,13 @@ macOS treats everything in a pane as part of Hammock. When a program in a pane w
 
 **Granting or revoking it.** System Settings ▸ Privacy & Security ▸ Local Network.
 
-## Accessibility and Screen & System Audio Recording
+## Control of your Mac and Screen & System Audio Recording
 
-**What they're for.** [Screen sharing](/hammock/docs/screen-sharing/) only: letting your phone and other Macs see this Mac's screen (Screen Recording) and click and type on it (Accessibility). Browser and simulator panes don't need them.
+**What they're for.** [Screen sharing](/hammock/docs/screen-sharing/) only: letting your phone and other Macs see this Mac's screen (Screen Recording) and click and type on it (System & App Protection Override; Accessibility before macOS 27.3). Browser and simulator panes don't need them.
 
-**When.** Once you turn on screen sharing in Settings ▸ Remote Access ▸ Screen Sharing and click **Allow…** beside each step. Allow Accessibility first.
+**When.** Once you turn on screen sharing in Settings ▸ Remote Access ▸ Screen Sharing and click **Allow…** beside each step. Allow control first.
 
-**Granting or revoking them.** System Settings ▸ Privacy & Security ▸ Accessibility, where the helper is **Hammock Screen Sharing**, and Screen & System Audio Recording, where it's **Hammock**.
+**Granting or revoking them.** System Settings ▸ Privacy & Security ▸ System & App Protection Override, where the helper is **Hammock Screen** (before 27.3, Accessibility, where it's **Hammock Screen Sharing**), and Screen & System Audio Recording, where it's **Hammock**. In System & App Protection Override, click **+**, choose Hammock Screen under **Recently Requested**, and let it control your entire Mac: limited to some apps, or set to Ask First, clicks and typing from your devices can't reach the others.
 
 ## Login Items
 

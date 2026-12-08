@@ -10,21 +10,23 @@ import SwiftUI
 /// suggest it (never require it: it reaches every program in every pane).
 @MainActor
 enum FullDiskAccess {
-    /// Files only an app with Full Disk Access can open. TCC's own database
-    /// is on every Mac; the others in case it ever moves.
+    /// Files only an app with Full Disk Access can open, the first that
+    /// exists deciding. The system's TCC database is on every Mac (macOS
+    /// 27.3 dropped the per-user one); Time Machine's settings and Safari's
+    /// in case it ever moves.
     private static let probes = [
-        "Library/Application Support/com.apple.TCC/TCC.db",
-        "Library/Safari/Bookmarks.plist",
-        "Library/Safari/CloudTabs.db",
+        "/Library/Application Support/com.apple.TCC/TCC.db",
+        "/Library/Preferences/com.apple.TimeMachine.plist",
+        "~/Library/Safari/Bookmarks.plist",
+        "~/Library/Safari/CloudTabs.db",
     ]
 
     /// Whether this app has Full Disk Access: it can open a protected file.
     /// `HMK_DEBUG_DISK_ACCESS=0` or `1` pretends, for screenshots.
     static var isGranted: Bool {
         if let d = ProcessInfo.processInfo.environment["HMK_DEBUG_DISK_ACCESS"] { return d == "1" }
-        let home = FileManager.default.homeDirectoryForCurrentUser
         for probe in probes {
-            let path = home.appendingPathComponent(probe).path
+            let path = (probe as NSString).expandingTildeInPath
             guard FileManager.default.fileExists(atPath: path) else { continue }
             let fd = open(path, O_RDONLY)
             if fd >= 0 { close(fd); return true }
@@ -33,7 +35,14 @@ enum FullDiskAccess {
         return false
     }
 
-    /// System Settings ▸ Privacy & Security ▸ Full Disk Access.
+    /// macOS 27.3 and later: Full Disk Access is added with + (Hammock can't
+    /// be dragged into the list), then a review of what it allows, and
+    /// System Settings won't open on it from a link: it opens on Privacy &
+    /// Security, a click away.
+    static let addedWithReview = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
+
+    /// System Settings ▸ Privacy & Security ▸ Full Disk Access (from 27.3,
+    /// Privacy & Security).
     static func openSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!)
     }
@@ -42,29 +51,39 @@ enum FullDiskAccess {
     /// Hammock has access already (to turn it off, say).
     static func openSettingsWithGuide() {
         openSettings()
-        if !isGranted { FullDiskAccessGuide.shared.show() }
+        if !isGranted { SettingsGuide.shared.show() }
     }
 }
 
 // MARK: - Drag panel
 
 /// A small floating panel beside System Settings holding Hammock's icon, to
-/// drag into the Full Disk Access list. It stays above other windows while
+/// drag into the Full Disk Access list (from macOS 27.3, saying how to add
+/// it with +, as it can't be dragged). It stays above other windows while
 /// Hammock isn't active. Once Hammock is dropped in (or access is granted)
 /// it says to choose Quit & Reopen, which macOS asks for next: onboarding
-/// opens on its Full Disk Access step again after that.
+/// opens on its Full Disk Access step again after that. From 27.3 it also
+/// walks through letting Hammock Screen control the Mac (screen sharing),
+/// added with + in System & App Protection Override the same way.
 @MainActor
 @Observable
-final class FullDiskAccessGuide {
-    static let shared = FullDiskAccessGuide()
+final class SettingsGuide {
+    enum Kind { case fullDiskAccess, screenControl }
+
+    static let shared = SettingsGuide()
+    private(set) var kind = Kind.fullDiskAccess
     /// Hammock was dropped on System Settings, or access was granted.
     var dropped = false
     @ObservationIgnored private var panel: NSPanel?
     @ObservationIgnored private var watch: Task<Void, Never>?
+    @ObservationIgnored private var isGranted: () async -> Bool = { FullDiskAccess.isGranted }
     /// Where the panel was last put, to leave it alone once it's been moved.
     @ObservationIgnored private var placed: NSPoint?
 
-    func show() {
+    /// Shows the panel for `kind`, until `isGranted` says it's done.
+    func show(_ kind: Kind = .fullDiskAccess, isGranted: @escaping () async -> Bool = { FullDiskAccess.isGranted }) {
+        self.kind = kind
+        self.isGranted = isGranted
         dropped = false
         if panel == nil {
             let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 112),
@@ -77,7 +96,7 @@ final class FullDiskAccessGuide {
             p.isOpaque = false
             p.hasShadow = true
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            let host = NSHostingView(rootView: FullDiskAccessGuideView(guide: self).themeTint())
+            let host = NSHostingView(rootView: SettingsGuideView(guide: self).themeTint())
             host.frame = p.contentLayoutRect
             p.contentView = host
             panel = p
@@ -90,7 +109,8 @@ final class FullDiskAccessGuide {
             // 15 seconds, unless the panel has been moved), then wait for the
             // grant. It stays up to say Quit & Reopen, which macOS asks for
             // then (and which closes it), for 30 seconds in case macOS
-            // doesn't; with no grant, until it's closed.
+            // doesn't; with no grant, until it's closed. Control of the Mac
+            // needs no relaunch: it says so briefly, then goes.
             var grantedAt: Date?
             var besideSettings = false
             let start = Date()
@@ -101,11 +121,11 @@ final class FullDiskAccessGuide {
                     self.place(beside: frame)
                     besideSettings = true
                 }
-                if grantedAt == nil, FullDiskAccess.isGranted {
+                if grantedAt == nil, await self.isGranted() {
                     grantedAt = Date()
                     withAnimation(.smooth) { self.dropped = true }
                 }
-                if let g = grantedAt, Date().timeIntervalSince(g) >= 30 { break }
+                if let g = grantedAt, Date().timeIntervalSince(g) >= (self.kind == .screenControl ? 3 : 30) { break }
             }
             self?.close()
         }
@@ -166,19 +186,44 @@ final class FullDiskAccessGuide {
     }
 }
 
-private struct FullDiskAccessGuideView: View {
-    let guide: FullDiskAccessGuide
+private struct SettingsGuideView: View {
+    let guide: SettingsGuide
+
+    private var title: String {
+        switch guide.kind {
+        case .screenControl: guide.dropped ? "Hammock Screen can control this Mac" : "Click +, then Hammock Screen"
+        case .fullDiskAccess: guide.dropped ? "Now choose Quit & Reopen" : FullDiskAccess.addedWithReview ? "Click Full Disk Access, then +" : "Drag Hammock into the list"
+        }
+    }
+
+    private var detail: String {
+        switch guide.kind {
+        case .screenControl:
+            guide.dropped ? "Your devices can click and type on it." : "Under Recently Requested. Then Override System Protections, OK beside each item, and Allow."
+        case .fullDiskAccess:
+            guide.dropped ? (Onboarding.shared.isShowing ? "When macOS asks. Setup carries on where you left off." : "When macOS asks.")
+                : FullDiskAccess.addedWithReview ? "Choose Hammock, then Bypass System Protections, OK beside each item, and Turn On."
+                : "Then choose Quit & Reopen when macOS asks."
+        }
+    }
 
     var body: some View {
         HStack(spacing: 14) {
-            AppIconDragSource(size: 56) { point in
-                if guide.isOnSystemSettings(point) { withAnimation(.smooth) { guide.dropped = true } }
+            if FullDiskAccess.addedWithReview || guide.kind == .screenControl {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 56, height: 56)
+                    .accessibilityHidden(true)
+            } else {
+                AppIconDragSource(size: 56) { point in
+                    if guide.isOnSystemSettings(point) { withAnimation(.smooth) { guide.dropped = true } }
+                }
+                .frame(width: 56, height: 56)
             }
-            .frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 3) {
-                Text(guide.dropped ? "Now choose Quit & Reopen" : "Drag Hammock into the list")
+                Text(title)
                     .font(.system(size: 13, weight: .semibold))
-                Text(guide.dropped ? (Onboarding.shared.isShowing ? "When macOS asks. Setup carries on where you left off." : "When macOS asks.") : "Then choose Quit & Reopen when macOS asks.")
+                Text(detail)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

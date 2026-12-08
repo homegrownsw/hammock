@@ -7,7 +7,7 @@ description: Answers to common problems with Hammock on the Mac, your phone and 
 
 Give Hammock Full Disk Access: Settings ▸ General ▸ Privacy ▸ **Open System Settings…**, add Hammock to the list and
 choose **Quit & Reopen**. Everything you run in Hammock gets it too, agents included. See
-[Install on a Mac](/hammock/docs/install/mac/#full-disk-access).
+[Permissions](/hammock/docs/permissions/#full-disk-access) for the steps on macOS 27.3 or later.
 
 ## An agent's state is wrong, or its session doesn't resume
 

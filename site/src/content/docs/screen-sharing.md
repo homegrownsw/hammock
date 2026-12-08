@@ -11,12 +11,12 @@ On the Mac you want to see:
 
 1. Open Hammock ▸ Settings ▸ Remote Access ▸ **Screen Sharing**.
 2. Turn on **Let your phone and other Macs see and control this Mac's screen**.
-3. Click **Allow…** beside **Allow Accessibility**, and allow it in System Settings.
+3. Click **Allow…** beside **Allow Control of This Mac** (**Allow Accessibility** before macOS 27.3), and allow it in System Settings. On 27.3 or later, that's System & App Protection Override: click **+**, choose **Hammock Screen** under **Recently Requested**, and let it control your entire Mac.
 4. Then click **Allow…** beside **Allow Screen Recording**, and allow that too.
 
 Or set `screen-sharing = true` in the [config file](/hammock/docs/configuration/), and allow the two permissions in Settings. Because an agent could write that file too, Hammock tells you in Needs You when it's turned on there.
 
-In System Settings, Screen Recording lists the helper as **Hammock**, and Accessibility as **Hammock Screen Sharing**. See [Permissions](/hammock/docs/permissions/#accessibility-and-screen--system-audio-recording).
+In System Settings, Screen Recording lists the helper as **Hammock**, System & App Protection Override as **Hammock Screen**, and Accessibility (before macOS 27.3) as **Hammock Screen Sharing**. See [Permissions](/hammock/docs/permissions/#control-of-your-mac-and-screen--system-audio-recording).
 
 ## Viewing from your phone
 

@@ -325,21 +325,29 @@ struct AccessStep: View {
 
                 VStack(spacing: 0) {
                     HStack(alignment: .center, spacing: 28) {
-                        VStack(spacing: 10) {
-                            AppIconDragSource(size: 88)
+                        if FullDiskAccess.addedWithReview {
+                            Image(nsImage: NSApp.applicationIconImage)
+                                .resizable()
+                                .frame(width: 88, height: 88)
                                 .frame(width: 120, height: 120)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                                        .strokeBorder(Brand.fern.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                                }
-                                .help("Drag into the Full Disk Access list")
-                                .accessibilityLabel("Hammock, to drag into the Full Disk Access list")
-                            Text("Drag me")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        } else {
+                            VStack(spacing: 10) {
+                                AppIconDragSource(size: 88)
+                                    .frame(width: 120, height: 120)
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                                            .strokeBorder(Brand.fern.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                                    }
+                                    .help("Drag into the Full Disk Access list")
+                                    .accessibilityLabel("Hammock, to drag into the Full Disk Access list")
+                                Text("Drag me")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         VStack(alignment: .leading, spacing: 14) {
-                            instruction(1, Text("Open **Full Disk Access** in System Settings.")) {
+                            instruction(1, Text(FullDiskAccess.addedWithReview ? "Open System Settings and click **Full Disk Access**." : "Open **Full Disk Access** in System Settings.")) {
                                 if !granted {
                                     Button("Open System Settings") {
                                         opened = true
@@ -349,7 +357,11 @@ struct AccessStep: View {
                                     .controlSize(.large)
                                 }
                             }
-                            instruction(2, Text("Drag Hammock's icon into the list. A little window with it waits beside System Settings."))
+                            if FullDiskAccess.addedWithReview {
+                                instruction(2, Text("Click **+** and choose Hammock. macOS warns you what Full Disk Access allows: choose **Bypass System Protections**, **OK** beside each item, then **Turn On Full Disk Access**."))
+                            } else {
+                                instruction(2, Text("Drag Hammock's icon into the list. A little window with it waits beside System Settings."))
+                            }
                             instruction(3, Text("Choose **Quit & Reopen** when macOS asks. Setup carries on from here."))
                         }
                         Spacer(minLength: 0)
@@ -412,7 +424,7 @@ struct AccessStep: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if opened { withAnimation(.smooth) { returned = true } }
         }
-        .onDisappear { FullDiskAccessGuide.shared.close() }
+        .onDisappear { SettingsGuide.shared.close() }
     }
 
     private func instruction(_ n: Int, _ text: Text) -> some View {

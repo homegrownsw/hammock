@@ -399,7 +399,7 @@ func (d *Daemon) listDisplays(c *conn) (*pb.ServerMessage, error) {
 	case !r.Screen:
 		out.Unavailable = "Hammock Screen Sharing needs Screen Recording (Settings ▸ Remote Access ▸ Screen Sharing)"
 	case !r.Input:
-		out.Unavailable = "Hammock Screen Sharing needs Accessibility to take clicks and typing (Settings ▸ Remote Access ▸ Screen Sharing)"
+		out.Unavailable = "Hammock Screen Sharing isn't allowed to take clicks and typing (Settings ▸ Remote Access ▸ Screen Sharing)"
 	}
 	return reply, nil
 }
