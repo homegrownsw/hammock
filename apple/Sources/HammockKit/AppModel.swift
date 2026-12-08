@@ -332,9 +332,11 @@ public final class AppModel {
         c.onStateChange = { [weak self, weak c] ready, err in
             // Up, with no sign-in first: greeted from here, the connection's
             // queue, so the main thread (busy building the window at launch)
-            // is asked once, for the result, not once a step.
+            // is asked once, for the result, not once a step. Groups'
+            // pictures come with it (the daemon has them in memory), so the
+            // first frame has them beside their names.
             if ready, !signsIn, let c {
-                Self.greet(c, kind: kind) { result in
+                Self.greet(c, kind: kind, pictures: true) { result in
                     DispatchQueue.main.async {
                         guard let self, self.conn === c, !self.stopped else { return }
                         self.greeted(c, result)
@@ -466,7 +468,9 @@ public final class AppModel {
                 try await authenticateRemote(id, nonce: nonce)
             }
             result = .success(try await withCheckedThrowingContinuation { cont in
-                Self.greet(conn, kind: kind) { cont.resume(with: $0) }
+                // Without pictures: over a network, waiting for them would
+                // hold up connecting (views fetch them as they show).
+                Self.greet(conn, kind: kind, pictures: false) { cont.resume(with: $0) }
             })
         } catch {
             result = .failure(error)
@@ -474,17 +478,39 @@ public final class AppModel {
         greeted(conn, result)
     }
 
-    /// The daemon's Hello reply, and the state Subscribe brought.
-    typealias Greeting = (hello: ServerMessage, state: ServerMessage)
+    /// The daemon's Hello reply, the state Subscribe brought, and Groups'
+    /// pictures by hash, if asked for.
+    typealias Greeting = (hello: ServerMessage, state: ServerMessage, pictures: [String: Data])
 
-    /// Hello, then Subscribe as soon as it's answered, on the connection's
-    /// queue: `done` gets both there.
-    nonisolated static func greet(_ conn: DaemonConnection, kind: String,
+    /// Hello, then Subscribe as soon as it's answered, then (with
+    /// `pictures`) every Group's picture at once, on the connection's queue:
+    /// `done` gets them all there. A picture that doesn't come is left to
+    /// the views showing it to fetch.
+    nonisolated static func greet(_ conn: DaemonConnection, kind: String, pictures: Bool,
                                   done: @escaping (Result<Greeting, Error>) -> Void) {
         conn.call({ $0.hello = .with { $0.protocolVersion = 1; $0.clientKind = kind; $0.clientName = kind } }) { hello in
             switch hello {
             case .failure(let error): done(.failure(error))
-            case .success(let hello): conn.call({ $0.subscribe = .init() }) { state in done(state.map { (hello, $0) }) }
+            case .success(let hello):
+                conn.call({ $0.subscribe = .init() }) { state in
+                    guard case .success(let state) = state else { return done(state.map { (hello, $0, [:]) }) }
+                    let wanted = pictures ? state.state.groups.filter { !$0.iconImage.isEmpty } : []
+                    guard !wanted.isEmpty else { return done(.success((hello, state, [:]))) }
+                    // Answered on the connection's queue, one at a time (and
+                    // all of them, failed, if the connection goes).
+                    var got: [String: Data] = [:]
+                    var left = wanted.count
+                    for g in wanted {
+                        conn.call({ $0.readGroupIcon = .with { $0.groupID = g.id } }) { r in
+                            if case .success(let m) = r, !m.groupIcon.png.isEmpty {
+                                got[g.iconImage] = m.groupIcon.png
+                                if !m.groupIcon.hash.isEmpty { got[m.groupIcon.hash] = m.groupIcon.png }
+                            }
+                            left -= 1
+                            if left == 0 { done(.success((hello, state, got))) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -492,7 +518,7 @@ public final class AppModel {
     /// Connected (or not) once greeted: what the daemon said is taken in.
     private func greeted(_ conn: DaemonConnection, _ result: Result<Greeting, Error>) {
         do {
-            let (hello, state) = try result.get()
+            let (hello, state, pictures) = try result.get()
             hostName = hello.helloReply.hostName
             if !hostName.isEmpty { onHostName?(hostName) }
             onDaemonVersion?(hello.helloReply.daemonVersion)
@@ -510,6 +536,7 @@ public final class AppModel {
                 onRemoteAddresses?(id)
             }
             knownAttention = []
+            groupPictures.merge(pictures) { _, new in new }
             apply(state.state)
             connected = true
             unreachable = false
