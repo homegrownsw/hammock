@@ -66,7 +66,7 @@ or screen lock.
 ### Live Activities
 
 Turn on **Live Activities** in Settings to keep an ongoing notification of what your agents are doing while you're away
-from your Mac: the agent that needs you most (else the one most recently at work), its Group and tab, what it's doing,
+from your Mac: the agent that needs you most (else the one most recently at work), its Group and tab, what it's doing (updated every minute or so),
 for how long, and how many others are working. On Android 16 it's a Live Update, in the status bar. It starts once
 you've used Hammock on the phone since you last used your Mac (not just for your Mac being locked), and ends when
 you're back at your Mac, or soon after the last agent stops. When the agent is waiting on a permission prompt,

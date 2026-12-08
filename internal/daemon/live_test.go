@@ -205,6 +205,69 @@ func paneOfTab(d *Daemon, tab string) string {
 	return d.tabs[tab].FocusedPaneId
 }
 
+// nextLive is the next Live Activity push to arrive (notifications skipped).
+func nextLive(t *testing.T, sends chan liveSend, why string) liveSend {
+	t.Helper()
+	for {
+		select {
+		case s := <-sends:
+			if s.Live == nil {
+				continue // a notification
+			}
+			return s
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no Live Activity push %s", why)
+		}
+	}
+}
+
+// quietLive fails if a Live Activity push arrives in the next moment.
+func quietLive(t *testing.T, sends chan liveSend, why string) {
+	t.Helper()
+	deadline := time.After(400 * time.Millisecond)
+	for {
+		select {
+		case s := <-sends:
+			if s.Live != nil {
+				t.Fatalf("Live Activity push %s: %v", why, s.Live)
+			}
+		case <-deadline:
+			return
+		}
+	}
+}
+
+// What an agent is doing waits for liveGap after the last update; it
+// needing you goes at once.
+func TestLiveActivityHoldsBackWhatItsDoing(t *testing.T) {
+	d, dir, sends, idle, relayURL := liveDaemon(t)
+	liveGap = time.Hour // liveDaemon's cleanup puts it back
+	key := make([]byte, 32)
+	reg := func(token string) *pb.RegisterPush {
+		return &pb.RegisterPush{RelayUrl: relayURL, RelayId: "relay-id-1", Key: key, Events: []string{liveEvent}, LiveStartToken: "aa11", LiveToken: token}
+	}
+	phone := livePhoneFor(t, d, dir, "ios", reg(""))
+	paneID := paneOfTab(d, liveAgentPane(t, dir))
+	hook := func(payload string) {
+		sendHook(t, dir, HookEvent{PaneID: paneID, Harness: "claude", Payload: json.RawMessage(payload)})
+	}
+	hook(`{"hook_event_name":"UserPromptSubmit","session_id":"s","prompt":"go"}`)
+	usePhone(d, idle)
+	if s := nextLive(t, sends, "once on the phone"); s.Live["event"] != "start" {
+		t.Fatalf("start %+v", s)
+	}
+	call(t, phone, &pb.ClientMessage{Msg: &pb.ClientMessage_RegisterPush{RegisterPush: reg("cc33")}})
+
+	hook(`{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Read","tool_input":{"file_path":"/x/b.go"}}`)
+	quietLive(t, sends, "for what it's doing within the gap")
+
+	hook(`{"hook_event_name":"Notification","session_id":"s","message":"Claude needs your permission to use Bash","notification_type":"permission_prompt"}`)
+	s := nextLive(t, sends, "once it needs you")
+	if state, _ := s.Live["state"].(map[string]any); s.Live["event"] != "update" || state["state"] != liveNeedsYou {
+		t.Fatalf("needs you %+v", s)
+	}
+}
+
 // An iPhone with Live Activities on: started by push once you're away and
 // an agent works (never while you're at the Mac), updated with the token it
 // then gives, and ended as soon as you're back.
@@ -224,34 +287,8 @@ func TestLiveActivityWhileAway(t *testing.T) {
 	sendHook(t, dir, HookEvent{PaneID: paneID, Harness: "claude", Payload: json.RawMessage(`{"hook_event_name":"UserPromptSubmit","session_id":"s","prompt":"go"}`)})
 	tool("Edit", `{"file_path":"/x/AppModel.swift"}`)
 
-	next := func(why string) liveSend {
-		t.Helper()
-		for {
-			select {
-			case s := <-sends:
-				if s.Live == nil {
-					continue // a notification
-				}
-				return s
-			case <-time.After(5 * time.Second):
-				t.Fatalf("no Live Activity push %s", why)
-			}
-		}
-	}
-	quiet := func(why string) {
-		t.Helper()
-		deadline := time.After(400 * time.Millisecond)
-		for {
-			select {
-			case s := <-sends:
-				if s.Live != nil {
-					t.Fatalf("Live Activity push %s: %v", why, s.Live)
-				}
-			case <-deadline:
-				return
-			}
-		}
-	}
+	next := func(why string) liveSend { t.Helper(); return nextLive(t, sends, why) }
+	quiet := func(why string) { t.Helper(); quietLive(t, sends, why) }
 	quiet("while at the Mac")
 	idle.Store(int64(time.Hour))
 	d.liveWake()

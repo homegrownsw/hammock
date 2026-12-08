@@ -80,9 +80,12 @@ var (
 	// Mac, and what the agents are doing. Replaceable in tests.
 	livePoll = 3 * time.Second
 	// liveGap is the least time between two updates saying only what an
-	// agent is doing now (a state, agent or prompt changing goes at once):
-	// Apple budgets a Live Activity's updates. Replaceable in tests.
-	liveGap = 10 * time.Second
+	// agent is doing now, or how full its context is (a state, agent,
+	// prompt or who else waits changing goes at once). Each update is a
+	// request to the push relay, which is paid for per request, and Apple
+	// budgets a Live Activity's updates; the timer counts on the phone by
+	// itself. Replaceable in tests.
+	liveGap = time.Minute
 	// liveLinger is how long one stays saying the agents stopped before
 	// it ends; back at the Mac, it goes at once. An iPhone's still runs
 	// meanwhile, so an agent at work again takes it up rather than
@@ -565,7 +568,8 @@ func (d *Daemon) liveSend(deviceID string, lp *livePhone, c liveContent) {
 	}
 	var was liveContent
 	_ = json.Unmarshal([]byte(lp.sent), &was)
-	changed := !lp.started || was.State != c.State || was.Pane != c.Pane || was.Prompt != c.Prompt || was.Others != c.Others
+	changed := !lp.started || was.State != c.State || was.Pane != c.Pane || was.Prompt != c.Prompt || was.Others != c.Others ||
+		was.More != c.More || was.Waiting != c.Waiting
 	if !changed && now.Sub(lp.sentAt) < liveGap {
 		return // only what it's doing: soon
 	}
