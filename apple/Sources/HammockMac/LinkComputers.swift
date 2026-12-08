@@ -553,7 +553,7 @@ struct ComputerSwitcher: View {
                     .frame(width: 7, height: 7)
                     .padding(.trailing, 4)
                     .accessibilityLabel("Disconnected")
-                    .help("Connecting to hmkd…")
+                    .help("Connecting to the Hammock Server…")
             }
             if model.hasLinkedComputers, collapsed {
                 popUp
@@ -681,7 +681,7 @@ struct ComputerSwitcher: View {
     }
 
     private var status: String {
-        guard model.connected else { return "Connecting to hmkd…" }
+        guard model.connected else { return "Connecting to the Hammock Server…" }
         let s = model.sharing
         guard s.groups > 0 else { return "This Mac" }
         let groups = s.groups == 1 ? "1 Group" : "\(s.groups) Groups"

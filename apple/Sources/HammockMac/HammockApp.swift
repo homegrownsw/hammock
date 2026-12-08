@@ -852,9 +852,14 @@ struct ContentView: View {
                 NoGroupsView(model: model)
                     .emptyDetailBackground()
             } else if !model.connected {
-                ContentUnavailableView("Connecting to hmkd…", systemImage: "bolt.horizontal",
-                                       description: Text(model.lastError ?? "Starting the Hammock daemon."))
-                    .emptyDetailBackground()
+                // Says it's starting the server only when there was none to
+                // reach (the app starts it then: DaemonLauncher).
+                ContentUnavailableView {
+                    Label("Connecting to the Hammock Server…", systemImage: "bolt.horizontal")
+                } description: {
+                    if let why = model.lastError ?? (model.unreachable ? "Starting the Hammock Server." : nil) { Text(why) }
+                }
+                .emptyDetailBackground()
             } else {
                 ContentUnavailableView("Select a Tab", systemImage: "sidebar.left")
                     .emptyDetailBackground()

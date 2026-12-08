@@ -204,6 +204,9 @@ public final class AppModel {
 
     /// Called when the daemon can't be reached, before retrying (e.g. to launch it).
     @ObservationIgnored public var onUnreachable: (() -> Void)?
+    /// The last try found no daemon, and none has been reached since: on the
+    /// Mac, it's being started (onUnreachable).
+    public private(set) var unreachable = false
     /// Called with the daemon's version after each connect (the Mac app uses
     /// it to replace an outdated daemon with the one it bundles).
     @ObservationIgnored public var onDaemonVersion: ((String) -> Void)?
@@ -323,8 +326,22 @@ public final class AppModel {
             guard inbox.add(msg) else { return }
             DispatchQueue.main.async { self?.drain(inbox) }
         }
+        let kind = clientKind
+        let signsIn = remoteIdentity != nil
         // Only this connection's: one replaced (reconnectNow) is gone.
         c.onStateChange = { [weak self, weak c] ready, err in
+            // Up, with no sign-in first: greeted from here, the connection's
+            // queue, so the main thread (busy building the window at launch)
+            // is asked once, for the result, not once a step.
+            if ready, !signsIn, let c {
+                Self.greet(c, kind: kind) { result in
+                    DispatchQueue.main.async {
+                        guard let self, self.conn === c, !self.stopped else { return }
+                        self.greeted(c, result)
+                    }
+                }
+                return
+            }
             DispatchQueue.main.async {
                 guard let self, let c, self.conn === c else { return }
                 self.connectionChanged(ready: ready, error: err)
@@ -336,7 +353,7 @@ public final class AppModel {
     private func connectionChanged(ready: Bool, error: Error?) {
         if stopped { return }
         if ready {
-            Task { await self.handshake() }
+            Task { await self.signIn() }
             return
         }
         guard conn != nil else { return }
@@ -349,6 +366,7 @@ public final class AppModel {
         conn = nil
         if let why = LinkStatus.reason(for: error) { linkError = why }
         browserMenus.removeAll() // their pages were answered when the link dropped
+        unreachable = true
         onUnreachable?()
         let delay = retryDelay
         retryDelay = min(retryDelay * 2, 5)
@@ -433,11 +451,13 @@ public final class AppModel {
         }
     }
 
-    private func handshake() async {
+    /// A remote connection's sign-in (the daemon only says who it is
+    /// after), then its greeting.
+    private func signIn() async {
         guard let conn else { return }
+        let kind = clientKind
+        let result: Result<Greeting, Error>
         do {
-            let kind = clientKind
-            // Remotely, sign in first: the daemon only says who it is after.
             if let id = remoteIdentity {
                 let nonce = await nextChallenge()
                 // Replaced while waiting (the link dropped and was dialled
@@ -445,9 +465,34 @@ public final class AppModel {
                 guard self.conn === conn else { return }
                 try await authenticateRemote(id, nonce: nonce)
             }
-            let hello = try await conn.call {
-                $0.hello = .with { $0.protocolVersion = 1; $0.clientKind = kind; $0.clientName = kind }
+            result = .success(try await withCheckedThrowingContinuation { cont in
+                Self.greet(conn, kind: kind) { cont.resume(with: $0) }
+            })
+        } catch {
+            result = .failure(error)
+        }
+        greeted(conn, result)
+    }
+
+    /// The daemon's Hello reply, and the state Subscribe brought.
+    typealias Greeting = (hello: ServerMessage, state: ServerMessage)
+
+    /// Hello, then Subscribe as soon as it's answered, on the connection's
+    /// queue: `done` gets both there.
+    nonisolated static func greet(_ conn: DaemonConnection, kind: String,
+                                  done: @escaping (Result<Greeting, Error>) -> Void) {
+        conn.call({ $0.hello = .with { $0.protocolVersion = 1; $0.clientKind = kind; $0.clientName = kind } }) { hello in
+            switch hello {
+            case .failure(let error): done(.failure(error))
+            case .success(let hello): conn.call({ $0.subscribe = .init() }) { state in done(state.map { (hello, $0) }) }
             }
+        }
+    }
+
+    /// Connected (or not) once greeted: what the daemon said is taken in.
+    private func greeted(_ conn: DaemonConnection, _ result: Result<Greeting, Error>) {
+        do {
+            let (hello, state) = try result.get()
             hostName = hello.helloReply.hostName
             if !hostName.isEmpty { onHostName?(hostName) }
             onDaemonVersion?(hello.helloReply.daemonVersion)
@@ -464,10 +509,10 @@ public final class AppModel {
                 remoteIdentity = id
                 onRemoteAddresses?(id)
             }
-            let state = try await conn.call { $0.subscribe = .init() }
             knownAttention = []
             apply(state.state)
             connected = true
+            unreachable = false
             everConnected = true
             downSince = nil
             linkError = nil
