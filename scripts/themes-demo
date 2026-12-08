@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# Makes the themes showcase, dist/themes/themes.mp4 and themes.gif (not committed):
+# one still screen (an agent asking a question beside a shell) in each of
+# the app's themes, in Settings' order, each in dark then light, crossfading
+# from one to the next under the theme's name, and looping back to the first.
+# Like the README's demo (scripts/readme-demo), it runs this checkout's β on
+# a scratch daemon with made-up Groups, agents and shells (marketing/demo/),
+# so nothing of yours is in it, and directs the window with `hmk` and the
+# app's HMK_DEBUG_DIRECTOR file: `theme NAME` and `appearance` pick each look
+# as Settings does, and `capture` takes the window as drawn (β's Screen
+# Recording). The themes come from the app, so a new one is in the next run.
+#
+#   just themes-demo                     # builds β first
+#   HOLD=2 FADE=0.5 scripts/themes-demo  # seconds on each look, and of each crossfade (1.2, 0.35)
+#   KEEP=1 scripts/themes-demo           # keep the scratch dir (stills, logs)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+demo=$root/marketing/demo
+hold=${HOLD:-1.2}
+fade=${FADE:-0.35}
+eval "$(scripts/beta-identity.sh)"
+app=$beta_app
+[ -d "$app" ] || { echo "no $app: run just mac-dev first" >&2; exit 1; }
+for t in ffmpeg gifsicle magick; do command -v $t >/dev/null || { echo "needs $t: brew install ${t/magick/imagemagick}" >&2; exit 1; }; done
+hmk=$app/Contents/Helpers/hmk
+
+scratch=$(mktemp -d)
+mkdir -p "$scratch/state" "$scratch/config" "$scratch/stills" "$scratch/home/Developer/"{storefront,widgets,docs,dotfiles}
+home=$(cd "$scratch/home" && pwd -P)
+director=$scratch/director
+go build -o "$scratch/agentreplay" ./scripts/agentreplay
+for s in storefront widgets docs; do
+  jq -c --arg cwd "/Users/me/Developer/$s" -f "$demo/sessions.jq" "$demo/sessions/$s.json" >"$scratch/$s.jsonl"
+done
+cp "$demo/zshrc" "$home/.zshrc"
+printf 'notify-style = in-app\nagent-default-view = agent\n' >"$scratch/config/config"
+
+# A made-up repository for the shell: a few commits and some work in progress.
+(
+  cd "$home/Developer/widgets"
+  export HOME=$home GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Sam GIT_AUTHOR_EMAIL=sam@example.com \
+    GIT_COMMITTER_NAME=Sam GIT_COMMITTER_EMAIL=sam@example.com
+  git init -q -b main && git config color.ui always
+  mkdir -p src tests && echo '{}' >package.json && echo '# Widgets' >README.md
+  d=1794200000
+  for m in "Add the login screen" "Refresh tokens in the background" "Remember the last account" "Test that sign-in persists"; do
+    d=$((d + 5400)); echo "$m" >>CHANGELOG; echo "// $m" >>src/auth.ts; echo "// $m" >>tests/login.test.ts
+    git add -A && GIT_AUTHOR_DATE="@$d +0000" GIT_COMMITTER_DATE="@$d +0000" git commit -qm "$m"
+  done
+  git tag v1.4.0 HEAD~1
+  echo "await page.waitForTimeout(500);" >>tests/login.test.ts
+  echo "export const sessionEvent = 'session';" >src/session.ts
+  rm README.md
+)
+
+# Panes get only what they're given: no prompt, name or path of yours.
+unset HMK_SOCKET HMK_PANE_ID HMK_TAB_ID HMK_GROUP_ID HMK_HOOK_SOCKET HMK_CONFIG_DIR
+export HMK_DIR=$scratch/state
+movie=$scratch/window.mov
+pids=()
+cleanup() {
+  if [ -n "${app_pid:-}" ]; then # first: β restarts a daemon that stops under it
+    kill -TERM "$app_pid" 2>/dev/null || true
+    for _ in $(seq 50); do kill -0 "$app_pid" 2>/dev/null || break; sleep 0.1; done
+  fi
+  "$hmk" stop >/dev/null 2>&1 || true
+  for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+  pkill -f "$scratch/" 2>/dev/null || true # panes outlive their daemon
+  rm -rf "$HOME/.claude/projects/-hmk-replay" # agentreplay's transcripts
+  if [ -n "${KEEP:-}" ]; then echo "kept $scratch"; else rm -rf "$scratch"; fi
+}
+trap cleanup EXIT
+
+"$app/Contents/MacOS/hmkd" --dir "$scratch/state" >"$scratch/hmkd.log" 2>&1 &
+pids+=($!)
+for _ in $(seq 50); do "$hmk" ls >/dev/null 2>&1 && break; sleep 0.2; done
+
+cat >"$scratch/shell.sh" <<SH
+#!/bin/sh
+exec env -i HOME=$home ZDOTDIR=$home TERM=xterm-256color LANG=en_GB.UTF-8 PATH=/usr/bin:/bin \
+  DEMO_DIR=$demo /bin/zsh -i
+SH
+chmod +x "$scratch/shell.sh"
+agent() { # NAME: prints a script playing the NAME session's last turn, at once
+  local f=$scratch/agent-$1.sh
+  printf "#!/bin/sh\n%s -src %s -turns 1 -speed 20 -log %s\nexec sleep 100000\n" "$scratch/agentreplay" "$scratch/$1.jsonl" "$scratch/$1.log" >"$f"
+  chmod +x "$f"; echo "$f"
+}
+group() { # NAME EMOJI
+  local id
+  id=$("$hmk" group new "$1" | tail -1)
+  "$hmk" group icon "$id" "$2" >/dev/null
+  echo "$id"
+}
+pane_of() { # TAB: its pane
+  "$hmk" ls --json | jq -r --arg t "$1" '.groups[].tabs[] | select(.id == $t) | .focused_pane_id'
+}
+tab() { # GROUP NAME DIR CMD...: prints the new tab's pane
+  local g=$1 n=$2 d=$3; shift 3
+  pane_of "$("$hmk" tab new "$g" --name "$n" --cwd "$home/Developer/$d" -- "$@" | tail -1)"
+}
+typein() { # PANE TEXT
+  "$hmk" send "$1" "$2"; sleep 0.2; "$hmk" send "$1" --enter
+}
+
+# The screen: the Widgets agent asking how to fix a flaky test (its last
+# step, so it waits there), beside a shell in its repository; two agents
+# that have finished and a couple of shells in the sidebar. Nothing moves
+# once it has settled.
+g_widgets=$(group Widgets 📱)
+g_store=$(group Storefront 🛒)
+g_docs=$(group Docs 📚)
+g_dots=$(group dotfiles 🐚)
+p_agent=$(tab "$g_widgets" "Flaky login test" widgets "$(agent widgets)")
+p_shell=$("$hmk" split "$p_agent" --cwd "$home/Developer/widgets" -- "$scratch/shell.sh" | tail -1)
+tab "$g_store" "Checkout redesign" storefront "$(agent storefront)" >/dev/null
+tab "$g_store" "Shell" storefront "$scratch/shell.sh" >/dev/null
+tab "$g_docs" "Release notes" docs "$(agent docs)" >/dev/null
+tab "$g_dots" "Shell" dotfiles "$scratch/shell.sh" >/dev/null
+
+: >"$director"
+say() { echo "$*" >>"$director"; }
+say "profile Sam|Studio"
+say "focus $p_agent"
+say "themes $scratch/themes.txt"
+open -n --env HMK_DIR="$scratch/state" --env HMK_CONFIG_DIR="$scratch/config" \
+  --env HMK_DEBUG_RECORD="$movie" --env HMK_DEBUG_DIRECTOR="$director" \
+  --env HMK_DEBUG_HOME="$home" --env HMK_DEBUG_DELAY=3 --env HMK_DEBUG_RECORD_SECONDS=300 \
+  --stderr "$scratch/app.log" "$app"
+for _ in $(seq 100); do
+  app_pid=$(pgrep -f "$app/Contents/MacOS/Hammock" | head -1 || true)
+  [ -n "$app_pid" ] && break; sleep 0.1
+done
+# The recording keeps the window drawn as the active one, at 1280×800.
+for _ in $(seq 150); do grep -q "HammockRecord: recording" "$scratch/app.log" 2>/dev/null && break; sleep 0.1; done
+grep -q "HammockRecord: recording" "$scratch/app.log" || { cat "$scratch/app.log" >&2; exit 1; }
+[ -s "$scratch/themes.txt" ] || { echo "β didn't list its themes (an old build? just mac-dev)" >&2; exit 1; }
+
+typein "$p_shell" "git log --oneline -4"
+sleep 0.5
+typein "$p_shell" "git status --short"
+sleep 0.5
+typein "$p_shell" "ls"
+sleep 10 # the agents' turns, and their notices gone
+
+# Each theme in dark, then light: a still each, once the window has redrawn.
+n=0
+while IFS= read -r name || [ -n "$name" ]; do
+  for look in dark light; do
+    n=$((n + 1)); still=$(printf '%s/stills/%02d' "$scratch" "$n")
+    say "theme $name"; say "appearance $look"; say "wait 1.5"; say "capture $still"
+    for _ in $(seq 100); do [ -f "$still.png" ] && break; sleep 0.1; done
+    [ -f "$still.png" ] || { echo "no capture of $name ($look): is the screen awake, and has β Screen Recording?" >&2; tail "$scratch/app.log" >&2; exit 1; }
+    printf '%s\n' "$name" >"$still.name"
+  done
+done <"$scratch/themes.txt"
+echo "captured $((n / 2)) themes, dark and light"
+touch "$movie.stop"
+
+# Each still with its theme's name in a pill at the bottom right, at the
+# stills' 2× scale. Captures are opaque: nothing's transparent.
+font=/System/Library/Fonts/SFNS.ttf
+for s in "$scratch"/stills/[0-9][0-9].png; do
+  name=$(cat "${s%.png}.name")
+  magick -background none -fill white -font "$font" -pointsize 44 label:"$name" -trim +repage "$scratch/label.png"
+  magick "$scratch/label.png" -bordercolor none -border 44x24 \
+    \( +clone -alpha off -fill 'rgba(0,0,0,0.62)' -colorize 100 \
+       \( +clone -fill black -colorize 100 -fill white -draw "roundrectangle 0,0 %[fx:w-1],%[fx:h-1] 46,46" \) \
+       -alpha off -compose copy_opacity -composite \) \
+    +swap -compose over -composite "$scratch/pill.png"
+  magick "$s" "$scratch/pill.png" -gravity southeast -geometry +56+56 -compose over -composite "${s%.png}-l.png"
+done
+
+# The film: each still for HOLD seconds, crossfading into the next, and
+# the last back into the first, so it loops.
+inputs=() filter="" prev="0:v"
+labelled=("$scratch"/stills/*-l.png)
+labelled+=("${labelled[0]}")
+dur=$(echo "$hold + $fade" | bc -l)
+for f in "${labelled[@]}"; do inputs+=(-loop 1 -t "$dur" -i "$f"); done
+for ((i = 1; i < ${#labelled[@]}; i++)); do
+  filter+="[$prev][$i:v]xfade=transition=fade:duration=$fade:offset=$(echo "$i * $hold" | bc -l)[x$i];"
+  prev=x$i
+done
+total=$(echo "$n * $hold + $fade" | bc -l)
+filter+="[$prev]trim=duration=$total,split[m][g];"
+filter+="[m]fps=30,scale=1920:-2:flags=lanczos,format=yuv420p[mp4];"
+# The GIF: 960 wide, one palette for the whole film, made from the stills
+# rather than the lossy movie, so the holds are identical frames gifsicle
+# stores once. Each look is a whole new frame, so the fades are what it
+# weighs: 10 fps, undithered and a little lossy keep it near 10 MB.
+filter+="[g]fps=10,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=256[p];[b][p]paletteuse=dither=none:diff_mode=rectangle[gif]"
+ffmpeg -v error -y "${inputs[@]}" -filter_complex "$filter" \
+  -map "[mp4]" -c:v libx264 -crf 18 -preset slow -movflags +faststart "$scratch/themes.mp4" \
+  -map "[gif]" "$scratch/themes.gif"
+mkdir -p "$root/dist/themes"
+mp4=$root/dist/themes/themes.mp4 gif=$root/dist/themes/themes.gif
+cp "$scratch/themes.mp4" "$mp4"
+gifsicle --no-warnings -O3 --lossy=30 "$scratch/themes.gif" -o "$gif"
+echo "wrote $mp4 ($(du -h "$mp4" | cut -f1)) and $gif ($(du -h "$gif" | cut -f1))"

@@ -22,6 +22,8 @@ import HammockKit
 ///	agent end | agent list FILE   to its end; its rows, one a line, to FILE (AgentDebug)
 ///	size W H                      the window's content this size
 ///	appearance light|dark|auto    the app's appearance (the config's, as Settings sets it)
+///	theme NAME                    the app's theme, by name, as Settings ▸ Theme picks it
+///	themes PATH                   the themes' names, one a line, in Settings' order, to PATH
 ///	capture PATH                  the window as drawn, to PATH.png (needs Screen Recording)
 ///	panel PATH                    β's floating panel (a tab's preview) as drawn, to PATH.png
 ///	screen PATH                   the whole display (floating panels too), to PATH.png
@@ -103,6 +105,15 @@ import HammockKit
         case "appearance":
             // As Settings sets it (the config's appearance), which the window follows.
             AppConfig.shared.setAppearance(AppConfig.Appearance(rawValue: arg) ?? .auto)
+        case "theme":
+            // As Settings ▸ Theme picks one (the config's app-theme), by name: `theme Tokyo Night`.
+            guard AppTheme.named(arg) != nil else {
+                return FileHandle.standardError.write(Data("HammockDirector: no theme \(arg)\n".utf8))
+            }
+            AppConfig.shared.setAppTheme(arg)
+        case "themes":
+            // The themes' names, one a line, in Settings' order, to the file given.
+            try? AppTheme.all.map(\.name).joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
         case "responder":
             let r = (NSApp.keyWindow ?? mainWindow)?.firstResponder
             try? (r.map { "\(type(of: $0))" } ?? "none").write(toFile: arg, atomically: true, encoding: .utf8)

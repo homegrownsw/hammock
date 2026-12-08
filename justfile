@@ -359,6 +359,11 @@ appstore-preview-video *args:
 readme-demo: mac-dev
     scripts/readme-demo
 
+# Make the themes showcase (dist/themes/themes.mp4 and .gif): β's window in each theme, on a scratch daemon with
+# made-up Groups, each theme in dark and light. scripts/themes-demo has the options.
+themes-demo: mac-dev
+    scripts/themes-demo
+
 # Take the press kit's screenshots (marketing/press/: the iPhone's from the Simulator, the Mac's from β's demo scene),
 # which `just site` builds the press page and its zip from.
 presskit-shots: mac-dev

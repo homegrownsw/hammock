@@ -9,6 +9,10 @@
   (`scripts/readme-demo`) from β on a scratch daemon. Everything in it is made up, in `demo/`: the agents' sessions
   (`sessions/`, made into transcripts by `sessions.jq`), the shop page (`site/`), the shells' `zshrc` and the dev
   server. Change the scene in the script; check the frames for anything of yours before committing a new one.
+- The themes showcase, a video and a GIF of every theme, each in dark then light, on one still screen (an agent
+  asking a question beside a shell): not committed, `just themes-demo` (`scripts/themes-demo`) makes them in
+  `dist/themes/`, from β on a scratch daemon with the same made-up Groups as `demo.gif`. It takes the themes from
+  the app, so a new theme is in the next run.
 - `dmg-background.html` → `apple/Resources/dmg-background.png` and `@2x`: the window of Hammock.dmg, the download
   (`scripts/make-dmg.sh`; `just dmg` makes one to look at).
 - `appstore/`: the iPhone app's App Store listing and TestFlight test information, pushed with Fastlane (`fastlane/`,
