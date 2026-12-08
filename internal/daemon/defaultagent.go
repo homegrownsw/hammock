@@ -1,7 +1,7 @@
 package daemon
 
 // This computer's default agent: default-agent in its config file, the one
-// New Agent Tab starts without asking (the apps' New Claude Code Tab, ⌥⌘N,
+// New Agent Tab starts without asking (the apps' New Claude Code Tab, ⌥⌘T,
 // `hmk agent` with none named). It goes out in this computer's own record
 // (Computer.default_agent), to its clients, paired phones and linked
 // computers, so each app offers the default of the computer a Group is on.

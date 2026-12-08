@@ -42,7 +42,7 @@ extension Pref {
     static let agentResumeAfterLimit = Pref("agent-resume-after-limit", defaults: "agentResumeAfterLimit", true)
 
     /// The agent New Agent Tab starts on this Mac without asking (New Claude
-    /// Code Tab, ⌥⌘N): an agent's id, or "" (none: the sheet asks). hmkd
+    /// Code Tab, ⌥⌘T): an agent's id, or "" (none: the sheet asks). hmkd
     /// reads it, and tells the apps, while that agent is installed.
     static let defaultAgent = Pref("default-agent", defaults: "defaultAgent", .string, "")
 

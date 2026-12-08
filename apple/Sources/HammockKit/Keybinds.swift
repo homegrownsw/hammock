@@ -238,8 +238,8 @@ public enum Keybinds {
             .init("new_browser_tab", "New Browser Tab", "File", c("b", cs), "create web chrome page"),
             // The default agent's (Settings ▸ Agents), straight away; with
             // none set, New Agent Tab… takes it (it's then the only one).
-            .init("new_default_agent_tab", "New Default Agent Tab", "File", c("n", co), "start claude codex ai session launch default quick without asking"),
-            .init("new_agent_tab", "New Agent Tab…", "File", c("n", cco), "start claude codex ai session launch choose pick"),
+            .init("new_default_agent_tab", "New Default Agent Tab", "File", c("t", co), "start claude codex ai session launch default quick without asking"),
+            .init("new_agent_tab", "New Agent Tab…", "File", c("t", cco), "start claude codex ai session launch choose pick"),
             .init("new_log_tab", "New Log Tab…", "File", c("l", co), "create console logs logcat tail stream"),
             // Asks which file, or a new, empty one (Quick Open's sheet).
             .init("new_editor_tab", "New Editor Tab…", "File", c("e", co), "create text file untitled note write code empty choose"),
@@ -426,7 +426,7 @@ public enum Keybinds {
             KeyChord("a"): "Select All", KeyChord("z"): "Undo", KeyChord("z", cs): "Redo",
             KeyChord("tab"): "the app switcher", KeyChord("space"): "Spotlight", KeyChord("`"): "cycling windows",
             KeyChord("q", cc): "Lock Screen", KeyChord("f", cc): "full screen", KeyChord("d", cc): "Look Up",
-            KeyChord("d", co): "hiding the Dock", KeyChord("t", co): "the toolbar", KeyChord("escape", co): "Force Quit",
+            KeyChord("d", co): "hiding the Dock", KeyChord("escape", co): "Force Quit",
             KeyChord("space", cc): "the emoji picker", KeyChord("space", .control): "switching input sources",
             KeyChord("3", cs): "screenshots", KeyChord("4", cs): "screenshots", KeyChord("5", cs): "screenshots",
             KeyChord("/", cs): "Help", KeyChord("q", cs): "Log Out", KeyChord("q", [.command, .option, .shift]): "Log Out",
