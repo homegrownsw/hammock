@@ -165,7 +165,7 @@ struct HammockApp: App {
             }
             CommandGroup(replacing: .newItem) {
                 // The kinds of tab in PaneKindSymbol's sections, as the
-                // toolbar's New Tab menu. Tools turned off in Settings ▸
+                // sidebar's + menu. Tools turned off in Settings ▸
                 // Tools aren't offered (HammockTool).
                 Button("New Tab", systemImage: PaneKindSymbol.terminal) { newTab() }.keyboardShortcut(Keys.newTab)
                 NewAgentTabItems(model: model)
@@ -780,6 +780,10 @@ struct ContentView: View {
     @Bindable var model: AppModel
 
     /// The + makes the Group on the computer the sidebar shows.
+    private var newHelp: String {
+        guard model.selectedTab.flatMap({ model.group(of: $0) })?.canAddTabs == true else { return newGroupHelp }
+        return "New Tab or Group"
+    }
     private var newGroupHelp: String {
         guard model.hasLinkedComputers, let c = model.computer(model.computerFilter), !c.thisComputer else { return Keys.hint("New Group", "new_group") }
         return Keys.hint("New Group on \(c.name)", "new_group")
@@ -808,15 +812,21 @@ struct ContentView: View {
         })) {
             SidebarView(model: model)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 272, max: 380)
-                // New Group, beside the button that hides the sidebar.
+                // New Tab and New Group, beside the button that hides the sidebar.
                 .toolbar {
                     ToolbarItem {
                         Menu {
+                            // The selected tab's Group's new tabs, first.
+                            if let group = model.selectedTab.flatMap({ model.group(of: $0) }), group.canAddTabs {
+                                NewTabMenuItems(model: model, groupID: group.id)
+                                Divider()
+                            }
                             NewGroupMenuItems(model: model)
                             Divider()
                             ReopenGroupMenu(model: model)
-                        } label: { Label("New Group", systemImage: "plus") }
-                            .help(newGroupHelp)
+                        } label: { Label("New", systemImage: "plus") }
+                            .help(newHelp)
+                            .task { SimulatorList.shared.refresh(model); DeviceList.shared.refresh(model) }
                     }
                     // Automations, while they're on (Settings ▸ Tools).
                     if HammockTool.schedules.on {

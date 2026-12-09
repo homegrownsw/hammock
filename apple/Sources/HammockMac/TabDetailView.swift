@@ -78,11 +78,6 @@ struct TabDetailView: View {
                         SplitMenuItems(model: model, focusedIn: tab.id, direction: .vertical)
                     } label: { Label("Split Down", systemImage: "rectangle.split.1x2") }
                         .help(Keys.hint("Split Down", "split_down", for: "a terminal"))
-                    Menu {
-                        NewTabMenuItems(model: model, groupID: tab.groupID)
-                    } label: { Label("New Tab", systemImage: "plus") }
-                        .help(Keys.hint("New Tab", "new_tab", for: "a terminal"))
-                        .task { SimulatorList.shared.refresh(model); DeviceList.shared.refresh(model) }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     if let group = model.group(of: tab), let c = model.computer(of: group) {
