@@ -82,11 +82,16 @@ short="$("$root/scripts/mac-version")"
 # Release builds check FEED_URL for updates, which must be signed with the
 # key whose public half is SUPublicEDKey (private half: the login keychain,
 # account "fika", backed up in 1Password).
+# SUAllowsAutomaticUpdates is off: an update Sparkle has downloaded ahead of
+# time is all Check for Updates shows until the app relaunches (it never reads
+# the feed again), so with several releases a week it offered stale builds.
+# Off, every Check for Updates reads the feed.
 updates=""
 if [ "${UPDATES:-}" = 1 ] && { [ "$variant" = prod ] || [ -n "${FEED_URL:-}" ]; }; then
   updates="  <key>SUFeedURL</key><string>${FEED_URL:-https://homegrownsw.com/hammock/appcast.xml}</string>
   <key>SUPublicEDKey</key><string>ho8jbNLzTzVnl0Zx+EmeH7ROWjPTiYNFUROU5cPOMlw=</string>
-  <key>SUEnableAutomaticChecks</key><true/>"
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUAllowsAutomaticUpdates</key><false/>"
 fi
 # Only prod claims hammock:// (invite links); β leaves them to it.
 url_types=""
