@@ -870,6 +870,7 @@ struct CommandPalette: View {
         }
         .sorted { $0.1 > $1.1 }
         .map(\.0)
+        out += settingResults(q)
         // Anything typed can be opened: first if it looks like an address,
         // else after the matches, as a search.
         let typed = query.trimmingCharacters(in: .whitespaces)
@@ -882,6 +883,26 @@ struct CommandPalette: View {
             if looksLikeURL { out.insert(open, at: 0) } else { out.append(open) }
         }
         return out
+    }
+
+    /// Settings search finds (SettingsIndex), after every other match: picking
+    /// one opens Settings at it. Its shortcuts are left out, as their actions
+    /// are here already, and so are panes the sidebar isn't showing (Winter
+    /// out of season).
+    private func settingResults(_ q: String) -> [PaletteItem] {
+        let shown = Set([SettingsTab.about] + SettingsTab.sidebar.joined())
+        return SettingsIndex.search(q)
+            .filter { $0.keyboardQuery == nil && shown.contains($0.tab) }
+            .prefix(8)
+            .map { entry in
+                PaletteItem(id: "setting:" + entry.id, title: entry.label,
+                            subtitle: ["Settings", entry.tab.title, [entry.label, entry.tab.title].contains(entry.section) ? "" : entry.section]
+                                .filter { !$0.isEmpty }.joined(separator: " › "),
+                            icon: .symbol(entry.tab.symbol, entry.tab.tint)) {
+                    SettingsNav.shared.reveal(entry)
+                    openSettings()
+                }
+            }
     }
 
     /// Fuzzy match: every query character in order. Prefix and word-start hits
