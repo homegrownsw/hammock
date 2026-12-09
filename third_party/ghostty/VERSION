@@ -1,4 +1,4 @@
 # Ghostty commit libghostty-vt is built from. Keep in sync with the commit
 # pinned by go.mitchellh.com/libghostty (its CMakeLists.txt GIT_TAG) and with
 # the xcframework used by the Apple clients.
-74d1983f27eb004ef442c8353bd703eba19c93b6
+b295cbfc542ae088edd11fff25ad166b34f114eb
