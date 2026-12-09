@@ -821,12 +821,30 @@ class AppModel private constructor(
         return created
     }
 
-    /** [worktree]: in a new git worktree of [cwd]'s repository, on that branch (made first, the repository's own way). */
-    suspend fun startAgent(harness: String, cwd: String, groupID: String, prompt: String = "", computerID: String = "", worktree: String = ""): String? {
+    /**
+     * A new pane in [paneID]'s tab, split to its right (on the computer):
+     * a terminal, or what [spec] says. Its id, focused.
+     */
+    suspend fun createPane(paneID: String, spec: Hammock.PaneSpec = Hammock.PaneSpec.getDefaultInstance()): String? {
+        val created = request {
+            setCreatePane(Hammock.CreatePane.newBuilder().setSplitPaneId(paneID)
+                .setDirection(Hammock.Split.Direction.DIRECTION_HORIZONTAL).setSpec(spec).build())
+        }?.created?.id?.takeIf { it.isNotEmpty() }
+        if (created == null) showToast("Couldn't open a pane: ${lastError ?: "unknown error"}") else focus(created)
+        return created
+    }
+
+    /**
+     * [worktree]: in a new git worktree of [cwd]'s repository, on that branch (made first, the repository's own way).
+     * [besidePane]: in a new pane to its right rather than a tab (the id returned is the pane's; [cwd] "": that pane's folder).
+     */
+    suspend fun startAgent(harness: String, cwd: String, groupID: String, prompt: String = "", computerID: String = "", worktree: String = "",
+                           besidePane: String = ""): String? {
         if (worktree.isNotEmpty()) showToast("Making the worktree “$worktree”…") // (its tab comes once it's made)
         val created = request {
             setStartAgent(Hammock.StartAgent.newBuilder().setHarness(harness).setCwd(cwd).setPrompt(prompt).setWorktree(worktree).apply {
-                if (groupID.isNotEmpty()) { setGroupId(groupID); setTabId(newTabID()) }
+                if (besidePane.isNotEmpty()) { setSplitPaneId(besidePane); setDirection(Hammock.Split.Direction.DIRECTION_HORIZONTAL) }
+                else if (groupID.isNotEmpty()) { setGroupId(groupID); setTabId(newTabID()) }
                 else if (computerID.isNotEmpty() && computerID != _workspace.value.myUserID) setComputerId(computerID)
             }.build())
         }?.created?.id

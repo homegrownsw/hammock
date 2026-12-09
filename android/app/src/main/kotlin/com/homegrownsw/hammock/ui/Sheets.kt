@@ -69,17 +69,19 @@ private fun shortPath(p: String) = p.replace(Regex("^/(Users|home)/[^/]+"), "~")
 
 /**
  * Start an Agent: which agent, where (a Group, a folder), and an optional
- * first message. It starts in a new tab in the folder's login shell.
+ * first message. It starts in a new tab in the folder's login shell, or
+ * with [besidePane] (a tab's New Pane ▸ Agent…) in a new pane beside that
+ * one, in its folder, handed to [onStarted].
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, onDone: () -> Unit) {
+fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: String? = null, onStarted: (String) -> Unit = {}, onDone: () -> Unit) {
     val w by model.workspace.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val groups = w.groups.filter { it.canAddTabs && !it.isRemote }
-    var group by remember { mutableStateOf(groupID ?: "") }
+    var group by remember { mutableStateOf(besidePane?.let { w.groupOfPane(it)?.id } ?: groupID ?: "") }
     var harness by remember { mutableStateOf("claude") }
-    var cwd by remember { mutableStateOf(groupID?.let { id -> w.groups.firstOrNull { it.id == id }?.let { g -> g.folder.ifEmpty { w.panes[g.lastFocusedPaneId]?.cwd ?: "" } } } ?: "") }
+    var cwd by remember { mutableStateOf(besidePane?.let { w.panes[it]?.cwd?.takeIf(String::isNotEmpty) } ?: groupID?.let { id -> w.groups.firstOrNull { it.id == id }?.let { g -> g.folder.ifEmpty { w.panes[g.lastFocusedPaneId]?.cwd ?: "" } } } ?: "") }
     var prompt by remember { mutableStateOf("") }
     var inWorktree by remember { mutableStateOf(false) }
     var worktree by remember { mutableStateOf("") }
@@ -92,7 +94,7 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, onDone: () -> U
     LaunchedEffect(browsing) { browsing?.let { folders = model.listFolders(it, group) } }
     LaunchedEffect(cwd, group, harness) {
         delay(300)
-        worktreeCommand = if (cwd.isBlank()) "" else model.listFolders(cwd.trim(), group, harness = harness)?.worktreeCommand.orEmpty()
+        worktreeCommand = if (cwd.isBlank() || besidePane != null) "" else model.listFolders(cwd.trim(), group, harness = harness)?.worktreeCommand.orEmpty()
     }
     val usesWorktree = inWorktree && worktreeCommand.isNotEmpty()
     val installed = folders?.agentsList?.takeIf { it.isNotEmpty() }
@@ -109,6 +111,12 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, onDone: () -> U
                     Button(enabled = cwd.isNotBlank() && !starting && !(usesWorktree && worktree.isBlank()), onClick = {
                         starting = true
                         scope.launch {
+                            if (besidePane != null) {
+                                val id = model.startAgent(harness, cwd.trim(), "", prompt.trim(), besidePane = besidePane)
+                                starting = false
+                                if (id != null) { onStarted(id); onDone() }
+                                return@launch
+                            }
                             val id = model.startAgent(harness, cwd.trim(), group, prompt.trim(), worktree = if (usesWorktree) worktree.trim() else "")
                             starting = false
                             if (id != null) {
@@ -152,7 +160,7 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, onDone: () -> U
                     }
                 }
             }
-            if (groups.size > 1 || (groups.isNotEmpty() && groupID == null)) item {
+            if (besidePane == null && (groups.size > 1 || (groups.isNotEmpty() && groupID == null))) item {
                 Spacer(Modifier.size(20.dp))
                 GroupedCard {
                     val none = if (groups.isEmpty()) "A new Group" else "The folder's Group, or a new one"

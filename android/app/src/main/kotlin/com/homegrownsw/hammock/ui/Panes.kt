@@ -31,7 +31,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Schedule
@@ -80,9 +85,11 @@ import com.homegrownsw.hammock.client.isLog
 import com.homegrownsw.hammock.client.isTerminal
 import com.homegrownsw.hammock.client.limitResumeLabel
 import com.homegrownsw.hammock.client.sessionURL
+import com.homegrownsw.hammock.media.navigate
 import com.homegrownsw.hammock.media.simulatorCall
 import com.homegrownsw.hammock.panes.LocalShowPane
 import com.homegrownsw.hammock.terminal.TerminalSession
+import hammock.v1.Hammock
 import hammock.v1.Hammock.Pane
 import hammock.v1.Hammock.PaneKind
 import kotlinx.coroutines.launch
@@ -114,7 +121,7 @@ fun TabScreen(model: AppModel, tabID: String, nav: Nav, showBack: Boolean) {
     val showPane: (String) -> Unit = remember(tabID) { { id: String -> showing = id } }
     if (ids.size <= 1) {
         CompositionLocalProvider(LocalShowPane provides showPane) {
-            ids.firstOrNull()?.let { PaneScreen(model, it, nav, showBack) }
+            ids.firstOrNull()?.let { PaneScreen(model, it, nav, showBack, inTab = true) }
                 ?: DetailScaffold(w.title(tab), if (showBack) nav::pop else null) { EmptyState("Starting…", "", Modifier.padding(it)) }
         }
         return
@@ -136,7 +143,7 @@ fun TabScreen(model: AppModel, tabID: String, nav: Nav, showBack: Boolean) {
         // simulator's screen, whose own drags come first).
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { ids[it] }, beyondViewportPageCount = 0) { i ->
             CompositionLocalProvider(LocalShowPane provides showPane) {
-                PaneScreen(model, ids[i], nav, showBack, active = i == pager.settledPage, tabStrip = {
+                PaneScreen(model, ids[i], nav, showBack, active = i == pager.settledPage, inTab = true, tabStrip = {
                     PaneStrip(model, w, tab, current, nav, select = ::go, expose = { exposing = true })
                 })
             }
@@ -152,7 +159,8 @@ fun TabScreen(model: AppModel, tabID: String, nav: Nav, showBack: Boolean) {
  * computer it's being looked at (Focus), which marks a finished agent seen.
  */
 @Composable
-fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, active: Boolean = true, tabStrip: (@Composable () -> Unit)? = null) {
+fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, active: Boolean = true, inTab: Boolean = false,
+               tabStrip: (@Composable () -> Unit)? = null) {
     val ctx = LocalContext.current
     val w by model.workspace.collectAsStateWithLifecycle()
     val pane = w.panes[paneID]
@@ -195,7 +203,7 @@ fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, act
         // One ⋮: which view an agent's or a log's pane shows, then the tab's
         // actions (an editor draws its own ⋮, with them in it).
         actions = {
-            if (pane.kind != PaneKind.PANE_KIND_EDITOR) PaneMenu(model, w, pane, drive, nav, view = {
+            if (pane.kind != PaneKind.PANE_KIND_EDITOR) PaneMenu(model, w, pane, drive, nav, newPane = inTab, view = {
                 close ->
                 if (switchesView) {
                     val on = if (logMode) showLog else showAgent
@@ -273,20 +281,36 @@ private fun ViewChoice(label: String, on: Boolean, pick: () -> Unit) = DropdownM
     leadingIcon = { if (on) Icon(Icons.Default.Check, "Shown") else Box(Modifier.size(24.dp)) },
 )
 
-/** The pane's ⋮: [view] first (which view it shows), then the tab's actions, then the pane's own when the tab has several. */
+/**
+ * The pane's ⋮: [view] first (which view it shows), then New Pane (with [newPane]: in a tab,
+ * not a pane opened on its own), the tab's actions, then the pane's own when the tab has several.
+ */
 @Composable
-private fun PaneMenu(model: AppModel, w: Workspace, pane: Pane, drive: Boolean, nav: Nav, view: @Composable (close: () -> Unit) -> Unit = {}) {
+private fun PaneMenu(model: AppModel, w: Workspace, pane: Pane, drive: Boolean, nav: Nav, newPane: Boolean = false,
+                     view: @Composable (close: () -> Unit) -> Unit = {}) {
     var open by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var startingBeside by remember { mutableStateOf(false) }
+    var browsing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val showPane = LocalShowPane.current
     val tab = w.tabs[pane.tabId]
     val group = tab?.let { w.groupOf(it) }
+    // Makes a pane in the tab, then the tab slides to it.
+    fun addPane(make: suspend () -> String?) { scope.launch { make()?.let(showPane) } }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, "Tab Actions") }
         DropdownMenu(open, { open = false }) {
             view { open = false }
+            if (newPane && group?.canAddTabs == true) {
+                DropdownMenuItem(text = { Text("New Pane") }, leadingIcon = { Icon(Icons.Outlined.AddBox, null) },
+                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                    onClick = { open = false; adding = true })
+                HorizontalDivider()
+            }
             if (tab != null && group != null) {
                 TabActions(model, w, group, tab, close = { open = false }, rename = { renaming = true },
                     newTab = { scope.launch { model.createTab(group.id)?.let { nav.open("tab:$it") } } },
@@ -298,6 +322,20 @@ private fun PaneMenu(model: AppModel, w: Workspace, pane: Pane, drive: Boolean, 
                 PaneMenuItems(model, w, pane, drive, nav, close = { open = false })
             }
         }
+        // New Pane's kinds: added to the tab (split to the right of this pane, on the computer).
+        DropdownMenu(adding, { adding = false }) {
+            DropdownMenuItem(text = { Text("Terminal") }, leadingIcon = { Icon(Icons.Outlined.Terminal, null) },
+                onClick = { adding = false; addPane { model.createPane(pane.id) } })
+            DropdownMenuItem(text = { Text("Agent…") }, leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                onClick = { adding = false; startingBeside = true })
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Browser…") }, leadingIcon = { Icon(Icons.Outlined.Public, null) },
+                onClick = { adding = false; browsing = true })
+            DropdownMenuItem(text = { Text("Files") }, leadingIcon = { Icon(Icons.Outlined.Folder, null) }, onClick = {
+                adding = false
+                addPane { model.createPane(pane.id, Hammock.PaneSpec.newBuilder().setFiles(Hammock.FilesOpen.getDefaultInstance()).build()) }
+            })
+        }
         DropdownMenu(moving, { moving = false }) {
             for (other in w.groups.filter { it.id != group?.id && it.canAddTabs }) {
                 DropdownMenuItem(text = { Text(w.title(other)) }, onClick = { moving = false; tab?.let { model.moveTab(it.id, other.id, other.tabIdsCount) } })
@@ -306,6 +344,16 @@ private fun PaneMenu(model: AppModel, w: Workspace, pane: Pane, drive: Boolean, 
     }
     if (renaming && tab != null) TextPrompt("Rename Tab", w.title(tab), "Name", onDismiss = { renaming = false }) { model.renameTab(tab.id, it); renaming = false }
     if (starting && group != null) StartAgentSheet(model, groupID = group.id, nav = nav) { starting = false }
+    if (startingBeside) StartAgentSheet(model, groupID = group?.id, nav = nav, besidePane = pane.id, onStarted = showPane) { startingBeside = false }
+    // The phone's browser pane has no address bar: it asks for one first.
+    if (browsing) TextPrompt("New Browser Pane", "", "Address", confirm = "Open", onDismiss = { browsing = false }) { typed ->
+        browsing = false
+        addPane {
+            model.createPane(pane.id, Hammock.PaneSpec.newBuilder().setUrl("about:blank").build())?.also { id ->
+                if (typed.isNotEmpty()) model.navigate(id, "load", typed)
+            }
+        }
+    }
 }
 
 /** What a pane goes by (the iPhone's stripName): an agent by its name, a browser by its page, an editor by its file. */
