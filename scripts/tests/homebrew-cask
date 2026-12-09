@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Tests for scripts/homebrew-cask, run by `just test-release`: the cask it writes for a Mac release, from a
+# throwaway repo, against a stand-in gh that keeps the tap's Casks/hammock.rb in a file. `brew style` and
+# `brew audit --cask --strict --online` are the cask's real check; run them on a local tap when changing it.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+REPO="$PWD"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# The stand-in: `release view` gives the release's assets from $GH_ASSETS; `api` reads and writes the tap's
+# file in $GH_STATE/cask (with its sha in $GH_STATE/sha), noting each PUT's fields in $GH_STATE/puts.
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+S="$GH_STATE"
+case "$1 $2" in
+  "release view")
+    q=""; while [ $# -gt 0 ]; do [ "$1" = -q ] && q="$2"; shift; done
+    jq -r "$q" <<<"$GH_ASSETS" ;;
+  "api -X")
+    shift 4; fields=()
+    while [ $# -gt 0 ]; do fields+=("${2%%=*}"); [ "${2%%=*}" = content ] && base64 -d <<<"${2#content=}" >"$S/cask"; shift 2; done
+    echo "${fields[*]}" >>"$S/puts"; echo "sha$RANDOM" >"$S/sha"; echo '{}' ;;
+  api\ *)
+    [ -e "$S/cask" ] || { echo "HTTP 404: Not Found" >&2; exit 1; }
+    jq -n --arg c "$(base64 <"$S/cask")" --arg s "$(cat "$S/sha")" '{content: $c, sha: $s}' ;;
+  *) echo "fake gh: not $*" >&2; exit 2 ;;
+esac
+EOF
+chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH" HMK_GH_RETRY_DELAY=0 HMK_GH_ATTEMPTS=2 GH_STATE="$tmp/state"
+mkdir -p "$GH_STATE"
+
+d="$tmp/repo"
+mkdir -p "$d/scripts/lib"
+cp "$REPO/scripts/homebrew-cask" "$d/scripts/"
+cp "$REPO/scripts/lib/gh-release.sh" "$d/scripts/lib/"
+git -C "$d" init -q -b main
+git -C "$d" -c user.email=t@example.com -c user.name=Test commit -q --allow-empty -m initial
+git -C "$d" tag Mac-v2026.3.1-r42
+digest="$(printf 'a%.0s' {1..64})"
+asset() { jq -n --arg n "$1" --arg s "$2" --arg d "$3" '{assets: [{name: $n, state: $s, digest: $d}]}'; }
+export GH_ASSETS HMK_RELEASE_REPO=acme/widgets HMK_TAP_REPO=acme/homebrew-tap HMK_SITE_URL=https://example.com/app
+GH_ASSETS="$(asset Hammock-42.zip uploaded "sha256:$digest")"
+
+pass=0
+fail=0
+check() { # check <label> <expected> <actual>
+  if [ "$2" = "$3" ]; then echo "  ok   $1"; pass=$((pass + 1)); else echo "  FAIL $1: expected '$2', got '$3'"; fail=$((fail + 1)); fi
+}
+hc() { if "$d/scripts/homebrew-cask" "$@" >"$tmp/out" 2>"$tmp/err"; then echo ok; else echo failed; fi; }
+line() { grep -E "^  $1 " "$tmp/out" | sed -E "s/^  $1 //"; }
+
+echo "scripts/homebrew-cask:"
+check "makes the cask for release 42" ok "$(hc cask 42)"
+check "…its version, with the build" '"2026.3.1,42"' "$(line version)"
+check "…the zip's digest" "\"$digest\"" "$(line sha256)"
+check "…the zip in its release" 'https://github.com/acme/widgets/releases/download/Mac-v2026.3.1-r42/Hammock-42.zip' \
+  "$(ruby -e 'v="2026.3.1,42".split(","); puts ARGF.read[/^  url "(.*)"$/, 1].gsub("\#{version.csv.first}", v[0]).gsub("\#{version.csv.second}", v[1])' "$tmp/out")"
+check "…found by the appcast" '"https://example.com/app/appcast.xml"' "$(grep -A1 'livecheck do' "$tmp/out" | sed -n 's/^ *url //p')"
+check "a release with no tag is refused" failed "$(hc cask 43)"
+GH_ASSETS="$(asset Hammock-42.zip starter "")"
+check "…as is one whose zip isn't whole" failed "$(hc cask 42)"
+GH_ASSETS="$(asset Hammock-42.zip uploaded "sha256:$digest")"
+
+check "push writes a new cask" ok "$(hc push 42)"
+check "…without a sha, as there was none" "message content" "$(tail -1 "$GH_STATE/puts")"
+check "…the cask cask makes" "$("$d/scripts/homebrew-cask" cask 42)" "$(cat "$GH_STATE/cask")"
+check "the same push again changes nothing" "ok 1" "$(hc push 42) $(wc -l <"$GH_STATE/puts" | tr -d ' ')"
+git -C "$d" tag Mac-v2026.4.0-r50
+GH_ASSETS="$(asset Hammock-50.zip uploaded "sha256:$digest")"
+check "the next release replaces it" ok "$(hc push 50)"
+check "…naming the file it replaces" "message content sha" "$(tail -1 "$GH_STATE/puts")"
+check "…now build 50" '  version "2026.4.0,50"' "$(grep '^  version' "$GH_STATE/cask")"
+
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]

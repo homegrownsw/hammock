@@ -11,6 +11,15 @@ Hammock for Mac needs **macOS 26 or later**. It's free and open source.
 2. Open the disk image and drag Hammock to Applications.
 3. Open Hammock from Applications.
 
+### With Homebrew
+
+```sh
+brew install --cask homegrownsw/tap/hammock
+```
+
+This also puts `hmk` on your PATH. Hammock still updates itself (below), so `brew upgrade` skips it unless you
+add `--greedy`. If Hammock is already in Applications, add `--force` to have Homebrew take it over.
+
 ## Setup
 
 The first time it opens, Hammock walks you through a short setup.
@@ -68,3 +77,6 @@ under Command-line tool in Settings ▸ General. It goes in the first of `/opt/h
 Choose **Uninstall…** in Settings ▸ About. It stops everything Hammock runs, removes the `hmk` command and the hooks
 it added to your agents, and moves Hammock to the Bin. Tick **Also move your settings and data to the Bin** to remove
 those too. Your Hammock Key stays: delete it in Settings ▸ SSH first if you want it gone.
+
+Installed with Homebrew, run `brew uninstall --cask hammock` afterwards. On its own it removes only the app and
+`hmk`, leaving the Hammock Server running; `--zap` stops the server and removes your settings and data too.

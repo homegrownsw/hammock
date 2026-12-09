@@ -432,6 +432,11 @@ site: docs
 site-deploy *args:
     scripts/site-deploy {{args}}
 
+# Point the Homebrew cask (homegrownsw/homebrew-tap's Casks/hammock.rb) at Mac release N, published on GitHub:
+# releases do it themselves, so this is for one that couldn't (scripts/homebrew-cask).
+brew-cask n:
+    scripts/homebrew-cask push {{n}}
+
 # Send release dSYMs still waiting in dist/release-dsyms (a release that couldn't reach the server) to
 # HMK_DSYM_REMOTE (.release.env), deleting each here once it's there whole. Releases do it themselves.
 dsyms-backup:
@@ -480,6 +485,7 @@ docs-comments:
 test-release:
     scripts/tests/release
     scripts/tests/gh-release
+    scripts/tests/homebrew-cask
     scripts/tests/privacy-check
 
 # Dev build "Hammock β" with its own daemon and state, for working on

@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Hammock's Homebrew cask, for `brew install --cask homegrownsw/tap/hammock`:
+#
+#   scripts/homebrew-cask cask <n>   print the cask for Mac release n, from its GitHub Release (the tag, and
+#                                    the digest GitHub took of Hammock-<n>.zip)
+#   scripts/homebrew-cask push <n>   write it to the tap as Casks/hammock.rb, unless it's there already
+#
+# scripts/mac-update upload pushes it once release n is published; run push again if that failed (`just
+# brew-cask <n>`). The tap (HMK_TAP_REPO, homegrownsw/homebrew-tap) is shared with other homegrownsw
+# products, so this only ever writes Casks/hammock.rb, through GitHub's API: no clone.
+#
+# Sparkle updates the app itself, so the cask says auto_updates: `brew upgrade` leaves it alone (`--greedy`
+# upgrades it), and a new install gets the latest release. `brew uninstall` takes away only the app and its
+# link to hmk, so it never stops the server and the panes in it (Homebrew runs it on every upgrade too);
+# --zap does what Settings ▸ About ▸ Uninstall… does, settings and data included.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+[ ! -f "$root/.release.env" ] || { set -a; . "$root/.release.env"; set +a; }
+# shellcheck source=lib/gh-release.sh
+. "$root/scripts/lib/gh-release.sh"
+repo="${HMK_RELEASE_REPO:-homegrownsw/hammock}"
+tap="${HMK_TAP_REPO:-homegrownsw/homebrew-tap}"
+site="${HMK_SITE_URL:-https://homegrownsw.com/hammock}"
+path=Casks/hammock.rb
+
+cmd="${1:-}"
+n="${2:-}"
+[[ "$n" =~ ^[0-9]+$ ]] || { echo "usage: scripts/homebrew-cask cask <n> | push <n>" >&2; exit 2; }
+
+cask() {
+  local tag ver sha
+  tag="$(git -C "$root" tag --list "Mac-v*-r$n")"
+  [ -n "$tag" ] && [ "$(wc -l <<<"$tag")" -eq 1 ] || { echo "No single Mac-v*-r$n tag (found: ${tag:-none})." >&2; exit 1; }
+  ver="${tag#Mac-v}" && ver="${ver%-r*}"
+  sha="$(gh_retry release view "$tag" --repo "$repo" --json assets \
+    -q ".assets[] | select(.name == \"Hammock-$n.zip\" and .state == \"uploaded\") | .digest")"
+  [[ "$sha" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "$tag has no Hammock-$n.zip with a SHA-256 (got '${sha}')." >&2; exit 1; }
+  cat <<EOF
+# Written by scripts/homebrew-cask in $repo at each Mac release: change it there, not here.
+cask "hammock" do
+  version "$ver,$n"
+  sha256 "${sha#sha256:}"
+
+  url "https://github.com/$repo/releases/download/Mac-v#{version.csv.first}-r#{version.csv.second}/Hammock-#{version.csv.second}.zip"
+  name "Hammock"
+  desc "Terminals, coding agents, browsers and simulators, always on"
+  homepage "$site/"
+
+  livecheck do
+    url "$site/appcast.xml"
+    strategy :sparkle do |item|
+      "#{item.short_version},#{item.version}"
+    end
+  end
+
+  auto_updates true
+  depends_on macos: :tahoe
+
+  app "Hammock.app"
+  binary "#{appdir}/Hammock.app/Contents/Helpers/hmk"
+
+  zap launchctl: "com.homegrownsw.hammock.daemon",
+      quit:      [
+        "com.homegrownsw.hammock",
+        "com.homegrownsw.hammock.menu",
+      ],
+      trash:     [
+        "~/.config/hammock",
+        "~/Library/Application Support/Hammock",
+        "~/Library/Caches/com.homegrownsw.hammock",
+        "~/Library/HTTPStorages/com.homegrownsw.hammock",
+        "~/Library/HTTPStorages/com.homegrownsw.hammock.binarycookies",
+        "~/Library/Preferences/com.homegrownsw.hammock*.plist",
+        "~/Library/Sounds/Hammock *.caf",
+        "~/Library/WebKit/com.homegrownsw.hammock",
+      ]
+end
+EOF
+}
+
+case "$cmd" in
+  cask) cask ;;
+  push)
+    new="$(cask)"
+    sha="" old=""
+    if cur="$(gh_retry api "repos/$tap/contents/$path" 2>/dev/null)"; then
+      sha="$(jq -r .sha <<<"$cur")"
+      old="$(jq -r .content <<<"$cur" | base64 -d)"
+    fi
+    if [ "$old" = "$new" ]; then echo "$tap's cask is already build $n."; exit 0; fi
+    ver="$(sed -n 's/^  version "\(.*\)"$/\1/p' <<<"$new")"
+    args=(-X PUT "repos/$tap/contents/$path" -f message="hammock $ver" -f content="$(base64 <<<"$new" | tr -d '\n')")
+    [ -z "$sha" ] || args+=(-f sha="$sha")
+    gh_retry api "${args[@]}" >/dev/null
+    echo "Homebrew: $tap's $path is build $n (brew install --cask homegrownsw/tap/hammock)"
+    ;;
+  *) echo "usage: scripts/homebrew-cask cask <n> | push <n>" >&2; exit 2 ;;
+esac

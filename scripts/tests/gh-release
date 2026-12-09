@@ -238,9 +238,10 @@ echo '<rss/>' >"$d/dist/releases/appcast.xml"
 echo '<p>Mac things.</p>' >"$d/dist/releases/Hammock-5.html"
 head -c 3000 /dev/urandom >"$d/dist/release-dmgs/Hammock-5.dmg"
 fresh
-# The Mac's own repo setting, and no dSYM backup.
+# The Mac's own repo setting, no dSYM backup and no Homebrew cask.
 export HMK_RELEASE_REPO=acme/widgets
 unset HMK_DSYM_REMOTE
+export HMK_SKIP_TAP=1
 mac() { if "$d/scripts/mac-update" upload 5 >/dev/null 2>"$tmp/err"; then echo ok; else echo failed; fi; }
 android() { if "$d/scripts/android-apk" upload 5 >/dev/null 2>"$tmp/err"; then echo ok; else echo failed; fi; }
 faults "upload:Hammock.dmg fail500 keep" "upload:Hammock-5.zip land502"

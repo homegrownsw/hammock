@@ -8,6 +8,8 @@
 #   scripts/mac-update upload <n>               publish release n (its tag, Mac-v<x.y.z>-r<n>, pushed) as a
 #                                               GitHub Release with the zip, deltas, appcast and Linux builds;
 #                                               again after a failure, it sends only what isn't up yet
+#                                               and the Homebrew cask pointed at it (scripts/homebrew-cask;
+#                                               HMK_SKIP_TAP=1 leaves it)
 #   scripts/mac-update discard <n>              forget a release n that was built but never published
 #
 # Releases are GitHub Releases on homegrownsw/hammock (HMK_RELEASE_REPO), one per Mac tag, each marked
@@ -148,6 +150,11 @@ $(sed -E -e 's|<li>|- |' -e 's|<h[34]>(.*)</h[34]>|\1:|' -e 's|<[^>]+>||g' -e '/
         echo "warning: dSYMs NOT backed up; they're in $dsyms until the next release or \`just dsyms-backup\`." >&2
     else
       echo "warning: HMK_DSYM_REMOTE isn't set (.release.env): dSYMs stay in $dsyms." >&2
+    fi
+    # The Homebrew cask, at the published zip. A failure doesn't stop the release: `just brew-cask <n>`.
+    if [ -z "${HMK_SKIP_TAP:-}" ]; then
+      "$root/scripts/homebrew-cask" push "$n" ||
+        echo "warning: the Homebrew cask is NOT updated; run \`just brew-cask $n\`." >&2
     fi
     echo "Hammock build $n: https://github.com/$repo/releases/tag/$tag ($site/download)"
     [ ! -d "$linux" ] || echo "Linux: $site/linux/hammock-linux-amd64.tar.gz (arm64 too); Unraid: $site/linux/hammock.plg"
