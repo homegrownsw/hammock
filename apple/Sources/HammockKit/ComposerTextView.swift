@@ -607,7 +607,79 @@ final class ComposerTextController: NSObject {
         guard !url.hasDirectoryPath, let t = UTType(filenameExtension: url.pathExtension) else { return false }
         return t.conforms(to: .image) || t.conforms(to: .movie)
     }
+
+    /// linkedText of the rich text on a pasteboard.
+    static func linkedText(_ pb: NSPasteboard) -> String? {
+        guard let a = pb.readObjects(forClasses: [NSAttributedString.self])?.first as? NSAttributedString else { return nil }
+        return linkedText(a, plain: pb.string(forType: .string))
+    }
+    #else
+    /// linkedText of the rich text on a pasteboard.
+    static func linkedText(_ pb: UIPasteboard) -> String? {
+        let kinds: [(UTType, NSAttributedString.DocumentType)] = [(.rtfd, .rtfd), (.rtf, .rtf), (.html, .html)]
+        for (type, kind) in kinds {
+            guard let d = pb.data(forPasteboardType: type.identifier) else { continue }
+            let opts: [NSAttributedString.DocumentReadingOptionKey: Any] = [.documentType: kind, .characterEncoding: String.Encoding.utf8.rawValue]
+            guard let a = try? NSAttributedString(data: d, options: opts, documentAttributes: nil) else { return nil }
+            return linkedText(a, plain: pb.string)
+        }
+        return nil
+    }
     #endif
+
+    // MARK: Pasting links
+
+    /// Rich text with links in it (a document's title copied from a browser
+    /// or a chat) as the message should have it: each link written in
+    /// Markdown, `[title](address)`, or as its address when that's what it
+    /// says, so the agent gets the link and not only its words. Nil with no
+    /// link, or with a chip or picture in it: that pastes as usual. `plain`
+    /// is the pasteboard's plain text: when it doesn't end a line, neither
+    /// does this (HTML's paragraphs add one).
+    nonisolated static func linkedText(_ a: NSAttributedString, plain: String? = nil) -> String? {
+        let all = NSRange(location: 0, length: a.length)
+        var attached = false
+        a.enumerateAttribute(.attachment, in: all) { v, _, stop in
+            if v != nil { attached = true; stop.pointee = true }
+        }
+        if attached { return nil }
+        let ns = a.string as NSString
+        var out = "", linked = false
+        a.enumerateAttribute(.link, in: all) { v, r, _ in
+            let text = ns.substring(with: r)
+            guard let url = (v as? URL) ?? (v as? String).flatMap({ URL(string: $0) }) else { out += text; return }
+            linked = true
+            out += markdownLink(text, url)
+        }
+        guard linked else { return nil }
+        if let plain, !plain.hasSuffix("\n") {
+            while out.hasSuffix("\n") { out.removeLast() }
+        }
+        return out
+    }
+
+    /// One link, keeping the spaces around its title outside it.
+    nonisolated private static func markdownLink(_ text: String, _ url: URL) -> String {
+        let address = url.absoluteString
+        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lead = String(text.prefix { $0.isWhitespace })
+        let trail = title.isEmpty ? "" : String(text.reversed().prefix { $0.isWhitespace }.reversed())
+        let bare = { (s: String) in
+            var s = s
+            for p in ["https://", "http://", "mailto:"] where s.hasPrefix(p) { s.removeFirst(p.count) }
+            if s.hasSuffix("/") { s.removeLast() }
+            return s
+        }
+        if title.isEmpty || bare(title) == bare(address) { return lead + address + trail }
+        let escaped = title
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "[", with: "\\[")
+            .replacingOccurrences(of: "]", with: "\\]")
+            .components(separatedBy: .newlines).joined(separator: " ")
+        let target = address.replacingOccurrences(of: " ", with: "%20")
+            .replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
+        return lead + "[" + escaped + "](" + target + ")" + trail
+    }
 }
 
 #if os(macOS)
@@ -623,6 +695,10 @@ final class ComposerNSTextView: NSTextView {
 
     override func paste(_ sender: Any?) {
         if controller?.takeFiles(.general) == true { return }
+        if let s = ComposerTextController.linkedText(.general) {
+            insertText(s, replacementRange: selectedRange())
+            return
+        }
         super.paste(sender)
     }
 
@@ -782,7 +858,8 @@ final class ComposerUITextView: UITextView {
     weak var controller: ComposerTextController?
 
     /// A picture on its own (no text with it: a web snippet carries both)
-    /// is attached; anything else pastes as usual.
+    /// is attached; rich text with links in it pastes with their addresses
+    /// (linkedText); anything else pastes as usual.
     override func paste(_ sender: Any?) {
         let pb = UIPasteboard.general
         if pb.hasImages, !pb.hasStrings, let images = pb.images, !images.isEmpty {
@@ -790,6 +867,10 @@ final class ComposerUITextView: UITextView {
                 let alpha = img.cgImage.map { ![.none, .noneSkipFirst, .noneSkipLast].contains($0.alphaInfo) } ?? false
                 return alpha ? img.pngData() : img.jpegData(compressionQuality: 0.9)
             })
+            return
+        }
+        if let s = ComposerTextController.linkedText(pb) {
+            insertText(s)
             return
         }
         super.paste(sender)

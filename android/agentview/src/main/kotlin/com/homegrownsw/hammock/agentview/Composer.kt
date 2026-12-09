@@ -61,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,6 +89,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -177,6 +179,11 @@ private const val MAX_ATTACHMENTS = 8
 internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: AttachmentSize, active: Boolean = true) {
     val c = LocalAgentColors.current
     val context = LocalContext.current
+    // Pasted links keep their addresses (PasteLinks).
+    val baseClipboard = LocalClipboardManager.current
+    val linkClipboard = remember(baseClipboard) {
+        LinkPastingClipboard(baseClipboard, context.getSystemService(android.content.ClipboardManager::class.java))
+    }
     val view = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
     var value by remember(session.paneID) { mutableStateOf(Drafts.load(context, session.paneID).let { TextFieldValue(it, TextRange(it.length)) }) }
@@ -545,6 +552,7 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
                 val textStyle = (if (shellCommand) codeTextStyle(1f) else MaterialTheme.typography.bodyLarge).copy(color = MaterialTheme.colorScheme.onSurface)
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 8.dp)) {
                     if (text.isEmpty()) Text("Message ${session.agentName}…", style = textStyle, color = c.tertiary)
+                    CompositionLocalProvider(LocalClipboardManager provides linkClipboard) {
                     BasicTextField(
                         value, {
                             // Editing the message that didn't go: its error's done with.
@@ -574,6 +582,7 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
                             }
                         },
                     )
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box {
