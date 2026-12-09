@@ -36,7 +36,11 @@ public struct StatusIcon: View {
     /// Waiting out its usage limit (Agent.waitingOnLimit): a grey clock
     /// where it would rest.
     var waiting: Bool
+    /// Working, what it's doing: the arc keeps pace (WorkingDot).
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// How many times it has finished, and come to need you, while shown.
+    @State private var ripples = 0
+    @State private var nudges = 0
 
     public init(state: AgentState?, resting: Bool = false, shells: Bool = false, subagents: Bool = false, size: CGFloat = 15, quietAtRest: Bool = false,
                 program: [String] = [], asleep: Bool = false, progress: Int? = nil, waiting: Bool = false) {
@@ -70,6 +74,26 @@ public struct StatusIcon: View {
         // One square for every state, so a row never changes height.
         icon
             .frame(width: blank ? 0 : size, height: size)
+            // Finished: a ring spreads out from it once. Needing you: it
+            // shakes once, and settles.
+            .background { DoneRipple(trigger: ripples, size: size, still: reduceMotion) }
+            .keyframeAnimator(initialValue: CGFloat(0), trigger: nudges) { content, x in
+                content.offset(x: reduceMotion ? 0 : x)
+            } keyframes: { _ in
+                let k = size / 16
+                KeyframeTrack {
+                    CubicKeyframe(3 * k, duration: 0.05)
+                    CubicKeyframe(-2.6 * k, duration: 0.07)
+                    CubicKeyframe(2 * k, duration: 0.07)
+                    CubicKeyframe(-1.3 * k, duration: 0.07)
+                    CubicKeyframe(0.6 * k, duration: 0.07)
+                    CubicKeyframe(0, duration: 0.1)
+                }
+            }
+            .onChange(of: state) { old, new in
+                if old == .working, new == .idle || new == nil { ripples += 1 }
+                if new == .needsInput, old != .needsInput { nudges += 1 }
+            }
             .keyframeAnimator(initialValue: StatusArrival(), trigger: state) { content, value in
                 content.environment(\.statusArrival, reduceMotion ? StatusArrival() : value)
             } keyframes: { _ in
@@ -215,6 +239,41 @@ struct StatusGlyphShape: Shape {
             p.addLine(to: pt(10, 14))
         }
         return p
+    }
+}
+
+/// An agent finishing: one green ring spreading out from its icon and
+/// fading, so you see which one finished without reading anything. Behind
+/// the icon, and past its square (a row's own bounds cut it off).
+struct DoneRipple: View {
+    let trigger: Int
+    let size: CGFloat
+    var still = false
+
+    var body: some View {
+        Circle()
+            .stroke(StatusPalette.green, lineWidth: max(0.75, size / 22))
+            .frame(width: size * 0.73, height: size * 0.73)
+            .keyframeAnimator(initialValue: Ring(), trigger: trigger) { ring, v in
+                ring.scaleEffect(v.scale).opacity(still ? 0 : v.opacity)
+            } keyframes: { _ in
+                KeyframeTrack(\.scale) {
+                    MoveKeyframe(1)
+                    CubicKeyframe(2.3, duration: 0.7)
+                }
+                KeyframeTrack(\.opacity) {
+                    MoveKeyframe(0.9)
+                    LinearKeyframe(0.9, duration: 0.15)
+                    CubicKeyframe(0, duration: 0.55)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    struct Ring {
+        var scale: CGFloat = 1
+        var opacity: Double = 0
     }
 }
 
