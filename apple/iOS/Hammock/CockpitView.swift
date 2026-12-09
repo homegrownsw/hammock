@@ -71,8 +71,11 @@ struct CockpitView: View {
         .onChange(of: Push.shared.openNeedsYou) { _, on in if on { tab = "sessions" } }
         .sheet(item: Binding(get: { AgentStarter.shared.request }, set: { AgentStarter.shared.request = $0 })) { r in
             let origin = tab
-            StartAgentView(model: model, groupID: r.groupID, onDone: { _ in AgentStarter.shared.request = nil },
-                           onStarted: { AgentStarter.shared.didOpen($0, origin: origin) })
+            StartAgentView(model: model, groupID: r.groupID, split: r.split, onDone: { _ in AgentStarter.shared.request = nil },
+                           onStarted: { id in
+                               // Beside a pane: its tab slides to it; else the new tab opens.
+                               if r.split != nil { PaneShowRequest.shared.paneID = id } else { AgentStarter.shared.didOpen(id, origin: origin) }
+                           })
         }
     }
 
@@ -1234,6 +1237,9 @@ struct PaneScreen: View {
     @State private var renaming: WorkspaceTab?
     @State private var closingTab: WorkspaceTab?
     @State private var removingWorktree: WorkspaceTab?
+    /// New Pane ▸ Browser… asking for its address.
+    @State private var newBrowser = false
+    @State private var address = ""
     @State private var shown = false
     @Environment(\.dismiss) private var dismiss
     /// A log pane showing its terminal instead of the log.
@@ -1313,6 +1319,7 @@ struct PaneScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         viewSwitch
+                        newPaneMenu(tab)
                         if let entries = paneEntries(tab) {
                             MenuEntries(entries: entries)
                             Section("Tab") { tabActions(tab) }
@@ -1328,6 +1335,22 @@ struct PaneScreen: View {
         }
         .environment(\.paneTabMenu, tabMenu)
         .renameTabAlert(model: model, tab: $renaming)
+        .alert("New Browser Pane", isPresented: $newBrowser) {
+            TextField("Address", text: $address)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Open") {
+                let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+                address = ""
+                showNew {
+                    guard let id = await model.splitBrowser(paneID, direction: .horizontal) else { return nil }
+                    if !typed.isEmpty { model.navigate(id, "load", url: typed) }
+                    return id
+                }
+            }
+        }
         .closeTabConfirmation(model: model, tab: $closingTab)
         .removeWorktreeConfirmation(model: model, tab: $removingWorktree)
         .sheet(item: $preview) { FilePreviewSheet(model: model, preview: $0) }
@@ -1384,9 +1407,36 @@ struct PaneScreen: View {
     private var tabMenu: AnyView? {
         guard let tab = pane.flatMap({ model.tab(of: $0) }) else { return nil }
         return AnyView(Group {
+            newPaneMenu(tab)
             if let entries = paneEntries(tab) { MenuEntries(entries: entries) }
             Section("Tab") { tabActions(tab) }
         })
+    }
+
+    /// New Pane: a pane added to the tab (on the Mac, split to the right of
+    /// this one), slid to once it's in. Only in a tab (not a pane opened on
+    /// its own from Sessions), where the tab shows it.
+    @ViewBuilder private func newPaneMenu(_ tab: WorkspaceTab) -> some View {
+        if asTab != nil || inStrip, let group = model.group(of: tab), group.canAddTabs {
+            Menu("New Pane", systemImage: "plus.rectangle.on.rectangle") {
+                Section {
+                    Button("Terminal", systemImage: "apple.terminal") { showNew { await model.split(paneID, direction: .horizontal) } }
+                    if let h = model.defaultAgent(in: group) {
+                        Button(AgentCatalog.name(of: h), systemImage: "sparkles") { showNew { await model.startAgent(nil, beside: AgentSplit(paneID: paneID)) } }
+                    }
+                    Button("Agent…", systemImage: "sparkles") { AgentStarter.shared.start(beside: AgentSplit(paneID: paneID)) }
+                }
+                Section {
+                    Button("Browser…", systemImage: "globe") { newBrowser = true }
+                    Button("Files", systemImage: "folder") { showNew { await model.openFiles(groupID: nil, splitPane: paneID) } }
+                }
+            }
+        }
+    }
+
+    /// Makes a pane, then has its tab slide to it (PaneShowRequest).
+    private func showNew(_ make: @escaping () async -> String?) {
+        Task { if let id = await make() { PaneShowRequest.shared.paneID = id } }
     }
 
     /// One of the strip's panes: its own actions (PaneMenu), as its pill's

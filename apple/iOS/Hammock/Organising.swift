@@ -486,6 +486,8 @@ final class AgentStarter {
         let id = UUID()
         var groupID: String?
         var origin = ""
+        /// Beside a pane (a tab's New Pane ▸ Agent…) rather than in a new tab.
+        var split: AgentSplit?
     }
 
     var request: Request?
@@ -493,6 +495,9 @@ final class AgentStarter {
     private(set) var opened: (tabID: String, origin: String, nonce: UUID)?
 
     func start(groupID: String?) { request = Request(groupID: groupID) }
+
+    /// The sheet, for an agent in a new pane beside split's.
+    func start(beside split: AgentSplit) { request = Request(split: split) }
 
     /// The tab (Sessions or Groups) on screen, for the tab a start without
     /// the sheet opens (CockpitView keeps it).
