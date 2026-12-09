@@ -78,6 +78,9 @@ struct CommandPalette: View {
     @State private var selection = 0
     @State private var appeared = false
     @State private var burst = 0
+    /// Its first rows have come in, one after another, as it opened.
+    @State private var staggered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirming: String?
     @FocusState private var fieldFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
@@ -128,6 +131,7 @@ struct CommandPalette: View {
                     KeyboardList(items: results, id: \.id, selection: $selection, query: query, maxHeight: 360,
                                  choose: { selection = $0; confirm(results) }) { item, selected in
                         PaletteRow(item: item, selected: selected, flashing: confirming == item.id)
+                            .modifier(PaletteStagger(index: results.prefix(10).firstIndex { $0.id == item.id }, shown: staggered || reduceMotion))
                     }
                     .opacity(results.isEmpty ? 0 : 1)
                 }
@@ -159,6 +163,7 @@ struct CommandPalette: View {
             fieldFocused = true
             DispatchQueue.main.async { fieldFocused = true }
             withAnimation(.snappy(duration: 0.18)) { appeared = true }
+            staggered = true
             burst += 1
         }
     }
@@ -993,6 +998,24 @@ extension CommandPalette {
         case "scheduled-tasks", "new-scheduled-task", "schedule-this": .schedules
         case _ where id.hasPrefix("schedule-"): .schedules
         default: nil
+        }
+    }
+}
+
+/// The palette's first rows coming in one after another as it opens (only
+/// then: typing shows results at once).
+private struct PaletteStagger: ViewModifier {
+    let index: Int?
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        if let index {
+            content
+                .opacity(shown ? 1 : 0)
+                .offset(y: shown ? 0 : 10)
+                .animation(.spring(duration: 0.35, bounce: 0.3).delay(0.04 + Double(index) * 0.025), value: shown)
+        } else {
+            content
         }
     }
 }
