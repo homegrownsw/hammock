@@ -89,6 +89,12 @@ struct HammockApp: App {
                 .containerBackground(for: .window) { SidebarGlass() }
                 .background(WorkspaceWindow())
                 .background(SettingsOpener())
+                // Winter: a string of lights along the top of the window.
+                .overlay(alignment: .top) {
+                    if Winter.lights { WinterLights().frame(height: 30).ignoresSafeArea() }
+                }
+                // Winter: snow over the window, or down its sidebar.
+                .overlay { MainWindowSnow() }
                 .overlay {
                     // (One opened in a window of its own shows there: DetachedWindowView.)
                     if PaletteState.shared.isOpen, PaletteState.shared.window == nil {

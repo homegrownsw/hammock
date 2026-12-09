@@ -9,12 +9,14 @@ import SwiftUI
 extension SettingsTab: Identifiable {
     var id: String { rawValue }
 
-    /// The sidebar, in its groups.
-    static let sidebar: [[SettingsTab]] = [
-        [.general, .appearance, .terminal, .tools, .editor, .keyboard],
-        [.agents, .agentView, .notifications],
-        [.devices, .remoteAccess, .sharing, .ssh, .activity],
-    ]
+    /// The sidebar, in its groups. Winter only in season (Winter.inSeason).
+    @MainActor static var sidebar: [[SettingsTab]] {
+        [
+            [.general, .appearance, .terminal, .tools, .editor, .keyboard] + (Winter.inSeason ? [.winter] : []),
+            [.agents, .agentView, .notifications],
+            [.devices, .remoteAccess, .sharing, .ssh, .activity],
+        ]
+    }
 
     var title: String {
         switch self {
@@ -32,6 +34,7 @@ extension SettingsTab: Identifiable {
         case .remoteAccess: "Remote Access"
         case .activity: "Activity"
         case .ssh: "SSH"
+        case .winter: "Winter"
         case .about: "About"
         }
     }
@@ -52,6 +55,7 @@ extension SettingsTab: Identifiable {
         case .remoteAccess: "network"
         case .activity: "list.bullet.rectangle.portrait.fill"
         case .ssh: "key.fill"
+        case .winter: "snowflake"
         case .about: "info.circle.fill"
         }
     }
@@ -71,6 +75,7 @@ extension SettingsTab: Identifiable {
         case .remoteAccess: .indigo
         case .activity: .brown
         case .ssh: .teal
+        case .winter: Color(red: 0.36, green: 0.62, blue: 0.95)
         case .about: .blue
         }
     }
@@ -92,6 +97,7 @@ extension SettingsTab: Identifiable {
         case .remoteAccess: "Whether your devices and guests can reach this Mac, on which networks, and screen sharing."
         case .activity: "What you, your devices, guests and agents did through Hammock."
         case .ssh: "The Hammock Key is an SSH key kept in this Mac's Secure Enclave that signs only when you approve, here or on your phone, so ssh and git keep working in your panes while you're away."
+        case .winter: "Snow and lights for the holidays, from 1 December to the first Monday in January."
         case .about: "Its version, updates, quitting with the server, uninstalling, and the software Hammock includes."
         }
     }
@@ -437,6 +443,15 @@ enum SettingsIndex {
             e(.appearance, "Panes", "Dim inactive panes", "appearance.dim", "fade focus"),
             e(.appearance, "Panes", "Border around the active pane", "appearance.border", "focus outline show"),
             e(.appearance, "Panes", "Pane animations", "appearance.paneanimations", "motion animate transitions instant zoom split close reduce"),
+            e(.winter, "Winter", "Winter Fun", "winter.fun", "christmas holiday snow lights festive turn on"),
+            e(.winter, "Snow", "Snow", "winter.snow", "christmas holiday falling flakes"),
+            e(.winter, "Snow", "Amount", "winter.amount", "snow heavy light blizzard"),
+            e(.winter, "Snow", "Where", "winter.where", "snow everywhere window panes sidebar"),
+            e(.winter, "Snow", "Snow on tabs", "winter.caps", "caps settle melt"),
+            e(.winter, "Lights", "Lights", "winter.lights", "christmas fairy string bulbs holiday"),
+            e(.winter, "Lights", "Colours", "winter.colors", "colors classic warm icy theme bulbs"),
+            e(.winter, "Lights", "Pattern", "winter.pattern", "twinkle chase flash steady blink"),
+            e(.winter, "Winter", "Hide Winter Permanently", "winter.hide", "hide winter off disable remove never christmas"),
             e(.appearance, "Cursor", "Cursor shape", "appearance.cursor", "block bar underline caret"),
             e(.appearance, "Cursor", "Cursor blink", "appearance.blink", "caret"),
             e(.appearance, "Config", "Edit config file", "appearance.config", "themes folder ghostty"),

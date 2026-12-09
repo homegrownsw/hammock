@@ -62,6 +62,7 @@ struct TabDetailView: View {
                                 .truncationMode(.middle)
                         }
                     }
+                    .modifier(WinterTitle())
                     .padding(.leading, 15) // where the system's title sits
                     .allowsHitTesting(false) // the window still drags (and zooms) from it
                 }

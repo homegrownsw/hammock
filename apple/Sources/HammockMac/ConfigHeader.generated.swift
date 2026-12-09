@@ -154,6 +154,16 @@ extension AppConfig {
         #   usage-live = false                     (agents' usage limits asked of each agent's own service every 5 minutes, with the sign-in its CLI keeps here)
         #   usage-live-agents = claude, codex      (the agents usage-live asks; Settings keeps it to those the sidebar shows; unset: all of them)
         #
+        # Winter
+        #   winter-fun = false                     (true: snow and lights in the window in winter, as the keys below say; Mac only)
+        #   winter-snow = true                     (false: no snow falling; Mac only)
+        #   winter-snow-amount = light | medium | heavy   (how much snow falls; Mac only)
+        #   winter-snow-where = sidebar | window   (sidebar: snow falls down the sidebar only, not over the panes; Mac only)
+        #   winter-snow-caps = true                (false: no snow settled on tabs (it melts under the pointer); Mac only)
+        #   winter-lights = true                   (false: no string of lights along the top of the window; Mac only)
+        #   winter-lights-colors = complementary | classic | warm | icy | accent | theme   (the lights' colours; Mac only)
+        #   winter-lights-pattern = steady | twinkle | chase | flash   (how the lights shine; Mac only)
+        #
         # TUI
         #   tui-animations = true                  (false snaps instead of animating; hmk tui only)
         #   tui-nerd-font = false                  (true shows program icons as Nerd Font glyphs; hmk tui only)

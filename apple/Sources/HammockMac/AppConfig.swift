@@ -152,6 +152,17 @@ final class AppConfig {
     /// Panes animate opening, closing, zooming and floating; off, they
     /// change at once.
     private(set) var paneAnimations = true
+    /// Winter (WinterSettings.swift): `winter` (unlisted) is on, off, or
+    /// auto (December to the first Monday in January).
+    private(set) var winterValue = "auto"
+    private(set) var winterFun = false
+    private(set) var winterSnow = true
+    private(set) var winterSnowAmount = "medium"
+    private(set) var winterSnowWhere = "window"
+    private(set) var winterSnowCaps = true
+    private(set) var winterLights = true
+    private(set) var winterLightsColors = "complementary"
+    private(set) var winterLightsPattern = "twinkle"
     /// A close button on the tab under the pointer (sidebar and tab bar).
     private(set) var tabCloseButton = true
     /// A preview of the tab under the pointer (sidebar and tab bar).
@@ -381,6 +392,15 @@ final class AppConfig {
         dimInactivePanes = ours["dim-inactive-panes"] == "true"
         paneAnimations = ours["pane-animations"] != "false"
         tabCloseButton = ours["tab-close-button"] != "false"
+        winterValue = ours["winter"] ?? "auto"
+        winterFun = ours["winter-fun"] == "true"
+        winterSnow = ours["winter-snow"] != "false"
+        winterSnowAmount = ours["winter-snow-amount"] ?? "medium"
+        winterSnowWhere = ours["winter-snow-where"] ?? "window"
+        winterSnowCaps = ours["winter-snow-caps"] != "false"
+        winterLights = ours["winter-lights"] != "false"
+        winterLightsColors = ours["winter-lights-colors"] ?? "complementary"
+        winterLightsPattern = ours["winter-lights-pattern"] ?? "twinkle"
         tabPreview = ours["tab-preview"] != "false"
         activePaneBorder = ours["active-pane-border"] == "true"
         activePaneBorderColorValue = ours["active-pane-border-color"].flatMap { $0.isEmpty || $0 == "accent" ? nil : $0 }

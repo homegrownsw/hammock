@@ -355,7 +355,7 @@ final class ShortcutRecording {
 /// `devices` is Your Devices (it keeps the name it had when Devices also
 /// held remote access and the activity log, so links to it still work).
 enum SettingsTab: String {
-    case general, appearance, terminal, tools, editor, keyboard, agents, agentView, notifications, sharing, devices, remoteAccess, activity, ssh, about
+    case general, appearance, terminal, tools, editor, keyboard, agents, agentView, notifications, sharing, devices, remoteAccess, activity, ssh, winter, about
     static let key = "settingsTab"
 
     static func select(_ tab: SettingsTab) { UserDefaults.standard.set(tab.rawValue, forKey: key) }

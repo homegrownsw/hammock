@@ -38,7 +38,7 @@ const DocsURL = "https://homegrownsw.com/hammock/docs/"
 var Groups = []string{
 	"Appearance", "Terminal", "Window and sidebar", "Panes", "Agents", "Agent view", "Notifications",
 	"Keyboard", "Editor panes", "Diff panes", "Browser panes", "Simulator panes", "Device panes", "Tools",
-	"Remote access and linked computers", "Usage limits", "TUI",
+	"Remote access and linked computers", "Usage limits", "Winter", "TUI",
 }
 
 var Keys = []Key{
@@ -309,6 +309,24 @@ var Keys = []Key{
 		Doc: "agents' usage limits asked of each agent's own service every 5 minutes, with the sign-in its CLI keeps here"},
 	{Name: "usage-live-agents", Group: "Usage limits", Value: "claude, codex",
 		Doc: "the agents usage-live asks; Settings keeps it to those the sidebar shows; unset: all of them"},
+
+	// Winter: from 1 December to the first Monday in January.
+	{Name: "winter-fun", Group: "Winter", Value: "false", Default: "false",
+		Doc: "true: snow and lights in the window in winter, as the keys below say", Only: "Mac"},
+	{Name: "winter-snow", Group: "Winter", Value: "true", Default: "true",
+		Doc: "false: no snow falling", Only: "Mac"},
+	{Name: "winter-snow-amount", Group: "Winter", Value: "light | medium | heavy", Default: "medium",
+		Doc: "how much snow falls", Only: "Mac"},
+	{Name: "winter-snow-where", Group: "Winter", Value: "sidebar | window", Default: "window",
+		Doc: "sidebar: snow falls down the sidebar only, not over the panes", Only: "Mac"},
+	{Name: "winter-snow-caps", Group: "Winter", Value: "true", Default: "true",
+		Doc: "false: no snow settled on tabs (it melts under the pointer)", Only: "Mac"},
+	{Name: "winter-lights", Group: "Winter", Value: "true", Default: "true",
+		Doc: "false: no string of lights along the top of the window", Only: "Mac"},
+	{Name: "winter-lights-colors", Group: "Winter", Value: "complementary | classic | warm | icy | accent | theme", Default: "complementary",
+		Doc: "the lights' colours", Only: "Mac"},
+	{Name: "winter-lights-pattern", Group: "Winter", Value: "steady | twinkle | chase | flash", Default: "twinkle",
+		Doc: "how the lights shine", Only: "Mac"},
 
 	// TUI
 	{Name: "tui-animations", Group: "TUI", Value: "true", Default: "true",

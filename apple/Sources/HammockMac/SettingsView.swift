@@ -63,6 +63,12 @@ struct SettingsView: View {
             nav.moved(from: SettingsTab(rawValue: old) ?? .general, to: SettingsTab(rawValue: new) ?? .general)
         }
         .background(SettingsWindowStyle())
+        // Winter: snow over Settings too, or down its sidebar (as wide as it's set above).
+        .overlay { WinterSnow(sidebarWidth: 250) }
+        // And its string of lights.
+        .overlay(alignment: .top) {
+            if Winter.lights { WinterLights(titleGap: false).frame(height: 30).ignoresSafeArea() }
+        }
         .toggleStyle(ThemedSwitchStyle())
         // Room beside the sidebar for Appearance's swatches and the longer sections.
         .frame(minWidth: 850, idealWidth: 950, minHeight: 560, idealHeight: 760)
@@ -159,6 +165,7 @@ struct SettingsView: View {
         case .remoteAccess: RemoteAccessSettings(model: model, sample: SettingsSample.shared?.devices)
         case .activity: ActivitySettings(model: model, sample: SettingsSample.shared?.events)
         case .ssh: SSHSettings(model: model)
+        case .winter: WinterSettings()
         case .about: AboutSettings(model: model)
         }
     }

@@ -186,12 +186,15 @@ struct TabStrip: View {
         let hover = (hovered == tab.id || TabPreviewHold.shared.tabID == tab.id) && dragging == nil
         ZStack {
             HStack(spacing: 6) {
+                Group {
                 if let page = model.panes[tab.focusedPaneID], page.kind == .browser, model.agentState(of: tab) == nil {
                     Favicon(url: page.faviconURL, size: 14)
                 } else {
                     StatusIcon(state: model.agentState(of: tab), resting: model.hasRestingAgent(tab), shells: model.hasRestingAgentWithWork(tab), subagents: model.hasRestingAgentWithSubagents(tab), size: 14,
                                program: model.focusedProgram(of: tab), asleep: model.hasSleepingAgent(tab), progress: model.agentProgress(of: tab), waiting: model.hasAgentWaitingOnLimit(tab))
                 }
+                }
+                .snowCap(size: 14, hovered: hover, round: model.agentState(of: tab) != nil || model.hasRestingAgent(tab))
                 TabTitleText(model: model, tab: tab)
                     .font(.system(size: 12, weight: selected ? .medium : .regular))
                     .lineLimit(1)

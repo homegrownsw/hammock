@@ -1089,6 +1089,7 @@ struct TabRow: View {
         HStack(spacing: compact ? 7 : 8) {
             // The focused pane decides the icon; with status in the
             // icon, an agent's state comes first.
+            Group {
             if trailing, let harness = focusedAgent {
                 // Its logo, on a squircle in the colourful style.
                 ProgramIcon(agent: harness, size: compact ? 16 : 17)
@@ -1101,6 +1102,9 @@ struct TabRow: View {
                 StatusIcon(state: model.agentState(of: tab), resting: model.hasRestingAgent(tab), shells: model.hasRestingAgentWithWork(tab), subagents: model.hasRestingAgentWithSubagents(tab), size: compact ? 16 : 17,
                            program: model.focusedProgram(of: tab), asleep: model.hasSleepingAgent(tab), progress: model.agentProgress(of: tab), waiting: model.hasAgentWaitingOnLimit(tab))
             }
+            }
+            .snowCap(size: compact ? 16 : 17, hovered: hovered,
+                     round: !trailing && (model.agentState(of: tab) != nil || (browserPane == nil && model.hasRestingAgent(tab))))
             TabTitleText(model: model, tab: tab)
                 .font(.system(size: compact ? 13.5 : 14)) // 1pt under the large sidebar row size; compact, a little smaller
                 .lineLimit(1)
