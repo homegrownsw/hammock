@@ -38,7 +38,8 @@ enum Winter {
     /// Snow falling over the whole window, not just the sidebar.
     static var snowEverywhere: Bool { snow && AppConfig.shared.winterSnowWhere == "window" }
     static var snowInSidebar: Bool { snow && AppConfig.shared.winterSnowWhere != "window" }
-    static var snowCaps: Bool { on && AppConfig.shared.winterSnowCaps }
+    /// Only with snow falling: snow settling out of a clear sky is odd.
+    static var snowCaps: Bool { snow && AppConfig.shared.winterSnowCaps }
     static var lights: Bool { on && AppConfig.shared.winterLights }
 }
 
@@ -73,7 +74,8 @@ struct WinterSettings: View {
                 .pickerStyle(.segmented)
                 .disabled(!config.winterSnow)
                 .settingAnchor("winter.where")
-                Toggle("Snow on tabs", isOn: Binding(get: { config.winterSnowCaps }, set: { config.set("winter-snow-caps", $0 ? nil : "false") }))
+                Toggle("Snow on tabs", isOn: Binding(get: { config.winterSnow && config.winterSnowCaps }, set: { config.set("winter-snow-caps", $0 ? nil : "false") }))
+                    .disabled(!config.winterSnow)
                     .settingAnchor("winter.caps")
             }
             Section("Lights") {
