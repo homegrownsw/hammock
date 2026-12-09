@@ -94,10 +94,13 @@ struct TabActions: View {
     @Binding var closing: WorkspaceTab?
     /// Set to the tab to ask about removing its worktree (removeWorktreeConfirmation).
     @Binding var removing: WorkspaceTab?
+    /// Wake, sleep and restart its agent: off where the pane's own actions
+    /// (PaneMenu) are beside them.
+    var agentActions = true
 
     var body: some View {
         let (closing, removing) = ($closing, $removing)
-        MenuEntries(entries: Self.entries(model: model, tab: tab, rename: rename, newTab: newTab, newFilesTab: newFilesTab,
+        MenuEntries(entries: Self.entries(model: model, tab: tab, rename: rename, newTab: newTab, newFilesTab: newFilesTab, agentActions: agentActions,
                                           askRemove: { removing.wrappedValue = $0 }) { closing.wrappedValue = $0 })
     }
 
@@ -105,7 +108,7 @@ struct TabActions: View {
     /// `askClose`: closing it needs a yes (closeTabConfirmation); `askRemove`:
     /// Remove Worktree… asks first (removeWorktreeConfirmation).
     static func entries(model: AppModel, tab: WorkspaceTab, rename: @escaping () -> Void, newTab: (() -> Void)?, newFilesTab: (() -> Void)? = nil,
-                        askRemove: @escaping (WorkspaceTab) -> Void, askClose: @escaping (WorkspaceTab) -> Void) -> [MenuEntry] {
+                        agentActions: Bool = true, askRemove: @escaping (WorkspaceTab) -> Void, askClose: @escaping (WorkspaceTab) -> Void) -> [MenuEntry] {
         var out: [MenuEntry] = [.button("Rename…", systemImage: "pencil", rename)]
         if let newTab {
             out.append(.button("New Tab in Group", systemImage: "plus", newTab))
@@ -128,7 +131,7 @@ struct TabActions: View {
             }))
         }
         // The agent the row stands for, at rest or asleep.
-        if let p = model.shownAgentPane(of: tab), p.asleep || p.canSleep, model.group(of: tab)?.canDrive != false {
+        if agentActions, let p = model.shownAgentPane(of: tab), p.asleep || p.canSleep, model.group(of: tab)?.canDrive != false {
             if p.asleep {
                 out.append(.button("Wake Agent", systemImage: "sun.max") { model.sleepPane(p.id, wake: true) })
             } else {

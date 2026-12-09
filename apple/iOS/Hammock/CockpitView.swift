@@ -991,7 +991,8 @@ struct TabScreen: View {
                     let width = geo.size.width
                     ZStack {
                         ForEach([showing] + (incoming.map { [$0] } ?? []).filter { $0 != showing && ids.contains($0) }, id: \.self) { id in
-                            PaneScreen(model: model, paneID: id, path: $path, asTab: tabID, inStrip: true, chrome: id == (barPane ?? showing))
+                            PaneScreen(model: model, paneID: id, path: $path, asTab: tabID, inStrip: true, chrome: id == (barPane ?? showing),
+                                       confirmClose: { closing = $0 })
                                 .offset(x: side(of: id, from: showing, in: ids) * width + offset)
                                 .allowsHitTesting(id == showing)
                         }
@@ -1223,6 +1224,8 @@ struct PaneScreen: View {
     /// On screen, not a neighbour a swipe is bringing in: titles the bar,
     /// shows the toolbar, and counts as looked at.
     var chrome = true
+    /// In the strip: closing it from the … menu needs a yes (TabScreen asks).
+    var confirmClose: ((Pane) -> Void)? = nil
     @State private var showsAgent: Bool?
     /// Which views have been shown (each is kept once it has).
     @State private var shownAgent = false
@@ -1302,13 +1305,20 @@ struct PaneScreen: View {
         .hidesTabBarWhenPushed(hSize == .compact)
         .toolbar {
             // One … menu, at the right, with which view an agent's or a
-            // log's pane shows (viewSwitch): the editor and the simulator
-            // draw their own, with the tab's actions in it (paneTabMenu).
+            // log's pane shows (viewSwitch), then in the strip the pane's
+            // own actions (as its pill's touch and hold has them): the
+            // editor and the simulator draw their own, with these last in
+            // it (paneTabMenu).
             if chrome, !ownsMenu, let tab = pane.flatMap({ model.tab(of: $0) }) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         viewSwitch
-                        tabActions(tab)
+                        if let entries = paneEntries(tab) {
+                            MenuEntries(entries: entries)
+                            Section("Tab") { tabActions(tab) }
+                        } else {
+                            tabActions(tab)
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -1370,10 +1380,20 @@ struct PaneScreen: View {
     /// The editor and the simulator have a … menu of their own.
     private var ownsMenu: Bool { pane?.kind == .editor || pane?.kind == .simulator }
 
-    /// The tab's actions for their menu (paneTabMenu).
+    /// The pane's and the tab's actions for their menu (paneTabMenu).
     private var tabMenu: AnyView? {
         guard let tab = pane.flatMap({ model.tab(of: $0) }) else { return nil }
-        return AnyView(Section("Tab") { tabActions(tab) })
+        return AnyView(Group {
+            if let entries = paneEntries(tab) { MenuEntries(entries: entries) }
+            Section("Tab") { tabActions(tab) }
+        })
+    }
+
+    /// One of the strip's panes: its own actions (PaneMenu), as its pill's
+    /// touch and hold has them. A tab's only pane has the tab's.
+    private func paneEntries(_ tab: WorkspaceTab) -> [MenuEntry]? {
+        guard inStrip, let confirmClose else { return nil }
+        return PaneMenu.entries(model: model, paneID: paneID, floating: tab.floating.first { $0.paneID == paneID }, confirmClose: confirmClose)
     }
 
     @ViewBuilder private func tabActions(_ tab: WorkspaceTab) -> some View {
@@ -1382,7 +1402,7 @@ struct PaneScreen: View {
                    newFilesTab: model.group(of: tab)?.canAddTabs == false ? nil : {
                        newTab(in: tab.groupID, model: model, path: $path, replacing: asTab ?? paneID, files: true)
                    },
-                   closing: $closingTab, removing: $removingWorktree)
+                   closing: $closingTab, removing: $removingWorktree, agentActions: paneEntries(tab) == nil)
     }
 
     /// With the strip: which view an agent's (or a log's) pane shows, as a
