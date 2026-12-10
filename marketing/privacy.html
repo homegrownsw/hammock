@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy · Hammock</title>
-<meta name="description" content="What Hammock, for Mac and iPhone, does with your data: no account, no analytics, no tracking.">
+<meta name="description" content="What Hammock, for Mac, iPhone and Android, does with your data: no account, no analytics, no tracking.">
 <meta name="theme-color" content="#06140e">
 <link rel="canonical" href="https://homegrownsw.com/hammock/privacy/">
 <link rel="icon" href="../icon-256.png">
@@ -30,27 +30,30 @@
 
 <main class="legal">
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: 30 November 2026</p>
+  <p class="updated">Last updated: 10 December 2026</p>
 
-  <p>Hammock is made by Homegrown Software Ltd. ("we", "us"). This policy covers Hammock for Mac, Hammock for iPhone, and Hammock on Linux and Unraid: what they do with your data, what they don't, and how to reach us.</p>
+  <p>Hammock is made by Homegrown Software Ltd. ("we", "us"). This policy covers Hammock for Mac, Hammock for iPhone, Hammock for Android, and Hammock on Linux and Unraid: what they do with your data, what they don't, and how to reach us.</p>
 
   <h2>Summary</h2>
   <ul>
     <li>Hammock has no account, and never asks who you are.</li>
     <li>There are no analytics, advertising or tracking in any part of Hammock.</li>
-    <li>Your terminals, agents and files stay on your own computers. Your iPhone talks to your Mac directly, not through us.</li>
-    <li>The only service we run for the apps is the one that passes notifications to your iPhone, and it can't read them.</li>
+    <li>Your terminals, agents and files stay on your own computers. Your phone talks to your Mac directly, not through us.</li>
+    <li>The only service we run for the apps is the one that passes notifications to your phone, and it can't read them.</li>
   </ul>
 
   <h2>What stays on your computers</h2>
-  <p>Everything Hammock shows you (your Groups, terminals, what your agents say and do, your settings, scrollback and files) lives on the Mac or server running Hammock. When you pair an iPhone, it connects to that computer directly, over your own network or VPN, with a key made during pairing; nothing it sees passes through us. Groups you share, and computers you link, connect to each other the same way.</p>
+  <p>Everything Hammock shows you (your Groups, terminals, what your agents say and do, your settings, scrollback and files) lives on the Mac or server running Hammock. When you pair an iPhone or Android phone, it connects to that computer directly, over your own network or VPN, with a key made during pairing; nothing it sees passes through us. Groups you share, and computers you link, connect to each other the same way.</p>
   <p>On your iPhone, the app keeps your paired computers and its own settings, which are included in your device backups like any other app's data. The keys that let it read your notifications are kept out of backups.</p>
+  <p>On Android, the app keeps the same, but none of it is backed up or moved to a new phone: the keys it pairs with are made and kept in Android's Keystore, so a new phone pairs again. It asks for the camera only to scan a pairing code, and the microphone only for dictation in the agent view; both are recognised on the phone, and neither the picture nor your voice leaves it. When you approve a Hammock Key request with your fingerprint, face or screen lock, Android checks it, not the app.</p>
 
   <h2>Notifications</h2>
   <p>If you turn on notifications on your iPhone, it registers with our notification relay (run on Cloudflare), which keeps its Apple push token, a random ID your Macs send to, a hash used to unregister it, and when it was registered and last used. When your Mac has something to tell you, it encrypts the notification with a key only your iPhone holds and sends it to the relay, which passes it to Apple to deliver. The relay can't read what's in it, doesn't know who you are, and forgets any iPhone that hasn't used it for 60 days.</p>
+  <p>Hammock for Android does the same through Google's Firebase Cloud Messaging instead of Apple. When the app starts, it gets a token from Firebase (which gives Google an ID for this copy of the app) and registers it with the relay, which keeps that token and the same random ID, hash and dates as for an iPhone, and forgets it the same way. Every notification, Live Updates included, is encrypted by your Mac with a key only your phone holds; the relay passes it to Google, which holds one it can't deliver for up to an hour, and the app decrypts it and shows it itself. The app uses nothing else of Firebase: no Analytics, no Crashlytics.</p>
 
   <h2>Updates and downloads</h2>
   <p>Hammock for Mac checks for updates by fetching a feed from homegrownsw.com, which points to the release files on GitHub. Those requests carry what every web request does (your IP address, and the app's version in its user agent) and nothing else. Our website keeps standard server logs, which we use only to keep it running. Downloads come from GitHub, under <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</p>
+  <p>Hammock for Android isn't on Google Play: it comes from GitHub. When you open it, at most once a day (or when you choose Check for Updates), it fetches a small file from homegrownsw.com naming the latest version. That request carries your IP address and the user agent Android gives it (your phone's model and Android version), and nothing else. An update is downloaded by your browser, from GitHub.</p>
 
   <h2>Our website</h2>
   <p>homegrownsw.com uses <a href="https://posthog.com/privacy">PostHog</a>, hosted in the EU, to count visits: which pages are viewed, what's clicked, where visitors came from, and how fast pages load. It uses no cookies and stores nothing in your browser. To tell visits apart, PostHog makes a hash of your IP address and browser with a key that changes every day, and never stores the address itself. This covers only the website, not the apps.</p>
@@ -60,6 +63,9 @@
 
   <h2>App Store and TestFlight</h2>
   <p>Hammock for iPhone is distributed through Apple's App Store and TestFlight. Apple collects information about downloads and, if you allow it, crash reports and TestFlight feedback, under <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>. We may see what Apple shares with developers (download counts, crash reports, feedback you send), but no personal information about you.</p>
+
+  <h2>Google's ML Kit</h2>
+  <p>Hammock for Android reads pairing codes with Google's ML Kit, built into the app. The camera's picture is read on the phone and never sent to Google, but ML Kit sends Google metrics about how it performs and is used, with your phone's model and Android version and an ID for this installation, under <a href="https://developers.google.com/ml-kit/android-data-disclosure">Google's ML Kit data disclosure</a>.</p>
 
   <h2>Children</h2>
   <p>Hammock is a tool for developers. It doesn't knowingly collect any information from anyone, children included.</p>
