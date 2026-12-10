@@ -896,7 +896,7 @@ func reviewMessage(rv *pb.Review, ids []string) string {
 	var b strings.Builder
 	// Which diff, said in full: an agent may have several open, in more than
 	// one repository (and worktrees of one have the same name).
-	where := fmt.Sprintf("%s in %s (review %s", cmpOr(rv.Title, "the diff"), rv.Repo, rv.Id)
+	where := fmt.Sprintf("%s in %s (review %s", firstNonBlank(rv.Title, "the diff"), rv.Repo, rv.Id)
 	if rv.PaneId != "" {
 		where += ", diff pane " + rv.PaneId
 	}

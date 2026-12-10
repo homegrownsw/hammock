@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -234,7 +235,7 @@ func printJJSetup(s *pb.SshSetupReply, applied bool) {
 	case s.JjRouted:
 		fmt.Println("jj in Hammock's panes signs through hmk-jj-ssh-sign.")
 	default:
-		printfSafe("\njj signs with %s, so in Hammock's panes it can't use keys from your other computers or the Hammock Key:\n", cmpOrStr(s.JjProgram, "ssh-keygen"))
+		printfSafe("\njj signs with %s, so in Hammock's panes it can't use keys from your other computers or the Hammock Key:\n", cmp.Or(s.JjProgram, "ssh-keygen"))
 		fmt.Println("while you're elsewhere, it waits on a prompt here that nobody sees.")
 		printfSafe("hmk ssh setup --apply-jj writes %s:\n\n", s.JjConfigPath)
 		fmt.Print(termSafeText(s.JjChange))
@@ -280,7 +281,7 @@ func runSSHSign(args []string, orig string) int {
 	}
 	if !isPub || fileExistsCLI(strings.TrimSuffix(keyFile, ".pub")) && strings.HasSuffix(keyFile, ".pub") {
 		// A key in a file: signed with it (by the agent, if it has it too).
-		return signOrHammockKey(cmpOrStr(orig, keygen), keygen, args, fk)
+		return signOrHammockKey(cmp.Or(orig, keygen), keygen, args, fk)
 	}
 	for _, k := range keys {
 		if bytes.Equal(k.Blob, pub.Marshal()) {
@@ -293,7 +294,7 @@ func runSSHSign(args []string, orig string) int {
 			return signWithHammockKey(keygen, args, fk)
 		}
 	}
-	return signOrHammockKey(cmpOrStr(orig, keygen), keygen, args, fk)
+	return signOrHammockKey(cmp.Or(orig, keygen), keygen, args, fk)
 }
 
 // signOrHammockKey signs with prog as asked; if that fails (your usual key's
@@ -313,7 +314,7 @@ func signOrHammockKey(prog, keygen string, args []string, fk *agent.Key) int {
 	if i := strings.LastIndexByte(why, '\n'); i >= 0 {
 		why = strings.TrimSpace(why[i+1:])
 	}
-	fmt.Fprintf(os.Stderr, "hammock: your usual key didn't sign (%s), so this is signed with your Hammock Key\n", cmpOrStr(why, fmt.Sprintf("exit %d", code)))
+	fmt.Fprintf(os.Stderr, "hammock: your usual key didn't sign (%s), so this is signed with your Hammock Key\n", cmp.Or(why, fmt.Sprintf("exit %d", code)))
 	if c := signWithHammockKey(keygen, args, fk); c != 0 {
 		_, _ = os.Stderr.Write(errOut.Bytes()) // both failed: what the first said too
 		return c
@@ -347,13 +348,6 @@ func runSigner(prog string, args []string, errOut *bytes.Buffer) int {
 		return 1
 	}
 	return 0
-}
-
-func cmpOrStr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func fileExistsCLI(p string) bool { _, err := os.Stat(p); return err == nil }

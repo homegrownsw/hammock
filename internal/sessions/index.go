@@ -12,6 +12,7 @@
 package sessions
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -340,7 +341,7 @@ func (x *Index) read(f file, from int64) error {
 	if s.Created.IsZero() {
 		s.Created = s.Updated
 	}
-	s.Title = cmpOr(oneLine(t.Title, 200), s.FirstPrompt)
+	s.Title = cmp.Or(oneLine(t.Title, 200), s.FirstPrompt)
 
 	b := body.String()
 	tx, err := x.db.Begin()
@@ -503,11 +504,4 @@ func oneLine(s string, n int) string {
 		s = string(r[:n-1]) + "…"
 	}
 	return s
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

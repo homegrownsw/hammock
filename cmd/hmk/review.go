@@ -6,6 +6,7 @@ package main
 // them and sending comments are the user's.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -84,7 +85,7 @@ func viewReview(rv *pb.Review, all bool) reviewView {
 			tv.Side = "old"
 		}
 		for _, c := range t.Comments {
-			cv := commentView{ID: c.Id, Author: cmpOr(c.Author, "user"), Agent: c.Agent, Text: c.Text,
+			cv := commentView{ID: c.Id, Author: cmp.Or(c.Author, "user"), Agent: c.Agent, Text: c.Text,
 				At: time.UnixMilli(c.UnixMs).Format(time.RFC3339)}
 			switch c.Delivery {
 			case pb.ReviewComment_DELIVERY_UNSENT:
@@ -254,7 +255,7 @@ func waitReview(ctx context.Context, call caller, rv *pb.Review) (string, *pb.Re
 			return "the diff was closed", rv, nil
 		}
 		now := r.GetReview()
-		lastID = cmpOr(now.GetId(), lastID)
+		lastID = cmp.Or(now.GetId(), lastID)
 		if f := now.GetFinished(); f != nil && f.Delivery == pb.ReviewComment_DELIVERY_SENT && f.UnixMs != finished {
 			return "the user finished the review: " + verdictWords(f.Verdict), now, nil
 		}
@@ -339,7 +340,7 @@ func runReview(w *world, c *client.Client, call caller, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println(cmpOr(r.CommentId, rest[0]))
+		fmt.Println(cmp.Or(r.CommentId, rest[0]))
 		return nil
 	case "comment":
 		ref := ""

@@ -216,7 +216,7 @@ func parseWorkHours(v string) (workHours, error) {
 // configWorkHours is the config file's working-hours (read outside d.mu).
 func configWorkHours() workHours {
 	v, _ := hammockconfig.Value("working-hours")
-	if wh, err := parseWorkHours(cmpOr(v, workHoursDefault)); err == nil {
+	if wh, err := parseWorkHours(firstNonBlank(v, workHoursDefault)); err == nil {
 		return wh
 	}
 	wh, _ := parseWorkHours(workHoursDefault)

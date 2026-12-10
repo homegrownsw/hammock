@@ -123,7 +123,7 @@ func (d *Daemon) migrateComputers() {
 			d.deleteLinkCache(r.CertSha256)
 		default:
 			if !r.Unlinked {
-				again = append(again, cmpOr(r.Name, keyFingerprint(uid)))
+				again = append(again, firstNonBlank(r.Name, keyFingerprint(uid)))
 			}
 			d.deleteLinkCache(r.CertSha256)
 		}

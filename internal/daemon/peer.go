@@ -1096,9 +1096,9 @@ func msgTarget(msg *pb.ClientMessage) string {
 	case *pb.ClientMessage_ScheduleWebhook:
 		return m.ScheduleWebhook.ScheduleId
 	case *pb.ClientMessage_ShowOutput:
-		return cmpOr(m.ShowOutput.IntoPaneId, m.ShowOutput.PaneId)
+		return firstNonBlank(m.ShowOutput.IntoPaneId, m.ShowOutput.PaneId)
 	case *pb.ClientMessage_StartAgent:
-		return cmpOr(m.StartAgent.SplitPaneId, m.StartAgent.GroupId)
+		return firstNonBlank(m.StartAgent.SplitPaneId, m.StartAgent.GroupId)
 	case *pb.ClientMessage_ListFolders:
 		return m.ListFolders.GroupId
 	case *pb.ClientMessage_ReadRepo:

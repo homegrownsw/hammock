@@ -180,12 +180,12 @@ func (d *Daemon) devicePaneCall(c *conn, reqID uint64, p *pane, m *pb.SimulatorC
 	// One that doesn't say how its agents' calls are told apart (an older
 	// Hammock there) can't: refused, rather than taken for you.
 	if linked && !m.DeviceGated {
-		return fmt.Errorf("update Hammock on %s to use this device from there", cmpOr(computer, "your other computer"))
+		return fmt.Errorf("update Hammock on %s to use this device from there", firstNonBlank(computer, "your other computer"))
 	}
 	if linked && m.AgentPaneId != "" {
 		agent = "peer:" + peer + ":" + m.AgentPaneId
 		d.mu.Lock()
-		d.deviceAgentNames[agent] = cmpOr(m.AgentWho, "An agent") + " on " + cmpOr(computer, "your other computer")
+		d.deviceAgentNames[agent] = firstNonBlank(m.AgentWho, "An agent") + " on " + firstNonBlank(computer, "your other computer")
 		d.mu.Unlock()
 	}
 	switch op {
@@ -274,7 +274,7 @@ func (d *Daemon) devicePaneCall(c *conn, reqID uint64, p *pane, m *pb.SimulatorC
 					png = j
 				}
 			}
-			reply(map[string]any{"width": w, "height": hh, "format": cmpOr(args.Format, "png")}, png)
+			reply(map[string]any{"width": w, "height": hh, "format": firstNonBlank(args.Format, "png")}, png)
 			return
 		}
 		r, err := call()

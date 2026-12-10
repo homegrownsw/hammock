@@ -26,6 +26,7 @@ package agentview
 // before, with another type, drops what was after it.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -206,7 +207,7 @@ func (a *Antigravity) Feed(line []byte) []*pb.AgentBlock {
 		out = append(out, a.update(call, func(b *pb.AgentBlock) { a.result(b, &l) })...)
 	case l.Type == "ERROR_MESSAGE":
 		out = append(out, a.settle(false)...)
-		msg := firstLine(cmpOr(l.Error, l.Content))
+		msg := firstLine(cmp.Or(l.Error, l.Content))
 		a.steps[idx] = agStep{typ: l.Type, ids: []string{id}}
 		out = append(out, a.add(&pb.AgentBlock{Id: id, Kind: pb.AgentBlock_KIND_NOTE, Text: strings.TrimSpace("Error: " + msg), TimeUnixMs: ms})...)
 	case l.Type == "CHECKPOINT":
@@ -381,7 +382,7 @@ func (a *Antigravity) tool(name string, in map[string]any) *pb.AgentBlock {
 		b.Diff, b.Added, b.Removed = clip(diff.String(), maxDiff), int32(added), int32(removed)
 	case "list_dir":
 		p := a.path(str("DirectoryPath", "Path"))
-		b.Input, b.Title = p, "Listed "+cmpOr(p, "the folder")
+		b.Input, b.Title = p, "Listed "+cmp.Or(p, "the folder")
 	case "grep_search":
 		q := str("Query", "Pattern")
 		b.Input, b.Title = q, "Searched for "+strconv.Quote(q)

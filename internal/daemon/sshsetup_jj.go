@@ -114,7 +114,7 @@ func (d *Daemon) jjSetup(r *pb.SshSetupReply, apply bool) error {
 	r.JjPath = jj
 	r.JjConfigPath = jjConfigFile()
 	if out, err := runJJ(jj, "--version"); err != nil || !jjVersionAtLeast(out, jjMinVersion) {
-		r.JjProblem = fmt.Sprintf("Hammock needs jj %d.%d or later to sign through the Hammock Key (this is %s).", jjMinVersion[0], jjMinVersion[1], cmpOr(out, "older"))
+		r.JjProblem = fmt.Sprintf("Hammock needs jj %d.%d or later to sign through the Hammock Key (this is %s).", jjMinVersion[0], jjMinVersion[1], firstNonBlank(out, "older"))
 		return nil
 	}
 	own, _ := runJJ(jj, "--ignore-working-copy", "config", "get", "signing.backends.ssh.program")

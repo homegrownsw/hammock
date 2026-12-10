@@ -695,9 +695,9 @@ func pinMessage(info *pb.Pane, pins []*pb.Pin, looks []*pinLook, shotOf map[stri
 	var b strings.Builder
 	where := ""
 	if info.Kind == pb.PaneKind_PANE_KIND_BROWSER {
-		where = fmt.Sprintf("the browser pane %s (%s)", info.Id, cmpOr(pinLine(info.Url, 300), "no page"))
+		where = fmt.Sprintf("the browser pane %s (%s)", info.Id, firstNonBlank(pinLine(info.Url, 300), "no page"))
 	} else {
-		where = fmt.Sprintf("the simulator pane %s (%s)", info.Id, cmpOr(pinLine(info.Title, 80), "a device"))
+		where = fmt.Sprintf("the simulator pane %s (%s)", info.Id, firstNonBlank(pinLine(info.Title, 80), "a device"))
 	}
 	n := "a pin"
 	if len(pins) > 1 {

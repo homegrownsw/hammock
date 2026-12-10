@@ -140,7 +140,7 @@ func githubRepoOf(dir string) (string, error) {
 			first = repo
 		}
 	}
-	if repo := cmpOr(byName["upstream"], byName["origin"], first); repo != "" {
+	if repo := firstNonBlank(byName["upstream"], byName["origin"], first); repo != "" {
 		return repo, nil
 	}
 	return "", fmt.Errorf("%s has no GitHub remote", dir)
@@ -1010,7 +1010,7 @@ func ghFacts(r *ghResult, g *pb.GitHubTrigger, branch string) ([]ghFact, bool) {
 		if !ok {
 			return nil, true
 		}
-		on := cmpOr(g.Branch, r.defaultBranch)
+		on := firstNonBlank(g.Branch, r.defaultBranch)
 		f := [][2]string{{"repo", r.repo}, {"branch", on}, {"commit", h.Oid}, {"title", h.MessageHeadline}, {"url", h.URL}}
 		if h.Author.User != nil && h.Author.User.Login != "" {
 			f = append(f, [2]string{"author", h.Author.User.Login})
@@ -1030,7 +1030,7 @@ func ghFacts(r *ghResult, g *pb.GitHubTrigger, branch string) ([]ghFact, bool) {
 				continue
 			}
 			released[rl.TagName] = true
-			f := [][2]string{{"repo", r.repo}, {"tag", rl.TagName}, {"title", cmpOr(rl.Name, rl.TagName)}, {"url", rl.URL}}
+			f := [][2]string{{"repo", r.repo}, {"tag", rl.TagName}, {"title", firstNonBlank(rl.Name, rl.TagName)}, {"url", rl.URL}}
 			if rl.IsPrerelease {
 				f = append(f, [2]string{"prerelease", "true"})
 			}

@@ -103,7 +103,7 @@ func (h *filesHub) fileOp(m *pb.FilesCommand, limit func(string) error) error {
 		ch.moves = append(ch.moves, [2]string{from, to})
 		show = []string{to}
 	case pb.FilesCommand_ACTION_CREATE_FILE, pb.FilesCommand_ACTION_CREATE_FOLDER:
-		dir, err := check(cmpOr(m.Path, f.Root))
+		dir, err := check(firstNonBlank(m.Path, f.Root))
 		if err != nil {
 			return err
 		}
@@ -142,7 +142,7 @@ func (h *filesHub) fileOp(m *pb.FilesCommand, limit func(string) error) error {
 			ch.trashed = append(ch.trashed, [2]string{p, where})
 		}
 	case pb.FilesCommand_ACTION_MOVE, pb.FilesCommand_ACTION_COPY:
-		dest, err := check(cmpOr(m.Path, f.Root))
+		dest, err := check(firstNonBlank(m.Path, f.Root))
 		if err != nil {
 			return err
 		}

@@ -283,7 +283,7 @@ func (d *Daemon) takeIntroductions(c *conn, m *pb.IntroduceComputers) error {
 			continue
 		}
 		if len(r.Chain) >= maxChain {
-			d.addNote(d.nameOf(c.peer) + " introduced " + cmpOr(r.Name, keyFingerprint(uid)) + ", but through too many computers to check: link it with this one directly if you want it.")
+			d.addNote(d.nameOf(c.peer) + " introduced " + firstNonBlank(r.Name, keyFingerprint(uid)) + ", but through too many computers to check: link it with this one directly if you want it.")
 			continue
 		}
 		in := d.comp.intros[uid]
@@ -393,11 +393,11 @@ func (d *Daemon) introLink(uid string, vias []string, chains map[string][]*pb.In
 	}
 	ans := r.GetPeerIntroLinked()
 	their := ans.GetComputer()
-	via := cmpOr(ans.GetVia(), vias[0])
+	via := firstNonBlank(ans.GetVia(), vias[0])
 	if their.GetUserId() != uid || !slices.Contains(vias, via) {
 		return errors.New("it answered oddly")
 	}
-	linkID = cmpOr(ans.GetLinkId(), linkID)
+	linkID = firstNonBlank(ans.GetLinkId(), linkID)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.isLinked(uid) {
@@ -430,7 +430,7 @@ func (d *Daemon) peerIntroLink(c *conn, m *pb.PeerIntroLink) (*pb.ServerMessage,
 	case d.isLinked(c.peer):
 		l := d.comp.links[c.peer]
 		return &pb.ServerMessage{Msg: &pb.ServerMessage_PeerIntroLinked{PeerIntroLinked: &pb.PeerIntroLinked{
-			Computer: d.selfRecord(true), Via: cmpOr(l.Via, m.Via), LinkId: l.LinkId}}}, nil
+			Computer: d.selfRecord(true), Via: firstNonBlank(l.Via, m.Via), LinkId: l.LinkId}}}, nil
 	case d.comp.denied[c.peer]:
 		return nil, errors.New("this computer unlinked yours")
 	case d.heldForCode(c.peer):
@@ -769,7 +769,7 @@ func (d *Daemon) runDeliveries() {
 				if d.comp.pending[k] != p {
 					return
 				}
-				to := cmpOr(p.ToRecord.GetName(), "another computer")
+				to := firstNonBlank(p.ToRecord.GetName(), "another computer")
 				switch {
 				case err == nil:
 					d.dropPending(k)
@@ -887,7 +887,7 @@ func (d *Daemon) takeUnlinkRequest(c *conn, m *pb.UnlinkRequest) (*pb.ServerMess
 	// When a person asked is its word: from the computer where they asked,
 	// never earlier than it was last out of touch here; passed on, never
 	// earlier than that computer was linked here.
-	origin := cmpOr(m.Origin, from)
+	origin := firstNonBlank(m.Origin, from)
 	asked := time.Now().UnixMilli() - max(m.AgeMs, 0)
 	if origin == from {
 		asked = max(asked, d.touchBound(from))

@@ -32,6 +32,7 @@ package agentview
 // {instructions} starts a subagent.
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -203,7 +204,7 @@ func (g *Goose) Feed(line []byte) []*pb.AgentBlock {
 		return nil
 	}
 	if inf := meta.Inference; inf != nil && l.Role == "assistant" {
-		g.model = cmpOr(inf.ResolvedModel, cmpOr(inf.RequestedModel, g.model))
+		g.model = cmp.Or(inf.ResolvedModel, cmp.Or(inf.RequestedModel, g.model))
 	}
 	id := fmt.Sprintf("g%d", l.Row)
 	var out []*pb.AgentBlock
@@ -375,7 +376,7 @@ func (g *Goose) tool(name string, in map[string]any) *pb.AgentBlock {
 		}
 	case dev && base == "tree":
 		p := g.path(str("path"))
-		b.Input, b.Title = p, "Listed "+cmpOr(p, "the folder")
+		b.Input, b.Title = p, "Listed "+cmp.Or(p, "the folder")
 	case dev && base == "read_image":
 		src := str("source")
 		if !strings.Contains(src, "://") {

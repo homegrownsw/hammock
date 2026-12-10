@@ -88,12 +88,12 @@ func (p *pane) recentInputFrom(now time.Time) inputSrc {
 func (d *Daemon) inputOrigin(s inputSrc) string {
 	switch s.kind {
 	case "device":
-		return "your device “" + cmpOr(oneLine(s.name, 60), "unnamed") + "”"
+		return "your device “" + firstNonBlank(oneLine(s.name, 60), "unnamed") + "”"
 	case "peer":
 		if d.isLinked(s.peer) {
-			return "your linked computer “" + cmpOr(oneLine(s.name, 60), "unnamed") + "”"
+			return "your linked computer “" + firstNonBlank(oneLine(s.name, 60), "unnamed") + "”"
 		}
-		return "“" + cmpOr(oneLine(s.name, 60), "someone") + "”, who you share a Group with"
+		return "“" + firstNonBlank(oneLine(s.name, 60), "someone") + "”, who you share a Group with"
 	case "agent":
 		if s.pane != "" && d.panes[s.pane] != nil {
 			return "the agent in " + d.paneLabel(s.pane)

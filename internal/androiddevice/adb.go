@@ -294,7 +294,7 @@ func (a ADB) RunGlobal(ctx context.Context, args ...string) (string, error) {
 	}
 	out, err := exec.CommandContext(ctx, a.Path, args...).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("adb %s: %s", args[0], oneLine(cmpOr(string(out), err.Error())))
+		return "", fmt.Errorf("adb %s: %s", args[0], oneLine(firstNonBlank(string(out), err.Error())))
 	}
 	return string(out), nil
 }
@@ -342,7 +342,7 @@ func List(ctx context.Context, adb string) ([]Device, error) {
 	}
 	out, err := exec.CommandContext(ctx, adb, "devices", "-l").CombinedOutput()
 	if err != nil {
-		return nil, fmt.Errorf("adb devices: %s", oneLine(cmpOr(strings.TrimSpace(string(out)), err.Error())))
+		return nil, fmt.Errorf("adb devices: %s", oneLine(firstNonBlank(strings.TrimSpace(string(out)), err.Error())))
 	}
 	devs := ParseDevices(string(out))
 	for i := range devs {
@@ -373,7 +373,7 @@ func (a ADB) Screenshot(ctx context.Context) ([]byte, error) {
 	cmd.Stderr = &stderr
 	png, err := cmd.Output()
 	if err != nil || !bytes.HasPrefix(png, []byte("\x89PNG")) {
-		return nil, fmt.Errorf("screencap: %s", oneLine(cmpOr(stderr.String(), string(png), fmt.Sprint(err))))
+		return nil, fmt.Errorf("screencap: %s", oneLine(firstNonBlank(stderr.String(), string(png), fmt.Sprint(err))))
 	}
 	return png, nil
 }
@@ -603,7 +603,7 @@ func (a ADB) UIDump(ctx context.Context) (string, error) {
 		}
 	}
 	if err == nil {
-		err = errors.New(oneLine(cmpOr(s, "no hierarchy")))
+		err = errors.New(oneLine(firstNonBlank(s, "no hierarchy")))
 	}
 	return "", fmt.Errorf("uiautomator: %v", err)
 }
@@ -616,7 +616,7 @@ func oneLine(s string) string {
 	return s
 }
 
-func cmpOr(vals ...string) string {
+func firstNonBlank(vals ...string) string {
 	for _, v := range vals {
 		if strings.TrimSpace(v) != "" {
 			return v

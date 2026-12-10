@@ -1,6 +1,7 @@
 package slack
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/url"
 	"regexp"
@@ -109,11 +110,11 @@ func PlainText(text string, name func(id string) string) string {
 		if n == "" && name != nil {
 			n = name(m[1])
 		}
-		return "@" + cmpOr(n, m[1])
+		return "@" + cmp.Or(n, m[1])
 	})
 	text = channelRef.ReplaceAllStringFunc(text, func(s string) string {
 		m := channelRef.FindStringSubmatch(s)
-		return "#" + cmpOr(m[2], m[1])
+		return "#" + cmp.Or(m[2], m[1])
 	})
 	text = specialRef.ReplaceAllStringFunc(text, func(s string) string {
 		m := specialRef.FindStringSubmatch(s)

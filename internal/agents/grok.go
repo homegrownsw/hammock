@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/url"
@@ -231,7 +232,7 @@ func grokChildren(session string) []string {
 			ChildSnake string `json:"child_session_id"`
 		}
 		if json.Unmarshal(doc, &m) == nil {
-			if id := grokOr(m.Child, m.ChildSnake); id != "" {
+			if id := cmp.Or(m.Child, m.ChildSnake); id != "" {
 				out = append(out, id)
 			}
 		}
@@ -412,7 +413,7 @@ func grokIndex(r io.Reader, t *thread.Thread, emit func(thread.Record)) (int64, 
 			case "text":
 				text.WriteString(u.Content.Text)
 			case "resource_link":
-				text.WriteString("@" + grokOr(u.Content.Name, u.Content.URI))
+				text.WriteString("@" + cmp.Or(u.Content.Name, u.Content.URI))
 			}
 		}
 		n += int64(len(line))
@@ -426,16 +427,9 @@ func grokNames(roots []string) map[string]string {
 	for _, p := range grokSessions(roots) {
 		dir := filepath.Dir(p)
 		s := grokReadSummary(dir)
-		if title := strings.TrimSpace(grokOr(s.Title, s.Summary)); title != "" {
-			names[grokOr(s.Info.ID, filepath.Base(dir))] = title
+		if title := strings.TrimSpace(cmp.Or(s.Title, s.Summary)); title != "" {
+			names[cmp.Or(s.Info.ID, filepath.Base(dir))] = title
 		}
 	}
 	return names
-}
-
-func grokOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

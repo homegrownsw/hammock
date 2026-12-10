@@ -358,7 +358,7 @@ func (d *Daemon) selfRecord(forPeer bool) *pb.Computer {
 		// Never linked (refreshSelf hasn't run): what's known without asking.
 		hw := knownHardware(self)
 		self.UserId, self.Fingerprint = d.id.me.UserId, keyFingerprint(d.id.me.UserId)
-		self.Name, self.Model, self.Kind, self.Os = cmpOr(d.id.me.DeviceName, "This computer"), hw.model, hw.kind, hw.os
+		self.Name, self.Model, self.Kind, self.Os = firstNonBlank(d.id.me.DeviceName, "This computer"), hw.model, hw.kind, hw.os
 	}
 	if self.OutOnly = d.outOnly(); self.OutOnly {
 		self.Addresses, self.LanSubnets = nil, nil // (as refreshSelf keeps it: before it's run, too)
@@ -729,7 +729,7 @@ func (d *Daemon) addLink(r *pb.Computer, key []byte, cert, via, reachedAt, linkI
 	// there too (it may have been introduced there by one that hadn't heard).
 	for x, ref := range d.comp.refusals {
 		if ref.Link != nil && x != uid {
-			d.queueUnlink(x, uid, cmpOr(ref.Origin, d.id.me.UserId), ref.AskedUnixMs, "")
+			d.queueUnlink(x, uid, firstNonBlank(ref.Origin, d.id.me.UserId), ref.AskedUnixMs, "")
 		}
 	}
 	d.deliverUnlinks()
@@ -739,10 +739,10 @@ func (d *Daemon) addLink(r *pb.Computer, key []byte, cert, via, reachedAt, linkI
 	d.introduceAll() // to the others: a link with it (links.go)
 	how := "by you"
 	if via != "" {
-		how = "introduced by " + cmpOr(d.comp.links[via].GetRecord().GetName(), via)
+		how = "introduced by " + firstNonBlank(d.comp.links[via].GetRecord().GetName(), via)
 	}
 	d.audit("computer", "linked", uid, n.Name+" ("+how+")")
-	d.afterBootstrap("Linked "+cmpOr(n.Name, "a computer"), "", uid)
+	d.afterBootstrap("Linked "+firstNonBlank(n.Name, "a computer"), "", uid)
 }
 
 // dropComputer lets go of a link here (no request to anyone), closing its
@@ -1219,7 +1219,7 @@ func (d *Daemon) runLink(addrs, lan []string, cert, want string) error {
 	host, _, _ := net.SplitHostPort(addr)
 	src, srcErr := whoIsAsking(ctx, host)
 	if srcErr != nil {
-		return fmt.Errorf("%s belongs to %s on Tailscale, not you: only your own computers link", src.host, cmpOr(src.login, "someone else"))
+		return fmt.Errorf("%s belongs to %s on Tailscale, not you: only your own computers link", src.host, firstNonBlank(src.login, "someone else"))
 	}
 	uid, theirKey, err := d.peerSignIn(ctx, cl, fp, want)
 	if err != nil {
@@ -1479,7 +1479,7 @@ func (st *tailscaleStatus) whoIsAt(ip string) (tsSource, error) {
 				if u := st.User[strconv.FormatInt(p.UserID, 10)]; u != nil {
 					login = u.LoginName
 				}
-				return tsSource{host: cmpOr(p.HostName, strings.Split(p.DNSName, ".")[0]), login: login, mine: p.UserID == st.Self.UserID}, nil
+				return tsSource{host: firstNonBlank(p.HostName, strings.Split(p.DNSName, ".")[0]), login: login, mine: p.UserID == st.Self.UserID}, nil
 			}
 		}
 	}

@@ -424,7 +424,7 @@ func (d *Daemon) pushTitle(paneID string) (title, subtitle string) {
 	title = "Agent"
 	if p := d.panes[paneID]; p != nil {
 		if t := d.tabs[p.tabID()]; t != nil {
-			title = cmpOr(t.Name, t.AutoName, p.snapshotInfo().Title, title)
+			title = firstNonBlank(t.Name, t.AutoName, p.snapshotInfo().Title, title)
 			if g := d.groups[t.GroupId]; g != nil {
 				subtitle = strings.TrimSpace(g.Icon + " " + g.Name)
 			}
@@ -433,7 +433,7 @@ func (d *Daemon) pushTitle(paneID string) (title, subtitle string) {
 	return title, subtitle
 }
 
-func cmpOr(s ...string) string {
+func firstNonBlank(s ...string) string {
 	for _, x := range s {
 		if strings.TrimSpace(x) != "" {
 			return x
@@ -487,7 +487,7 @@ func (d *Daemon) pushLinkedAttention(l *peerLink, item *pb.AttentionItem) {
 	title, sub := "Agent", strings.TrimSuffix(l.tok.HostName, ".local")
 	if p := l.panes[item.PaneId]; p != nil {
 		if t := l.tabs[p.TabId]; t != nil {
-			title = cmpOr(t.Name, t.AutoName, p.Title, title)
+			title = firstNonBlank(t.Name, t.AutoName, p.Title, title)
 			if g := l.groups[t.GroupId]; g != nil {
 				sub = strings.TrimSpace(g.Icon+" "+g.Name) + " · " + sub
 			}
@@ -843,7 +843,7 @@ func (d *Daemon) stillPushed(collapse, deviceID string) func() bool {
 func (d *Daemon) postPush(deviceID string, r *pb.RegisterPush, sealed []byte, n pushNote, collapse string, retry bool) int {
 	body, _ := json.Marshal(map[string]string{
 		"id": r.RelayId, "payload": base64.StdEncoding.EncodeToString(sealed),
-		"thread":   pushTag(r.Key, "thread", cmpOr(n.Pane, n.Join, n.Grant, n.Key)),
+		"thread":   pushTag(r.Key, "thread", firstNonBlank(n.Pane, n.Join, n.Grant, n.Key)),
 		"collapse": pushTag(r.Key, "collapse", collapse), "category": relayCategory(n.Category),
 		"sender": senderTag(r.Key),
 	})

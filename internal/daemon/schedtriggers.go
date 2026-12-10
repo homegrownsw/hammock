@@ -293,7 +293,7 @@ func eventPrompt(prompt string, evs []*schedEvent) string {
 	}
 	var sources []string
 	for _, ev := range evs {
-		if src := cmpOr(ev.Source, "an event"); !slices.Contains(sources, src) {
+		if src := firstNonBlank(ev.Source, "an event"); !slices.Contains(sources, src) {
 			sources = append(sources, src)
 		}
 	}
@@ -920,7 +920,7 @@ func (d *Daemon) setTriggerError(s *pb.Schedule, t *pb.EventTrigger, msg string)
 // set) and Group, for an event's details. Callers hold d.mu.
 func (d *Daemon) paneWhere(p *pane) (tab, group, groupID string) {
 	if t := d.tabs[p.tabID()]; t != nil {
-		tab = cmpOr(t.Name, t.AutoName)
+		tab = firstNonBlank(t.Name, t.AutoName)
 		if g := d.groups[t.GroupId]; g != nil {
 			group, groupID = groupLabel(g), g.Id
 		}

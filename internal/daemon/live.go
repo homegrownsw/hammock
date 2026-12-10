@@ -141,11 +141,11 @@ func liveDoing(tool string, input json.RawMessage) string {
 		Skill       string `json:"skill"`
 	}
 	_ = json.Unmarshal(input, &in)
-	file := path.Base(cmpOr(in.FilePath, in.Path))
+	file := path.Base(firstNonBlank(in.FilePath, in.Path))
 	if file == "." || file == "/" {
 		file = ""
 	}
-	command := firstLineMore(cmpOr(commandText(in.Command), commandText(in.Cmd)))
+	command := firstLineMore(firstNonBlank(commandText(in.Command), commandText(in.Cmd)))
 	with := func(verb, what string) string {
 		if what == "" {
 			return verb
@@ -173,7 +173,7 @@ func liveDoing(tool string, input json.RawMessage) string {
 	case "writestdin":
 		return "Running a command"
 	case "grep", "glob", "search", "find", "rg", "ripgrep", "grepsearch", "globfilesearch", "codebasesearch", "semanticsearch":
-		return with("Searching for", firstLine(cmpOr(in.Pattern, in.Query)))
+		return with("Searching for", firstLine(firstNonBlank(in.Pattern, in.Query)))
 	case "websearch":
 		return with("Searching the web for", firstLine(in.Query))
 	case "webfetch", "fetch":
@@ -316,7 +316,7 @@ func (d *Daemon) liveAgents(ctx map[string]int) []liveAgent {
 			la.needs, la.at = true, item.CreatedUnixMs
 			c := &la.content
 			c.State, c.Since = liveNeedsYou, item.CreatedUnixMs/1000
-			c.Doing = clip(cmpOr(item.Summary, paneWho(info)+" needs your input"), 160)
+			c.Doing = clip(firstNonBlank(item.Summary, paneWho(info)+" needs your input"), 160)
 			if !item.Question && item.PromptId != "" {
 				c.Prompt, c.Item = item.PromptId, item.Id
 			}
@@ -330,7 +330,7 @@ func (d *Daemon) liveAgents(ctx map[string]int) []liveAgent {
 			la.at = max(last.UnixMilli(), a.StateSinceUnixMs, info.LastOutputUnixMs)
 			c := &la.content
 			c.State, c.Since = liveWorking, a.StateSinceUnixMs/1000
-			c.Doing = clip(cmpOr(doing, "Thinking"), 160)
+			c.Doing = clip(firstNonBlank(doing, "Thinking"), 160)
 		}
 		la.content.Status = liveStatus(la.content.State)
 		out = append(out, la)
@@ -343,7 +343,7 @@ func (d *Daemon) liveAgents(ctx map[string]int) []liveAgent {
 func (d *Daemon) liveAbout(paneID string, info *pb.Pane) liveContent {
 	c := liveContent{Agent: clip(paneWho(info), 40), Harness: info.GetAgent().GetHarness(), Pane: paneID}
 	if t := d.tabs[info.TabId]; t != nil {
-		c.Tab = clip(cmpOr(t.Name, t.AutoName, info.Title), 60)
+		c.Tab = clip(firstNonBlank(t.Name, t.AutoName, info.Title), 60)
 		if g := d.groups[t.GroupId]; g != nil {
 			c.Group, c.GroupIcon = clip(g.Name, 60), clip(g.Icon, 8)
 		}

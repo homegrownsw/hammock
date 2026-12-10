@@ -223,7 +223,7 @@ func (d *Daemon) askSchedule(c *conn, replyTo uint64, in *pb.Schedule, del bool,
 			}
 			return &pb.ServerMessage{Msg: &pb.ServerMessage_Ok{Ok: &pb.Ok{}}}, nil
 		}
-		s, err := d.putSchedule(in, cmpOr(d.agentWho(self), "An agent"))
+		s, err := d.putSchedule(in, firstNonBlank(d.agentWho(self), "An agent"))
 		if err != nil {
 			return nil, err
 		}

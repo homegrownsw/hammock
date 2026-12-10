@@ -302,7 +302,7 @@ func (d *Daemon) macTrigger(s *pb.Schedule, t *pb.EventTrigger, m *pb.MacTrigger
 		}
 		v := findVolume(sm.volumes, m.Volume)
 		if v == nil {
-			d.setTriggerError(s, t, "There's no disk at "+cmpOr(m.Volume, "/")+" now")
+			d.setTriggerError(s, t, "There's no disk at "+firstNonBlank(m.Volume, "/")+" now")
 			return
 		}
 		d.setTriggerError(s, t, "")
@@ -564,13 +564,13 @@ func macAppEvents(m *pb.MacTrigger, prev, cur *pb.MacAppState) []*schedEvent {
 			return nil
 		}
 		if m.Event == pb.MacTrigger_EVENT_WIFI_LEFT && prev.Wifi != "" && nameIs(prev.Wifi) {
-			ev(cmpOr(quoted(m.Name, "The Mac left the Wi-Fi "), "The Mac left a Wi-Fi network"), [2]string{"network", prev.Wifi}, [2]string{"now", cur.Wifi})
+			ev(firstNonBlank(quoted(m.Name, "The Mac left the Wi-Fi "), "The Mac left a Wi-Fi network"), [2]string{"network", prev.Wifi}, [2]string{"now", cur.Wifi})
 		}
 		if m.Event == pb.MacTrigger_EVENT_WIFI_JOINED && cur.Wifi != "" && nameIs(cur.Wifi) {
-			ev(cmpOr(quoted(m.Name, "The Mac joined the Wi-Fi "), "The Mac joined a Wi-Fi network"), [2]string{"network", cur.Wifi}, [2]string{"before", prev.Wifi})
+			ev(firstNonBlank(quoted(m.Name, "The Mac joined the Wi-Fi "), "The Mac joined a Wi-Fi network"), [2]string{"network", cur.Wifi}, [2]string{"before", prev.Wifi})
 		}
 	case pb.MacTrigger_EVENT_APP_OPENED, pb.MacTrigger_EVENT_APP_QUIT:
-		key := func(a *pb.MacApp) string { return cmpOr(a.BundleId, a.Name) }
+		key := func(a *pb.MacApp) string { return firstNonBlank(a.BundleId, a.Name) }
 		was, is := map[string]bool{}, map[string]bool{}
 		for _, a := range prev.Apps {
 			was[key(a)] = true
@@ -603,7 +603,7 @@ func macAppEvents(m *pb.MacTrigger, prev, cur *pb.MacAppState) []*schedEvent {
 			if was[x.Id] || m.Name != "" && !strings.Contains(strings.ToLower(x.Name), strings.ToLower(m.Name)) {
 				continue
 			}
-			ev(cmpOr(quoted(m.Name, "A display named "), "A display was connected"), [2]string{"display", x.Name})
+			ev(firstNonBlank(quoted(m.Name, "A display named "), "A display was connected"), [2]string{"display", x.Name})
 		}
 	}
 	return out

@@ -17,6 +17,7 @@ package agentview
 // what they printed, and none is ever pending.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -177,7 +178,7 @@ func (c *Cursor) tool(name string, raw json.RawMessage) *pb.AgentBlock {
 		b.Input, b.Title = q, "Found files matching "+q
 	case "ls", "listdir", "list":
 		p := c.path(str("target_directory", "path", "directory"))
-		b.Input, b.Title = p, "Listed "+cmpOr(p, "the folder")
+		b.Input, b.Title = p, "Listed "+cmp.Or(p, "the folder")
 	case "semanticsearch", "codebasesearch":
 		q := str("query")
 		b.Input, b.Title = q, "Searched the code for "+strconv.Quote(q)

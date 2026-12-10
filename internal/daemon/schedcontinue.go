@@ -46,7 +46,7 @@ func continuedPrompt(s *pb.Schedule, evs []*schedEvent) string {
 	if len(evs) > 0 {
 		prompt = eventPrompt(prompt, evs)
 	}
-	return "[From the Hammock automation “" + cmpOr(s.Name, "Automation") + "”]\n" + prompt
+	return "[From the Hammock automation “" + firstNonBlank(s.Name, "Automation") + "”]\n" + prompt
 }
 
 // cleanSession checks the session s is to carry on (old: s as it was).

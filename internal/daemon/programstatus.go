@@ -196,10 +196,10 @@ func statusAgentState(r vt.StatusRecord, watched bool) (pb.AgentState, bool, str
 		return pb.AgentState_AGENT_STATE_NEEDS_INPUT, false, labelled(r, say)
 	case vt.StatusError:
 		if !r.Seen {
-			return pb.AgentState_AGENT_STATE_ERRORED, false, labelled(r, cmpOr(say, "Failed"))
+			return pb.AgentState_AGENT_STATE_ERRORED, false, labelled(r, firstNonBlank(say, "Failed"))
 		}
 	case vt.StatusDone:
-		return pb.AgentState_AGENT_STATE_IDLE, r.Seen || watched, labelled(r, cmpOr(say, "Finished"))
+		return pb.AgentState_AGENT_STATE_IDLE, r.Seen || watched, labelled(r, firstNonBlank(say, "Finished"))
 	}
 	return pb.AgentState_AGENT_STATE_IDLE, true, labelled(r, say)
 }
@@ -288,7 +288,7 @@ func (d *Daemon) syncStatus(p *pane) {
 		p.info.Agent = a
 	}
 	root, _ := p.status.Root()
-	app := cmpOr(root.App, top.App)
+	app := firstNonBlank(root.App, top.App)
 	if h := reportedHarness(app); h != "" {
 		a.Harness = h
 	} else if !a.Reported && !a.Heuristic {

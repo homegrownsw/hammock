@@ -111,7 +111,7 @@ func (d *Daemon) filesJobs() []filesJob {
 	for _, s := range d.sched.list {
 		for _, t := range d.eventsOf(s) {
 			if f := t.GetFiles(); f != nil {
-				dir := cmpOr(f.Folder, s.Cwd)
+				dir := firstNonBlank(f.Folder, s.Cwd)
 				quiet := false
 				for _, b := range busy {
 					if dirsOverlap(b, dir) {
@@ -138,7 +138,7 @@ func (d *Daemon) lookAtFiles(watches map[string]*filesWatch) {
 		if _, ok := listed[j.dir]; !ok && listErr[j.dir] == nil {
 			listed[j.dir], listErr[j.dir] = listFolder(j.dir)
 		}
-		re, err := schedtrig.GlobRegexp(cmpOr(j.glob, "**"))
+		re, err := schedtrig.GlobRegexp(firstNonBlank(j.glob, "**"))
 		if err != nil {
 			continue
 		}

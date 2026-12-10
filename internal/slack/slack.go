@@ -9,6 +9,7 @@
 package slack
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -112,7 +113,7 @@ func (c *Client) Call(ctx context.Context, method string, params url.Values, out
 			return nil, fmt.Errorf("Slack's %s: %v", method, err)
 		}
 		if !head.OK {
-			return resp.Header, &Error{Method: method, Code: cmpOr(head.Error, "unknown_error")}
+			return resp.Header, &Error{Method: method, Code: cmp.Or(head.Error, "unknown_error")}
 		}
 		if out != nil {
 			if err := json.Unmarshal(body, out); err != nil {
@@ -188,7 +189,7 @@ type User struct {
 
 // Shown is how they're named in Slack: their display name, else their
 // full name, else their handle.
-func (u User) Shown() string { return cmpOr(u.DisplayName, u.RealName, u.Name, u.ID) }
+func (u User) Shown() string { return cmp.Or(u.DisplayName, u.RealName, u.Name, u.ID) }
 
 // Is: they go by s (their id, handle, display or full name; any case, an
 // @ before it or not).
@@ -305,7 +306,7 @@ func (m Message) BotName() string {
 		return m.BotProfile.Name
 	}
 	if m.BotID != "" || m.Subtype == "bot_message" {
-		return cmpOr(m.Username, m.BotID)
+		return cmp.Or(m.Username, m.BotID)
 	}
 	return ""
 }
@@ -437,13 +438,4 @@ func Permalink(base, channel, ts, threadTS string) string {
 		u += "?thread_ts=" + threadTS + "&cid=" + channel
 	}
 	return u
-}
-
-func cmpOr(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }

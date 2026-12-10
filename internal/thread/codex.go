@@ -11,6 +11,7 @@ package thread
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -411,7 +412,7 @@ func codexTool(r Record, t Thread) (string, string) {
 	}
 	name := sanitize(r.NativeTool, "tool")
 	if codexNative[name] && t.Source != "codex" {
-		name = sanitize(orDefault(t.Source, "other")+"_"+name, "tool")
+		name = sanitize(cmp.Or(t.Source, "other")+"_"+name, "tool")
 	}
 	in := r.Input
 	if r.Edit != nil && (r.Tool == ToolWrite || r.Tool == ToolEdit) {

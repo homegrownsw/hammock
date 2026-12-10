@@ -33,6 +33,7 @@ package agentview
 // user_input {question}, and MCP tools.
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -329,7 +330,7 @@ func (k *Kiro) tool(name string, raw json.RawMessage, server string) *pb.AgentBl
 		b.Input, b.Title = q, "Found files matching "+q
 	case "list_directory", "ls":
 		p := k.path(str("path"))
-		b.Input, b.Title = p, "Listed "+cmpOr(p, "the folder")
+		b.Input, b.Title = p, "Listed "+cmp.Or(p, "the folder")
 	case "web_fetch":
 		u := str("url")
 		b.Input, b.Title = u, "Fetched "+u

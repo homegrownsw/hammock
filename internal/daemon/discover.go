@@ -83,7 +83,7 @@ func knownHardware(was *pb.Computer) hwInfo {
 	if runtime.GOOS != "darwin" {
 		return hardware() // quick
 	}
-	return hwInfo{model: was.GetModel(), kind: cmpOr(was.GetKind(), "desktop"), os: "macos"}
+	return hwInfo{model: was.GetModel(), kind: firstNonBlank(was.GetKind(), "desktop"), os: "macos"}
 }
 
 // kindOf maps a Mac's model name to its badge.
@@ -148,7 +148,7 @@ func (d *Daemon) discoverComputers(ctx context.Context) *pb.DiscoveredComputers 
 			if p == nil || p.UserID != st.Self.UserID {
 				continue
 			}
-			e := &pb.DiscoveredComputer{Name: cmpOr(p.HostName, strings.Split(p.DNSName, ".")[0]), Os: p.OS, Online: p.Online, Via: "tailscale"}
+			e := &pb.DiscoveredComputer{Name: firstNonBlank(p.HostName, strings.Split(p.DNSName, ".")[0]), Os: p.OS, Online: p.Online, Via: "tailscale"}
 			ips := slices.Clone(p.TailscaleIPs)
 			slices.SortStableFunc(ips, func(a, b string) int { // IPv4 first
 				return boolInt(strings.Contains(a, ":")) - boolInt(strings.Contains(b, ":"))

@@ -727,7 +727,7 @@ func readRepoConfig(repo string) repoConfig {
 
 // worktreeDir is the folder new worktrees go in, in repo.
 func (c repoConfig) worktreeDir(repo string) string {
-	dir := cmpOr(c.dir, defaultWorktreeDir)
+	dir := firstNonBlank(c.dir, defaultWorktreeDir)
 	dir = expandHome(dir)
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(repo, dir)

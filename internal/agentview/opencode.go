@@ -8,6 +8,7 @@ package agentview
 // V2's session_message and session_part) the rows came from.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -193,15 +194,15 @@ func (o *OpenCode) tool(p OpenCodePart) *pb.AgentBlock {
 		}
 	case "read":
 		b.Input = o.cx.path(str("filePath", "path"))
-		b.Title = "Read " + cmpOr(b.Input, "a file")
+		b.Title = "Read " + cmp.Or(b.Input, "a file")
 	case "write":
 		b.Input = o.cx.path(str("filePath", "path"))
 		content := str("content")
-		b.Title, b.Diff, b.Added = "Wrote "+cmpOr(b.Input, "a file"), clip(addedDiff(content), maxDiff), int32(lines(content))
+		b.Title, b.Diff, b.Added = "Wrote "+cmp.Or(b.Input, "a file"), clip(addedDiff(content), maxDiff), int32(lines(content))
 	case "edit":
 		b.Input = o.cx.path(str("filePath", "path"))
 		old, nw := str("oldString"), str("newString")
-		b.Title = "Edited " + cmpOr(b.Input, "a file")
+		b.Title = "Edited " + cmp.Or(b.Input, "a file")
 		if old != "" || nw != "" {
 			b.Diff, b.Added, b.Removed = clip(simpleDiff(old, nw), maxDiff), int32(lines(nw)), int32(lines(old))
 		}
@@ -216,7 +217,7 @@ func (o *OpenCode) tool(p OpenCodePart) *pb.AgentBlock {
 		b.Title = "Searched for `" + b.Input + "`"
 	case "list":
 		b.Input = o.cx.path(str("path"))
-		b.Title = "Listed " + cmpOr(b.Input, "files")
+		b.Title = "Listed " + cmp.Or(b.Input, "files")
 	case "webfetch":
 		b.Input = str("url")
 		b.Title = "Fetched " + b.Input
@@ -225,7 +226,7 @@ func (o *OpenCode) tool(p OpenCodePart) *pb.AgentBlock {
 		b.Title = "Searched the web for `" + b.Input + "`"
 	case "task", "subagent":
 		b.Input = str("prompt")
-		b.Title = "Started an agent: " + cmpOr(str("description"), cmpOr(str("subagent_type"), str("agent")))
+		b.Title = "Started an agent: " + cmp.Or(str("description"), cmp.Or(str("subagent_type"), str("agent")))
 	case "todowrite":
 		b.Title, b.Input = "Updated the plan", strings.TrimRight(todos(in["todos"]), "\n")
 	case "question":
@@ -248,7 +249,7 @@ func (o *OpenCode) tool(p OpenCodePart) *pb.AgentBlock {
 		b.Pending = true
 	case "error":
 		b.Error = true
-		b.Output = clip(strings.TrimRight(stripANSI(cmpOr(p.Error, p.Output)), "\n"), maxOutput)
+		b.Output = clip(strings.TrimRight(stripANSI(cmp.Or(p.Error, p.Output)), "\n"), maxOutput)
 	default:
 		// An edit's diff says what it did; others show what they printed.
 		if b.Diff == "" || p.Tool == "bash" || p.Tool == "shell" {

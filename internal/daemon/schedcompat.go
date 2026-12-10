@@ -102,6 +102,6 @@ func (d *Daemon) peerCanSave(uid string, s *pb.Schedule) error {
 	default:
 		return nil
 	}
-	name := strings.TrimSuffix(cmpOr(l.GetRecord().GetName(), "That computer"), ".local")
+	name := strings.TrimSuffix(firstNonBlank(l.GetRecord().GetName(), "That computer"), ".local")
 	return fmt.Errorf("%s has an older Hammock, which doesn't know %s: update Hammock there first", name, what)
 }

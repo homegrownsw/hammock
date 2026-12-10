@@ -300,12 +300,12 @@ func simFound(e *simElement, px, py float64, size [2]float64) pinFound {
 		fmt.Fprintf(&b, "App: %s\n", a)
 	}
 	typ := pinLine(e.Type, 40)
-	name := pinLine(cmpOr(e.Label, e.Title, e.Value, e.Hint, e.Identifier), 40)
+	name := pinLine(firstNonBlank(e.Label, e.Title, e.Value, e.Hint, e.Identifier), 40)
 	f.what = typ
 	if name != "" {
 		f.what += " “" + name + "”"
 	}
-	fmt.Fprintf(&b, "Element: %s\n", cmpOr(typ, "element"))
+	fmt.Fprintf(&b, "Element: %s\n", firstNonBlank(typ, "element"))
 	for _, kv := range [][2]string{{"Label", e.Label}, {"Identifier", e.Identifier}, {"Value", e.Value}, {"Title", e.Title}, {"Placeholder", e.Hint}} {
 		if v := pinLine(kv[1], 200); v != "" {
 			fmt.Fprintf(&b, "%s: %s\n", kv[0], v)
@@ -448,7 +448,7 @@ func uiFound(dump []byte, x, y, w, h, scale float64) (pinFound, error) {
 		fmt.Fprintf(&b, "App: %s\n", p)
 	}
 	f.what = shortClass(n.Class)
-	if name := pinLine(cmpOr(n.Text, n.Desc, n.ID), 40); name != "" {
+	if name := pinLine(firstNonBlank(n.Text, n.Desc, n.ID), 40); name != "" {
 		f.what += " “" + name + "”"
 	}
 	fmt.Fprintf(&b, "Element: %s\n", pinLine(n.Class, 120))

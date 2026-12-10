@@ -5,6 +5,7 @@ package main
 // Creating, changing or deleting a schedule asks the user, in Hammock's words.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -147,7 +148,7 @@ func viewSchedule(w *world, s *pb.Schedule) scheduleView {
 	}
 	for _, t := range s.Events {
 		v.Triggers = append(v.Triggers, triggerView{Spec: schedtrig.Spec(t), Words: schedtrig.Describe(t, w.triggerName), Error: t.Error,
-			Status: schedtrig.Status(t, time.Now()), LastCheck: cmpOr(t.GetCheck().GetLastResult(), t.GetUrl().GetLastResult())})
+			Status: schedtrig.Status(t, time.Now()), LastCheck: cmp.Or(t.GetCheck().GetLastResult(), t.GetUrl().GetLastResult())})
 	}
 	if len(s.Events) > 0 {
 		v.Extra["cooldown_seconds"] = schedtrig.Cooldown(s)
@@ -239,7 +240,7 @@ func (s *mcpServer) registerSchedules(server *mcp.Server) {
 				return nil, nil, err
 			}
 			sc.MinuteOfDay, sc.Cron = m, ""
-			if sc.Weekdays, err = parseDays(cmpOr(a.Days, "daily")); err != nil {
+			if sc.Weekdays, err = parseDays(cmp.Or(a.Days, "daily")); err != nil {
 				return nil, nil, err
 			}
 		} else if a.Days != "" {

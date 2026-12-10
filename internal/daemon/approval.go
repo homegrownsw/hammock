@@ -100,7 +100,7 @@ func (d *Daemon) personAsk(c *conn, msg *pb.ClientMessage) (string, error) {
 		}
 		return "a Group"
 	}
-	person := func(uid string) string { return cmpOr(oneLine(d.people[uid].GetName(), 60), "someone") }
+	person := func(uid string) string { return firstNonBlank(oneLine(d.people[uid].GetName(), 60), "someone") }
 	switch m := msg.Msg.(type) {
 	case *pb.ClientMessage_SaveSchedule:
 		s, err := d.cleanSchedule(m.SaveSchedule.Schedule)
@@ -138,14 +138,14 @@ func (d *Daemon) personAsk(c *conn, msg *pb.ClientMessage) (string, error) {
 	case *pb.ClientMessage_ShowPairing:
 		return "show a pairing code in the Hammock app", nil
 	case *pb.ClientMessage_RevokeDevice:
-		return "unpair " + cmpOr(oneLine(d.deviceNamed(m.RevokeDevice.DeviceId), 60), "a device"), nil
+		return "unpair " + firstNonBlank(oneLine(d.deviceNamed(m.RevokeDevice.DeviceId), 60), "a device"), nil
 	case *pb.ClientMessage_SetRemoteAccess:
 		if m.SetRemoteAccess.Enabled {
 			return "turn on remote access, so your phones and computers reach this one over the networks you chose", nil
 		}
 		return "turn off remote access", nil
 	case *pb.ClientMessage_SetRemoteNetworks:
-		return "change the networks Hammock listens on to " + cmpOr(strings.Join(append(m.SetRemoteNetworks.Networks, m.SetRemoteNetworks.ExtraAddresses...), ", "), "none"), nil
+		return "change the networks Hammock listens on to " + firstNonBlank(strings.Join(append(m.SetRemoteNetworks.Networks, m.SetRemoteNetworks.ExtraAddresses...), ", "), "none"), nil
 	case *pb.ClientMessage_CreateInvite:
 		return "get an invite link to " + group(m.CreateInvite.GroupId) + ": anyone who has it can ask to join", nil
 	case *pb.ClientMessage_RevokeInvite:
@@ -173,7 +173,7 @@ func (d *Daemon) personAsk(c *conn, msg *pb.ClientMessage) (string, error) {
 	case *pb.ClientMessage_LeaveShared:
 		return "leave " + group(m.LeaveShared.GroupId), nil
 	case *pb.ClientMessage_LinkComputer:
-		return "link this computer with the one at " + cmpOr(oneLine(m.LinkComputer.Address, 100), "an address it gives"), nil
+		return "link this computer with the one at " + firstNonBlank(oneLine(m.LinkComputer.Address, 100), "an address it gives"), nil
 	case *pb.ClientMessage_CreateLinkInvite:
 		return "get a link for linking a computer with this one: anyone who has it can ask to link", nil
 	case *pb.ClientMessage_RespondLink:
@@ -181,7 +181,7 @@ func (d *Daemon) personAsk(c *conn, msg *pb.ClientMessage) (string, error) {
 		if a == nil || a.req == nil {
 			return "", errors.New("no such link request")
 		}
-		name := cmpOr(oneLine(a.req.Name, 60), "another computer")
+		name := firstNonBlank(oneLine(a.req.Name, 60), "another computer")
 		if !m.RespondLink.Accept {
 			return "decline linking " + name, nil
 		}
@@ -205,7 +205,7 @@ func (d *Daemon) personAsk(c *conn, msg *pb.ClientMessage) (string, error) {
 	case *pb.ClientMessage_RegisterPush:
 		return "send notifications to a phone", nil
 	case *pb.ClientMessage_UploadFile:
-		return "put a file (" + cmpOr(oneLine(filepath.Base(m.UploadFile.Name), 60), "unnamed") + ") into " + d.paneLabel(m.UploadFile.PaneId), nil
+		return "put a file (" + firstNonBlank(oneLine(filepath.Base(m.UploadFile.Name), 60), "unnamed") + ") into " + d.paneLabel(m.UploadFile.PaneId), nil
 	case *pb.ClientMessage_OpenMedia:
 		if m.OpenMedia.Screen {
 			return "watch this computer's screen", nil

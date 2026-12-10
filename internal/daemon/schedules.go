@@ -45,7 +45,9 @@ const (
 
 // commandRun: r ran a command (not an agent), whatever the schedule's
 // kind is now. Runs from before kinds were kept go by the schedule's.
-func commandRun(s *pb.Schedule, r *pb.ScheduleRun) bool { return cmpOr(r.Kind, s.Kind) == "command" }
+func commandRun(s *pb.Schedule, r *pb.ScheduleRun) bool {
+	return firstNonBlank(r.Kind, s.Kind) == "command"
+}
 
 // schedTick is how often schedules are checked (wall-clock times are
 // compared, so a sleep in between is noticed on waking).
@@ -590,7 +592,7 @@ func (d *Daemon) openRunTab(s *pb.Schedule, r *pb.ScheduleRun, now time.Time, sp
 
 // runTabName names a run's tab: the schedule and when it started.
 func runTabName(s *pb.Schedule, t time.Time) string {
-	name := cmpOr(s.Name, "Automation")
+	name := firstNonBlank(s.Name, "Automation")
 	return name + " · " + t.Format("Mon 15:04")
 }
 
@@ -662,7 +664,7 @@ func (d *Daemon) followRun(s *pb.Schedule, r *pb.ScheduleRun, now time.Time) boo
 		if d.sched.sawWork[r.Id] {
 			return d.endRun(s, r, pb.ScheduleRun_STATUS_READY, "The agent exited")
 		}
-		return d.endRun(s, r, pb.ScheduleRun_STATUS_FAILED, "The agent didn't start: is "+cmpOr(r.Kind, s.Kind)+" installed, and does it start in "+s.Cwd+"?")
+		return d.endRun(s, r, pb.ScheduleRun_STATUS_FAILED, "The agent didn't start: is "+firstNonBlank(r.Kind, s.Kind)+" installed, and does it start in "+s.Cwd+"?")
 	}
 	if a.SessionId != "" && r.SessionId != a.SessionId {
 		r.SessionId = a.SessionId
@@ -672,12 +674,12 @@ func (d *Daemon) followRun(s *pb.Schedule, r *pb.ScheduleRun, now time.Time) boo
 	p.mu.Lock()
 	pid := p.pid
 	p.mu.Unlock()
-	if slices.Contains(info.Processes, cmpOr(r.Kind, s.Kind)) || pid != 0 && findAgent(pid) == cmpOr(r.Kind, s.Kind) {
+	if slices.Contains(info.Processes, firstNonBlank(r.Kind, s.Kind)) || pid != 0 && findAgent(pid) == firstNonBlank(r.Kind, s.Kind) {
 		d.sched.sawProc[r.Id] = true
 	} else if d.sched.sawProc[r.Id] {
 		delete(d.sched.sawProc, r.Id)
 		if d.sched.sawWork[r.Id] {
-			return d.endRun(s, r, pb.ScheduleRun_STATUS_READY, cmpOr(a.Summary, "The agent exited"))
+			return d.endRun(s, r, pb.ScheduleRun_STATUS_READY, firstNonBlank(a.Summary, "The agent exited"))
 		}
 		return d.endRun(s, r, pb.ScheduleRun_STATUS_FAILED, "The agent exited before it started")
 	}
@@ -721,7 +723,7 @@ func (d *Daemon) followRun(s *pb.Schedule, r *pb.ScheduleRun, now time.Time) boo
 		if p.waitingOnLimit() {
 			return false // it carries on once its usage limit resets (limitresume.go)
 		}
-		return d.endRun(s, r, pb.ScheduleRun_STATUS_FAILED, cmpOr(a.Summary, "The agent hit an error"))
+		return d.endRun(s, r, pb.ScheduleRun_STATUS_FAILED, firstNonBlank(a.Summary, "The agent hit an error"))
 	case pb.AgentState_AGENT_STATE_EXITED:
 		if d.sched.sawWork[r.Id] {
 			return d.endRun(s, r, pb.ScheduleRun_STATUS_READY, a.Summary)
@@ -917,11 +919,11 @@ func (d *Daemon) notifyRun(s *pb.Schedule, r *pb.ScheduleRun) {
 	body := r.Note
 	switch r.Status {
 	case pb.ScheduleRun_STATUS_READY:
-		body = cmpOr(body, "Ready")
+		body = firstNonBlank(body, "Ready")
 	case pb.ScheduleRun_STATUS_FAILED:
-		body = "Failed: " + cmpOr(body, "see its tab")
+		body = "Failed: " + firstNonBlank(body, "see its tab")
 	case pb.ScheduleRun_STATUS_GAVE_UP:
-		body = cmpOr(body, "Gave up waiting for you")
+		body = firstNonBlank(body, "Gave up waiting for you")
 	}
 	sub := ""
 	if g := d.groups[s.GroupId]; g != nil {
@@ -931,7 +933,7 @@ func (d *Daemon) notifyRun(s *pb.Schedule, r *pb.ScheduleRun) {
 	if problem {
 		event = "errored"
 	}
-	d.push(event, r.Id, pushNote{Title: cmpOr(s.Name, "Automation"), Subtitle: sub, Body: body, Pane: r.PaneId}, nil)
+	d.push(event, r.Id, pushNote{Title: firstNonBlank(s.Name, "Automation"), Subtitle: sub, Body: body, Pane: r.PaneId}, nil)
 }
 
 // scheduleNotifies: s wants a notification for a run that's ready (or,
@@ -1140,7 +1142,7 @@ func (d *Daemon) scheduleSummary(s *pb.Schedule) string {
 	// What it may do first (a card shows a few lines), then the prompt.
 	out := fmt.Sprintf("“%s”: %s, %s, in %s", s.Name, what, scheduleWhen(s, d.trigName), dir)
 	if s.Kind == "codex" {
-		out += fmt.Sprintf(" (sandbox: %s, approval: %s)", cmpOr(s.CodexSandbox, "your Codex setting"), cmpOr(s.CodexApproval, "your Codex setting"))
+		out += fmt.Sprintf(" (sandbox: %s, approval: %s)", firstNonBlank(s.CodexSandbox, "your Codex setting"), firstNonBlank(s.CodexApproval, "your Codex setting"))
 	}
 	if len(s.AllowedTools) > 0 {
 		out += fmt.Sprintf(" (allowed: %s)", strings.Join(s.AllowedTools, ", "))
@@ -1149,7 +1151,7 @@ func (d *Daemon) scheduleSummary(s *pb.Schedule) string {
 	case pb.Schedule_SESSION_OWN:
 		out += ", each run carrying on its own session"
 	case pb.Schedule_SESSION_PICKED:
-		out += ", each run sent into your session " + cmpOr(shownText(s.SessionName), s.SessionId)
+		out += ", each run sent into your session " + firstNonBlank(shownText(s.SessionName), s.SessionId)
 	}
 	if s.SessionWarning != "" {
 		out += ". Note: " + shownText(s.SessionWarning)
@@ -1186,7 +1188,7 @@ func (d *Daemon) scheduleDetails(s *pb.Schedule) []*pb.GrantDetail {
 		}
 	}
 	add("Runs", what, false)
-	add("When", capitalize(cmpOr(when, "never")), false)
+	add("When", capitalize(firstNonBlank(when, "never")), false)
 	home, _ := os.UserHomeDir()
 	dir := s.Cwd
 	if home != "" && strings.HasPrefix(dir, home) {
@@ -1194,7 +1196,7 @@ func (d *Daemon) scheduleDetails(s *pb.Schedule) []*pb.GrantDetail {
 	}
 	add("In", dir, false)
 	if s.Kind == "codex" {
-		add("Codex", fmt.Sprintf("Sandbox: %s · Approval: %s", cmpOr(s.CodexSandbox, "your Codex setting"), cmpOr(s.CodexApproval, "your Codex setting")), false)
+		add("Codex", fmt.Sprintf("Sandbox: %s · Approval: %s", firstNonBlank(s.CodexSandbox, "your Codex setting"), firstNonBlank(s.CodexApproval, "your Codex setting")), false)
 	}
 	var tools []string
 	for _, t := range s.AllowedTools {
@@ -1205,7 +1207,7 @@ func (d *Daemon) scheduleDetails(s *pb.Schedule) []*pb.GrantDetail {
 	case pb.Schedule_SESSION_OWN:
 		add("Session", "Each run carries on its own session", false)
 	case pb.Schedule_SESSION_PICKED:
-		add("Session", "Each run is sent into your session "+cmpOr(shownText(s.SessionName), s.SessionId), false)
+		add("Session", "Each run is sent into your session "+firstNonBlank(shownText(s.SessionName), s.SessionId), false)
 	}
 	add("Note", shownText(s.SessionWarning), false)
 	add("Prompt", shownLines(s.Prompt), false)
@@ -1222,7 +1224,7 @@ func scheduleWhen(s *pb.Schedule, names schedtrig.Names) string {
 		}
 		return when + ", and " + on
 	}
-	return cmpOr(when, "never")
+	return firstNonBlank(when, "never")
 }
 
 // scheduleTimes says when a schedule runs by the clock ("" for never).

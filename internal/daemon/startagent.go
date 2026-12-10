@@ -90,7 +90,7 @@ func (d *Daemon) startAgent(m *pb.StartAgent, creator string) (*pb.ServerMessage
 			}
 			d.mu.Unlock()
 		}
-		cwd = cmpOr(wt.path, wt.startIn)
+		cwd = firstNonBlank(wt.path, wt.startIn)
 	}
 	// Asks the login shell, at most every few minutes: before d.mu.
 	cmd, later := startCommand(ag, m.Prompt, nil)

@@ -5,6 +5,7 @@ package main
 // (a file or URL in a browser pane beside this one).
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -566,7 +567,7 @@ func scheduleWhen(s *pb.Schedule) string {
 	case len(s.Events) > 0:
 		return fmt.Sprintf("%s, +%d trigger%s", when, len(s.Events), map[bool]string{true: "s"}[len(s.Events) > 1])
 	}
-	return cmpOr(when, "never")
+	return cmp.Or(when, "never")
 }
 
 // scheduleTimes says when a schedule runs by the clock ("" for never).
@@ -702,7 +703,7 @@ func printSchedule(w *world, s *pb.Schedule) {
 			printfSafe("           ! %s\n", s.SessionWarning)
 		}
 	}
-	printfSafe("  group    %s\n", cmpOr(s.GroupName, s.GroupId))
+	printfSafe("  group    %s\n", cmp.Or(s.GroupName, s.GroupId))
 	if c := w.scheduleComputer(s.ComputerId); c != "" {
 		printfSafe("  computer %s\n", c)
 	}
@@ -710,7 +711,7 @@ func printSchedule(w *world, s *pb.Schedule) {
 		printfSafe("  allowed  %s\n", strings.Join(s.AllowedTools, ", "))
 	}
 	if s.CodexSandbox != "" || s.CodexApproval != "" {
-		printfSafe("  codex    sandbox %s, approval %s\n", cmpOr(s.CodexSandbox, "(yours)"), cmpOr(s.CodexApproval, "(yours)"))
+		printfSafe("  codex    sandbox %s, approval %s\n", cmp.Or(s.CodexSandbox, "(yours)"), cmp.Or(s.CodexApproval, "(yours)"))
 	}
 	printfSafe("  made by  %s\n", s.CreatedBy)
 	if s.Error != "" {
@@ -757,15 +758,6 @@ func printSchedule(w *world, s *pb.Schedule) {
 		}
 		fmt.Println()
 	}
-}
-
-func cmpOr(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }
 
 // runShow is hmk show: a file or URL in a browser pane beside this one
@@ -972,9 +964,9 @@ func runTrigger(args []string) error {
 		case pb.TriggerReply_STATUS_STARTED:
 			fmt.Println(tr.TabId)
 		case pb.TriggerReply_STATUS_SKIPPED:
-			printfSafe("Skipped: %s didn't run (%s)\n", s.Name, cmpOr(tr.Reason, "skipped"))
+			printfSafe("Skipped: %s didn't run (%s)\n", s.Name, cmp.Or(tr.Reason, "skipped"))
 		default:
-			printfSafe("Queued: %s runs once it may (%s)\n", s.Name, cmpOr(tr.Reason, "waiting"))
+			printfSafe("Queued: %s runs once it may (%s)\n", s.Name, cmp.Or(tr.Reason, "waiting"))
 		}
 		return nil
 	}

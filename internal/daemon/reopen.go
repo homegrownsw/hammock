@@ -279,7 +279,7 @@ func (d *Daemon) reopenClosed(c *conn, msgID uint64) {
 			return
 		}
 		l := d.linkOf(ct.on)
-		name := cmpOr(d.comp.links[ct.on].GetRecord().GetName(), "That computer")
+		name := firstNonBlank(d.comp.links[ct.on].GetRecord().GetName(), "That computer")
 		online := l.online
 		d.mu.Unlock()
 		offline := fmt.Errorf("%s is offline: what you closed there reopens once it's back", name)

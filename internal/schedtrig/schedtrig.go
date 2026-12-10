@@ -31,6 +31,7 @@
 package schedtrig
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -299,7 +300,7 @@ type Names func(id string) string
 // "An agent finishes in Assistant". names may be nil.
 func Describe(t *pb.EventTrigger, names Names) string {
 	name := func(pane, group string) string {
-		id := cmpOr(pane, group)
+		id := cmp.Or(pane, group)
 		if id == "" {
 			return ""
 		}
@@ -319,7 +320,7 @@ func Describe(t *pb.EventTrigger, names Names) string {
 	case *pb.EventTrigger_Github:
 		g := k.Github
 		in := ""
-		if r := cmpOr(g.Repo, g.Watch); r != "" {
+		if r := cmp.Or(g.Repo, g.Watch); r != "" {
 			in = " (" + r + ")"
 		}
 		switch g.Event {
@@ -437,7 +438,7 @@ func Describe(t *pb.EventTrigger, names Names) string {
 // Spec writes t out as Parse reads it, with pane and Group ids.
 func Spec(t *pb.EventTrigger) string {
 	target := func(pane, group string) string {
-		if id := cmpOr(pane, group); id != "" {
+		if id := cmp.Or(pane, group); id != "" {
 			return "@" + id
 		}
 		return ""
@@ -789,15 +790,6 @@ func GlobRegexp(glob string) (*regexp.Regexp, error) {
 	return regexp.Compile(b.String())
 }
 
-func cmpOr(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
-}
-
 // tildeHome shortens a path in the home folder to ~/….
 func tildeHome(p string) string {
 	if home := homeDir(); home != "" && (p == home || strings.HasPrefix(p, home+string(filepath.Separator))) {
@@ -844,7 +836,7 @@ func CooldownWords(secs int) string {
 // SessionWords says where s's runs go when they carry on a session
 // ("Continues ‹name›"), "" for a new tab and session each run.
 func SessionWords(s *pb.Schedule) string {
-	name := cmpOr(s.SessionName, s.SessionId)
+	name := cmp.Or(s.SessionName, s.SessionId)
 	switch s.Session {
 	case pb.Schedule_SESSION_OWN:
 		if name == "" {

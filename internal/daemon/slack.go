@@ -202,7 +202,7 @@ func (d *Daemon) slackChanged() {
 func (d *Daemon) slackHolder() string {
 	for uid, l := range d.comp.links {
 		if d.isLinked(uid) && l.GetRecord().GetSlack().GetTeamId() != "" {
-			return strings.TrimSuffix(cmpOr(l.GetRecord().GetName(), "another computer"), ".local")
+			return strings.TrimSuffix(firstNonBlank(l.GetRecord().GetName(), "another computer"), ".local")
 		}
 	}
 	return ""
@@ -525,7 +525,7 @@ func (w *slackWorker) event(ctx context.Context, ev slack.Event) {
 		if !w.firstSeen("r|" + r.Item.Channel + "|" + r.Item.TS + "|" + r.User + "|" + r.Reaction) {
 			return
 		}
-		w.reaction(ctx, r.User, schedtrig.SlackEmoji(r.Reaction), r.Item.Channel, r.Item.TS, cmpOr(r.EventTS, r.Item.TS))
+		w.reaction(ctx, r.User, schedtrig.SlackEmoji(r.Reaction), r.Item.Channel, r.Item.TS, firstNonBlank(r.EventTS, r.Item.TS))
 	}
 }
 

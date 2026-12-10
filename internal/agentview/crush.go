@@ -27,6 +27,7 @@ package agentview
 // MCP tools, named mcp_<server>_<tool>.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -218,7 +219,7 @@ func (c *Crush) Feed(line []byte) []*pb.AgentBlock {
 				}
 			case "tool_call":
 				b := c.crushTool(p)
-				b.Id, b.TimeUnixMs, b.Pending = "call:"+cmpOr(p.ID, id), at, true
+				b.Id, b.TimeUnixMs, b.Pending = "call:"+cmp.Or(p.ID, id), at, true
 				if old, ok := c.blockByCall(p.ID); ok {
 					// Seen before (as it streamed): keep its result.
 					prev := c.blocks[old]
@@ -248,7 +249,7 @@ func (c *Crush) Feed(line []byte) []*pb.AgentBlock {
 					out = append(out, c.add(&pb.AgentBlock{Id: id, Kind: pb.AgentBlock_KIND_NOTE, TimeUnixMs: at, Title: "Canceled"})...)
 				case "error", "content_filter", "max_tokens":
 					title := map[string]string{"error": "Error", "content_filter": "Refused", "max_tokens": "Ran out of output tokens"}[p.Reason]
-					out = append(out, c.add(&pb.AgentBlock{Id: id, Kind: pb.AgentBlock_KIND_NOTE, TimeUnixMs: at, Title: cmpOr(firstLine(p.Message), title),
+					out = append(out, c.add(&pb.AgentBlock{Id: id, Kind: pb.AgentBlock_KIND_NOTE, TimeUnixMs: at, Title: cmp.Or(firstLine(p.Message), title),
 						Text: p.Details, Error: p.Reason != "max_tokens"})...)
 				}
 			}
@@ -367,10 +368,10 @@ func (c *Crush) crushTool(p CrushPart) *pb.AgentBlock {
 		b.Input = str("pattern")
 		b.Title = "Searched for `" + b.Input + "`"
 	case "ls":
-		b.Input = cmpOr(c.rel(str("path")), ".")
+		b.Input = cmp.Or(c.rel(str("path")), ".")
 		b.Title = "Listed " + b.Input
 	case "fetch", "web_fetch", "agentic_fetch":
-		b.Input = cmpOr(str("url"), str("prompt"))
+		b.Input = cmp.Or(str("url"), str("prompt"))
 		b.Title = "Fetched " + firstLine(b.Input)
 	case "web_search", "sourcegraph":
 		b.Input = str("query")

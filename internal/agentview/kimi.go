@@ -2,6 +2,7 @@ package agentview
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -416,7 +417,7 @@ func (k *Kimi) userMessage(m *KimiMessage, id string, ms int64) []*pb.AgentBlock
 		}
 	case "task":
 		return k.add(&pb.AgentBlock{Id: id, Kind: pb.AgentBlock_KIND_NOTE, TimeUnixMs: ms,
-			Text: "Background task " + cmpOr(strings.ReplaceAll(m.Origin.Status, "_", " "), "finished"), Output: clip(text, maxOutput)})
+			Text: "Background task " + cmp.Or(strings.ReplaceAll(m.Origin.Status, "_", " "), "finished"), Output: clip(text, maxOutput)})
 	case "cron_job":
 		return k.add(&pb.AgentBlock{Id: id, Kind: pb.AgentBlock_KIND_NOTE, TimeUnixMs: ms, Text: "Scheduled prompt", Output: clip(text, maxOutput)})
 	}

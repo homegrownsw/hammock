@@ -1749,7 +1749,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			return nil, errors.New("no such linked computer")
 		}
 		if !online {
-			return nil, fmt.Errorf("%s is offline: its icon is set there", cmpOr(name, "that computer"))
+			return nil, fmt.Errorf("%s is offline: its icon is set there", firstNonBlank(name, "that computer"))
 		}
 		return l.forward(c, msg)
 	// Between linked computers (links.go): each only from a computer
@@ -2055,19 +2055,19 @@ func auditTarget(msg *pb.ClientMessage) string {
 		}
 		return m.StartAgent.Harness + " in " + m.StartAgent.Cwd
 	case *pb.ClientMessage_RemoveWorktree:
-		return cmpOr(m.RemoveWorktree.Path, m.RemoveWorktree.TabId)
+		return firstNonBlank(m.RemoveWorktree.Path, m.RemoveWorktree.TabId)
 	case *pb.ClientMessage_EditorPush:
 		return m.EditorPush.PaneId
 	case *pb.ClientMessage_DiffCommand:
 		return m.DiffCommand.PaneId
 	case *pb.ClientMessage_FilesCommand:
 		fc := m.FilesCommand
-		if p := cmpOr(fc.Path, strings.Join(fc.Paths, ", ")); p != "" {
+		if p := firstNonBlank(fc.Path, strings.Join(fc.Paths, ", ")); p != "" {
 			return fc.PaneId + " → " + p
 		}
 		return fc.PaneId
 	case *pb.ClientMessage_ReviewCommand:
-		return cmpOr(m.ReviewCommand.PaneId, m.ReviewCommand.ReviewId)
+		return firstNonBlank(m.ReviewCommand.PaneId, m.ReviewCommand.ReviewId)
 	case *pb.ClientMessage_PinCommand:
 		return m.PinCommand.PaneId
 	case *pb.ClientMessage_EditorCommand:

@@ -11,6 +11,7 @@ package thread
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -460,14 +461,7 @@ func claudeProjectDir(cwd string) string {
 func continuationMarker(t Thread, recs []Record) string {
 	return fmt.Sprintf("Continued from a %s session (Hammock thread %s). The conversation so far was carried over from that agent: "+
 		"tool calls are shown with their results, but the previous agent's private reasoning is not included and some long tool "+
-		"output was shortened. Check the working tree before relying on earlier results.", orDefault(t.Source, "another agent"), t.Parent)
-}
-
-func orDefault(s, d string) string {
-	if s == "" {
-		return d
-	}
-	return s
+		"output was shortened. Check the working tree before relying on earlier results.", cmp.Or(t.Source, "another agent"), t.Parent)
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_-]`)

@@ -35,6 +35,7 @@ package agentview
 // {summary, verified}, spawn_agent {systemPrompt, task} and team_* tools.
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -484,7 +485,7 @@ func (c *Cline) tool(name string, in map[string]any) *pb.AgentBlock {
 	case "apply_patch":
 		b = c.cx.patch(str("input"))
 	case "skills":
-		b.Input, b.Title = str("args"), "Used the "+cmpOr(str("skill"), "a")+" skill"
+		b.Input, b.Title = str("args"), "Used the "+cmp.Or(str("skill"), "a")+" skill"
 	case "ask_question":
 		q := str("question")
 		b.Input, b.Title = q, "Asked "+quoteTitle(q)

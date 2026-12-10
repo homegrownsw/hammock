@@ -17,6 +17,7 @@ package agentview
 // newText), grep {pattern, path}, find {pattern, path}, ls {path}.
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -432,7 +433,7 @@ func (p *Pi) tool(name string, in map[string]any) *pb.AgentBlock {
 		}
 	case "ls":
 		d := p.path(str("path"))
-		b.Input, b.Title = d, "Listed "+cmpOr(d, "files")
+		b.Input, b.Title = d, "Listed "+cmp.Or(d, "files")
 	case "codemode":
 		// A JavaScript script calling its other tools (and MCP servers').
 		b.Input, b.Title = clip(str("code"), maxOutput), "Ran a script"

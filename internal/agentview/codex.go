@@ -10,6 +10,7 @@ package agentview
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -298,7 +299,7 @@ func (c *Codex) functionCall(p cxPayload) *pb.AgentBlock {
 		case "Read":
 			b.Title = "Read " + path
 		case "Write":
-			content := cmpOr(str("content"), str("new_string"))
+			content := cmp.Or(str("content"), str("new_string"))
 			b.Title, b.Diff, b.Added = "Wrote "+path, clip(addedDiff(content), maxDiff), int32(lines(content))
 		default:
 			old, nw := str("old_string"), str("new_string")
@@ -548,13 +549,6 @@ func unwrapShell(argv []string) string {
 		return argv[2]
 	}
 	return strings.Join(argv, " ")
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 var cxShellCommand = regexp.MustCompile(`(?s)<command>\n?(.*?)\n?</command>`)

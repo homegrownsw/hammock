@@ -344,7 +344,7 @@ func (k *hammockKeyHub) addable(approvers []*pb.HammockKeyApprover) []*pb.Hammoc
 				continue
 			}
 		}
-		out = append(out, &pb.HammockKeyApprover{DeviceId: dev.ID, Name: cmpOr(dev.Name, "a phone")})
+		out = append(out, &pb.HammockKeyApprover{DeviceId: dev.ID, Name: firstNonBlank(dev.Name, "a phone")})
 	}
 	return out
 }
@@ -369,7 +369,7 @@ func (k *hammockKeyHub) approverRecord(deviceID string) (map[string]any, error) 
 	devs, _ := d.store.Devices()
 	for _, dev := range devs {
 		if dev.ID == deviceID {
-			name = cmpOr(dev.Name, name)
+			name = firstNonBlank(dev.Name, name)
 		}
 	}
 	return map[string]any{"id": deviceID, "name": name, "key": base64.StdEncoding.EncodeToString(m.PublicKey)}, nil
@@ -541,7 +541,7 @@ func (k *hammockKeyHub) sign(pane string, agent bool, pid int, data []byte) (*ss
 		if err == nil {
 			if sig, err := keySignature(res); err == nil {
 				d.mu.Lock()
-				d.audit(actor, "hmk-key-sign", pane, what+" ("+cmpOr(command, "a program")+"), within a while you allowed")
+				d.audit(actor, "hmk-key-sign", pane, what+" ("+firstNonBlank(command, "a program")+"), within a while you allowed")
 				d.mu.Unlock()
 				return sig, nil
 			}
@@ -743,9 +743,9 @@ func (k *hammockKeyHub) finish(id string, res keyResult) {
 				detail += ", and for a while in that pane"
 			}
 		}
-		d.audit(r.actor, "hmk-key-sign", r.req.PaneId, detail+" (approved on "+cmpOr(res.by, "a device")+")")
+		d.audit(r.actor, "hmk-key-sign", r.req.PaneId, detail+" (approved on "+firstNonBlank(res.by, "a device")+")")
 	case errors.Is(res.err, errKeyDeclined):
-		d.audit("user", "hmk-key-denied", r.req.PaneId, detail+" (on "+cmpOr(res.by, "a device")+")")
+		d.audit("user", "hmk-key-denied", r.req.PaneId, detail+" (on "+firstNonBlank(res.by, "a device")+")")
 	default:
 		d.audit("user", "hmk-key-denied", r.req.PaneId, detail+" ("+res.err.Error()+")")
 	}
@@ -813,7 +813,7 @@ func (d *Daemon) pairedName(id string) string {
 	devs, _ := d.store.Devices()
 	for _, dev := range devs {
 		if dev.ID == id {
-			return cmpOr(dev.Name, "your phone")
+			return firstNonBlank(dev.Name, "your phone")
 		}
 	}
 	return "your phone"

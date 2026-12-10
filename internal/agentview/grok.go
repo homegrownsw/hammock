@@ -17,6 +17,7 @@ package agentview
 // and the documentation built into Grok 1.0.77.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -204,7 +205,7 @@ func grokChunkText(raw json.RawMessage) string {
 	case "text":
 		return c.Text
 	case "resource_link":
-		return "@" + cmpOr(c.Name, c.URI)
+		return "@" + cmp.Or(c.Name, c.URI)
 	case "resource":
 		if c.Resource != nil {
 			return "@" + c.Resource.URI
@@ -335,7 +336,7 @@ func (g *Grok) tool(c *grokCall) *pb.AgentBlock {
 			b.Title, b.Input = "Found files matching “"+firstLine(pat)+"”", pat
 		} else {
 			p := path()
-			b.Title, b.Input = "Listed "+cmpOr(p, "the folder"), p
+			b.Title, b.Input = "Listed "+cmp.Or(p, "the folder"), p
 		}
 	case "web_search", "WebSearch":
 		b.Input = str("query", "search_term")
@@ -346,7 +347,7 @@ func (g *Grok) tool(c *grokCall) *pb.AgentBlock {
 	case "spawn_subagent", "Task", "Agent":
 		b.Kind = pb.AgentBlock_KIND_SUBAGENT
 		b.Input = str("prompt")
-		b.Title = cmpOr(str("description"), "Started an agent")
+		b.Title = cmp.Or(str("description"), "Started an agent")
 	case "todo_write", "TodoWrite":
 		b.Tool, b.Title, b.Input = "todo_write", "Updated the plan", strings.TrimRight(todos(c.input["todos"]), "\n")
 	case "get_command_or_subagent_output", "AwaitShell":
@@ -435,7 +436,7 @@ func (g *Grok) toolUpdate(u grokUpdate) []*pb.AgentBlock {
 	out := strings.Join(text, "\n")
 	switch {
 	case ro.Result != nil:
-		out = cmpOr(ro.Result.Output, out)
+		out = cmp.Or(ro.Result.Output, out)
 	case out == "" && ro.Type == "Text":
 		out = ro.Text
 	case out == "" && ro.OutputFor != "":
@@ -544,7 +545,7 @@ func (g *Grok) turnEnded(reason string, ms int64) []*pb.AgentBlock {
 	for _, b := range g.cx.blocks {
 		if b.Pending && b.TurnId == g.cx.turn {
 			blk := cloneBlock(b)
-			blk.Pending, blk.Error, blk.Output = false, true, cmpOr(blk.Output, "Cancelled")
+			blk.Pending, blk.Error, blk.Output = false, true, cmp.Or(blk.Output, "Cancelled")
 			out = append(out, g.cx.add(blk)...)
 		}
 	}

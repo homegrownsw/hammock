@@ -16,6 +16,7 @@ package agentview
 // task's call and result.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -237,7 +238,7 @@ func (c *Copilot) tool(name string, args json.RawMessage, mcpServer, mcpTool str
 	case "report_intent":
 		return nil // Copilot's status line ("Exploring the code"), not work
 	case "bash", "powershell", "local_shell":
-		return c.cx.shell(name, cmpOr(str("command"), raw))
+		return c.cx.shell(name, cmp.Or(str("command"), raw))
 	case "write_bash", "write_powershell":
 		if s := str("input"); s != "" {
 			b.Title, b.Input = "Typed into a running command", s
@@ -280,7 +281,7 @@ func (c *Copilot) tool(name string, args json.RawMessage, mcpServer, mcpTool str
 	case "apply_patch":
 		patch := raw
 		if patch == "" {
-			patch = cmpOr(str("input"), str("patch"))
+			patch = cmp.Or(str("input"), str("patch"))
 		}
 		p := c.cx.patch(patch)
 		p.Tool = name
@@ -303,7 +304,7 @@ func (c *Copilot) tool(name string, args json.RawMessage, mcpServer, mcpTool str
 	case "task":
 		b.Kind = pb.AgentBlock_KIND_SUBAGENT
 		b.Input = str("prompt")
-		b.Title = cmpOr(str("description"), "Started an agent")
+		b.Title = cmp.Or(str("description"), "Started an agent")
 	case "update_todo":
 		b.Title, b.Input = "Updated the plan", str("todos")
 	case "ask_user":
@@ -349,9 +350,9 @@ func (c *Copilot) complete(d cpData) []*pb.AgentBlock {
 		}
 		var s string
 		if json.Unmarshal(d.Error, &e) == nil && e.Message != "" {
-			out = cmpOr(out, e.Message)
+			out = cmp.Or(out, e.Message)
 		} else if json.Unmarshal(d.Error, &s) == nil && s != "" {
-			out = cmpOr(out, s)
+			out = cmp.Or(out, s)
 		}
 	}
 	// An edit shows as its diff; its output only when it failed.

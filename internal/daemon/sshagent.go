@@ -414,7 +414,7 @@ func (a *sshAgentConn) SignWithFlags(key ssh.PublicKey, data []byte, flags agent
 	d := a.h.d
 	on := sshForwarding()
 	d.mu.Lock()
-	name, label, keyName := d.computerName(uid), d.tabPath(a.pane), cmpOr(rk.comment, ssh.FingerprintSHA256(key))
+	name, label, keyName := d.computerName(uid), d.tabPath(a.pane), firstNonBlank(rk.comment, ssh.FingerprintSHA256(key))
 	on = on && d.isLinked(uid)
 	d.mu.Unlock()
 	if !on {
@@ -579,7 +579,7 @@ func (d *Daemon) sshAsk(uid string, m *pb.SshAgentCall, timeout time.Duration) (
 	select {
 	case a := <-ch:
 		if a.Reply == nil {
-			return nil, errors.New(cmpOr(a.Error, "refused"))
+			return nil, errors.New(firstNonBlank(a.Error, "refused"))
 		}
 		return a.Reply, nil
 	case <-t.C:
@@ -644,7 +644,7 @@ func (d *Daemon) askSSHGrant(paneID, key, computer string) bool {
 		return true
 	}
 	headline := fmt.Sprintf("%s on %s wants to use your SSH key %s from %s",
-		d.agentWho(paneID), cmpOr(d.id.me.DeviceName, "this computer"), key, computer)
+		d.agentWho(paneID), firstNonBlank(d.id.me.DeviceName, "this computer"), key, computer)
 	answer := make(chan bool, 1)
 	d.openGrant(&pendingGrant{
 		req: &pb.GrantRequest{
@@ -701,7 +701,7 @@ func (d *Daemon) mayLendSSH(peer string, m *pb.SshAgentCall) (own, name string, 
 	linked := peer != "" && d.isLinked(peer)
 	borrowsOut := d.linksOutOnly(peer)
 	name = d.computerName(peer)
-	me := cmpOr(d.id.me.DeviceName, "that computer")
+	me := firstNonBlank(d.id.me.DeviceName, "that computer")
 	lastUsed := time.UnixMilli(d.comp.self.LastInputUnixMs)
 	d.mu.Unlock()
 	if !linked {
@@ -738,7 +738,7 @@ func (d *Daemon) lendSSHTo(own, peer, name string, m *pb.SshAgentCall) (*pb.SshA
 			key = ssh.FingerprintSHA256(pk)
 		}
 		d.mu.Lock()
-		d.audit("computer:"+peer, "ssh-lent", "", key+" for "+cmpOr(m.PaneLabel, "a pane")+" on "+name)
+		d.audit("computer:"+peer, "ssh-lent", "", key+" for "+firstNonBlank(m.PaneLabel, "a pane")+" on "+name)
 		d.mu.Unlock()
 	}
 	return r, nil
