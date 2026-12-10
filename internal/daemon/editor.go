@@ -1156,6 +1156,7 @@ func editorConfig(path string) (width uint32, style string, found bool) {
 		}
 	}
 	// Nearest last: it wins.
+	work := ecWorkMax
 	for i := len(files) - 1; i >= 0; i-- {
 		data, _ := regfile.ReadFile(files[i], editorConfigMax)
 		rel, _ := filepath.Rel(filepath.Dir(files[i]), path)
@@ -1166,7 +1167,7 @@ func editorConfig(path string) (width uint32, style string, found bool) {
 				continue
 			}
 			if l[0] == '[' && strings.HasSuffix(l, "]") {
-				section = ecMatch(l[1:len(l)-1], filepath.ToSlash(rel))
+				section = ecMatch(l[1:len(l)-1], filepath.ToSlash(rel), &work)
 				continue
 			}
 			if !section {
@@ -1208,16 +1209,39 @@ func regexpRoot(data []byte) bool {
 	return false
 }
 
+// Bounds on .editorconfig sections, past which a section matches nothing:
+// its length, the alternatives its braces expand to, and the matching one
+// editorConfig call does in all (pattern × path bytes).
+const (
+	ecSectionMax = 1024
+	ecAltsMax    = 64
+	ecWorkMax    = 1 << 24
+)
+
 // ecMatch matches an .editorconfig section's glob (*, **, ?, {a,b}) against
-// rel; one without a slash matches the name at any depth.
-func ecMatch(glob, rel string) bool {
-	for _, g := range expandBraces(glob) {
+// rel; one without a slash matches the name at any depth. work is what's
+// left of the matching allowed, which it uses up.
+func ecMatch(glob, rel string, work *int) bool {
+	if len(glob) > ecSectionMax {
+		return false
+	}
+	var alts []string
+	if !expandBraces(glob, &alts) {
+		return false
+	}
+	for _, g := range alts {
 		subject := rel
 		if !strings.Contains(g, "/") {
 			subject = filepath.Base(rel)
 		} else {
 			g = strings.TrimPrefix(g, "/")
 		}
+		cost := (len(g) + 1) * (len(subject) + 1)
+		if cost > *work {
+			*work = 0
+			return false
+		}
+		*work -= cost
 		if globMatch(g, subject) {
 			return true
 		}
@@ -1225,52 +1249,62 @@ func ecMatch(glob, rel string) bool {
 	return false
 }
 
-func expandBraces(g string) []string {
+// expandBraces adds g's alternatives to out; false if they'd be more than
+// ecAltsMax.
+func expandBraces(g string, out *[]string) bool {
 	i := strings.IndexByte(g, '{')
 	if i < 0 {
-		return []string{g}
+		*out = append(*out, g)
+		return len(*out) <= ecAltsMax
 	}
 	j := strings.IndexByte(g[i:], '}')
 	if j < 0 {
-		return []string{g}
+		*out = append(*out, g)
+		return len(*out) <= ecAltsMax
 	}
-	var out []string
 	for _, alt := range strings.Split(g[i+1:i+j], ",") {
-		out = append(out, expandBraces(g[:i]+alt+g[i+j+1:])...)
+		if !expandBraces(g[:i]+alt+g[i+j+1:], out) {
+			return false
+		}
 	}
-	return out
+	return true
 }
 
-// globMatch: * within a path segment, ** across them, ? one character.
+// globMatch: * within a path segment, ** across them (a slash after it
+// optional), ? one character. It steps through g once, keeping which
+// lengths of s's start the pattern so far matches: no backtracking.
 func globMatch(g, s string) bool {
-	if g == "" {
-		return s == ""
-	}
-	switch {
-	case strings.HasPrefix(g, "**"):
-		rest := strings.TrimPrefix(g[2:], "/")
-		for i := 0; i <= len(s); i++ {
-			if globMatch(rest, s[i:]) {
-				return true
+	cur := make([]bool, len(s)+1)
+	next := make([]bool, len(s)+1)
+	cur[0] = true
+	for gi := 0; gi < len(g); {
+		switch {
+		case strings.HasPrefix(g[gi:], "**"):
+			gi += 2
+			if gi < len(g) && g[gi] == '/' {
+				gi++
+			}
+			seen := false
+			for j := range next {
+				seen = seen || cur[j]
+				next[j] = seen
+			}
+		case g[gi] == '*':
+			gi++
+			for j := range next {
+				next[j] = cur[j] || j > 0 && next[j-1] && s[j-1] != '/'
+			}
+		default:
+			c := g[gi]
+			gi++
+			next[0] = false
+			for j := 1; j < len(next); j++ {
+				next[j] = cur[j-1] && (c == '?' && s[j-1] != '/' || c == s[j-1])
 			}
 		}
-		return false
-	case g[0] == '*':
-		for i := 0; i <= len(s); i++ {
-			if i > 0 && s[i-1] == '/' {
-				break
-			}
-			if globMatch(g[1:], s[i:]) {
-				return true
-			}
-		}
-		return false
-	case s == "":
-		return false
-	case g[0] == '?' && s[0] != '/', g[0] == s[0]:
-		return globMatch(g[1:], s[1:])
+		cur, next = next, cur
 	}
-	return false
+	return cur[len(s)]
 }
 
 // ---- quick open ----

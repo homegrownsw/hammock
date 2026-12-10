@@ -393,6 +393,73 @@ func TestEditorConfigAndIndent(t *testing.T) {
 	}
 }
 
+func TestEditorConfigGlobs(t *testing.T) {
+	for _, c := range []struct {
+		glob, rel string
+		want      bool
+	}{
+		{"*", "a/b.go", true},
+		{"*.go", "a/b.go", true},
+		{"*.go", "a/b.py", false},
+		{"*.{go,mk}", "Makefile.mk", true},
+		{"{a,b}/*.go", "b/x.go", true},
+		{"{a,b}/*.go", "c/x.go", false},
+		{"a/*.go", "a/b/x.go", false},
+		{"a/**.go", "a/b/x.go", true},
+		{"**/x.go", "x.go", true},
+		{"**/x.go", "a/b/x.go", true},
+		{"/a/?.go", "a/x.go", true},
+		{"x/a?b", "x/a/b", false},
+		{"a/b", "a/b", true},
+		{"src/*", "src/", true},
+		{"", "x", false},
+	} {
+		work := ecWorkMax
+		if got := ecMatch(c.glob, c.rel, &work); got != c.want {
+			t.Errorf("%q against %q: %v", c.glob, c.rel, got)
+		}
+	}
+}
+
+// Sections made to take exponential time (backtracking stars, braces
+// expanding combinatorially) or unbounded work match nothing, quickly.
+func TestEditorConfigGlobsStayQuick(t *testing.T) {
+	start := time.Now()
+	stars := strings.Repeat("*a", 40) + "b"
+	subject := strings.Repeat("a", 200)
+	work := ecWorkMax
+	if ecMatch(stars, subject, &work) {
+		t.Error("stars matched")
+	}
+	work = ecWorkMax
+	if ecMatch(strings.Repeat("**", 40)+"/b", strings.Repeat("a/", 100), &work) {
+		t.Error("double stars matched")
+	}
+	work = ecWorkMax
+	if ecMatch(strings.Repeat("{a,b}", 30), strings.Repeat("a", 30), &work) {
+		t.Error("2^30 alternatives matched")
+	}
+	work = ecWorkMax
+	if !ecMatch(strings.Repeat("{a,b}", 6), strings.Repeat("a", 6), &work) {
+		t.Error("64 alternatives didn't match")
+	}
+
+	folder := t.TempDir()
+	var cfg strings.Builder
+	cfg.WriteString("root = true\n")
+	for cfg.Len() < editorConfigMax-2000 {
+		cfg.WriteString("[" + strings.Repeat("*a", 300) + "]\nindent_size = 3\n")
+	}
+	os.WriteFile(filepath.Join(folder, ".editorconfig"), []byte(cfg.String()), 0o644)
+	long := filepath.Join(folder, strings.Repeat("a", 200), strings.Repeat("a", 200))
+	if w, s := indentFor(long, nil); w == 3 || s != "" {
+		t.Errorf("long sections: %d %q", w, s)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("took %v", d)
+	}
+}
+
 func TestEditorViewIsEachPanes(t *testing.T) {
 	dir := shortDir(t)
 	folder := t.TempDir()
