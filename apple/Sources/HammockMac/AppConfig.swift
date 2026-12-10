@@ -677,9 +677,9 @@ final class AppConfig {
                 NSLog("Hammock: couldn't read %@, so Settings didn't change it", fileURL.path)
                 return false
             }
-            for (key, values) in changes { Self.replace(key, values, in: &lines) }
+            for (key, values) in changes { ConfigLines.replace(key, values, in: &lines) }
             // Through a symlink (dotfiles), so it stays one.
-            try? Self.fileData(lines).write(to: fileURL.resolvingSymlinksInPath(), options: .atomic)
+            try? ConfigLines.data(lines).write(to: fileURL.resolvingSymlinksInPath(), options: .atomic)
             return true
         }
         guard written else { return }
@@ -723,13 +723,8 @@ final class AppConfig {
         "browser-open-schemes", "clipboard-paste-protection",
     ]
 
-    /// Marks a line of the file that isn't UTF-8, kept as Latin-1 (a byte a
-    /// character) to be written back byte for byte.
-    private static let notUTF8: Character = "\u{0}"
-
-    /// The file's lines, to edit: the header for a new file, nil for one
-    /// that's there but can't be read. A line that isn't UTF-8 is kept as
-    /// its bytes (notUTF8), so writing it back changes nothing else.
+    /// The file's lines, to edit (ConfigLines): the header for a new file,
+    /// nil for one that's there but can't be read.
     private static func fileLines(_ url: URL) -> [String]? {
         let data: Data
         do {
@@ -739,42 +734,7 @@ final class AppConfig {
         } catch {
             return nil
         }
-        return data.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map { line in
-            String(data: line, encoding: .utf8) ?? String(notUTF8) + String(line.map { Character(UnicodeScalar($0)) })
-        }
-    }
-
-    /// fileLines' lines as the file's bytes.
-    private static func fileData(_ lines: [String]) -> Data {
-        var out = Data()
-        for (i, line) in lines.enumerated() {
-            if i > 0 { out.append(UInt8(ascii: "\n")) }
-            if line.first == notUTF8 {
-                out.append(contentsOf: line.dropFirst().unicodeScalars.map { UInt8(truncatingIfNeeded: $0.value) })
-            } else {
-                out.append(contentsOf: Array(line.utf8))
-            }
-        }
-        return out
-    }
-
-    private static func replace(_ key: String, _ values: [String], in lines: inout [String]) {
-        let isKey: (String) -> Bool = { line in
-            // (A line that isn't UTF-8 is still that key's, to replace.)
-            let t = (line.first == notUTF8 ? String(line.dropFirst()) : line).trimmingCharacters(in: .whitespaces)
-            guard !t.hasPrefix("#"), let eq = t.firstIndex(of: "=") else { return false }
-            return t[..<eq].trimmingCharacters(in: .whitespaces) == key
-        }
-        let newLines = values.map { "\(key) = \($0)" }
-        let matches = lines.indices.filter { isKey(lines[$0]) }
-        if let first = matches.first {
-            for i in matches.reversed() { lines.remove(at: i) }
-            lines.insert(contentsOf: newLines, at: first)
-        } else if lines.last == "" {
-            lines.insert(contentsOf: newLines, at: lines.count - 1)
-        } else {
-            lines.append(contentsOf: newLines)
-        }
+        return ConfigLines.lines(data)
     }
 
     /// Keeps usage-live-agents to the agents whose limits the sidebar shows
