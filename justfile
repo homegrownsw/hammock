@@ -45,16 +45,12 @@ build: deps
 # internal/daemon: iterate on one package or `test-quick`, and run the whole once before committing.
 [positional-arguments]
 test *args: deps
-    #!/usr/bin/env bash
-    set -euo pipefail
-    pkgs=(./...)
-    for a in "$@"; do case "$a" in ./*|../*|github.com/*) pkgs=() ;; esac; done
-    go test -tags {{tags}} "$@" ${pkgs[@]+"${pkgs[@]}"}
+    scripts/go-test -tags {{tags}} "$@"
 
-# Every Go package but internal/daemon (the slow one): `just test-quick -run TestX`.
+# Every Go package but internal/daemon (the slow one), or what's named, as `test`: `just test-quick -run TestX`.
 [positional-arguments]
 test-quick *args: deps
-    go test -tags {{tags}} "$@" $(go list ./... | grep -v '/internal/daemon$')
+    scripts/go-test --quick -tags {{tags}} "$@"
 
 # The Swift package's tests (HammockKit's, shared by the Mac and iPhone), as CI runs them: `just swift-test`,
 # or one with `just swift-test --filter KeybindTests`.
@@ -64,11 +60,7 @@ swift-test *args: deps
 
 [positional-arguments]
 race *args: deps
-    #!/usr/bin/env bash
-    set -euo pipefail
-    pkgs=(./...)
-    for a in "$@"; do case "$a" in ./*|../*|github.com/*) pkgs=() ;; esac; done
-    go test -tags {{tags}} -race "$@" ${pkgs[@]+"${pkgs[@]}"}
+    scripts/go-test -tags {{tags}} -race "$@"
 
 # go vet, and gofmt: a file gofmt would change fails it (`gofmt -w cmd internal` fixes them).
 vet: deps
@@ -98,7 +90,7 @@ editor-js:
 
 # Test the editor page's Markdown (apple/Editor/test: the preview's Obsidian flavour), in Node.
 editor-test:
-    cd apple/Editor && npm ci --silent --no-audit --no-fund && npm test
+    ./apple/Editor/deps.sh && cd apple/Editor && npm test
 
 # Regenerate the apps' Acknowledgements (internal/acknowledgements/Acknowledgements.json, and
 # Acknowledgements-android.json for what only Android ships): the third-party software each app ships and

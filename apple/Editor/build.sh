@@ -6,7 +6,7 @@
 # needs no Node.
 set -eu
 cd "$(dirname "$0")"
-npm ci --silent --no-audit --no-fund
+./deps.sh
 page() { # page ENTRY TEMPLATE OUT
   out="$(mktemp)"
   npm exec -- esbuild "$1" --bundle --minify --format=iife --target=safari18 --legal-comments=none --outfile="$out" --log-level=warning

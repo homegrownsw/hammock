@@ -14,6 +14,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="$root/third_party/ghostty"
 rev="$(grep -v '^#' "$dir/VERSION" | head -1)"
 cache="${HMK_GHOSTTY_CACHE:-$HOME/Library/Caches/hammock/ghostty}/$rev"
+. "$root/scripts/lib/ghostty-lock.sh"
 
 # The checkout's own build, from before the cache, at the pinned commit:
 # kept as it is.
@@ -21,7 +22,11 @@ own() { [ -d "$1/out/lib/ghostty-vt.xcframework" ] && [ ! -L "$1/out" ] &&
   [ "$(git -C "$1/src" rev-parse HEAD 2>/dev/null || true)" = "$rev" ]; }
 
 if [ ! -f "$cache/.ok" ]; then
+  # Another checkout may be making it now: wait for it, then look again.
   mkdir -p "$cache"
+  ghostty_lock "$cache"
+fi
+if [ ! -f "$cache/.ok" ]; then
   main="$(cd "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
   if own "$dir"; then
     seed="$dir/out"
@@ -43,6 +48,7 @@ if [ ! -f "$cache/.ok" ]; then
   done
   touch "$cache/.ok"
 fi
+ghostty_unlock
 
 # A checkout with its own build at this commit keeps it; otherwise (none, or
 # an older commit's) it gets the shared one.

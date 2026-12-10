@@ -7,7 +7,7 @@ import Sparkle
 /// link Sparkle the same way.
 ///
 /// Only release builds carry a feed (SUFeedURL and SUPublicEDKey, added by
-/// `UPDATES=1 scripts/build-mac-app.sh`, which `just release` sets); local
+/// `UPDATES=1 scripts/build-mac-app.sh`, which `just release-mac` sets); local
 /// and β builds have none and everything here is inert. Checks run daily
 /// and ask before installing; after an update DaemonUpdater swaps in the new
 /// daemon and panes survive.

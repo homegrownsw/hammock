@@ -49,7 +49,9 @@ cp "$bin/HammockMac" "$app/Contents/MacOS/Hammock"
 # beside the binary; Xcode builds embed it themselves.
 mkdir -p "$app/Contents/Frameworks"
 cp -R "$bin/Sparkle.framework" "$app/Contents/Frameworks/"
-otool -l "$app/Contents/MacOS/Hammock" | grep -q '@executable_path/../Frameworks' ||
+# Read whole first: grep -q stopping early would fail otool (SIGPIPE, under pipefail), adding it twice.
+loads="$(otool -l "$app/Contents/MacOS/Hammock")"
+grep -q '@executable_path/../Frameworks' <<<"$loads" ||
   install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/Hammock"
 cp "$root/apple/Resources/$icon" "$app/Contents/Resources/AppIcon.icns"
 # Alert sounds (scripts/alert-sounds.py; AlertSound.own lists them, as does the Xcode project).

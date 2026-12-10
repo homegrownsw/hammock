@@ -15,10 +15,15 @@ if [ -z "${ANDROID_NDK_HOME:-}" ]; then
   [ -n "$ANDROID_NDK_HOME" ] || { echo "error: no Android NDK (install one with sdkmanager 'ndk;27.1.12297006')" >&2; exit 1; }
 fi
 export ANDROID_NDK_HOME
+. "$root/scripts/lib/ghostty-lock.sh"
 
 for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
   abi="${pair%%:*}" target="${pair#*:}"
   out="$cache/android-$abi"
+  [ -f "$out/.ok" ] && continue
+  # Its source is shared with ghostty-deps.sh, and other checkouts: one build at a time.
+  mkdir -p "$cache"
+  ghostty_lock "$cache"
   [ -f "$out/.ok" ] && continue
   echo "libghostty-vt for Android $abi (once per Ghostty commit)…" >&2
   rm -rf "$out"

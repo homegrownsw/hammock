@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# go test for `just test`, `race` and `test-quick`: every package, unless the arguments name one (./…, ../… or
+# github.com/…; flags alone still mean every package). --quick first: every package but internal/daemon.
+set -euo pipefail
+quick=""
+[ "${1:-}" != --quick ] || { quick=1; shift; }
+pkgs=(./...)
+for a in "$@"; do case "$a" in ./*|../*|github.com/*) pkgs=() ;; esac; done
+if [ -n "$quick" ] && [ ${#pkgs[@]} -gt 0 ]; then
+  pkgs=()
+  while IFS= read -r p; do pkgs+=("$p"); done < <(go list ./... | grep -v '/internal/daemon$')
+fi
+exec go test "$@" ${pkgs[@]+"${pkgs[@]}"}

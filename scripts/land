@@ -49,8 +49,14 @@ commits="$(git -C "$wt" log --oneline origin/main..HEAD)"
 
 if [ -n "$commits" ]; then
   echo "$commits"
+  old="$(git -C "$main" rev-parse HEAD)"
   git -C "$main" merge -q --ff-only "$branch"
-  git -C "$main" push -q origin main
+  # A push refused (origin moved meanwhile) would leave main ahead of origin, which a rerun takes for a release.
+  git -C "$main" push -q origin main || {
+    git -C "$main" reset -q --keep "$old"
+    echo "land: pushing main failed (origin moved meanwhile?); main is back where it was: rerun just land $name." >&2
+    exit 1
+  }
 fi
 
 cd "$main"
