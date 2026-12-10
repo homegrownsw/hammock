@@ -1,6 +1,7 @@
 package schedtrig
 
 import (
+	"cmp"
 	"testing"
 	"time"
 
@@ -92,5 +93,38 @@ func TestCheckWordsAndStatus(t *testing.T) {
 	}
 	if Status(&pb.EventTrigger{}, now) != "" {
 		t.Error("a status for nothing")
+	}
+}
+
+// A schedule's when in words, as hmk (days joined by ", ") and the TUI
+// (by ",") say it.
+func TestScheduleWhen(t *testing.T) {
+	ci := &pb.EventTrigger{Kind: &pb.EventTrigger_Github{Github: &pb.GitHubTrigger{Event: pb.GitHubTrigger_EVENT_CI_FAILED}}}
+	hook := &pb.EventTrigger{Kind: &pb.EventTrigger_Webhook{Webhook: &pb.WebhookTrigger{}}}
+	once := time.Date(2026, 12, 23, 17, 0, 0, 0, time.Local).UnixMilli()
+	for _, c := range []struct {
+		s        *pb.Schedule
+		hmk, tui string
+	}{
+		{&pb.Schedule{MinuteOfDay: 7 * 60}, "every day at 07:00", ""},
+		{&pb.Schedule{Weekdays: []int32{0, 1, 2, 3, 4, 5, 6}, MinuteOfDay: 7 * 60}, "every day at 07:00", ""},
+		{&pb.Schedule{Weekdays: []int32{1, 2, 3, 4, 5}, MinuteOfDay: 8*60 + 30}, "weekdays at 08:30", ""},
+		{&pb.Schedule{Weekdays: []int32{0, 6}, MinuteOfDay: 23*60 + 5}, "weekends at 23:05", ""},
+		{&pb.Schedule{Weekdays: []int32{0, 1, 3}, MinuteOfDay: 9 * 60}, "Sun, Mon, Wed at 09:00", "Sun,Mon,Wed at 09:00"},
+		{&pb.Schedule{Cron: "0 * * * *", Weekdays: []int32{1}}, "cron 0 * * * *", ""},
+		{&pb.Schedule{Timing: pb.Schedule_TIMING_ONCE, OnceUnixMs: once}, "once, 23 Dec 2026 17:00", ""},
+		{&pb.Schedule{Timing: pb.Schedule_TIMING_EVENTS}, "never", ""},
+		{&pb.Schedule{Timing: pb.Schedule_TIMING_EVENTS, Events: []*pb.EventTrigger{ci}}, "on github:ci-failed", ""},
+		{&pb.Schedule{Timing: pb.Schedule_TIMING_EVENTS, Events: []*pb.EventTrigger{ci, hook}}, "on 2 triggers", ""},
+		{&pb.Schedule{Weekdays: []int32{1, 2, 3, 4, 5}, MinuteOfDay: 8*60 + 30, Events: []*pb.EventTrigger{hook}}, "weekdays at 08:30, +1 trigger", ""},
+		{&pb.Schedule{Weekdays: []int32{2, 4}, MinuteOfDay: 12 * 60, Events: []*pb.EventTrigger{ci, hook}}, "Tue, Thu at 12:00, +2 triggers", "Tue,Thu at 12:00, +2 triggers"},
+	} {
+		if got := ScheduleWhen(c.s, ", "); got != c.hmk {
+			t.Errorf("%v: %q, want %q", c.s, got, c.hmk)
+		}
+		tui := cmp.Or(c.tui, c.hmk)
+		if got := ScheduleWhen(c.s, ","); got != tui {
+			t.Errorf("%v with \",\": %q, want %q", c.s, got, tui)
+		}
 	}
 }

@@ -83,36 +83,12 @@ func canSchedule(g *pb.Group) bool { return g != nil && g.HostUserId == "" && !t
 
 var dayNames = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 
-// scheduleWhen says when a schedule runs: "weekdays at 08:30", "cron 0 *
-// * * *", "once, 23 Dec 2026 17:00", and what else starts it ("on
-// github:ci-failed", "weekdays at 08:30, +2 triggers"), as hmk says it.
-func scheduleWhen(s *pb.Schedule) string {
-	when := scheduleTimes(s)
-	switch {
-	case len(s.Events) == 1 && when == "":
-		return "on " + schedtrig.Brief(s.Events[0])
-	case len(s.Events) > 0 && when == "":
-		return fmt.Sprintf("on %d triggers", len(s.Events))
-	case len(s.Events) > 0:
-		return fmt.Sprintf("%s, +%s", when, plural(len(s.Events), "trigger"))
-	}
-	return cmp.Or(when, "never")
-}
+// scheduleWhen says when a schedule runs, as hmk says it, but a list of
+// days narrower ("Mon,Wed").
+func scheduleWhen(s *pb.Schedule) string { return schedtrig.ScheduleWhen(s, ",") }
 
 // scheduleTimes says when a schedule runs by the clock ("" for never).
-func scheduleTimes(s *pb.Schedule) string {
-	switch s.Timing {
-	case pb.Schedule_TIMING_ONCE:
-		return "once, " + time.UnixMilli(s.OnceUnixMs).Format("2 Jan 2006 15:04")
-	case pb.Schedule_TIMING_EVENTS:
-		return ""
-	}
-	if s.Cron != "" {
-		return "cron " + s.Cron
-	}
-	at := fmt.Sprintf("%02d:%02d", s.MinuteOfDay/60, s.MinuteOfDay%60)
-	return dayWords(s.Weekdays) + " at " + at
-}
+func scheduleTimes(s *pb.Schedule) string { return schedtrig.ScheduleTimes(s, ",") }
 
 // triggerName names a pane (by its tab) or Group, for words about triggers.
 func (a *App) triggerName(id string) string {
@@ -198,23 +174,7 @@ func (a *App) copyWebhook(s *pb.Schedule) {
 	})
 }
 
-func dayWords(days []int32) string {
-	switch {
-	case len(days) == 0 || len(days) == 7:
-		return "every day"
-	case slices.Equal(days, []int32{1, 2, 3, 4, 5}):
-		return "weekdays"
-	case slices.Equal(days, []int32{0, 6}):
-		return "weekends"
-	}
-	var ds []string
-	for _, w := range days {
-		if w >= 0 && w < 7 {
-			ds = append(ds, dayNames[w])
-		}
-	}
-	return strings.Join(ds, ",")
-}
+func dayWords(days []int32) string { return schedtrig.DayList(days, ",") }
 
 // whenField is what the dialog's When field shows for s, as parseWhen reads it.
 func whenField(s *pb.Schedule) string {

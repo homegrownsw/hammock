@@ -557,45 +557,7 @@ func (w *world) scheduleComputer(id string) string {
 
 // scheduleWhen says when a schedule runs, in words: its times, and what
 // else starts it.
-func scheduleWhen(s *pb.Schedule) string {
-	when := scheduleTimes(s)
-	switch {
-	case len(s.Events) == 1 && when == "":
-		return "on " + schedtrig.Brief(s.Events[0])
-	case len(s.Events) > 0 && when == "":
-		return fmt.Sprintf("on %d triggers", len(s.Events))
-	case len(s.Events) > 0:
-		return fmt.Sprintf("%s, +%d trigger%s", when, len(s.Events), map[bool]string{true: "s"}[len(s.Events) > 1])
-	}
-	return cmp.Or(when, "never")
-}
-
-// scheduleTimes says when a schedule runs by the clock ("" for never).
-func scheduleTimes(s *pb.Schedule) string {
-	switch s.Timing {
-	case pb.Schedule_TIMING_ONCE:
-		return "once, " + time.UnixMilli(s.OnceUnixMs).Format("2 Jan 2006 15:04")
-	case pb.Schedule_TIMING_EVENTS:
-		return ""
-	}
-	if s.Cron != "" {
-		return "cron " + s.Cron
-	}
-	at := fmt.Sprintf("%02d:%02d", s.MinuteOfDay/60, s.MinuteOfDay%60)
-	switch {
-	case len(s.Weekdays) == 0:
-		return "every day at " + at
-	case slices.Equal(s.Weekdays, []int32{1, 2, 3, 4, 5}):
-		return "weekdays at " + at
-	case slices.Equal(s.Weekdays, []int32{0, 6}):
-		return "weekends at " + at
-	}
-	var ds []string
-	for _, d := range s.Weekdays {
-		ds = append(ds, strings.ToUpper(dayNames[d][:1])+dayNames[d][1:])
-	}
-	return strings.Join(ds, ", ") + " at " + at
-}
+func scheduleWhen(s *pb.Schedule) string { return schedtrig.ScheduleWhen(s, ", ") }
 
 func nextRunWords(s *pb.Schedule) string {
 	switch {

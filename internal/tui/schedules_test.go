@@ -55,15 +55,6 @@ func TestWhenFieldReadsBack(t *testing.T) {
 			t.Errorf("%q: %v %d %q %v", whenField(s), days, minute, cron, err)
 		}
 	}
-	if got := scheduleWhen(&pb.Schedule{Weekdays: []int32{1, 2, 3, 4, 5}, MinuteOfDay: 8*60 + 30}); got != "weekdays at 08:30" {
-		t.Error(got)
-	}
-	if got := scheduleWhen(&pb.Schedule{Cron: "0 * * * *"}); got != "cron 0 * * * *" {
-		t.Error(got)
-	}
-	if got := scheduleWhen(&pb.Schedule{Weekdays: []int32{1, 3}, MinuteOfDay: 9 * 60}); got != "Mon,Wed at 09:00" {
-		t.Error(got)
-	}
 }
 
 func TestNextRunText(t *testing.T) {
@@ -296,24 +287,6 @@ func TestLongGrantMenuScrolls(t *testing.T) {
 		t.Fatalf("wheel: top %d, was %d", m.top, top)
 	}
 	m.draw(a) // draws scrolled, without panicking
-}
-
-func TestScheduleTriggersWords(t *testing.T) {
-	ci := &pb.EventTrigger{Kind: &pb.EventTrigger_Github{Github: &pb.GitHubTrigger{Event: pb.GitHubTrigger_EVENT_CI_FAILED}}}
-	hook := &pb.EventTrigger{Kind: &pb.EventTrigger_Webhook{Webhook: &pb.WebhookTrigger{}}}
-	for _, c := range []struct {
-		s    *pb.Schedule
-		want string
-	}{
-		{&pb.Schedule{Timing: pb.Schedule_TIMING_EVENTS, Events: []*pb.EventTrigger{ci}}, "on github:ci-failed"},
-		{&pb.Schedule{Timing: pb.Schedule_TIMING_EVENTS, Events: []*pb.EventTrigger{ci, hook}}, "on 2 triggers"},
-		{&pb.Schedule{Weekdays: []int32{1, 2, 3, 4, 5}, MinuteOfDay: 8*60 + 30, Events: []*pb.EventTrigger{hook}}, "weekdays at 08:30, +1 trigger"},
-		{&pb.Schedule{Timing: pb.Schedule_TIMING_EVENTS}, "never"},
-	} {
-		if got := scheduleWhen(c.s); got != c.want {
-			t.Errorf("%v: %q, want %q", c.s, got, c.want)
-		}
-	}
 }
 
 // An automation's request: its title short, its parts beneath, labelled.

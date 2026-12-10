@@ -38,6 +38,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -847,6 +848,57 @@ func SessionWords(s *pb.Schedule) string {
 		return "Continues " + name
 	}
 	return ""
+}
+
+// ScheduleWhen says when s runs, for hmk and the TUI: "weekdays at 08:30", "cron 0
+// * * * *", "once, 23 Dec 2026 17:00", and what else starts it ("on
+// github:ci-failed", "weekdays at 08:30, +2 triggers"). daySep joins a list
+// of days: "Mon, Wed" with ", ".
+func ScheduleWhen(s *pb.Schedule, daySep string) string {
+	when := ScheduleTimes(s, daySep)
+	switch {
+	case len(s.Events) == 1 && when == "":
+		return "on " + Brief(s.Events[0])
+	case len(s.Events) > 0 && when == "":
+		return fmt.Sprintf("on %d triggers", len(s.Events))
+	case len(s.Events) > 0:
+		return when + ", +" + plural(len(s.Events), "trigger")
+	}
+	return cmp.Or(when, "never")
+}
+
+// ScheduleTimes says when s runs by the clock, as ScheduleWhen does ("" for never).
+func ScheduleTimes(s *pb.Schedule, daySep string) string {
+	switch s.Timing {
+	case pb.Schedule_TIMING_ONCE:
+		return "once, " + time.UnixMilli(s.OnceUnixMs).Format("2 Jan 2006 15:04")
+	case pb.Schedule_TIMING_EVENTS:
+		return ""
+	}
+	if s.Cron != "" {
+		return "cron " + s.Cron
+	}
+	return DayList(s.Weekdays, daySep) + fmt.Sprintf(" at %02d:%02d", s.MinuteOfDay/60, s.MinuteOfDay%60)
+}
+
+// DayList says a schedule's days: "every day", "weekdays", "weekends", or
+// the days in the order given, joined by sep ("Mon, Wed").
+func DayList(days []int32, sep string) string {
+	switch {
+	case len(days) == 0 || len(days) == 7:
+		return "every day"
+	case slices.Equal(days, []int32{1, 2, 3, 4, 5}):
+		return "weekdays"
+	case slices.Equal(days, []int32{0, 6}):
+		return "weekends"
+	}
+	var ds []string
+	for _, d := range days {
+		if d >= 0 && d < 7 {
+			ds = append(ds, strings.ToUpper(dayNames[d][:1])+dayNames[d][1:])
+		}
+	}
+	return strings.Join(ds, sep)
 }
 
 func plural(n int, unit string) string {
