@@ -217,6 +217,9 @@ func ReadScreen(text string) Screen {
 				break
 			}
 		}
+		if footerLower.MatchString(lines[i]) {
+			footer = i
+		}
 	}
 	// The question tool's Submit tab has no footer: its menu ends the screen.
 	if footer < 0 && len(lines) > 0 && optionLine.MatchString(lines[len(lines)-1]) {
@@ -383,7 +386,7 @@ func ReadScreen(text string) Screen {
 		}
 		sc.Title = strings.Join(para, " ")
 		for j := i; j >= 0 && j >= i-3; j-- {
-			if t := strings.TrimSpace(lines[j]); strings.HasPrefix(t, "←") {
+			if t := tabBar(lines[j]); t != "" {
 				sc.Tabs = t
 				break
 			}
@@ -394,7 +397,7 @@ func ReadScreen(text string) Screen {
 			// The Submit step's tab bar is above its heading, past the
 			// answers: without it the card can't go back to a question.
 			for j := head - 1; sc.Tabs == "" && j >= 0 && j >= head-3; j-- {
-				if t := strings.TrimSpace(lines[j]); strings.HasPrefix(t, "←") {
+				if t := tabBar(lines[j]); t != "" {
 					sc.Tabs = t
 				}
 			}
@@ -403,6 +406,40 @@ func ReadScreen(text string) Screen {
 	sc.Key = promptKey(sc.Body, sc.Options)
 	return sc
 }
+
+// tabBar reads the question tool's tab bar, or "" when line isn't one.
+// Claude Code drew it as "←  ☒ Colour  ☐ Fruits  ✔ Submit  →", and newer
+// versions as "Ask  Colour ✔   Fruits   Submit" (the one shown highlighted,
+// which plain text loses). The newer one is given in the older's words, which
+// the apps count to say which question this is.
+func tabBar(line string) string {
+	t := strings.TrimSpace(line)
+	if strings.HasPrefix(t, "←") {
+		return t
+	}
+	if !newTabBar.MatchString(t) {
+		return ""
+	}
+	tabs := tabGap.Split(t, -1)
+	out := []string{"←"}
+	for _, tab := range tabs[1 : len(tabs)-1] {
+		if name, done := strings.CutSuffix(tab, " ✔"); done {
+			out = append(out, "☒ "+name)
+		} else {
+			out = append(out, "☐ "+tab)
+		}
+	}
+	return strings.Join(append(out, "✔ Submit", "→"), "  ")
+}
+
+var (
+	newTabBar = regexp.MustCompile(`^Ask\s{2,}\S.*\s{2,}Submit$`)
+	tabGap    = regexp.MustCompile(`\s{2,}`)
+	// Newer Claude Code's footer, in lower case: "↑/↓ to navigate ·
+	// ←/→ to switch · enter to select · esc to cancel". (Not a spinner's
+	// "(esc to cancel)": only a hint after another.)
+	footerLower = regexp.MustCompile(`enter to select|· esc to cancel\s*$`)
+)
 
 // readReview reads the question tool's Submit step, the questions and their
 // answers between its heading and the menu (each wraps under itself):

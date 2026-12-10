@@ -1,0 +1,14 @@
+⏺ Two questions first.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour ✔   Fruits   Submit
+
+  │ Which fruits do you like? This decides what goes in the
+  │ bowl.
+  ❯ 1. Apples (Recommended)
+       Crisp, and they keep.
+    2. Pears
+       Softer.
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

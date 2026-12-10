@@ -935,3 +935,18 @@ func TestReadReview(t *testing.T) {
 		t.Errorf("unindented: %+v", sc)
 	}
 }
+
+// Newer Claude Code's question tool: a lower-case footer, and a tab bar
+// that says "Ask" and ticks what's answered, given in the older one's words.
+func TestQuestionAskTabs(t *testing.T) {
+	b, err := os.ReadFile("testdata/questions-ask.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := ReadScreen(string(b))
+	if !slices.Equal(sc.Options, []string{"Apples (Recommended)", "Pears", "Type something else"}) || sc.Selected != 1 ||
+		sc.Descriptions[0] != "Crisp, and they keep." || sc.Title != "Which fruits do you like? This decides what goes in the bowl." ||
+		sc.Tabs != "←  ☒ Colour  ☐ Fruits  ✔ Submit  →" {
+		t.Errorf("%+v", sc)
+	}
+}
