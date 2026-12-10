@@ -137,10 +137,6 @@ var engineName = sync.OnceValue(func() string {
 	return m.Engine()
 })
 
-func stateRuntime(paneID, socket string) state.PaneRuntime {
-	return state.PaneRuntime{PaneID: paneID, Socket: socket}
-}
-
 func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"hammock.v1"}})
 	if err != nil {
@@ -156,8 +152,6 @@ func (d *Daemon) serveFrames(nc net.Conn, r *bufio.Reader, lp localPeer) {
 	cl, sandboxed := d.identifyPeer(lp)
 	d.serveConnWith(&frameTransport{c: nc, r: r}, func(c *conn) { c.caller, c.pid, c.tok, c.sandboxed = cl, lp.pid, lp.tok, sandboxed })
 }
-
-func (d *Daemon) serveConn(t transport) { d.serveConnWith(t, nil) }
 
 func (d *Daemon) serveConnWith(t transport, setup func(*conn)) {
 	ctx, cancel := context.WithCancel(context.Background())
