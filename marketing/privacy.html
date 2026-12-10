@@ -37,9 +37,9 @@
   <h2>Summary</h2>
   <ul>
     <li>Hammock has no account, and never asks who you are.</li>
-    <li>There are no analytics, advertising or tracking in any part of Hammock.</li>
+    <li>There are no analytics, advertising or tracking in any part of Hammock. The one exception is Google's: the Android app's pairing-code scanner sends Google its own usage metrics (<a href="#ml-kit">below</a>).</li>
     <li>Your terminals, agents and files stay on your own computers. Your phone talks to your Mac directly, not through us.</li>
-    <li>The only service we run for the apps is the one that passes notifications to your phone, and it can't read them.</li>
+    <li>The only service we run for the apps is the one that passes notifications to your phone, and it can't read them, except iPhone Live Activities if you turn them on.</li>
   </ul>
 
   <h2>What stays on your computers</h2>
@@ -49,6 +49,7 @@
 
   <h2>Notifications</h2>
   <p>If you turn on notifications on your iPhone, it registers with our notification relay (run on Cloudflare), which keeps its Apple push token, a random ID your Macs send to, a hash used to unregister it, and when it was registered and last used. When your Mac has something to tell you, it encrypts the notification with a key only your iPhone holds and sends it to the relay, which passes it to Apple to deliver. The relay can't read what's in it, doesn't know who you are, and forgets any iPhone that hasn't used it for 60 days.</p>
+  <p>Live Activities on the iPhone, off unless you turn them on, are the exception: Apple draws them from their content itself, so your Mac sends them through the relay to Apple unencrypted, and the relay and Apple see your agents' names, their Groups and tabs, and what each is doing or asking. The relay passes them on without keeping them.</p>
   <p>Hammock for Android does the same through Google's Firebase Cloud Messaging instead of Apple. When the app starts, it gets a token from Firebase (which gives Google an ID for this copy of the app) and registers it with the relay, which keeps that token and the same random ID, hash and dates as for an iPhone, and forgets it the same way. Every notification, Live Updates included, is encrypted by your Mac with a key only your phone holds; the relay passes it to Google, which holds one it can't deliver for up to an hour, and the app decrypts it and shows it itself. The app uses nothing else of Firebase: no Analytics, no Crashlytics.</p>
 
   <h2>Updates and downloads</h2>
@@ -64,7 +65,7 @@
   <h2>App Store and TestFlight</h2>
   <p>Hammock for iPhone is distributed through Apple's App Store and TestFlight. Apple collects information about downloads and, if you allow it, crash reports and TestFlight feedback, under <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>. We may see what Apple shares with developers (download counts, crash reports, feedback you send), but no personal information about you.</p>
 
-  <h2>Google's ML Kit</h2>
+  <h2 id="ml-kit">Google's ML Kit</h2>
   <p>Hammock for Android reads pairing codes with Google's ML Kit, built into the app. The camera's picture is read on the phone and never sent to Google, but ML Kit sends Google metrics about how it performs and is used, with your phone's model and Android version and an ID for this installation, under <a href="https://developers.google.com/ml-kit/android-data-disclosure">Google's ML Kit data disclosure</a>.</p>
 
   <h2>Children</h2>
