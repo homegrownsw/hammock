@@ -670,6 +670,11 @@ private struct WindowSpan: NSViewRepresentable {
     static func dismantleNSView(_ view: SpanView, coordinator: ()) { TitleArea.shared.spans = [] }
 
     final class SpanView: NSView {
+        /// Frame changes of the views it sits in: the title slides along the
+        /// toolbar (the sidebar hidden or shown) without its own size changing,
+        /// so layout() alone misses it.
+        private var watching: [NSObjectProtocol] = []
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func layout() {
             super.layout()
@@ -677,7 +682,24 @@ private struct WindowSpan: NSViewRepresentable {
         }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            watchAncestors()
             report()
+        }
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            watchAncestors()
+        }
+        private func watchAncestors() {
+            watching.forEach(NotificationCenter.default.removeObserver)
+            watching = []
+            guard window != nil else { return }
+            var view = superview
+            while let v = view {
+                watching.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: v, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.report() }
+                })
+                view = v.superview
+            }
         }
         func report() {
             guard window != nil, bounds.width > 0 else { return }
