@@ -104,8 +104,11 @@ func cronField(field string, lo, hi int) (uint64, error) {
 		if a < lo || b > hi || a > b {
 			return 0, fmt.Errorf("%q is outside %d–%d", part, lo, hi)
 		}
-		for v := a; v <= b; v += step {
+		for v := a; ; v += step {
 			bits |= 1 << v
+			if step > b-v { // (not v+step > b: a huge step overflows)
+				break
+			}
 		}
 	}
 	return bits, nil

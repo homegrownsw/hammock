@@ -38,6 +38,7 @@ func TestCron(t *testing.T) {
 		{"@hourly", "2026-11-04 10:00", "2026-11-04 11:00"},
 		{"0 12 13 * 5", "2026-11-04 10:00", "2026-11-06 12:00"}, // either day: Friday the 6th comes first
 		{"5/20 * * * *", "2026-11-04 10:06", "2026-11-04 10:25"},
+		{"*/9223372036854775807 * * * *", "2026-11-04 10:06", "2026-11-04 11:00"}, // a step past the field: its first value
 	} {
 		s, err := parseCron(c.expr)
 		if err != nil {
