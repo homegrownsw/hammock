@@ -51,12 +51,20 @@ const holdFor = 50 * time.Millisecond
 // holdFor, as typed bytes, so it isn't kept forever. A partial paste end
 // marker stays: the paste waits for its end either way.
 func (p *inputParser) stale(now time.Time) []event {
-	if len(p.pending) == 0 || p.paste != nil || now.Sub(p.held) < holdFor {
+	if at, ok := p.staleAt(); !ok || now.Before(at) {
 		return nil
 	}
 	b := p.pending
 	p.pending = nil
 	return []event{{kind: evBytes, data: b}}
+}
+
+// staleAt is when stale would pass on what's held, if anything.
+func (p *inputParser) staleAt() (time.Time, bool) {
+	if len(p.pending) == 0 || p.paste != nil {
+		return time.Time{}, false
+	}
+	return p.held.Add(holdFor), true
 }
 
 var (

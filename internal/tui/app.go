@@ -83,6 +83,7 @@ type App struct {
 	cfg        *config
 	anim       *springs
 	frame      int
+	deviceAt   time.Time // when a Device pane's minutes were last due a redraw
 	zones      []zone
 	prevZones  []zone
 	pointer    string // mouse pointer shape last set (OSC 22)
@@ -195,8 +196,11 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 	if len(initial) > 0 {
 		a.input(parser.parse(initial))
 	}
-	tick := time.NewTicker(time.Second / fps)
+	// It ticks at frame rate while there's anything to draw, and otherwise
+	// only when the next periodic duty is due (nextTick).
+	tick := time.NewTicker(frameTime)
 	defer tick.Stop()
+	period := frameTime
 	a.syncPanes()
 	a.dirty = true
 	for !a.quit {
@@ -204,13 +208,14 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 		if !a.offline {
 			events = a.c.client().Events
 		}
+		ticked := false
 		select {
 		case ev, ok := <-events:
 			if !ok {
 				a.lost()
-				continue
+			} else {
+				a.handle(ev)
 			}
-			a.handle(ev)
 		case b, ok := <-stdin:
 			if !ok {
 				return nil
@@ -220,20 +225,21 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 			f()
 			a.dirty = true
 		case <-winch:
-			if a.suspended {
-				continue // resumeTTY measures it again
+			if !a.suspended { // else resumeTTY measures it again
+				a.w, a.h, _ = term.GetSize(int(a.in.Fd()))
+				a.cellW, a.cellH = cellPixels(int(a.in.Fd()))
+				a.scr = NewScreen(a.w, a.h)
+				a.syncPanes()
+				a.dirty = true
 			}
-			a.w, a.h, _ = term.GetSize(int(a.in.Fd()))
-			a.cellW, a.cellH = cellPixels(int(a.in.Fd()))
-			a.scr = NewScreen(a.w, a.h)
-			a.syncPanes()
-			a.dirty = true
 		case <-tick.C:
+			ticked = true
 			a.frame++
+			now := time.Now()
 			// Not while a read waits in stdin (a slow frame let the tick
 			// win the select): it may be the rest of what's held.
 			if len(stdin) == 0 {
-				if ev := parser.stale(time.Now()); ev != nil {
+				if ev := parser.stale(now); ev != nil {
 					a.input(ev)
 				}
 			}
@@ -243,8 +249,11 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 			if a.cfg.poll() {
 				a.dirty = true
 			}
-			if a.frame%(fps*15) == 0 && a.deviceDriven() {
-				a.dirty = true // a Device pane's minutes left
+			if now.Sub(a.deviceAt) >= deviceRedraw {
+				a.deviceAt = now
+				if a.deviceDriven() {
+					a.dirty = true // a Device pane's minutes left
+				}
 			}
 			moving := a.anim.step()
 			// Spinners and the working arc keep a slow beat; springs run at frame rate.
@@ -253,8 +262,64 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 				a.render()
 			}
 		}
+		// Anything that happened is seen to on the next frame; after a tick,
+		// it sleeps until the next one is due.
+		if d := frameTime; ticked {
+			d = a.nextTick(&parser, time.Now())
+			if d != period || period != frameTime {
+				tick.Reset(d) // idle: again from now, to its next deadline
+				period = d
+			}
+		} else if period != frameTime {
+			tick.Reset(d)
+			period = d
+		}
 	}
 	return nil
+}
+
+// frameTime is a frame at fps; deviceRedraw, how often a Device pane's
+// minutes left are drawn again while an agent drives it.
+const (
+	frameTime    = time.Second / fps
+	deviceRedraw = 15 * time.Second
+)
+
+// nextTick is how long the loop may wait before its next tick: a frame while
+// something draws (a spring moving, the screen to redraw, a working agent's
+// glyph, a toast), else until the soonest periodic duty is due (a held input
+// sequence, a settled editor selection, a live pane's next picture, a Device
+// pane's minutes, the config file's check), never less than a frame.
+// Everything else that needs a tick (a daemon event, a key, an action from
+// another goroutine) wakes the loop, which then ticks within a frame.
+func (a *App) nextTick(p *inputParser, now time.Time) time.Duration {
+	if a.dirty || a.anim.moving() || a.hasLiveGlyphs() || a.toastVisible() {
+		return frameTime
+	}
+	next := a.cfg.checked.Add(configPoll)
+	soon := func(t time.Time) {
+		if t.Before(next) {
+			next = t
+		}
+	}
+	if at, ok := p.staleAt(); ok {
+		soon(at)
+	}
+	for _, v := range a.editors {
+		// Unconfirmed, its confirmation (an event) wakes the loop.
+		if !v.selAt.IsZero() && v.doc.confirmed() {
+			soon(v.selAt.Add(selSettle))
+		}
+	}
+	for id, lv := range a.live {
+		if _, on := a.paneRects[id]; on && !lv.busy && liveWanted(a.panes[id]) {
+			soon(lv.at.Add(liveInterval(a.panes[id], lv.fails, lv.still)))
+		}
+	}
+	if a.deviceDriven() {
+		soon(a.deviceAt.Add(deviceRedraw))
+	}
+	return max(next.Sub(now), frameTime)
 }
 
 // ---------- state ----------

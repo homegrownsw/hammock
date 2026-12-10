@@ -198,7 +198,7 @@ func (a *App) pollLive() {
 	now := time.Now()
 	for id, r := range a.paneRects {
 		p := a.panes[id]
-		if !isLive(p) || p.Exited || (p.Kind == pb.PaneKind_PANE_KIND_SIMULATOR && !p.DeviceBooted) {
+		if !liveWanted(p) {
 			continue
 		}
 		lv := a.live[id]
@@ -211,6 +211,12 @@ func (a *App) pollLive() {
 		}
 		a.fetchLive(id, p, lv, r.w, r.h-1)
 	}
+}
+
+// liveWanted is whether a live pane on screen is due pictures: one showing
+// something (a simulator, once booted).
+func liveWanted(p *pb.Pane) bool {
+	return isLive(p) && !p.Exited && (p.Kind != pb.PaneKind_PANE_KIND_SIMULATOR || p.DeviceBooted)
 }
 
 // fetchLive gets a pane's screenshot off the main loop and, if it changed

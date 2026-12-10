@@ -7,7 +7,7 @@ import (
 )
 
 // Animations are damped springs (harmonica), stepped once per frame. The
-// app keeps redrawing at frame rate only while one is still moving.
+// app ticks and redraws at frame rate only while one is still moving.
 
 const fps = 60
 
@@ -97,6 +97,16 @@ func (ss *springs) step() bool {
 	}
 	ss.used = map[string]bool{}
 	return moving
+}
+
+// moving reports whether any spring has yet to settle (step would move it).
+func (ss *springs) moving() bool {
+	for _, s := range ss.m {
+		if !s.settled() {
+			return true
+		}
+	}
+	return false
 }
 
 // spinner frames for a working agent.

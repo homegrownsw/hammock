@@ -222,12 +222,15 @@ func (a *App) callErr(m *pb.ClientMessage, then func(*pb.ServerMessage, error)) 
 	}()
 }
 
+// selSettle is how long a selection stays put before it's reported.
+const selSettle = 300 * time.Millisecond
+
 // editorTick reports settled selections (agents read them; the pane opens
 // there next time), once the text they're in has reached the daemon.
 func (a *App) editorTick() {
 	for _, v := range a.editors {
 		d := v.doc
-		if v.selAt.IsZero() || time.Since(v.selAt) < 300*time.Millisecond || !d.confirmed() {
+		if v.selAt.IsZero() || time.Since(v.selAt) < selSettle || !d.confirmed() {
 			continue
 		}
 		v.selAt = time.Time{}

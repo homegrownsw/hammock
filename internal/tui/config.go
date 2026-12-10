@@ -27,6 +27,9 @@ var animations = true
 // animationsPref is the Settings choice, if made.
 var animationsPref *bool
 
+// configPoll is how often the config file is checked for changes.
+const configPoll = 2 * time.Second
+
 type config struct {
 	path    string
 	modTime time.Time
@@ -41,7 +44,7 @@ func newConfig() *config {
 
 // poll reloads the file if it changed; reports whether it did.
 func (c *config) poll() bool {
-	if time.Since(c.checked) < 2*time.Second {
+	if time.Since(c.checked) < configPoll {
 		return false
 	}
 	c.checked = time.Now()
