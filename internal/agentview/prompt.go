@@ -72,6 +72,7 @@ type Screen struct {
 	Key  string
 	// The question tool's Submit step: what it lists as answered.
 	Review []*pb.AgentReviewItem
+	Text   string // the screen read
 }
 
 // promptBody is the text of the dialog above a menu whose first option is
@@ -177,7 +178,7 @@ var (
 
 // ReadScreen finds a menu prompt at the bottom of the screen.
 func ReadScreen(text string) Screen {
-	var sc Screen
+	sc := Screen{Text: text}
 	lines := strings.Split(strings.TrimRight(text, "\n "), "\n")
 	// A spinner that says how to interrupt it (older Claude Code; Codex's
 	// "• Working (12s • esc to interrupt)"). Only a spinner line: the

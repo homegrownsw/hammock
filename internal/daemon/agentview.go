@@ -52,6 +52,9 @@ const (
 type agentWatch struct {
 	d *Daemon
 	p *pane
+	// The last question card built from its hook because the screen's menu
+	// couldn't be read (logged once each).
+	hookPrompt string
 	// A subagent's view (its own transcript) rather than the pane's agent;
 	// key is its place in d.agentWatches.
 	sub, key string
@@ -458,6 +461,17 @@ func (w *agentWatch) refresh() *pb.AgentView {
 			draft = agentview.InputDraft(w.p.bottomText(20))
 		}
 		prompt = agentview.Prompt(sc, w.pendingCall())
+		if len(sc.Options) == 0 && !other {
+			if hp := agentview.HookPrompt(w.p.askingQuestions(), text); hp != nil {
+				prompt = hp
+				if hp.PromptId != w.hookPrompt {
+					w.hookPrompt = hp.PromptId
+					// Claude Code has likely changed how it draws its
+					// questions: the screen reader needs catching up.
+					w.d.log.Warn("agent question read from its hook: its screen couldn't be read", "pane", w.p.id, "harness", w.harness)
+				}
+			}
+		}
 		working = sc.Working
 		if a := w.p.snapshotInfo().Agent; a != nil && a.State == pb.AgentState_AGENT_STATE_WORKING {
 			working = true
@@ -858,7 +872,14 @@ func (d *Daemon) answerAgent(c *conn, id uint64, m *pb.AgentAnswer) error {
 	}
 	w.mu.Unlock()
 	sc := agentview.ReadScreen(p.text(false))
-	steps, err := agentview.AnswerSteps(agentview.Prompt(sc, pending), m, sc.Arrows, p.kittyKeys())
+	var steps []agentview.Step
+	var err error
+	if len(sc.Options) == 0 && len(p.askingQuestions()) > 0 {
+		// Its card came from the question's hook (HookPrompt).
+		steps, err = agentview.HookAnswerSteps(p.askingQuestions(), sc.Text, m)
+	} else {
+		steps, err = agentview.AnswerSteps(agentview.Prompt(sc, pending), m, sc.Arrows, p.kittyKeys())
+	}
 	if err != nil {
 		d.log.Info("agent answer refused", "pane", p.id, "err", err)
 		return err
@@ -1430,4 +1451,21 @@ func (p *pane) kittyKeys() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.mirror != nil && p.mirror.KittyKeyboard()
+}
+
+// askingQuestions is Claude's question tool's questions, from its hook,
+// while it's waiting on them.
+func (p *pane) askingQuestions() []*pb.AgentQuestion {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.asking == nil {
+		return nil
+	}
+	return p.asking.Questions
+}
+
+// menuShowing says whether the screen shows a menu: one ReadScreen reads,
+// or Claude's question tool's, found from its hook when it can't.
+func (p *pane) menuShowing(text string) bool {
+	return len(agentview.ReadScreen(text).Options) > 0 || agentview.HookPrompt(p.askingQuestions(), text) != nil
 }

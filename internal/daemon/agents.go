@@ -598,7 +598,7 @@ var answerSettle = 400 * time.Millisecond
 // answered takes an agent that was waiting (since since) back to working,
 // and its Needs You item away, unless its menu is still on screen.
 func (h *agentHub) answered(p *pane, since int64) {
-	asking := len(agentview.ReadScreen(p.text(false)).Options) > 0
+	asking := p.menuShowing(p.text(false))
 	h.d.mu.Lock()
 	defer h.d.mu.Unlock()
 	p.mu.Lock()
@@ -640,8 +640,8 @@ func (h *agentHub) watchEsc(p *pane) *escWatch {
 	}
 	w := &escWatch{ag: ag, at: time.Now()}
 	if ag.Screen.SpinnerStops {
-		sc := agentview.ReadScreen(p.text(false))
-		w.shown = sc.Status != "" || !working && len(sc.Options) > 0
+		text := p.text(false)
+		w.shown = agentview.ReadScreen(text).Status != "" || !working && p.menuShowing(text)
 	}
 	return w
 }
@@ -665,7 +665,7 @@ func (h *agentHub) interrupted(p *pane, w *escWatch) {
 			time.Sleep(150 * time.Millisecond)
 			text := p.text(false)
 			switch sc := agentview.ReadScreen(text); {
-			case sc.Status != "" || len(sc.Options) > 0:
+			case sc.Status != "" || p.menuShowing(text):
 				gone = 0 // still working, or asking
 				continue
 			case slices.ContainsFunc(lastLines(text, 12), w.ag.Screen.Interrupted.MatchString):
