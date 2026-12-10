@@ -312,10 +312,10 @@ func ReadScreen(text string) Screen {
 		if _, dup := opts[n]; dup {
 			break
 		}
-		o := &opt{label: strings.TrimSpace(m[3])}
+		// ✔ marks the answer, when going back to an answered question.
+		o := &opt{label: strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(m[3]), "✔"))}
 		if sc.Previews {
-			// Its label wraps onto the lines under it; ✔ marks the answer.
-			o.label = strings.TrimSpace(strings.TrimSuffix(o.label, "✔"))
+			// Its label wraps onto the lines under it.
 			if len(desc) > 0 {
 				o.label += " " + strings.Join(desc, " ")
 			}
@@ -407,6 +407,57 @@ func ReadScreen(text string) Screen {
 	return sc
 }
 
+// readAnswerList reads newer Claude Code's Submit step, which lists each
+// question's header and answer under the tab bar, with no heading:
+//
+//	Ask  Colour ✔   Fruits ✔   Submit
+//
+//	Colour:  Red
+//	Fruits:  Apples, Pears
+//
+//	❯ 1. Submit answers
+//
+// An answer wraps under itself. It returns them as readReview does, with the
+// tab bar's line as the heading's.
+func readAnswerList(lines []string, start int) ([]*pb.AgentReviewItem, string, int) {
+	i := start - 1
+	for i >= 0 && strings.TrimSpace(lines[i]) == "" {
+		i--
+	}
+	end := i
+	for i >= 0 && strings.TrimSpace(lines[i]) != "" {
+		i--
+	}
+	bar := i
+	for bar >= 0 && strings.TrimSpace(lines[bar]) == "" {
+		bar--
+	}
+	if bar < 0 || tabBar(lines[bar]) == "" {
+		return nil, "", -1
+	}
+	var items []*pb.AgentReviewItem
+	col := 0 // where answers start: a wrapped line is as far in
+	for _, l := range lines[i+1 : end+1] {
+		if m := answerLine.FindStringSubmatchIndex(l); m != nil {
+			items = append(items, &pb.AgentReviewItem{Question: l[m[2]:m[3]], Answer: strings.TrimSpace(l[m[4]:])})
+			col = utf8.RuneCountInString(l[:m[4]])
+			continue
+		}
+		in := len(l) - len(strings.TrimLeft(l, " "))
+		if len(items) == 0 || in < col {
+			return nil, "", -1
+		}
+		a := &items[len(items)-1].Answer
+		*a += " " + strings.TrimSpace(l)
+	}
+	if len(items) == 0 {
+		return nil, "", -1
+	}
+	return items, "Review your answers", bar + 1
+}
+
+var answerLine = regexp.MustCompile(`^\s*(\S[^:]{0,40}):\s+(\S)`)
+
 // tabBar reads the question tool's tab bar, or "" when line isn't one.
 // Claude Code drew it as "←  ☒ Colour  ☐ Fruits  ✔ Submit  →", and newer
 // versions as "Ask  Colour ✔   Fruits   Submit" (the one shown highlighted,
@@ -465,7 +516,7 @@ func readReview(lines []string, start int) ([]*pb.AgentReviewItem, string, int) 
 		}
 	}
 	if head < 0 {
-		return nil, "", -1
+		return readAnswerList(lines, start)
 	}
 	var items []*pb.AgentReviewItem
 	var rest []string
@@ -615,6 +666,15 @@ func Prompt(sc Screen, pending *pb.AgentBlock) *pb.AgentPrompt {
 	}
 	if pending != nil {
 		p.BlockId = pending.Id
+		// The newer Submit step lists each answer under its question's
+		// header: say the question.
+		for _, r := range p.Review {
+			for _, q := range pending.Questions {
+				if q.Header != "" && q.Header == r.Question && q.Question != "" {
+					r.Question = q.Question
+				}
+			}
+		}
 		switch pending.Kind {
 		case pb.AgentBlock_KIND_PLAN:
 			p.Kind = pb.AgentPrompt_KIND_PLAN

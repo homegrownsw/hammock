@@ -1,0 +1,13 @@
+⏺ Two questions first.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour ✔   Fruits ✔   Submit
+
+  Colour:  Red (Recommended)
+  Fruits:  Apples, Pears, and whatever else is in season at the market that
+           week
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

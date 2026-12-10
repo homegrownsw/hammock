@@ -949,4 +949,33 @@ func TestQuestionAskTabs(t *testing.T) {
 		sc.Tabs != "←  ☒ Colour  ☐ Fruits  ✔ Submit  →" {
 		t.Errorf("%+v", sc)
 	}
+	// Back on an answered question, its answer says ✔.
+	if sc := ReadScreen(strings.Replace(string(b), "2. Pears", "2. Pears ✔", 1)); sc.Options[1] != "Pears" {
+		t.Errorf("answered: %q", sc.Options)
+	}
+	// Its Submit step lists each answer under its question's header, which
+	// the pending call turns back into the question.
+	b, err = os.ReadFile("testdata/submit-ask.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc = ReadScreen(string(b))
+	var got [][2]string
+	for _, r := range sc.Review {
+		got = append(got, [2]string{r.Question, r.Answer})
+	}
+	want := [][2]string{{"Colour", "Red (Recommended)"}, {"Fruits", "Apples, Pears, and whatever else is in season at the market that week"}}
+	if !slices.Equal(got, want) || sc.Title != "Review your answers" || sc.Tabs != "←  ☒ Colour  ☒ Fruits  ✔ Submit  →" ||
+		!slices.Equal(sc.Options, []string{"Submit answers", "Cancel"}) {
+		t.Errorf("submit: %q %+v", got, sc)
+	}
+	p := Prompt(sc, &pb.AgentBlock{Kind: pb.AgentBlock_KIND_QUESTION, Questions: []*pb.AgentQuestion{
+		{Header: "Colour", Question: "Which colour?"}, {Header: "Fruits", Question: "Which fruits?"}}})
+	if p.Review[0].Question != "Which colour?" || p.Review[1].Question != "Which fruits?" {
+		t.Errorf("questions: %v", p.Review)
+	}
+	// A "Key: value" list in the conversation, with no tab bar over it, isn't one.
+	if sc := ReadScreen("⏺ Plan:\n\nColour:  Red\n\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n"); len(sc.Review) != 0 {
+		t.Errorf("no tab bar: %v", sc.Review)
+	}
 }
