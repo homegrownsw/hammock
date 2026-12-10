@@ -5,7 +5,9 @@ import com.homegrownsw.hammock.client.DaemonStandIn
 import hammock.v1.Hammock
 import hammock.v1.Hammock.AgentBlock
 import hammock.v1.Hammock.AgentBlock.Kind
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -280,5 +282,36 @@ class AgentSessionTest {
         s.apply(view { prompt = p("b") })
         assertNull(s.state.value.answerError)
         assertNull(s.state.value.sendError)
+    }
+
+    @Test
+    fun aModelsSessionsGoWhenItStops(): Unit = runBlocking {
+        val m = AppModel.standIn(object : DaemonStandIn {
+            override fun receive(msg: Hammock.ClientMessage, reply: (Hammock.ServerMessage) -> Unit) {}
+        })
+        val s = AgentSession.of(m, "p1")
+        assertSame(s, AgentSession.of(m, "p1"))
+        s.start()
+        s.stop() // lingering when the model stops: its linger never runs
+        assertTrue(AgentSession.holds(m))
+        m.stop()
+        withTimeout(5_000) { m.scope.coroutineContext[Job]!!.join() }
+        assertFalse(AgentSession.holds(m))
+    }
+
+    @Test
+    fun theFileCacheDropsTheLeastRecentlyUsedPastItsLimit() {
+        val c = ByteCache(10)
+        c.put("a", ByteArray(4))
+        c.put("b", ByteArray(4))
+        c.get("a") // used: b is now the oldest
+        c.put("c", ByteArray(4))
+        assertNotNull(c.get("a"))
+        assertNull(c.get("b"))
+        assertNotNull(c.get("c"))
+        assertEquals(8L, c.bytes)
+        c.put("big", ByteArray(11))
+        assertNull(c.get("big"))
+        assertEquals(8L, c.bytes)
     }
 }

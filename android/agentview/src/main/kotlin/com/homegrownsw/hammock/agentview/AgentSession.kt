@@ -108,8 +108,18 @@ class AgentSession(
          * watch again for nothing, then its linger unwatch the pane).
          */
         fun of(model: AppModel, paneID: String, subagentID: String = "", shellID: String = ""): AgentSession = synchronized(sessions) {
-            sessions.getOrPut(model) { HashMap() }.getOrPut(key(paneID, subagentID, shellID)) { AgentSession(model, paneID, subagentID, shellID) }
+            val m = sessions[model] ?: HashMap<String, AgentSession>().also {
+                sessions[model] = it
+                // A session holds its model, so the weak key never clears on
+                // its own, and a linger's forget runs on the model's scope,
+                // which stopping it cancels: they all go when that scope ends.
+                model.scope.coroutineContext[Job]?.invokeOnCompletion { synchronized(sessions) { sessions.remove(model) } }
+            }
+            m.getOrPut(key(paneID, subagentID, shellID)) { AgentSession(model, paneID, subagentID, shellID) }
         }
+
+        /** Whether the model has any sessions kept (for tests). */
+        internal fun holds(model: AppModel) = synchronized(sessions) { sessions.containsKey(model) }
 
         internal fun forget(s: AgentSession) = synchronized(sessions) {
             val m = sessions[s.model] ?: return@synchronized
@@ -477,7 +487,7 @@ class AgentSession(
 
     // MARK: Files
 
-    private val files = ConcurrentHashMap<String, ByteArray>()
+    private val files = ByteCache(32L shl 20)
     private val fetching = ConcurrentHashMap<String, Deferred<ByteArray?>>()
 
     /** Pictures decoded, so a row made again (scrolled back to) shows its picture at once, at its size. */
@@ -490,7 +500,7 @@ class AgentSession(
 
     /** An image or a referenced file, fetched once (callers asking meanwhile share the fetch) and cached. */
     suspend fun file(ref: String): ByteArray? {
-        files[ref]?.let { return it }
+        files.get(ref)?.let { return it }
         val mine = CompletableDeferred<ByteArray?>()
         val running = fetching.putIfAbsent(ref, mine)
         if (running != null) return running.await()
@@ -499,9 +509,31 @@ class AgentSession(
         } catch (e: Exception) {
             null
         }
-        if (data != null) files[ref] = data
+        if (data != null) files.put(ref, data)
         fetching.remove(ref)
         mine.complete(data)
         return data
+    }
+}
+
+/** Fetched files, the least recently used dropped once they add up to more than [limit] bytes (one bigger than that isn't kept). */
+internal class ByteCache(private val limit: Long) {
+    private val map = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
+    private var total = 0L
+
+    val bytes: Long get() = synchronized(this) { total }
+
+    fun get(key: String): ByteArray? = synchronized(this) { map[key] }
+
+    fun put(key: String, data: ByteArray) = synchronized(this) {
+        map.remove(key)?.let { total -= it.size }
+        if (data.size > limit) return@synchronized
+        map[key] = data
+        total += data.size
+        val it = map.entries.iterator()
+        while (total > limit && it.hasNext()) {
+            total -= it.next().value.size
+            it.remove()
+        }
     }
 }

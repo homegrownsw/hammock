@@ -7,6 +7,7 @@ import hammock.v1.Hammock.ClientMessage
 import hammock.v1.Hammock.ServerMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -183,17 +184,20 @@ class VideoStream(
         val target = if (!request.inBand && request.computerId.isEmpty()) link.quic else null
         val req = if (target == null) request.toBuilder().setInBand(true).build()
         else request.toBuilder().setInBand(false).setDatagrams(request.screen).build()
-        scope.launch {
+        // Not cancelled by stop: the daemon opens the session anyway, and
+        // only its ticket says which one to close.
+        scope.launch(NonCancellable) {
             val t = try {
                 link.open(req)
             } catch (e: Exception) {
                 fail(e.message ?: "The video couldn't start.")
                 return@launch
             }
-            post {
+            val close = { link.send { setCloseMedia(Hammock.CloseMedia.newBuilder().setSessionId(t.sessionId)) } }
+            if (!posted {
                 if (stopped) {
-                    link.send { setCloseMedia(Hammock.CloseMedia.newBuilder().setSessionId(t.sessionId)) }
-                    return@post
+                    close()
+                    return@posted
                 }
                 sessionID = t.sessionId
                 val sid = t.sessionId
@@ -204,7 +208,7 @@ class VideoStream(
                 sendView()
                 sendPage()
                 if (target != null) startQuic(target, t, req.datagrams)
-            }
+            }) close() // stopped, its thread gone
         }
     }
 
@@ -244,8 +248,14 @@ class VideoStream(
     }
 
     /** Work for the stream's thread; dropped once it's stopped (a late reply, a decoder's error, a view moving). */
-    private fun post(block: () -> Unit) {
-        try { executor.execute(block) } catch (_: java.util.concurrent.RejectedExecutionException) {}
+    private fun post(block: () -> Unit) { posted(block) }
+
+    /** [post], saying whether it was taken (false: stopped, its thread gone). */
+    private fun posted(block: () -> Unit): Boolean = try {
+        executor.execute(block)
+        true
+    } catch (_: java.util.concurrent.RejectedExecutionException) {
+        false
     }
 
     fun stop() {

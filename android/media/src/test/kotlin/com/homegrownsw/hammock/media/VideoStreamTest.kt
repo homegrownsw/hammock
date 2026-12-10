@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString
 import hammock.v1.Hammock
 import hammock.v1.Hammock.ClientMessage
 import hammock.v1.Hammock.ServerMessage
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,9 +18,12 @@ class VideoStreamTest {
     private class FakeLink : MediaLink {
         val sent: MutableList<ClientMessage> = Collections.synchronizedList(ArrayList())
         val handlers = HashMap<String, (ServerMessage) -> Unit>()
-        var opened: Hammock.OpenMedia? = null
+        @Volatile var opened: Hammock.OpenMedia? = null
+        /** Holds open's reply until completed, when set. */
+        var reply: CompletableDeferred<Unit>? = null
         override suspend fun open(request: Hammock.OpenMedia): Hammock.MediaTicket {
             opened = request
+            reply?.await()
             return Hammock.MediaTicket.newBuilder().setSessionId("ms_1").build()
         }
         override fun send(build: ClientMessage.Builder.() -> Unit) {
@@ -218,6 +222,20 @@ class VideoStreamTest {
         v.stop()
         assertTrue(link.sent.any { it.hasCloseMedia() && it.closeMedia.sessionId == "ms_1" })
         assertFalse(link.handlers.containsKey("ms_1"))
+    }
+
+    @Test fun stoppedWhileOpeningClosesTheSessionOnceItsTicketComes() {
+        link.reply = CompletableDeferred()
+        val v = VideoStream(link, Hammock.OpenMedia.newBuilder().setPaneId("p1").setInBand(true).build(), clock = { now }, log = {})
+        v.start()
+        var deadline = System.currentTimeMillis() + 3000
+        while (link.opened == null && System.currentTimeMillis() < deadline) Thread.sleep(5)
+        v.stop()
+        link.reply!!.complete(Unit)
+        deadline = System.currentTimeMillis() + 3000
+        while (link.sent.none { it.hasCloseMedia() } && System.currentTimeMillis() < deadline) Thread.sleep(5)
+        assertTrue(link.sent.any { it.hasCloseMedia() && it.closeMedia.sessionId == "ms_1" })
+        assertTrue(v.sessionID.isEmpty())
     }
 
     @Test fun aScreensPointerAndLock() {

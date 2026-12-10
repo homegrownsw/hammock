@@ -200,13 +200,26 @@ fun QrScanner(modifier: Modifier, onCode: (String) -> Unit) {
     val scanner = remember {
         BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
     }
-    DisposableEffect(Unit) { onDispose { scanner.close(); executor.shutdown() } }
+    // Bound to the Activity's lifecycle, the camera would stay on after the
+    // scanner's gone until the app's put away: it's unbound when it goes.
+    // Both run on the main thread.
+    val camera = remember { object { var disposed = false; var unbind: (() -> Unit)? = null } }
+    DisposableEffect(Unit) {
+        onDispose {
+            camera.disposed = true
+            camera.unbind?.invoke()
+            camera.unbind = null
+            scanner.close()
+            executor.shutdown()
+        }
+    }
     AndroidView(
         modifier = modifier,
         factory = { c ->
             val view = PreviewView(c)
             val future = ProcessCameraProvider.getInstance(c)
             future.addListener({
+                if (camera.disposed) return@addListener
                 val provider = future.get()
                 val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
                 val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
@@ -227,6 +240,7 @@ fun QrScanner(modifier: Modifier, onCode: (String) -> Unit) {
                 runCatching {
                     provider.unbindAll()
                     provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    camera.unbind = { runCatching { provider.unbind(preview, analysis) } }
                 }
             }, ContextCompat.getMainExecutor(c))
             view
