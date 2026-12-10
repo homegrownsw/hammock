@@ -157,6 +157,10 @@ unraid: (linux "amd64")
 browser:
     ./helpers/browser/build.sh
 
+# Check the agent view still reads the installed Claude Code's prompts (scripts/claude-screens)
+claude-screens *args:
+    ./scripts/claude-screens {{args}}
+
 # Pin the newest stable CEF build for browser panes (or VERSION), fetch it and regenerate the
 # Acknowledgements; `just cef-bump --check` only compares. Then test browser panes on β.
 cef-bump *args:

@@ -4,9 +4,13 @@
  ▝▝   ▝▝   ~/Developer/app
 
 
-❯ This is a UI test. In ONE AskUserQuestion call ask me three questions: (1) header "Seasons", multiSelect true, "Which seasons do you like?" with options
-  Spring, Summer, Autumn; (2) header "Layout", single select, "Which layout?" with two options that each have a markdown preview field containing a small ASCII
-  box diagram (about 4 lines); (3) header "Colour", "Pick a colour" with options Red, Green, each with a description. Do nothing else.
+❯ This is a UI test. Make exactly one AskUserQuestion call with these three questions, word for word, and do nothing
+  else. (1) Header "Seasons", question "Which seasons do you like?", multiSelect true, options "Spring" (description
+  "Mild weather and new growth"), "Summer" (description "Long days and warm evenings"), "Autumn" (description "Cooler
+  air and changing leaves"). (2) Header "Layout", question "Which layout?", multiSelect false, options "Sidebar"
+  (description "Navigation down the left"), "Stacked" (description "Header above the content"). (3) Header "Colour",
+  question "Pick a colour", multiSelect false, options "Red" (description "Bold and warm"), "Green" (description "Calm
+  and natural").
 
 
 
@@ -14,27 +18,7 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Ask  Seasons ✔   Layout ✔   Colour   Submit
 
   Seasons:  Summer

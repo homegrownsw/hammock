@@ -2,6 +2,7 @@ package agentview
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -980,16 +981,20 @@ func TestQuestionAskTabs(t *testing.T) {
 	}
 }
 
-// Screens from a real Claude Code session after it moved to lower-case
-// footers and the "Ask" tab bar: every prompt it shows is still read.
-func TestClaudeCodeLowerCaseScreens(t *testing.T) {
-	read := func(f string) Screen {
-		b, err := os.ReadFile("testdata/cc-" + f + ".txt")
+// Screens from a real Claude Code session: every prompt it shows is read.
+// scripts/claude-screens (just claude-screens) captures them from the Claude
+// Code installed now and runs this on them, in CLAUDE_SCREENS; without it,
+// the fixtures it last captured.
+func TestClaudeCodeScreens(t *testing.T) {
+	dir := cmp.Or(os.Getenv("CLAUDE_SCREENS"), "testdata")
+	text := func(f string) string {
+		b, err := os.ReadFile(filepath.Join(dir, "cc-"+f+".txt"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return ReadScreen(string(b))
+		return string(b)
 	}
+	read := func(f string) Screen { return ReadScreen(text(f)) }
 	seasons := []string{"Spring", "Summer", "Autumn", "Type something else"}
 	// Multi-select: its footer offers space to toggle, and "Next" under
 	// its options isn't the last one's description.
@@ -1019,5 +1024,17 @@ func TestClaudeCodeLowerCaseScreens(t *testing.T) {
 	}
 	if sc := read("trust"); !sc.Arrows || !slices.Equal(sc.Options, []string{"No, exit", "Yes, I trust this folder"}) {
 		t.Errorf("trust: %+v", sc)
+	}
+	// Were the screen not read, the question its hook gave would still be
+	// found on it.
+	qs := hookQuestions()
+	if p := HookPrompt(qs, text("colour")); p == nil || p.Title != "Pick a colour" {
+		t.Errorf("hook, colour: %+v", p)
+	}
+	if p := HookPrompt(qs, text("multi")); p == nil || p.Title != "Which seasons do you like?" {
+		t.Errorf("hook, multi-select: %+v", p)
+	}
+	if p := HookPrompt(qs, text("submit-unanswered")); p == nil || p.Options[0] != "Submit answers" {
+		t.Errorf("hook, submit: %+v", p)
 	}
 }

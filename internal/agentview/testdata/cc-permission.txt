@@ -2,48 +2,32 @@
   ⎿  · Which seasons do you like? → Summer
      · Which layout? → Sidebar
 
-⏺ The three questions went out in one call. You answered two of them:
+⏺ The user answered the three questions:
 
-  - Seasons: Summer (you didn't pick Spring or Autumn)
+  - Seasons: Summer
   - Layout: Sidebar
+  - Colour: not answered. The reply only covers the first two questions, so the colour pick is still open.
+  ⎿  Stop says: 🕐 2026-12-10 11:32:09
 
-  The Colour question ("Pick a colour") has no answer in the result, so it was probably skipped or dismissed.
+✻ Churned for 2s · done 11:32 AM
 
-  The question tool I have doesn't accept a markdown preview field on options. I put the two ASCII box diagrams in the option descriptions instead, so they
-  showed as plain text under each layout choice.
-  ⎿  Stop says: 🕐 2026-12-10 11:07:49
+❯ Run this exact Bash command and nothing else: touch probe-file.txt
 
-✻ Baked for 6s · done 11:07 AM
-
-❯ Now one AskUserQuestion call with a single question "Which layout?" whose two options (Sidebar, Stacked) put a small ASCII box diagram in each option's
-  preview field (not description). Do nothing else.
-  ⎿  Invalid tool parameters
-
-⏺ I couldn't send that question. The question tool rejected the preview field: it only accepts each option's label and description, so I haven't asked anything
-  yet.
-
-  I can ask "Which layout?" again with the two ASCII diagrams in the descriptions, which is how the last question showed them. Or I can leave it there. Which do
-  you want?
-  ⎿  Stop says: 🕐 2026-12-10 11:07:56
-
-✻ Baked for 4s · done 11:07 AM
-
-❯ Run this exact Bash command: touch probe-file.txt
-
-  Creating empty file probe-file.txt in working directory
+  Creating empty file probe-file.txt in current directory
   ⎿  $ touch probe-file.txt
 
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Bash command
- Create empty file probe-file.txt in working directory
+ Create empty file probe-file.txt in current directory
 
-╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  touch probe-file.txt
-╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
  Do you want to proceed?
  ❯ 1. Yes
-   2. Yes, and always allow access to ~/Developer/app from this project
+   2. Yes, and always allow access to
+      ~/Developer/app from this project
    3. Yes, and switch to auto mode · auto mode handles these prompts for you
    4. No
 

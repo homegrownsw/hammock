@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Checks that the agent view still reads the Claude Code installed here: its questions (one, several,
+# multi-select, the Submit step), permission prompt, plan approval and folder-trust dialog.
+#   scripts/claude-screens [OUT]   capture each from a real session into OUT (default: a new temporary
+#                                  folder), then check them with internal/agentview's TestClaudeCodeScreens
+# Exit 0: all read as expected. 1: some don't (the test says which; OUT keeps the screens, named as
+# internal/agentview/testdata/cc-*.txt, to become its fixtures once the reader is fixed). 2: it couldn't run.
+# Runs in a Hammock pane (hmk drives a minimised floating pane beside it, so the screens are as Hammock's
+# terminal draws them), and spends a few cents of Haiku on one short session.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+command -v claude >/dev/null || { echo "claude-screens: claude isn't on PATH." >&2; exit 2; }
+command -v hmk >/dev/null || { echo "claude-screens: hmk isn't on PATH." >&2; exit 2; }
+[ -n "${HMK_PANE_ID:-}" ] || { echo "claude-screens: run it in a Hammock pane." >&2; exit 2; }
+
+tmp="${TMPDIR:-/tmp}"
+tmp="${tmp%/}"
+out="${1:-$(mktemp -d "$tmp/claude-screens.XXXXXX")}"
+mkdir -p "$out"
+work="$(mktemp -d "$tmp/claude-screens-work.XXXXXX")"
+proj="$work/app" # a folder it hasn't trusted: the trust dialog shows
+mkdir "$proj"
+git -C "$proj" init -q
+pane=""
+cleanup() {
+  [ -z "$pane" ] || hmk close "$pane" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+version="$(claude --version)"
+echo "$version" > "$out/version.txt"
+echo "Checking $version; screens in $out"
+
+# The screen as text, with this run's folders as the fixtures write them.
+screen() {
+  hmk read "$pane" | sed -e "s|/private$work/app|~/Developer/app|g; s|$work/app|~/Developer/app|g; s|/…/${work##*/}/app|~/Developer/app|g; s|$HOME|/Users/me|g"
+}
+
+# wait_for REGEX [SECONDS]: until the screen matches, then until it stops changing.
+wait_for() {
+  local end=$((SECONDS + ${2:-120}))
+  until screen | grep -Eq -- "$1"; do
+    if ((SECONDS >= end)); then
+      screen > "$out/timeout.txt"
+      echo "claude-screens: timed out waiting for /$1/; the screen is in $out/timeout.txt" >&2
+      exit 2
+    fi
+    sleep 0.5
+  done
+  local last="" now
+  for _ in 1 2 3 4 5 6; do
+    sleep 0.5
+    now="$(screen)"
+    [ "$now" = "$last" ] && return
+    last="$now"
+  done
+}
+
+save() { screen > "$out/cc-$1.txt"; }
+send() { hmk send "$pane" "$@" >/dev/null; }
+start() {
+  pane="$(hmk split "$HMK_PANE_ID" --float --minimised --name "Claude Code screens" --cwd "$proj" -- claude --model haiku "$@")"
+}
+stop() {
+  hmk close "$pane" >/dev/null 2>&1 || true
+  pane=""
+}
+idle='^❯' # its input box, with no menu over it (the trust dialog's ❯ is indented)
+
+# The trust dialog, questions, a permission prompt and plan approval, asking first each time.
+start --permission-mode default
+wait_for 'trust this folder' 60
+save trust
+send --key down --key enter
+wait_for "$idle" 60
+send 'This is a UI test. Make exactly one AskUserQuestion call with these three questions, word for word, and do nothing else. (1) Header "Seasons", question "Which seasons do you like?", multiSelect true, options "Spring" (description "Mild weather and new growth"), "Summer" (description "Long days and warm evenings"), "Autumn" (description "Cooler air and changing leaves"). (2) Header "Layout", question "Which layout?", multiSelect false, options "Sidebar" (description "Navigation down the left"), "Stacked" (description "Header above the content"). (3) Header "Colour", question "Pick a colour", multiSelect false, options "Red" (description "Bold and warm"), "Green" (description "Calm and natural").' --enter
+wait_for 'Which seasons do you like\?'
+save multi
+send --key down --key space # tick Summer
+wait_for '✔\] Summer|✓\] Summer|x\] Summer'
+save multi-ticked
+send --key right
+wait_for 'Which layout\?'
+send --key enter # Sidebar
+wait_for 'Pick a colour'
+save colour
+send --key right # skip it
+wait_for 'Submit answers'
+save submit-unanswered
+send 1
+wait_for "$idle"
+send 'Run this exact Bash command and nothing else: touch probe-file.txt' --enter
+wait_for 'Do you want to proceed\?'
+save permission
+send --key escape
+wait_for 'Interrupted'
+# (Started in plan mode, it asks "Exit plan mode?" instead: entering it is what makes a plan to approve.)
+send 'This is a UI test. Use EnterPlanMode, then immediately call ExitPlanMode with the plan "1. Create hello.txt" (one line). Do nothing else.' --enter
+wait_for 'Would you like to proceed\?'
+save plan
+send --key escape
+stop
+
+cd "$root"
+if CLAUDE_SCREENS="$out" just test -count=1 -run 'TestClaudeCodeScreens$' ./internal/agentview/; then
+  echo "The agent view reads $version's screens."
+else
+  echo "The agent view doesn't read some of $version's screens: they're in $out" >&2
+  exit 1
+fi
