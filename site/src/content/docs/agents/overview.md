@@ -120,7 +120,7 @@ When an agent stops because it hit its usage limit, Hammock has it carry on once
 - **Codex, and Claude Code without that option,** are sent "continue" a minute or two after the reset the agent gives, else the one its usage limits show. When neither says, Hammock tries again in an hour, then less often.
 - **Not sent** if you've typed in the pane since (even as it's being sent), something is typed in the agent's message box, or the agent has moved on. A sleeping agent is woken first; one just restarted gets to its prompt first.
 - **Which agents:** Claude Code, Codex, and agents whose error says they're out of usage. A passing rate limit or an overloaded service isn't waited out: agents retry those themselves.
-- A [scheduled task](/hammock/docs/scheduled-tasks/)'s run that's waiting on a limit carries on rather than failing.
+- An [automation](/hammock/docs/automations/)'s run that's waiting on a limit carries on rather than failing.
 
 To turn it off: Settings ▸ Agents ▸ **Continue agents when their usage limit resets** (`agent-resume-after-limit`).
 

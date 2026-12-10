@@ -20,11 +20,12 @@ Security problems don't go in issues or pull requests: see [SECURITY.md](SECURIT
 
 1. Build it and run it as the [README](README.md#build-from-source) says. Test in the development copy (`just
    beta`), which has its own state, so your installed Hammock is never touched.
-2. Keep the pull request to one change, with its tests: `just test` (Go) and `(cd apple && swift test)` (Swift)
-   must pass.
-3. **Add a release note** for each app the change reaches: `just note <mac|ios|both> <new|fixed|internal> "What
-   changed."` NEW and FIXED notes are read by the people using Hammock, so write them for them. `just note-check`
-   says whether your change needs one ([release-notes/README.md](release-notes/README.md)).
+2. Keep the pull request to one change, with its tests: `just test` (Go), `just swift-test` (Swift) and
+   `just android-test` (Android) must pass.
+3. **Add a release note** for each app the change reaches:
+   `just note <mac|ios|android|both|phones|all> <new|fixed|internal> "What changed."` NEW and FIXED notes are read
+   by the people using Hammock, so write them for them. `just note-check` says whether your change needs one
+   ([release-notes/README.md](release-notes/README.md)).
 4. Think beyond the Mac: an action usually belongs in the menu bar, the command palette, `hmk` and the TUI, and
    sometimes the iPhone and the MCP tools too. [AGENTS.md](AGENTS.md) has the checklist for new features, new
    daemon messages and new settings.

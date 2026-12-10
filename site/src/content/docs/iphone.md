@@ -74,7 +74,7 @@ Hammock's watch app comes with the iPhone app. It reaches your Macs through your
 - **Sessions** lists every paired Mac's agents: those that need you, those working, and those finished.
 - **A session** shows its conversation cut down for your wrist: your messages, the agent's text and pictures (tap one, then turn the Digital Crown to zoom), a line for each run of tools, and where each turn finished. A question or permission prompt appears below it, to answer.
 - **Reply** to dictate, scribble or type a message, or tap a suggested reply: a yes or no when the agent asked, then your quick replies. A message waits for the agent's turn to end; touch and hold a reply to send it now (Claude Code). **Stop** interrupts the agent, after asking.
-- **Usage**, from the gauge at the top, shows the agents' usage limits you chose in Settings, and the next scheduled tasks, with **Run Now**.
+- **Usage**, from the gauge at the top, shows the agents' usage limits you chose in Settings, and the next automations, with **Run Now**.
 - **Notifications** show the agent and what it's asking. **Reply** offers your quick replies too.
 - **Complications** show how many agents need you, and what they're asking. With Live Activities on, the Smart Stack shows the agent at work.
 

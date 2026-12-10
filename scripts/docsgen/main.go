@@ -364,10 +364,11 @@ type mcpList struct {
 var mcpGroups = []struct{ id, title, blurb string }{
 	{"panes", "Panes", "Reading the workspace, and opening, driving and closing panes."},
 	{"browser", "Browser panes", "Real Chromium pages you can see, for checking a dev server or a page. `show_output` opens a file or page in one."},
-	{"simulator", "Simulator panes", "iOS simulators, to install, launch, look at and drive apps."},
+	{"simulator", "Simulator and device panes", "iOS simulators, Android emulators and real devices, to install, launch, look at and drive apps."},
 	{"log", "Log panes", "A file, the Mac's or a simulator's log, logcat or a command, parsed into entries."},
 	{"editor", "Editor panes", "Point you at code, and read what you have open and selected."},
 	{"diff", "Diff panes and reviews", "Open a diff for you to review, and answer your comments on it."},
+	{"files", "Files panes", "Point you at a file or folder in a folder's tree."},
 	{"sessions", "Agent sessions", "Search and read agents' past sessions on this Mac."},
 	{"schedules", "Automations", "Agent prompts and commands that run on a schedule, or when something happens."},
 }
@@ -400,6 +401,11 @@ func mcpPage(data []byte) (string, error) {
 	}
 	if len(l.Tools) < 20 {
 		return "", fmt.Errorf("only %d MCP tools listed", len(l.Tools))
+	}
+	for _, t := range l.Tools {
+		if !slices.ContainsFunc(mcpGroups, func(g struct{ id, title, blurb string }) bool { return g.id == t.Group }) {
+			return "", fmt.Errorf("MCP tool %s is in group %q, which mcpGroups doesn't list", t.Name, t.Group)
+		}
 	}
 	var b strings.Builder
 	b.WriteString(frontmatter("MCP reference", "Every tool Hammock's MCP server (hmk mcp) gives agents, and its parameters.", 5))

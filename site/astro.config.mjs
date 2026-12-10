@@ -21,6 +21,11 @@ export default defineConfig({
 			customCss: ['./src/styles/hammock.css'],
 			components: { Footer: './src/components/Footer.astro' },
 			head: [
+				// Link previews: Starlight sets twitter:card to summary_large_image but has no picture to show.
+				{ tag: 'meta', attrs: { property: 'og:image', content: 'https://homegrownsw.com/hammock/banner.png' } },
+				{ tag: 'meta', attrs: { property: 'og:image:width', content: '2560' } },
+				{ tag: 'meta', attrs: { property: 'og:image:height', content: '800' } },
+				{ tag: 'meta', attrs: { name: 'twitter:image', content: 'https://homegrownsw.com/hammock/banner.png' } },
 				// homegrownsw.com's PostHog analytics (cookieless), shared with the rest of the site; it runs only there.
 				{ tag: 'script', attrs: { src: '/analytics.js', async: true } },
 				{ tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' } },

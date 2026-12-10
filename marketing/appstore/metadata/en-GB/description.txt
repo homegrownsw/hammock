@@ -10,7 +10,7 @@ READ WHAT IT DID
 Each agent's session reads as a conversation: what it said, the commands it ran, the edits it made as diffs, and its task list. Switch to the terminal behind it at any time.
 
 YOUR WHOLE WORKSPACE
-Your Groups, tabs and panes, as they are on your Mac. Type into any terminal, watch a dev server's log, see a browser or simulator pane, start a new agent in any folder, and check on scheduled tasks.
+Your Groups, tabs and panes, as they are on your Mac. Type into any terminal, watch a dev server's log, see a browser or simulator pane, start a new agent in any folder, and check on automations.
 
 ALL YOUR COMPUTERS
 Pair as many Macs as you like, and Linux servers running Hammock, and switch between them. See your agents' usage limits at a glance.

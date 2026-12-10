@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- homegrownsw.com/hammock/sitemap.xml: the website's pages (sitemap-pages.xml) and the docs' own sitemap, which
+     Astro writes as docs/sitemap-0.xml (`just site` checks it's still there). -->
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://homegrownsw.com/hammock/sitemap-pages.xml</loc></sitemap>
+  <sitemap><loc>https://homegrownsw.com/hammock/docs/sitemap-0.xml</loc></sitemap>
+</sitemapindex>

@@ -381,6 +381,9 @@ site: docs
     sips -Z 512 apple/Resources/AppIcon-1024.png --out "$out/icon-512.png" >/dev/null
     sips -Z 256 apple/Resources/AppIcon-1024.png --out "$out/icon-256.png" >/dev/null
     cp -R site/dist "$out/docs"
+    # The sitemap: the website's pages, and the docs' own sitemap, which marketing/sitemap.xml names.
+    cp marketing/sitemap.xml marketing/sitemap-pages.xml "$out/"
+    [ -f "$out/docs/sitemap-0.xml" ] || { echo "site: the docs have no sitemap-0.xml for marketing/sitemap.xml to name" >&2; exit 1; }
     # The Android app's update feed (scripts/release writes it), at homegrownsw.com/hammock/android.json.
     if [ -f marketing/android.json ]; then cp marketing/android.json "$out/"; fi
     # The iPhone app's demo video (pairing, then answering an agent), linked from App Review.

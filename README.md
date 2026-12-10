@@ -22,8 +22,8 @@
 
 Hammock is a fast, native Mac terminal that never loses your work. A daemon owns your shells, coding agents,
 browsers and simulators, organised into Groups, tabs and panes, so they keep running whatever happens to the
-window: a terminal multiplexer, like tmux or Zellij, as a native app. The Mac and iPhone apps, a TUI and the
-`hmk` CLI all show the same workspace, and agents can drive it too, through MCP.
+window: a terminal multiplexer, like tmux or Zellij, as a native app. The Mac, iPhone and Android apps, a TUI and
+the `hmk` CLI all show the same workspace, and agents can drive it too, through MCP.
 
 Free and open source, with no account and no telemetry ([privacy](https://homegrownsw.com/hammock/privacy/)).
 
@@ -61,8 +61,9 @@ reports are welcome (below).
   programs in your panes from reading your files and other apps' data. Everything you run in Hammock gets it too,
   agents included. Setup offers it, and Settings ▸ General shows whether it's on.
 - **iPhone:** in beta on TestFlight. Pair it with your Mac from Hammock ▸ Settings ▸ Your Devices.
+- **Android:** an APK from GitHub Releases. See [Install on Android](https://homegrownsw.com/hammock/docs/install/android/).
 - **Linux and Unraid:** the daemon, `hmk` and the TUI, so sessions can live on a server your Mac links to. See
-  [docs/linux.md](docs/linux.md).
+  [Install on Linux](https://homegrownsw.com/hammock/docs/install/linux/).
 
 ## Use
 
@@ -86,7 +87,7 @@ just build          # Go binaries → bin/ (hmkd, hmk, pane-holder); builds libg
                     # time, into a cache every checkout and worktree shares
 just mac-dev        # dist/Hammock β.app: a development copy, with its own state, beside an installed Hammock
 just beta           # build β and (re)start it
-just test           # Go tests; (cd apple && swift test) for the Swift engine tests
+just test           # Go tests; just swift-test for the Swift tests, just android-test for Android's
 just bench          # latency and throughput benchmarks
 just linux          # Linux tarballs (amd64 and arm64); just unraid for the Unraid plugin
 ```

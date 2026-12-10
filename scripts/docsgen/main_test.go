@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -92,5 +94,22 @@ func TestWhatsNewOrder(t *testing.T) {
 	}
 	if want := "Placed first.|With a picture.|Plain.|Fixed."; strings.Join(got, "|") != want {
 		t.Errorf("order %q, want %q", strings.Join(got, "|"), want)
+	}
+}
+
+// A tool in a group the MCP reference doesn't list fails the page, rather than being left out of it.
+func TestMCPPageUnlistedGroup(t *testing.T) {
+	var tools []string
+	for i := range 20 {
+		tools = append(tools, fmt.Sprintf(`{"group":"panes","name":"tool_%d","description":"Does a thing."}`, i))
+	}
+	list := func(extra string) []byte {
+		return []byte(`{"instructions":"Hi.","tools":[` + strings.Join(append(slices.Clone(tools), extra), ",") + `]}`)
+	}
+	if _, err := mcpPage(list(`{"group":"files","name":"files_open","description":"Shows a file."}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mcpPage(list(`{"group":"widgets","name":"widget_open","description":"Shows a widget."}`)); err == nil || !strings.Contains(err.Error(), "widget_open") {
+		t.Fatalf("an unlisted group: %v", err)
 	}
 }

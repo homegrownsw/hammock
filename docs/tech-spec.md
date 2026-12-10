@@ -326,7 +326,7 @@ An editor pane shows a text file; the daemon owns its buffer (`editor.go`), and 
 
 - Go unit tests per package (`just test`), including the holder's reconnect and replay, the daemon's slow-client and resync paths, agent hook parsing, and security tests for scoping, person checks and peers.
 - Golden-file tests for thread codecs (`internal/thread/testdata`).
-- Swift tests for the terminal engine (`cd apple && swift test`).
+- Swift tests for the terminal engine (`just swift-test`).
 - Benchmarks and their gate (§11).
 - UI is checked by rendering windows headlessly (`HMK_DEBUG_SNAPSHOT` and friends, AGENTS.md) and by people in a development copy.
 
