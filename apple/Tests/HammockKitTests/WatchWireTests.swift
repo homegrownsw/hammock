@@ -82,4 +82,31 @@ final class WatchWireTests: XCTestCase {
         let o = WatchSnapshot.ordered([s("done", .idle, 9), s("work", .working, 5), s("ask-old", .needsInput, 1), s("ask-new", .needsInput, 2)])
         XCTAssertEqual(o.map(\.paneID), ["ask-new", "ask-old", "work", "done"])
     }
+
+    /// At rest with its subagents still at it: Working, after those at it,
+    /// as on the phones (once seen; not yet, Finished).
+    @MainActor func testRestingWithSubagentsIsWorkingAfterThoseAtIt() throws {
+        let m = AppModel(socketPath: "/nonexistent", clientKind: "test")
+        let tabs = ["work", "sub", "done"]
+        m.apply(.with {
+            $0.full = true
+            $0.groups = [.with { $0.id = "gp_a"; $0.name = "A"; $0.tabIds = tabs.map { "tb_" + $0 } }]
+            $0.tabs = tabs.map { t in .with { $0.id = "tb_" + t; $0.groupID = "gp_a"; $0.layout = .with { $0.paneID = "pn_" + t } } }
+            func agent(_ state: Hammock_V1_AgentState, since: Int64, seen: Bool = true, subagents: Int32 = 0) -> Hammock_V1_Agent {
+                .with { $0.harness = "claude"; $0.state = state; $0.stateSinceUnixMs = since; $0.seen = seen; $0.subagents = subagents }
+            }
+            $0.panes = [
+                .with { $0.id = "pn_work"; $0.tabID = "tb_work"; $0.agent = agent(.working, since: 5) },
+                // Newer than pn_work, but only its subagents are at it.
+                .with { $0.id = "pn_sub"; $0.tabID = "tb_sub"; $0.agent = agent(.idle, since: 90, subagents: 2) },
+                .with { $0.id = "pn_done"; $0.tabID = "tb_done"; $0.agent = agent(.idle, since: 95, seen: false, subagents: 1) },
+            ]
+        })
+        let o = WatchSnapshot.ordered(WatchSnapshots.sessions(m, host: "h", hostName: "Studio"))
+        XCTAssertEqual(o.map(\.paneID), ["pn_work", "pn_sub", "pn_done"])
+        XCTAssertEqual(o.map(\.section), [.working, .working, .recent])
+        let sub = try XCTUnwrap(WatchSnapshots.session(m, pane: "pn_sub", host: "h", hostName: "Studio"))
+        XCTAssertEqual(sub.state, .working)
+        XCTAssertFalse(sub.resting)
+    }
 }

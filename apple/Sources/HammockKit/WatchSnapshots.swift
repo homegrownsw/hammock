@@ -14,13 +14,13 @@ public enum WatchSnapshots {
                 let agents = model.panes(in: tab).filter { $0.hasAgent && !$0.exited && rank[$0.agent.shownState] != nil }
                 guard let p = agents.min(by: { rank[$0.agent.shownState]! < rank[$1.agent.shownState]! }) else { continue }
                 let a = p.agent
-                let state = a.shownState
+                let delegating = delegating(a)
                 out.append(WatchSession(
                     host: host, hostName: hostName, paneID: p.id, title: model.title(of: tab), harness: a.harness,
-                    state: watchState(state), resting: state == .idle && a.seen,
+                    state: delegating ? .working : watchState(a.shownState), resting: !delegating && a.shownState == .idle && a.seen,
                     summary: a.summary.isEmpty ? p.agentStatusLabel : a.summary, sinceMs: a.stateSinceUnixMs,
                     progress: p.agentProgress, asleep: p.asleep, waitingOnLimit: a.waitingOnLimit,
-                    group: model.title(of: group), groupIcon: groupIcon(group), groupPicture: groupPicture(group)))
+                    group: model.title(of: group), groupIcon: groupIcon(group), groupPicture: groupPicture(group), delegating: delegating))
             }
         }
         return out
@@ -30,7 +30,7 @@ public enum WatchSnapshots {
     /// (not its progress or summary, which change all the time).
     public static func signature(_ model: AppModel) -> [String] {
         model.panes.values.filter { $0.hasAgent && !$0.exited }
-            .map { "\($0.id):\($0.agent.shownState.rawValue):\($0.agent.seen)" }
+            .map { "\($0.id):\($0.agent.shownState.rawValue):\($0.agent.seen):\(delegating($0.agent))" }
             .sorted()
     }
 
@@ -40,12 +40,20 @@ public enum WatchSnapshots {
         let tab = model.tab(of: p)
         let g = tab.flatMap { model.group(of: $0) }
         let a = p.agent
+        let delegating = delegating(a)
         return WatchSession(host: host, hostName: hostName, paneID: p.id, title: tab.map { model.title(of: $0) } ?? p.displayName,
-                            harness: a.harness, state: watchState(a.shownState), resting: a.shownState == .idle && a.seen,
+                            harness: a.harness, state: delegating ? .working : watchState(a.shownState),
+                            resting: !delegating && a.shownState == .idle && a.seen,
                             summary: a.summary.isEmpty ? p.agentStatusLabel : a.summary, sinceMs: a.stateSinceUnixMs,
                             progress: p.agentProgress, asleep: p.asleep, waitingOnLimit: a.waitingOnLimit,
-                            group: g.map { model.title(of: $0) } ?? "", groupIcon: g.flatMap(groupIcon), groupPicture: g.flatMap(groupPicture))
+                            group: g.map { model.title(of: $0) } ?? "", groupIcon: g.flatMap(groupIcon), groupPicture: g.flatMap(groupPicture),
+                            delegating: delegating)
     }
+
+    /// At rest itself while its subagents work: Working, as the phones'
+    /// Sessions have it (SessionSections), once you've seen it stop (not
+    /// yet seen, it's Finished there and here).
+    nonisolated static func delegating(_ a: Hammock_V1_Agent) -> Bool { a.restingWithSubagents && a.seen }
 
     /// A Group's emoji, if it has one.
     nonisolated static func groupIcon(_ g: WorkspaceGroup) -> String? { g.icon.isEmpty ? nil : g.icon }

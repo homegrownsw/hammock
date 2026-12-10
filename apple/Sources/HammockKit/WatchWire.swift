@@ -38,12 +38,17 @@ public struct WatchSession: Codable, Sendable, Hashable, Identifiable {
     /// stored before these still decodes.)
     public var groupIcon: String?
     public var groupPicture: String?
+    /// At rest itself while its subagents work: Working, after those at it,
+    /// as the phones list it. (Optional, as groupIcon.)
+    public var delegating: Bool?
 
     public var id: String { host + "/" + paneID }
 
     public init(host: String, hostName: String, paneID: String, title: String, harness: String, state: WatchAgentState,
                 resting: Bool = false, summary: String = "", sinceMs: Int64 = 0, progress: Int? = nil, asleep: Bool = false,
-                waitingOnLimit: Bool = false, group: String = "", groupIcon: String? = nil, groupPicture: String? = nil) {
+                waitingOnLimit: Bool = false, group: String = "", groupIcon: String? = nil, groupPicture: String? = nil,
+                delegating: Bool = false) {
+        self.delegating = delegating ? true : nil
         self.groupIcon = groupIcon
         self.groupPicture = groupPicture
         self.host = host
@@ -156,9 +161,14 @@ public struct WatchSnapshot: Codable, Sendable, Hashable {
     public static let hammockGreen: UInt32 = 0x3FB88A
     public static let hammockBubble: UInt32 = 0x1F6A4C
 
-    /// Sessions in list order: needs you, working, finished; newest change first in each.
+    /// Sessions in list order: needs you, working (those only delegating
+    /// after those at it), finished; newest change first in each.
     public static func ordered(_ sessions: [WatchSession]) -> [WatchSession] {
-        sessions.sorted { a, b in a.section != b.section ? a.section < b.section : a.sinceMs > b.sinceMs }
+        sessions.sorted { a, b in
+            if a.section != b.section { return a.section < b.section }
+            if (a.delegating ?? false) != (b.delegating ?? false) { return b.delegating ?? false }
+            return a.sinceMs > b.sinceMs
+        }
     }
 
     /// Several Macs: each row says which.
