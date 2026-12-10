@@ -234,9 +234,9 @@ struct Elapsed: View {
 
     var body: some View {
         if content.over {
-            Text("at ") + Text(content.started, style: .time)
+            Text("at \(Text(content.started, style: .time))")
         } else {
-            Text("for ") + Text(timerInterval: content.started...Date.distantFuture, countsDown: false)
+            Text("for \(Text(timerInterval: content.started...Date.distantFuture, countsDown: false))")
         }
     }
 }

@@ -88,7 +88,7 @@ private struct ActivityRow: View {
                 .foregroundStyle(tint)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                (Text(event.who).fontWeight(.medium) + Text(" " + event.summary))
+                Text("\(Text(event.who).fontWeight(.medium)) \(event.summary)")
                     .lineLimit(3)
                     .textSelection(.enabled)
                 Text(when)

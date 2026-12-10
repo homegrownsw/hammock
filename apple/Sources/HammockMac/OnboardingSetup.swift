@@ -153,7 +153,7 @@ struct DaemonStep: View {
     }
 
     private static func mono(_ s: String) -> Text {
-        Text(s).font(.system(size: 12, design: .monospaced)).foregroundColor(.primary)
+        Text(s).font(.system(size: 12, design: .monospaced)).foregroundStyle(.primary)
     }
 
     private var cliDetail: String {

@@ -1220,8 +1220,8 @@ struct RemotePageCard: View {
                     ProgressView().controlSize(.small).padding(.top, 4)
                 }
             }
-            Text(host.map { "Open in \($0.name)'s browser on \($0.deviceName)." } ?? "Open in its host's browser.")
-                + Text(group.canDrive ? " The controls above steer it." : "")
+            Text((host.map { "Open in \($0.name)'s browser on \($0.deviceName)." } ?? "Open in its host's browser.")
+                + (group.canDrive ? " The controls above steer it." : ""))
             if let url = pane.flatMap({ URL(string: $0.url) }), url.scheme?.hasPrefix("http") == true {
                 Button("Open in Your Browser") { NSWorkspace.shared.open(url) }
                     .buttonStyle(.borderedProminent)

@@ -96,7 +96,7 @@ struct NeedsYouComplicationView: View {
                         .foregroundStyle(entry.working == 0 ? .secondary : indigo)
                 } else {
                     ForEach(entry.waiting.prefix(2)) { s in
-                        (Text(s.title).fontWeight(.semibold) + Text(" " + Self.plain(s.summary)).foregroundStyle(.secondary))
+                        Text("\(Text(s.title).fontWeight(.semibold)) \(Text(Self.plain(s.summary)).foregroundStyle(.secondary))")
                             .lineLimit(1)
                     }
                 }

@@ -396,7 +396,7 @@ private struct RestoreArt: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             VStack(alignment: .leading, spacing: 5) {
-                (Text("~/dev/hammock ").foregroundColor(Color(red: 0.61, green: 0.81, blue: 0.54)) + Text("just test"))
+                Text("\(Text("~/dev/hammock").foregroundStyle(Color(red: 0.61, green: 0.81, blue: 0.54))) just test")
                 Text("ok  internal/daemon  4.2s").foregroundStyle(Color(white: 0.55))
                 Text("ok  internal/holder  1.9s").foregroundStyle(Color(white: 0.55))
                 Text("▍").foregroundStyle(Color(white: 0.55))
@@ -424,7 +424,7 @@ private struct NeedsYouArt: View {
                 Text("claude").fontWeight(.semibold)
                 Text("· daemon").foregroundStyle(.secondary)
             }
-            (Text("Run ") + Text("git push").font(.system(size: 12, design: .monospaced)) + Text("?"))
+            Text("Run \(Text("git push").font(.system(size: 12, design: .monospaced)))?")
             HStack(spacing: 6) {
                 Spacer()
                 Text("Deny").padding(.horizontal, 10).padding(.vertical, 3).background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
@@ -812,14 +812,14 @@ private struct MiniWorkspace: View {
         let g = t.ansi[2].color, b = t.ansi[4].color, m = t.ansi[5].color
         let font = Font.custom(AppConfig.shared.fontFamily ?? "SF Mono", size: 10.5)
         return VStack(alignment: .leading, spacing: 3) {
-            Text("\(Text("~/dev/hammock").foregroundColor(g)) \(Text("❯").foregroundColor(b)) claude")
+            Text("\(Text("~/dev/hammock").foregroundStyle(g)) \(Text("❯").foregroundStyle(b)) claude")
             Text("● Reading internal/daemon/daemon.go").foregroundStyle(m)
             Text("  Found the reconnect path; holders re-").opacity(0.7)
             Text("  attach in order, snapshot then stream.").opacity(0.7)
             Text("● Edit internal/daemon/snapshot.go").foregroundStyle(m)
-            Text("\(Text("  + ").foregroundColor(g))if c.offset < ring.start {")
-            Text("\(Text("  + ").foregroundColor(g))    return c.resnapshot()")
-            Text("\(Text("  + ").foregroundColor(g))}")
+            Text("\(Text("  + ").foregroundStyle(g))if c.offset < ring.start {")
+            Text("\(Text("  + ").foregroundStyle(g))    return c.resnapshot()")
+            Text("\(Text("  + ").foregroundStyle(g))}")
             Text("✻ Running tests…").foregroundStyle(b)
         }
         .font(font)
