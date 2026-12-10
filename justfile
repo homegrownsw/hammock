@@ -42,10 +42,11 @@ build: deps
 
 # Go tests, everything or what's named: `just test -run TestX ./internal/agents/` runs that package only
 # (flags alone, `just test -run TestX`, still mean every package). The full suite takes minutes, most of it
-# internal/daemon: iterate on one package or `test-quick`, and run the whole once before committing.
+# internal/daemon: iterate on one package or `test-quick`, and run the whole once before committing. Its
+# -timeout 20m is for CI, where internal/daemon nears go test's 10m default; one passed here comes later, and wins.
 [positional-arguments]
 test *args: deps
-    scripts/go-test -tags {{tags}} "$@"
+    scripts/go-test -tags {{tags}} -timeout 20m "$@"
 
 # Every Go package but internal/daemon (the slow one), or what's named, as `test`: `just test-quick -run TestX`.
 [positional-arguments]
