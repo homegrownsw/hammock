@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/rand"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/homegrownsw/hammock/internal/hammockconfig"
@@ -1437,7 +1439,16 @@ func (p *pane) holderLogPath() string {
 	return filepath.Join(p.d.cfg.Dir, "logs", "holder-"+p.id+".log")
 }
 
+// snapshotPath is the pane's saved screen, zstd-compressed, beside its
+// .offset. A daemon from before compression saved it uncompressed at
+// oldSnapshotPath, which it still restores from until one is saved here;
+// it never finds this one, so it starts the pane without its old screen
+// rather than replaying compressed bytes.
 func (p *pane) snapshotPath() string {
+	return filepath.Join(p.d.cfg.Dir, "scrollback", p.id+".vt.zst")
+}
+
+func (p *pane) oldSnapshotPath() string {
 	return filepath.Join(p.d.cfg.Dir, "scrollback", p.id+".vt")
 }
 
@@ -1455,8 +1466,10 @@ func (p *pane) discardFiles() {
 	p.saveMu.Lock()
 	defer p.saveMu.Unlock()
 	p.discarded = true
-	for _, ext := range []string{"", ".tmp", ".offset", ".offset.tmp"} {
-		_ = os.Remove(p.snapshotPath() + ext)
+	for _, path := range []string{p.snapshotPath(), p.oldSnapshotPath()} {
+		for _, ext := range []string{"", ".tmp", ".offset", ".offset.tmp"} {
+			_ = os.Remove(path + ext)
+		}
 	}
 }
 
@@ -1477,6 +1490,7 @@ func (p *pane) saveScrollback(force bool) {
 	off := p.offset
 	p.savedAt = time.Now()
 	p.mu.Unlock()
+	data = snapshotZstd().EncodeAll(data, nil) // (off p.mu: the snapshot is ours now)
 	path := p.snapshotPath()
 	if replaceFile(path, data) == nil {
 		// The holder offset the snapshot reflects, for resuming the stream,
@@ -1484,6 +1498,9 @@ func (p *pane) saveScrollback(force bool) {
 		// leaves an offset that isn't this screen's, which savedSnapshot
 		// then doesn't use (it would replay output the screen has).
 		_ = replaceFile(path+".offset", fmt.Appendf(nil, "%d %08x", off, crc32.ChecksumIEEE(data)))
+		old := p.oldSnapshotPath()
+		_ = os.Remove(old)
+		_ = os.Remove(old + ".offset")
 	}
 }
 
@@ -1516,7 +1533,7 @@ func replaceFile(path string, data []byte) error {
 // screen (a crash between writing them) isn't used; one with no checksum
 // (an older daemon's) is.
 func (p *pane) savedSnapshot() ([]byte, uint64, bool) {
-	path := p.snapshotPath()
+	path := p.savedScreenPath()
 	ob, err := os.ReadFile(path + ".offset")
 	if err != nil {
 		return nil, 0, false
@@ -1533,7 +1550,44 @@ func (p *pane) savedSnapshot() ([]byte, uint64, bool) {
 	if checked && sum != fmt.Sprintf("%08x", crc32.ChecksumIEEE(b)) {
 		return nil, 0, false
 	}
+	if b, err = readSnapshot(b); err != nil {
+		return nil, 0, false
+	}
 	return b, off, true
+}
+
+// savedScreenPath is the file the pane's saved screen is in: the
+// compressed one, else an older daemon's.
+func (p *pane) savedScreenPath() string {
+	if path := p.snapshotPath(); fileExists(path) {
+		return path
+	}
+	return p.oldSnapshotPath()
+}
+
+// A saved screen is zstd-compressed (a long scrollback's snapshot is
+// megabytes of mostly repeated escapes, rewritten every 30 seconds).
+// Which file it's in says which it is; zstd's magic number, which a VT
+// snapshot (text and escapes) never starts with, is checked too.
+var (
+	snapshotZstd = sync.OnceValue(func() *zstd.Encoder {
+		e, _ := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1), zstd.WithLowerEncoderMem(true),
+			zstd.WithEncoderLevel(zstd.SpeedFastest))
+		return e
+	})
+	snapshotUnzstd = sync.OnceValue(func() *zstd.Decoder {
+		d, _ := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(1<<30))
+		return d
+	})
+	zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+)
+
+// readSnapshot is a saved screen file's snapshot.
+func readSnapshot(b []byte) ([]byte, error) {
+	if !bytes.HasPrefix(b, zstdMagic) {
+		return b, nil
+	}
+	return snapshotUnzstd().DecodeAll(b, nil)
 }
 
 // showEnded gives a pane whose program had ended before a reboot its saved
@@ -1566,7 +1620,11 @@ var modesOff = []byte("\x1b[?9l\x1b[?1000l\x1b[?1001l\x1b[?1002l\x1b[?1003l\x1b[
 // process); its offset belonged to the old one.
 func (p *pane) loadScrollback() {
 	_ = os.Remove(p.snapshotPath() + ".offset")
-	if b, err := os.ReadFile(p.snapshotPath()); err == nil {
+	_ = os.Remove(p.oldSnapshotPath() + ".offset")
+	if b, err := os.ReadFile(p.savedScreenPath()); err == nil {
+		if b, err = readSnapshot(b); err != nil {
+			return
+		}
 		p.mu.Lock()
 		p.seed = b
 		p.mu.Unlock()

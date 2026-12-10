@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -80,6 +81,37 @@ func TestLiveWorldDrain(t *testing.T) {
 	l.mu.Unlock()
 	if l.w.panes["old"] != nil || l.w.panes["new"] == nil || l.version != 6 {
 		t.Fatalf("panes %v at version %d", l.w.panes, l.version)
+	}
+}
+
+// While follow reads the connection, what's waiting when the world is
+// asked for is applied before it answers, and the world goes with the
+// connection.
+func TestLiveWorldFollow(t *testing.T) {
+	c := &client.Client{Events: make(chan *pb.ServerMessage, 8)}
+	var l liveWorld
+	l.c, l.w = c, newWorld()
+	ended := make(chan struct{})
+	go func() { l.follow(c); close(ended) }()
+	for following := false; !following; {
+		l.mu.Lock()
+		following = l.following == c
+		l.mu.Unlock()
+	}
+	for v := uint64(1); v <= 5; v++ {
+		c.Events <- &pb.ServerMessage{Msg: &pb.ServerMessage_State{State: &pb.StateUpdate{Version: v,
+			Panes: []*pb.Pane{{Id: "p", Name: fmt.Sprint(v)}}}}}
+	}
+	l.takeWaiting(c)
+	l.mu.Lock()
+	if l.version != 5 || l.w.panes["p"].Name != "5" {
+		t.Errorf("version %d, pane %v: not all taken in order", l.version, l.w.panes["p"])
+	}
+	l.mu.Unlock()
+	close(c.Events)
+	<-ended
+	if l.w != nil || l.following != nil {
+		t.Error("the world outlived its connection")
 	}
 }
 

@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"bytes"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"log/slog"
 	"os"
@@ -404,8 +406,53 @@ func TestSavedScreenFiles(t *testing.T) {
 	p.discardFiles()
 	p.saveScrollback(true) // as one that had taken its snapshot first
 	for _, ext := range []string{"", ".offset"} {
-		if fileExists(p.snapshotPath() + ext) {
+		if fileExists(p.snapshotPath()+ext) || fileExists(p.oldSnapshotPath()+ext) {
 			t.Errorf("%s written after the pane closed", filepath.Base(p.snapshotPath()+ext))
 		}
+	}
+}
+
+// A saved screen is written compressed, under a name an older daemon
+// doesn't look for; one that daemon wrote, uncompressed, still restores
+// until a new one replaces it.
+func TestSavedScreenCompressed(t *testing.T) {
+	dir := shortDir(t)
+	d, _, p := stateTestPane(t, dir)
+	defer d.Shutdown()
+	p.mu.Lock()
+	want := p.mirror.Snapshot()
+	p.mu.Unlock()
+	seeded := func() []byte {
+		p.loadScrollback()
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		b := p.seed
+		p.seed = nil
+		return b
+	}
+
+	old := p.oldSnapshotPath()
+	os.WriteFile(old, want, 0o600)
+	os.WriteFile(old+".offset", fmt.Appendf(nil, "7 %08x", crc32.ChecksumIEEE(want)), 0o600)
+	if snap, off, ok := p.savedSnapshot(); !ok || off != 7 || !bytes.Equal(snap, want) {
+		t.Errorf("uncompressed: resumed from %q at %d (%v)", snap, off, ok)
+	}
+	if b := seeded(); !bytes.Equal(b, want) {
+		t.Errorf("uncompressed: seeded with %q", b)
+	}
+
+	os.WriteFile(old+".offset", []byte("7"), 0o600)
+	p.saveScrollback(true)
+	if fileExists(old) || fileExists(old+".offset") {
+		t.Error("the uncompressed screen was kept beside the compressed one")
+	}
+	if raw, _ := os.ReadFile(p.snapshotPath()); !bytes.HasPrefix(raw, zstdMagic) || len(raw) >= len(want) {
+		t.Errorf("saved %d bytes of a %d-byte screen, not compressed", len(raw), len(want))
+	}
+	if snap, _, ok := p.savedSnapshot(); !ok || !bytes.Equal(snap, want) {
+		t.Errorf("compressed: resumed from %q (%v)", snap, ok)
+	}
+	if b := seeded(); !bytes.Equal(b, want) {
+		t.Errorf("compressed: seeded with %q", b)
 	}
 }

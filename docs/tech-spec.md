@@ -104,7 +104,7 @@ The state dir is `~/Library/Application Support/Hammock` on a Mac (the app's `Ha
 | `identity.key` | this computer's Ed25519 user key (0600) |
 | `tls/` | the self-signed certificate remote clients pin |
 | `run/` | sockets and locks: `hmkd.sock`, `hooks.sock`, `daemon.lock`, `panes/<pane>.sock`, the helpers' `browser-host.sock`, `simulator-host.sock`, `screen-host.sock`, and `ssh-agent.sock` |
-| `scrollback/` | each terminal pane's last saved screen (`<pane>.vt`, `.offset`) |
+| `scrollback/` | each terminal pane's last saved screen (`<pane>.vt.zst`, zstd-compressed, and its `.offset`; an older daemon's uncompressed `<pane>.vt` restores until replaced) |
 | `logs/` | the daemon's and helpers' logs |
 | `browser-profile/` | Chromium's profiles: one per Group (`group-<Group id>/`), shared by its browser panes |
 | `panelogs/`, `grouppics/` | log panes' parsed entries; Groups' pictures |

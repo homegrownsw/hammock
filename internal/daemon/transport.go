@@ -86,7 +86,12 @@ func (t *wsTransport) Close() error { return t.ws.Close(websocket.StatusNormalCl
 type frameTransport struct {
 	c  net.Conn
 	r  *bufio.Reader
-	mu sync.Mutex
+	mu sync.Mutex // one frame written at a time; guards what follows
+	// A frame's length and the message, written together (writev) rather
+	// than copied into one buffer.
+	hdr [4]byte
+	iov [2][]byte
+	vec net.Buffers
 }
 
 const maxFrame = 64 << 20
@@ -111,10 +116,11 @@ func (t *frameTransport) Write(ctx context.Context, b []byte) error {
 	if dl, ok := ctx.Deadline(); ok {
 		_ = t.c.SetWriteDeadline(dl)
 	}
-	buf := make([]byte, 4+len(b))
-	binary.BigEndian.PutUint32(buf, uint32(len(b)))
-	copy(buf[4:], b)
-	_, err := t.c.Write(buf)
+	binary.BigEndian.PutUint32(t.hdr[:], uint32(len(b)))
+	t.iov = [2][]byte{t.hdr[:], b}
+	t.vec = t.iov[:]
+	_, err := t.vec.WriteTo(t.c)
+	t.iov[1] = nil // (not kept: it's the caller's)
 	return err
 }
 

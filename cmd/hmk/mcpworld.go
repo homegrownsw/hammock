@@ -19,8 +19,11 @@ import (
 // Updates reach the client in the order the daemon sent them, before any
 // reply sent after them: an update the daemon published before answering
 // a call (a pane it made) is in Events once that call returns, and world()
-// takes everything in Events before it answers. Events is only read under
-// liveWorld.mu, so none is ever held outside it.
+// takes everything in Events before it answers. While follow runs for a
+// connection, it alone reads Events, waiting on it, and applies each update
+// under liveWorld.mu before taking the next; world() asks it to take all
+// that's waiting (it may be holding one not yet applied) rather than read
+// Events itself, so updates are always applied in order.
 
 // liveWorld is the world kept current from the connection's updates.
 type liveWorld struct {
@@ -33,6 +36,10 @@ type liveWorld struct {
 	// applied after it when newer; more than maxEarly, and it fetches again.
 	early    []*pb.StateUpdate
 	overflow bool
+	// The connection follow is reading, and how to ask it to take what's
+	// waiting: it closes the channel sent once it has.
+	following *client.Client
+	takeReq   chan chan struct{}
 }
 
 const (
@@ -42,27 +49,56 @@ const (
 
 // follow takes c's updates as they come, until it's done.
 func (l *liveWorld) follow(c *client.Client) {
-	t := time.NewTicker(100 * time.Millisecond)
-	defer t.Stop()
+	req := make(chan chan struct{})
+	l.mu.Lock()
+	l.following, l.takeReq = c, req
+	l.mu.Unlock()
 	for {
 		select {
-		case <-c.Done():
+		case m, ok := <-c.Events:
 			l.mu.Lock()
-			l.drain(c) // (Events is closed: this empties it)
-			if l.c == c {
-				l.w, l.c = nil, nil
+			if !ok { // the connection ended
+				if l.c == c {
+					l.w, l.c = nil, nil
+				}
+				if l.following == c {
+					l.following, l.takeReq = nil, nil
+				}
+				l.mu.Unlock()
+				return
 			}
+			l.take(c, m)
 			l.mu.Unlock()
-			return
-		case <-t.C:
+		case done := <-req:
 			l.mu.Lock()
 			l.drain(c)
 			l.mu.Unlock()
+			close(done)
 		}
 	}
 }
 
-// drain takes every update waiting in c's Events. Callers hold l.mu.
+// takeWaiting has every update now waiting in c's Events taken: by follow,
+// if it's reading c. Callers don't hold l.mu.
+func (l *liveWorld) takeWaiting(c *client.Client) {
+	l.mu.Lock()
+	if l.following != c {
+		l.drain(c)
+		l.mu.Unlock()
+		return
+	}
+	req := l.takeReq
+	l.mu.Unlock()
+	done := make(chan struct{})
+	select {
+	case req <- done:
+		<-done
+	case <-c.Done(): // (follow has taken all there was, or is about to drop it)
+	}
+}
+
+// drain takes every update waiting in c's Events. Callers hold l.mu, and
+// are follow or there's no follow for c.
 func (l *liveWorld) drain(c *client.Client) {
 	for {
 		select {
@@ -70,25 +106,30 @@ func (l *liveWorld) drain(c *client.Client) {
 			if !ok {
 				return
 			}
-			u := m.GetState()
-			if u == nil {
-				continue // output, snapshots: not the world
-			}
-			switch {
-			case l.c != c:
-				// Not the connection the world is from (or none yet).
-				if len(l.early) < maxEarly {
-					l.early = append(l.early, u)
-				} else {
-					l.overflow = true
-				}
-			case u.Version > l.version:
-				l.w.apply(u)
-				l.version = u.Version
-			}
+			l.take(c, m)
 		default:
 			return
 		}
+	}
+}
+
+// take applies an update from c's Events. Callers hold l.mu.
+func (l *liveWorld) take(c *client.Client, m *pb.ServerMessage) {
+	u := m.GetState()
+	if u == nil {
+		return // output, snapshots: not the world
+	}
+	switch {
+	case l.c != c:
+		// Not the connection the world is from (or none yet).
+		if len(l.early) < maxEarly {
+			l.early = append(l.early, u)
+		} else {
+			l.overflow = true
+		}
+	case u.Version > l.version:
+		l.w.apply(u)
+		l.version = u.Version
 	}
 }
 
@@ -96,8 +137,8 @@ func (l *liveWorld) drain(c *client.Client) {
 // whole first if there's none yet (or it's from another connection, or
 // it's due).
 func (l *liveWorld) get(ctx context.Context, c *client.Client) (*world, error) {
+	l.takeWaiting(c)
 	l.mu.Lock()
-	l.drain(c)
 	if l.c == c && l.w != nil && time.Since(l.at) < liveRefetch {
 		w := l.w.clone()
 		l.mu.Unlock()
@@ -115,9 +156,9 @@ func (l *liveWorld) get(ctx context.Context, c *client.Client) (*world, error) {
 	w := newWorld()
 	w.apply(st)
 
+	l.takeWaiting(c) // (into early, unless l.c is still c)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.drain(c) // (into early: l.c isn't c yet)
 	if l.overflow {
 		l.early, l.overflow = nil, false
 		return w, nil // too much came meanwhile: this answer, and fetch again next time

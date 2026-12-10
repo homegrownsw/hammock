@@ -11,7 +11,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -90,24 +89,6 @@ func fakeScreenHost(t *testing.T, c net.Conn, secret []byte) {
 	} else {
 		c.Write([]byte(`{"t":"hello","pid":1,"refused":true}` + "\n"))
 	}
-}
-
-// unixPair is two connected Unix sockets, so each end's peer pid is ours.
-func unixPair(t *testing.T) (net.Conn, net.Conn) {
-	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn := func(fd int) net.Conn {
-		f := os.NewFile(uintptr(fd), "pair")
-		defer f.Close()
-		c, err := net.FileConn(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c
-	}
-	return conn(fds[0]), conn(fds[1])
 }
 
 // The daemon answers a host's challenge with its secret, and a host that
