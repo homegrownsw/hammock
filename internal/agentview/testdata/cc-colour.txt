@@ -1,0 +1,47 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   ~/Developer/app
+
+
+❯ This is a UI test. In ONE AskUserQuestion call ask me three questions: (1) header "Seasons", multiSelect true, "Which seasons do you like?" with options
+  Spring, Summer, Autumn; (2) header "Layout", single select, "Which layout?" with two options that each have a markdown preview field containing a small ASCII
+  box diagram (about 4 lines); (3) header "Colour", "Pick a colour" with options Red, Green, each with a description. Do nothing else.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Seasons ✔   Layout ✔   Colour   Submit
+
+  Pick a colour
+  ❯ 1. Red
+       Bold and warm
+    2. Green
+       Calm and natural
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

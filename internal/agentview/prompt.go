@@ -299,9 +299,9 @@ func ReadScreen(text string) Screen {
 			if start >= 0 && (t == "" || strings.HasSuffix(t, "?")) && i < start-1 {
 				break
 			}
-			// (A multi-select question's "Submit" line under its options is
-			// the form's, not a description.)
-			if t != "" && t != "Submit" && !strings.HasPrefix(t, "─") && !strings.HasPrefix(t, "╌") {
+			// (A multi-select question's "Submit" line under its options, or
+			// newer Claude Code's "Next", is the form's, not a description.)
+			if t != "" && t != "Submit" && t != "Next" && !strings.HasPrefix(t, "─") && !strings.HasPrefix(t, "╌") {
 				desc = append([]string{t}, desc...)
 			} else {
 				desc = nil
@@ -439,7 +439,11 @@ func readAnswerList(lines []string, start int) ([]*pb.AgentReviewItem, string, i
 	col := 0 // where answers start: a wrapped line is as far in
 	for _, l := range lines[i+1 : end+1] {
 		if m := answerLine.FindStringSubmatchIndex(l); m != nil {
-			items = append(items, &pb.AgentReviewItem{Question: l[m[2]:m[3]], Answer: strings.TrimSpace(l[m[4]:])})
+			a := strings.TrimSpace(l[m[4]:])
+			if a == "Not answered" {
+				a = ""
+			}
+			items = append(items, &pb.AgentReviewItem{Question: l[m[2]:m[3]], Answer: a})
 			col = utf8.RuneCountInString(l[:m[4]])
 			continue
 		}
@@ -577,7 +581,7 @@ var markedLine = regexp.MustCompile(`^( *)[❯›] (\S.*?)\s*$`)
 // is the last line, so a menu quoted in the conversation (above the input
 // box) or a draft in an input box is never read as one.
 func readArrowMenu(sc *Screen, lines []string, footer int) {
-	if footer != len(lines)-1 || !strings.Contains(lines[footer], "Enter to confirm") {
+	if footer != len(lines)-1 || !strings.Contains(strings.ToLower(lines[footer]), "enter to confirm") {
 		return
 	}
 	end := footer - 1

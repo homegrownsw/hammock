@@ -979,3 +979,45 @@ func TestQuestionAskTabs(t *testing.T) {
 		t.Errorf("no tab bar: %v", sc.Review)
 	}
 }
+
+// Screens from a real Claude Code session after it moved to lower-case
+// footers and the "Ask" tab bar: every prompt it shows is still read.
+func TestClaudeCodeLowerCaseScreens(t *testing.T) {
+	read := func(f string) Screen {
+		b, err := os.ReadFile("testdata/cc-" + f + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ReadScreen(string(b))
+	}
+	seasons := []string{"Spring", "Summer", "Autumn", "Type something else"}
+	// Multi-select: its footer offers space to toggle, and "Next" under
+	// its options isn't the last one's description.
+	if sc := read("multi-ticked"); !sc.Multi || !slices.Equal(sc.Options, seasons) || sc.Selected != 2 ||
+		!slices.Equal(sc.Checked, []bool{false, true, false, false}) || sc.Descriptions[3] != "" ||
+		sc.Tabs != "←  ☒ Seasons  ☐ Layout  ☐ Colour  ✔ Submit  →" {
+		t.Errorf("multi-select: %+v", sc)
+	}
+	if sc := read("colour"); !slices.Equal(sc.Options, []string{"Red", "Green", "Type something else"}) ||
+		sc.Descriptions[0] != "Bold and warm" || sc.Title != "Pick a colour" {
+		t.Errorf("question: %+v", sc)
+	}
+	// The Submit step: a skipped question is unanswered.
+	sc := read("submit-unanswered")
+	var got [][2]string
+	for _, r := range sc.Review {
+		got = append(got, [2]string{r.Question, r.Answer})
+	}
+	if !slices.Equal(got, [][2]string{{"Seasons", "Summer"}, {"Layout", "Sidebar"}, {"Colour", ""}}) {
+		t.Errorf("submit: %q", got)
+	}
+	if sc := read("permission"); sc.Title != "Do you want to proceed?" || len(sc.Options) != 4 || sc.Options[3] != "No" {
+		t.Errorf("permission: %+v", sc)
+	}
+	if sc := read("plan"); sc.Title != "Would you like to proceed?" || len(sc.Options) != 3 {
+		t.Errorf("plan: %+v", sc)
+	}
+	if sc := read("trust"); !sc.Arrows || !slices.Equal(sc.Options, []string{"No, exit", "Yes, I trust this folder"}) {
+		t.Errorf("trust: %+v", sc)
+	}
+}
