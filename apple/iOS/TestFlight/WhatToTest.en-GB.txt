@@ -1,8 +1,17 @@
 This build
 
 New
-• Diff panes: choose the main comment button, Send to Agent or Add Comment, in Settings.
+• In a tab of several panes, the … menu now has the pane's own actions too: rename, move or close it, and its agent's.
+• New Pane: add a terminal, an agent, a browser or a files pane to a tab from its … menu.
+• Status icons ripple when an agent finishes, and nudge when it needs you.
+• Touch and hold a pane in the splits to minimise it on the Mac; restoring it puts it back where it was.
 
 Fixed
-• Diff panes offer to refresh when the commit or range you're reviewing is amended, in jj repositories too.
-• Diff panes remember Wrap long lines, the layout and whitespace for the next diff.
+• Apple Watch: an agent whose subagents are still at work is listed under Working, as on your iPhone.
+• Emoji with a skin tone, such as ☝🏽 or ✌🏽, take up two columns in terminals, so the text after them lines up.
+• Fixed a crash that could happen in a terminal showing lots of emoji or links.
+• Live Activities now use the theme you picked on your iPhone.
+• Pasting a link copied with its title (from a doc, a browser or a chat) into an agent's message keeps the link, written in Markdown, instead of only its words, and links in the messages you send are underlined.
+• Questions from newer versions of Claude Code show as answerable cards in the agent view again.
+• The agent view now sits on your terminal theme's background, as terminals do, instead of plain white or black.
+• VoiceOver now names the agent composer's Send button.
