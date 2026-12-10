@@ -64,7 +64,7 @@ func TestFetchJSONThrottled(t *testing.T) {
 	}, nil)
 	var out any
 	wait, err := fetchJSON(context.Background(), liveRequest{url: srv.URL}, &out)
-	if err == nil || wait != 2*time.Minute {
+	if !errors.Is(err, ErrThrottled) || wait != 2*time.Minute {
 		t.Errorf("%v %v", wait, err)
 	}
 }

@@ -12,10 +12,18 @@ package daemon
 // of its answer and what's on disk is newer is shown. A failed request
 // (signed out, an expired token) drops the service's answer once it's
 // liveStale old, so what's on disk, if anything, shows again; a throttled
-// one keeps it until the service may be asked again.
+// one keeps it until the service may be asked again. A 429 that doesn't say
+// how long to wait is asked again sooner (liveRetry, doubling up to
+// liveEvery): the sign-in's limit is shared with the agent's CLI and
+// anything else asking with it, and waiting a whole liveEvery each time can
+// keep landing on their requests. A failure is logged when it starts or
+// changes, and again when the service answers.
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -37,6 +45,10 @@ const liveEvery = 5 * time.Minute
 // fails, before it stops being shown.
 const liveStale = 3 * liveEvery
 
+// liveRetry is how soon a service that throttled without saying for how
+// long is asked again, doubling each time it does, up to liveEvery.
+const liveRetry = time.Minute
+
 // usageReader reads each agent's limits; each agent's own reader remembers
 // what it last read, so unchanged files aren't read again.
 type usageReader struct {
@@ -44,6 +56,7 @@ type usageReader struct {
 	// liveFor says whether an agent's service is to be asked (usageLive; a
 	// test's own).
 	liveFor func(id string) bool
+	log     *slog.Logger // nil: not logged
 }
 
 // agentUsage is one agent's readers: from disk, and from its service.
@@ -53,6 +66,8 @@ type agentUsage struct {
 	fetch    func(context.Context) (*pb.AgentUsage, time.Duration, error)
 	live     *pb.AgentUsage // the service's last good answer
 	liveNext time.Time      // when to ask it again
+	retry    time.Duration  // the next wait after a 429 without one (0: liveRetry)
+	failed   string         // the last request's error, "" when it answered
 }
 
 // usageLive: agent id's service is to be asked for its usage: usage-live
@@ -73,7 +88,7 @@ func usageLive(id string) bool {
 // watchUsage looks at the agents' usage every so often until the daemon
 // stops, telling clients when it changes.
 func (d *Daemon) watchUsage() {
-	var r usageReader
+	r := usageReader{log: d.log}
 	t := time.NewTicker(usageEvery)
 	defer t.Stop()
 	for {
@@ -114,7 +129,7 @@ func (r *usageReader) read() *pb.UsageLimits {
 	var wg sync.WaitGroup
 	for i := range r.readers {
 		if u := &r.readers[i]; u.due(u.fetch != nil && on(u.id), now) {
-			wg.Go(func() { u.askLive(now) })
+			wg.Go(func() { u.askLive(now, r.log) })
 		}
 	}
 	wg.Wait()
@@ -136,7 +151,7 @@ func (r *usageReader) read() *pb.UsageLimits {
 // while live). Off, it forgets the last answer.
 func (u *agentUsage) due(live bool, now time.Time) bool {
 	if !live || u.fetch == nil {
-		u.live, u.liveNext = nil, time.Time{}
+		u.live, u.liveNext, u.retry, u.failed = nil, time.Time{}, 0, ""
 		return false
 	}
 	return !now.Before(u.liveNext)
@@ -144,18 +159,49 @@ func (u *agentUsage) due(live bool, now time.Time) bool {
 
 // askLive asks the agent's service. After a failed request the last good
 // answer is kept while it's under liveStale old, or while throttled.
-func (u *agentUsage) askLive(now time.Time) {
+func (u *agentUsage) askLive(now time.Time, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	a, wait, err := u.fetch(ctx)
-	switch {
-	case err == nil && a != nil:
-		a.Harness = u.id
-		u.live = a
-	case wait == 0 && u.live != nil && now.Sub(time.UnixMilli(u.live.FetchedUnixMs)) >= liveStale:
-		u.live = nil
+	if err == nil && a == nil {
+		err = errors.New("no usage in the answer")
 	}
-	u.liveNext = now.Add(max(wait, liveEvery))
+	u.logLive(err, log)
+	next := max(wait, liveEvery)
+	switch {
+	case err == nil:
+		a.Harness = u.id
+		u.live, u.retry = a, 0
+	case wait == 0 && errors.Is(err, agents.ErrThrottled):
+		next = cmp.Or(u.retry, liveRetry)
+		u.retry = min(2*next, liveEvery)
+		fallthrough
+	default:
+		if wait == 0 && u.live != nil && now.Sub(time.UnixMilli(u.live.FetchedUnixMs)) >= liveStale {
+			u.live = nil
+		}
+	}
+	u.liveNext = now.Add(next)
+}
+
+// logLive logs a failed request when it's unlike the last one, and the
+// service answering again after one.
+func (u *agentUsage) logLive(err error, log *slog.Logger) {
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	if msg == u.failed {
+		return
+	}
+	switch {
+	case log == nil:
+	case err == nil:
+		log.Info("usage: the agent's service answers again", "agent", u.id)
+	default:
+		log.Warn("usage: asking the agent's service failed", "agent", u.id, "err", err)
+	}
+	u.failed = msg
 }
 
 // newerUsage is whichever of a and b was fetched later (either may be nil).

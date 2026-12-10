@@ -32,6 +32,11 @@ import (
 // expired), so there's nothing to ask with.
 var errNoSignIn = errors.New("not signed in")
 
+// ErrThrottled: the agent's service refused the request as one too many
+// (429). Its sign-in is shared with the agent's own CLI and anything else
+// asking with it, so they all count against the same limit.
+var ErrThrottled = errors.New("throttled")
+
 // liveClient is the HTTP client live usage asks with (a test's server's).
 var liveClient = &http.Client{Timeout: 20 * time.Second}
 
@@ -82,8 +87,11 @@ func fetchJSON(ctx context.Context, r liveRequest, out any) (wait time.Duration,
 		if s, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After"))); err == nil && s > 0 {
 			wait = min(time.Duration(s)*time.Second, time.Hour)
 		}
-		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		switch resp.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
 			return wait, fmt.Errorf("%s: %w", resp.Status, errNoSignIn)
+		case http.StatusTooManyRequests:
+			return wait, fmt.Errorf("usage: %s: %w", resp.Status, ErrThrottled)
 		}
 		return wait, fmt.Errorf("usage: %s", resp.Status)
 	}

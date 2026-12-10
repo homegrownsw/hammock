@@ -1,10 +1,14 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,7 +59,7 @@ func TestLiveUsage(t *testing.T) {
 	x := &r.readers[0]
 	ask := func(at time.Time) *pb.AgentUsage {
 		if x.due(true, at) {
-			x.askLive(at)
+			x.askLive(at, nil)
 		}
 		return x.live
 	}
@@ -93,6 +97,37 @@ func TestLiveUsage(t *testing.T) {
 	x.fetch = throttled
 	if a := ask(now.Add(liveStale + 4*liveEvery)); a == nil {
 		t.Fatal("dropped while throttled")
+	}
+
+	// A 429 that doesn't say how long to wait is asked again after
+	// liveRetry, doubling up to liveEvery; an answer starts it over.
+	// Failures are logged when they start or change, and the answer after.
+	var logged bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+	var result error
+	y := agentUsage{id: "claude", fetch: func(context.Context) (*pb.AgentUsage, time.Duration, error) {
+		if result != nil {
+			return nil, 0, result
+		}
+		return answer, 0, nil
+	}}
+	result = fmt.Errorf("usage: 429: %w", agents.ErrThrottled)
+	at := now
+	for _, want := range []time.Duration{liveRetry, 2 * liveRetry, 4 * liveRetry, liveEvery, liveEvery} {
+		y.askLive(at, log)
+		if got := y.liveNext.Sub(at); got != want {
+			t.Fatalf("retried after %v, want %v", got, want)
+		}
+		at = y.liveNext
+	}
+	result = nil
+	y.askLive(at, log)
+	result = fmt.Errorf("usage: 429: %w", agents.ErrThrottled)
+	if y.askLive(at, log); y.liveNext.Sub(at) != liveRetry {
+		t.Errorf("retry not started over: %v", y.liveNext.Sub(at))
+	}
+	if n := strings.Count(logged.String(), "failed"); n != 2 || !strings.Contains(logged.String(), "answers again") {
+		t.Errorf("logged:\n%s", logged.String())
 	}
 
 	// Only the agents asked for are asked.
