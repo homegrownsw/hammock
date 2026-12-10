@@ -35,9 +35,7 @@ enum class MouseButton(internal val raw: Int) { LEFT(1), RIGHT(2), MIDDLE(3), WH
 data class MouseGeometry(val width: Float, val height: Float, val cellWidth: Float, val cellHeight: Float, val padding: Float)
 
 /** The scrollback: [total] rows, the viewport [offset] rows down it, [length] rows tall. */
-data class Scrollbar(val total: Long, val offset: Long, val length: Long) {
-    val atBottom get() = offset + length >= total
-}
+data class Scrollbar(val total: Long, val offset: Long, val length: Long)
 
 /**
  * A client-side terminal fed with a pane's byte stream (snapshot, then live
@@ -141,8 +139,6 @@ class TerminalEngine(cols: Int = 80, rows: Int = 24) : AutoCloseable {
 
     fun scrollToBottom() = locked { NativeVt.scroll(it, 1, 0) }
 
-    fun scrollToTop() = locked { NativeVt.scroll(it, 2, 0) }
-
     val scrollbar: Scrollbar
         get() = locked(Scrollbar(0, 0, 0)) {
             val out = LongArray(3)
@@ -152,9 +148,6 @@ class TerminalEngine(cols: Int = 80, rows: Int = 24) : AutoCloseable {
 
     /** Whether DEC private mode [mode] is set (e.g. 2004, bracketed paste; 1, application cursor keys). */
     fun decMode(mode: Int): Boolean = locked(false) { NativeVt.mode(it, mode, false) }
-
-    /** Whether ANSI mode [mode] is set. */
-    fun ansiMode(mode: Int): Boolean = locked(false) { NativeVt.mode(it, mode, true) }
 
     private val state get() = locked(0) { NativeVt.state(it) }
 

@@ -46,10 +46,9 @@ internal val LocalOpenImage = compositionLocalOf<(androidx.compose.ui.graphics.I
 @Composable
 internal fun rememberAgentColors(accent: Color, bubble: Color = accent): AgentColors {
     val cs = MaterialTheme.colorScheme
-    val body = MaterialTheme.typography.bodyLarge.fontSize
     // Where black and white text read equally well on it (the app's isDarkBackground).
     val dark = cs.surface.luminance() < 0.18f
-    return remember(accent, bubble, cs, body) {
+    return remember(accent, bubble, cs) {
         val secondary = cs.onSurfaceVariant
         AgentColors(
             accent = accent,
@@ -66,10 +65,7 @@ internal fun rememberAgentColors(accent: Color, bubble: Color = accent): AgentCo
             subagent = Color(0xFF30B0C7),
             shell = Color(0xFFFC5CB0),
             md = MdStyle(
-                body = body,
                 secondary = secondary,
-                link = accent,
-                codeBackground = cs.onSurface.copy(alpha = 0.08f),
                 string = if (dark) Color(0xFFFF8170) else Color(0xFFC4543D),
                 number = if (dark) Color(0xFF6BC9F0) else Color(0xFF1C85AD),
                 keyword = if (dark) Color(0xFFFF7AB2) else Color(0xFF9E40B3),

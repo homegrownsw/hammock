@@ -2,8 +2,6 @@ package com.homegrownsw.hammock.agentview
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.graphics.ImageBitmap
 import com.google.protobuf.ByteString
 import com.homegrownsw.hammock.client.AgentCatalog
 import com.homegrownsw.hammock.client.AppModel
@@ -132,12 +130,6 @@ class AgentSession(
 
     /** When the agent's replies arrived while watched (not loaded with the conversation), by block id: those are revealed as they appear. */
     val arrived: MutableMap<String, Long> = ConcurrentHashMap()
-
-    /** Rows opened (tool calls, groups, thinking, notes), kept here so a row scrolled away and back stays open. */
-    val opened = mutableStateMapOf<String, Boolean>()
-
-    fun isOpen(id: String) = opened[id] == true
-    fun setOpen(id: String, open: Boolean) { if (open) opened[id] = true else opened.remove(id) }
 
     /** When the message box's text last changed by typing (on PromptKeys' clock): a prompt card that takes its place waits a second after it before taking the keys. */
     @Volatile var composerEditedAtMs = 0L
@@ -489,14 +481,6 @@ class AgentSession(
 
     private val files = ByteCache(32L shl 20)
     private val fetching = ConcurrentHashMap<String, Deferred<ByteArray?>>()
-
-    /** Pictures decoded, so a row made again (scrolled back to) shows its picture at once, at its size. */
-    private val decoded = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 120
-    }
-
-    fun decodedImage(ref: String): ImageBitmap? = synchronized(decoded) { decoded[ref] }
-    internal fun keepDecoded(ref: String, image: ImageBitmap) = synchronized(decoded) { decoded[ref] = image }
 
     /** An image or a referenced file, fetched once (callers asking meanwhile share the fetch) and cached. */
     suspend fun file(ref: String): ByteArray? {

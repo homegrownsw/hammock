@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -127,6 +126,3 @@ internal fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
         Text(label, style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }
-
-@Composable
-internal fun Gap(h: Dp) = Spacer(Modifier.size(h))

@@ -56,7 +56,6 @@ val AgentState.label: String get() = when (this) {
 val Pane.isReportingProgram: Boolean get() = hasAgent() && agent.reported && agent.harness.isEmpty()
 val Pane.isLog: Boolean get() = hasLog()
 val Pane.isDiff: Boolean get() = kind == PaneKind.PANE_KIND_DIFF
-val Pane.isFiles: Boolean get() = kind == PaneKind.PANE_KIND_FILES
 val Pane.isTerminal: Boolean get() = kind == PaneKind.PANE_KIND_TERMINAL || kind == PaneKind.PANE_KIND_UNSPECIFIED
 
 /** The pane's process for people: the agent's harness if known, else its title. */

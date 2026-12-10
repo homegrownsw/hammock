@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -99,9 +98,6 @@ fun CardDivider(start: Dp = 16.dp) =
 @Composable
 fun Chevron(modifier: Modifier = Modifier) =
     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-
-/** Room at the end of a list. */
-fun LazyListScope.endSpace(height: Dp = 24.dp) = item(key = "end") { Spacer(Modifier.size(height)) }
 
 /** A button tinted with the accent (the iPhone's bordered buttons), for the quieter of a pair. */
 @Composable
