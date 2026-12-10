@@ -25,13 +25,19 @@ internal fun argsJSON(args: Map<String, Any?>): String {
 /** A simulator op's reply: its JSON, and the picture for a screenshot. */
 class SimulatorReply(val json: JSONObject, val data: ByteArray)
 
+/** As [AppModel.request], but without its "Not connected" toast: for polling, which tries again anyway. */
+private suspend fun AppModel.quietRequest(build: Hammock.ClientMessage.Builder.() -> Unit): Hammock.ServerMessage? =
+    try { call(build) } catch (e: Exception) { lastError = e.message; null }
+
 /**
  * Drives a simulator pane (the daemon's ops: screenshot, tap, swipe, pinch,
  * text, button, rotate, fold…; coordinates in the device's points), waiting
- * for its reply. Null if it failed (model.lastError says why).
+ * for its reply. Null if it failed (model.lastError says why). [quiet]: no
+ * toast if it isn't connected (polling).
  */
-suspend fun AppModel.simulatorCall(paneID: String, op: String, args: Map<String, Any?> = emptyMap()): SimulatorReply? {
-    val r = request { setSimulatorCall(Hammock.SimulatorCall.newBuilder().setPaneId(paneID).setOp(op).setArgsJson(argsJSON(args))) } ?: return null
+suspend fun AppModel.simulatorCall(paneID: String, op: String, args: Map<String, Any?> = emptyMap(), quiet: Boolean = false): SimulatorReply? {
+    val build: Hammock.ClientMessage.Builder.() -> Unit = { setSimulatorCall(Hammock.SimulatorCall.newBuilder().setPaneId(paneID).setOp(op).setArgsJson(argsJSON(args))) }
+    val r = (if (quiet) quietRequest(build) else request(build)) ?: return null
     val json = try { JSONObject(r.simulatorResult.json.ifEmpty { "{}" }) } catch (_: Exception) { JSONObject() }
     return SimulatorReply(json, r.simulatorResult.png.toByteArray())
 }
@@ -102,10 +108,10 @@ suspend fun AppModel.listDisplays(computerID: String): Hammock.Displays? {
     return request { setListDisplays(Hammock.ListDisplays.newBuilder().setComputerId(cid)) }?.displays
 }
 
-/** A display as a small picture: what's on it, or what it last showed if it's asleep. */
+/** A display as a small picture: what's on it, or what it last showed if it's asleep. Null, quietly, if it failed. */
 suspend fun AppModel.screenSnapshot(computerID: String, display: Int = 0, maxWidth: Int = 960): Hammock.ScreenSnapshotReply? {
     val cid = screenComputer(computerID)
-    return request {
+    return quietRequest {
         setScreenSnapshot(Hammock.ScreenSnapshot.newBuilder().setComputerId(cid).setDisplayId(display).setMaxWidth(maxWidth.coerceAtMost(2048)))
     }?.screenSnapshotReply
 }

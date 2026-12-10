@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.SystemClock
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -71,6 +71,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -80,6 +81,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -88,8 +90,12 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homegrownsw.hammock.client.AppCover
 import com.homegrownsw.hammock.client.AppModel
+import com.homegrownsw.hammock.client.Link
 import com.homegrownsw.hammock.client.deviceStatusText
 import com.homegrownsw.hammock.client.driverText
 import com.homegrownsw.hammock.client.isDevice
@@ -103,8 +109,13 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 
-/** Each pane's last screenshot and screen size this run: shown at once when the pane comes back, until video or a new one comes. */
-private val lastShots = HashMap<String, Pair<ImageBitmap, Size>>()
+/**
+ * Each pane's last screenshot and screen size this run: shown at once when the pane comes back, until video or a
+ * new one comes. The most recently shown, up to 32 MB of pictures; a deleted pane's go at the next screenshot.
+ */
+private val lastShots = object : LruCache<String, Pair<ImageBitmap, Size>>(32 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Pair<ImageBitmap, Size>) = value.first.asAndroidBitmap().byteCount
+}
 
 /**
  * A simulator pane: an iOS simulator, Android emulator or TV, or a real
@@ -128,7 +139,7 @@ fun SimulatorPane(
     val paneID = pane.id
     val live = rememberLiveVideo(model, paneID) { conn -> VideoStream.pane(ConnectionLink(conn), paneID) }
     val stream = live.stream
-    val last = remember(paneID) { lastShots[paneID] }
+    val last = remember(paneID) { lastShots.get(paneID) }
     var image by remember(paneID) { mutableStateOf(last?.first) }
     var shotPoints by remember(paneID) { mutableStateOf(last?.second) }
     var videoPixels by remember(paneID) { mutableStateOf<VideoStream.Size?>(null) }
@@ -149,22 +160,31 @@ fun SimulatorPane(
         } ?: shotPoints ?: Size(402f, 874f)
     }
 
-    // Screenshots, one after another, while the video isn't playing.
-    LaunchedEffect(paneID) {
+    // Screenshots, one after another, while the video isn't playing: only
+    // while the app's on screen and connected, at about the size shown.
+    var shownPx by remember { mutableStateOf(IntSize.Zero) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val foreground = lifecycle.currentStateFlow.collectAsStateWithLifecycle().value.isAtLeast(Lifecycle.State.STARTED)
+    val connected = model.link.collectAsState().value == Link.Connected
+    LaunchedEffect(paneID, foreground && connected) {
+        if (!foreground || !connected) return@LaunchedEffect
         while (true) {
             if (live.playing) {
                 delay(500)
                 continue
             }
-            val r = model.simulatorCall(paneID, "screenshot", mapOf("format" to "jpeg"))
-            val bmp = r?.data?.takeIf { it.isNotEmpty() }?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+            val r = model.simulatorCall(paneID, "screenshot", mapOf("format" to "jpeg"), quiet = true)
+            val box = shownPx
+            val bmp = r?.data?.takeIf { it.isNotEmpty() }?.let { withContext(Dispatchers.Default) { decodeFitting(it, box.width, box.height) } }
             if (r != null && bmp != null) {
                 image = bmp.asImageBitmap()
                 failed = false
                 val w = r.json.optDouble("width", 0.0)
                 val h = r.json.optDouble("height", 0.0)
                 if (w > 0 && h > 0) shotPoints = Size(w.toFloat(), h.toFloat())
-                lastShots[paneID] = image!! to (shotPoints ?: points)
+                lastShots.put(paneID, image!! to (shotPoints ?: points))
+                val panes = model.workspace.value.panes
+                lastShots.snapshot().keys.filter { it !in panes }.forEach { lastShots.remove(it) }
             } else if (image == null) {
                 failed = true
             }
@@ -174,7 +194,7 @@ fun SimulatorPane(
 
     // Full screen shows the pins but doesn't drop them: the bar's not there.
     val surface: @Composable (Modifier, Boolean, () -> Unit) -> Unit = { m, pinning, onThreeFingers ->
-        DeviceSurface(model, pane, canDrive, live, image, failed, points, m, onThreeFingers) { fitted ->
+        DeviceSurface(model, pane, canDrive, live, image, failed, points, m.onSizeChanged { shownPx = it }, onThreeFingers) { fitted ->
             PinOverlay(
                 model, pane, pinning && canDrive, Rect(Offset.Zero, fitted), Rect(Offset.Zero, fitted), scope,
                 onEdit = { editingPin = it }, modifier = Modifier.matchParentSize(),

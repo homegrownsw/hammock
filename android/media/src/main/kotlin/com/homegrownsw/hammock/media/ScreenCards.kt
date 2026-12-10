@@ -78,6 +78,7 @@ fun ScreenCards(model: AppModel, onOpen: (computerID: String, name: String) -> U
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val life by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val resumed = life.isAtLeast(Lifecycle.State.RESUMED)
+    val foreground = life.isAtLeast(Lifecycle.State.STARTED)
     var visits by remember { mutableIntStateOf(0) }
     LaunchedEffect(resumed) { if (resumed) visits++ }
     LaunchedEffect(candidates.map { it.userId }, visits) {
@@ -93,7 +94,7 @@ fun ScreenCards(model: AppModel, onOpen: (computerID: String, name: String) -> U
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Show Screen", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
         for (c in screens) {
-            ScreenCard(model, c, visits) { onOpen(c.userId, c.name) }
+            ScreenCard(model, c, visits, foreground) { onOpen(c.userId, c.name) }
         }
         Text(
             "See and control a Mac's whole screen, to approve a prompt or do something only its windows do. Turn it on in Hammock ▸ Settings ▸ Remote Access on that Mac.",
@@ -104,15 +105,16 @@ fun ScreenCards(model: AppModel, onOpen: (computerID: String, name: String) -> U
 }
 
 @Composable
-private fun ScreenCard(model: AppModel, computer: Hammock.Computer, visits: Int, onClick: () -> Unit) {
+private fun ScreenCard(model: AppModel, computer: Hammock.Computer, visits: Int, foreground: Boolean, onClick: () -> Unit) {
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
     var aspect by remember { mutableFloatStateOf(16f / 9f) }
     var asleep by remember { mutableStateOf(false) }
     var taken by remember { mutableLongStateOf(0L) }
     var width by remember { mutableIntStateOf(0) }
-    // Every few seconds while it's shown, at the card's own width in pixels.
-    LaunchedEffect(computer.userId, visits) {
-        while (true) {
+    // Every few seconds while it's shown (and the app's on screen: the card
+    // goes while it isn't connected), at the card's own width in pixels.
+    LaunchedEffect(computer.userId, visits, foreground) {
+        while (foreground) {
             val r = model.screenSnapshot(computer.userId, maxWidth = maxOf(width, 800))
             if (r != null) {
                 asleep = r.asleep
