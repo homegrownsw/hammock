@@ -422,7 +422,7 @@ func TestReviewCommentOwner(t *testing.T) {
 	samA := reviewer{name: "Sam", id: "u-sam-a", guest: true}
 	samB := reviewer{name: "Sam", id: "u-sam-b", guest: true}
 	nameless := reviewer{id: "u-nameless", guest: true}
-	posing := reviewer{name: "Alex", id: "u-posing", guest: true} // the host's own name
+	posing := reviewer{name: "Robin", id: "u-posing", guest: true} // the host's own name
 	add := func(who reviewer, line uint32) string {
 		t.Helper()
 		r, err := d.diffs.reviewCommand(&pb.ReviewCommand{PaneId: paneID, Action: pb.ReviewCommand_ACTION_ADD_THREAD,

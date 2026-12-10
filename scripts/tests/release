@@ -117,7 +117,7 @@ check "…and not for iOS" "no" "$([ -e "$d/release-notes/ios/pending/it-s-fixed
 check "both apps, with the issue" "yes yes" "$([ -e "$d/release-notes/mac/pending/44-both-apps.md" ] && echo yes) $([ -e "$d/release-notes/ios/pending/44-both-apps.md" ] && echo yes)"
 (cd "$d" && ./scripts/note both new 44 "Both apps." >/dev/null)
 check "a second with the same name gets -2" "yes" "$([ -e "$d/release-notes/ios/pending/44-both-apps-2.md" ] && echo yes)"
-git -C "$d" checkout -q -b alex/77-thing
+git -C "$d" checkout -q -b sam/77-thing
 (cd "$d" && ./scripts/note ios internal "From the branch." >/dev/null)
 check "the issue from the branch" "yes" "$([ -e "$d/release-notes/ios/pending/77-from-the-branch.md" ] && echo yes)"
 check "refuses an unnamed app" "fails" "$( (cd "$d" && ./scripts/note fixed "No app." >/dev/null 2>&1) && echo passes || echo fails)"

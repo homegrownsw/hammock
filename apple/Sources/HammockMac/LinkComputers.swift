@@ -859,7 +859,7 @@ func tintName(_ hex: String) -> String {
 }
 
 extension LinkRequest {
-    /// "studio · alex@example.com": the Tailscale host and login it came
+    /// "studio · you@example.com": the Tailscale host and login it came
     /// from (checked to be your own), nil if not known.
     /// "You unlinked it on 3 Nov 2026": a computer you unlinked (lost,
     /// stolen?) asking to be linked again. nil if it never was.
@@ -875,7 +875,7 @@ extension LinkRequest {
         return tailscaleLogin.isEmpty ? tailscaleHost : "\(tailscaleHost) · \(tailscaleLogin)"
     }
 
-    /// "On Tailscale: studio · alex@example.com", or, from another network,
+    /// "On Tailscale: studio · you@example.com", or, from another network,
     /// "From 192.168.1.30 on Wi-Fi". nil if neither is known.
     var origin: String? {
         if let ts = tailscaleSource { return "On Tailscale: \(ts)" }

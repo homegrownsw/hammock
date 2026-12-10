@@ -26,7 +26,7 @@ final class DictationTextTests: XCTestCase {
                        ["review pr", "fix it", "clear"])
     }
 
-    private let commands = ["/review-pr", "/clear", "/plex-tools:commit", "/init"]
+    private let commands = ["/review-pr", "/clear", "/acme:commit", "/init"]
 
     func testSpokenSlashCommands() {
         // As the recogniser writes it: "slash" a slash, joined to the word before.
@@ -36,7 +36,7 @@ final class DictationTextTests: XCTestCase {
         XCTAssertEqual(DictationText.mapSlashCommands("slash clear", commands: commands), "/clear")
         XCTAssertEqual(DictationText.mapSlashCommands("Then Slash review pr.", commands: commands), "Then /review-pr.")
         // A plugin's skill by its own name.
-        XCTAssertEqual(DictationText.mapSlashCommands("slash commit this", commands: commands), "/plex-tools:commit this")
+        XCTAssertEqual(DictationText.mapSlashCommands("slash commit this", commands: commands), "/acme:commit this")
         // Several.
         XCTAssertEqual(DictationText.mapSlashCommands("/clear and then /review PR", commands: commands), "/clear and then /review-pr")
         // Spoken as words, one after another.

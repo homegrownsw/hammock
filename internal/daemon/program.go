@@ -38,7 +38,7 @@ var launchers = map[string]bool{
 }
 
 // launcherFlagsWithValue are flags that take a value to one launcher only
-// (sudo -u alex vim; python -u is unbuffered).
+// (sudo -u sam vim; python -u is unbuffered).
 var launcherFlagsWithValue = map[string]map[string]bool{
 	"sudo":    {"-u": true, "-g": true},
 	"doas":    {"-u": true},

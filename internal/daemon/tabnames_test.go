@@ -9,7 +9,7 @@ import (
 func TestBranchName(t *testing.T) {
 	for in, want := range map[string]string{
 		"me/eng-89-notify-retry-attempts": "Notify Retry Attempts [ENG-89]",
-		"alex/1180-smooth-timeline":       "Smooth Timeline [#1180]",
+		"sam/1180-smooth-timeline":        "Smooth Timeline [#1180]",
 		"feature/brand-styling":           "Brand Styling",
 		"mpg-372":                         "[MPG-372]",
 		"main":                            "",

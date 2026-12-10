@@ -213,7 +213,7 @@ func TestTailscaleAddressSelection(t *testing.T) {
 
 func TestDeviceNameCleaned(t *testing.T) {
 	for in, want := range map[string]string{
-		"  Alex’s iPhone \n":    "Alex’s iPhone",
+		"  Sam’s iPhone \n":     "Sam’s iPhone",
 		"a\x00b\x1bc":           "abc",
 		"":                      "",
 		strings.Repeat("é", 70): strings.Repeat("é", 64),

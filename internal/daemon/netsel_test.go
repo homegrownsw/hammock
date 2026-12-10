@@ -283,7 +283,7 @@ func TestMDNSAnswer(t *testing.T) {
 	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{Response: true, Authoritative: true})
 	b.EnableCompression()
 	svc := dnsmessage.MustNewName("_hammock._tcp.local.")
-	inst := dnsmessage.MustNewName(`Alex\226\128\153s Studio._hammock._tcp.local.`)
+	inst := dnsmessage.MustNewName(`Sam\226\128\153s Studio._hammock._tcp.local.`)
 	host := dnsmessage.MustNewName("Studio.local.")
 	b.StartAnswers()
 	b.PTRResource(dnsmessage.ResourceHeader{Name: svc, Class: dnsmessage.ClassINET, TTL: 10}, dnsmessage.PTRResource{PTR: inst})
@@ -296,7 +296,7 @@ func TestMDNSAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := parseMDNS([][]byte{msg})
-	if len(found) != 1 || found[0].name != "Alex’s Studio" || !slices.Equal(found[0].addrs, []string{"192.168.1.21:7433"}) {
+	if len(found) != 1 || found[0].name != "Sam’s Studio" || !slices.Equal(found[0].addrs, []string{"192.168.1.21:7433"}) {
 		t.Fatalf("found %+v", found)
 	}
 }

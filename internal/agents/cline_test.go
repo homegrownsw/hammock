@@ -19,7 +19,7 @@ const clineFixtureDir = "../agentview/testdata/cline/1794050000000_k3x9q"
 // (sdk/packages/core/src/hooks/hook-file-hooks.ts createPayloadBase and the
 // run* functions there).
 func TestClineHook(t *testing.T) {
-	base := `"clineVersion":"3.0.74","timestamp":"2026-11-07T09:33:21.000Z","taskId":"conv_1794050000500_ab12cd3","sessionContext":{"rootSessionId":"1794050000000_k3x9q"},"workspaceRoots":["/work"],"userId":"alex","agent_id":"agent_1","parent_agent_id":null`
+	base := `"clineVersion":"3.0.74","timestamp":"2026-11-07T09:33:21.000Z","taskId":"conv_1794050000500_ab12cd3","sessionContext":{"rootSessionId":"1794050000000_k3x9q"},"workspaceRoots":["/work"],"userId":"sam","agent_id":"agent_1","parent_agent_id":null`
 	sid := "1794050000000_k3x9q"
 	cases := []struct {
 		event, payload string

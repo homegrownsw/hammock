@@ -1,6 +1,6 @@
 # Hammock — Product Spec
 
-Status: describes Hammock as built (0.3), with what's still planned marked as such · Owner: Alex Stevenson-Price · Last updated: 2026-11-10
+Status: describes Hammock as built (0.3), with what's still planned marked as such · Last updated: 2026-11-10
 
 ## 1. Summary
 

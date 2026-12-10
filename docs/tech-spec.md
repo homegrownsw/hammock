@@ -1,6 +1,6 @@
 # Hammock — Technical Spec
 
-Status: describes the shipped code; plans are marked as such · Owner: Alex Stevenson-Price · Last updated: 2026-11-10
+Status: describes the shipped code; plans are marked as such · Last updated: 2026-11-10
 Companion to [product-spec.md](product-spec.md). Key decisions are recorded as ADRs in [adr/](adr/); how Hammock drives private frameworks and agents' terminals is in [internals/](internals/).
 
 ## 1. Architecture overview

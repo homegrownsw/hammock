@@ -193,7 +193,7 @@ family_dirs() { # family_dirs <repo-root> <mac|ios> <family>
   done | sort -V -r
 }
 
-# The GitHub issue a branch is for, from branch names shaped <name>/<n>-<slug> (alex/44-updates → 44).
+# The GitHub issue a branch is for, from branch names shaped <name>/<n>-<slug> (sam/44-updates → 44).
 # Prints nothing when the branch doesn't match.
 infer_issue() { # infer_issue <repo-root>
   git -C "$1" rev-parse --abbrev-ref HEAD 2>/dev/null |

@@ -568,7 +568,7 @@ func TestHammockKeyUse(t *testing.T) {
 }
 
 func TestRedactURLs(t *testing.T) {
-	if got := redactURLs("git push https://alex:ghp_secret@github.com/x/y main"); got != "git push https://github.com/x/y main" {
+	if got := redactURLs("git push https://sam:ghp_secret@github.com/x/y main"); got != "git push https://github.com/x/y main" {
 		t.Fatal(got)
 	}
 	if got := redactURLs("ssh git@github.com"); got != "ssh git@github.com" {

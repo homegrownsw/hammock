@@ -1,6 +1,6 @@
 # Hammock — Phased Build Plan
 
-Status: Phases 0–10 built and in daily use; Phase 11 (public release) under way · Owner: Alex Stevenson-Price · Last updated: 2026-11-10
+Status: Phases 0–10 built and in daily use; Phase 11 (public release) under way · Last updated: 2026-11-10
 See [product-spec.md](product-spec.md), [tech-spec.md](tech-spec.md) and the decisions in [adr/](adr/).
 
 How Hammock was built, and what's next. The phases were an ordered backlog, not gates: work moved between them as it was useful, and some of what shipped was never in a phase (see [Built beyond the phases](#built-beyond-the-phases)). Each phase is kept as it was planned, with notes where what was built differs. A date is when a phase was finished.

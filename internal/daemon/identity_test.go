@@ -23,15 +23,15 @@ func TestDeviceName(t *testing.T) {
 	if h := host(); h != "Aloha Isle" {
 		t.Fatalf("default %q", h)
 	}
-	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SetProfile{SetProfile: &pb.SetProfile{Name: "Alex", DeviceName: proto.String("Studio Mac")}}})
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SetProfile{SetProfile: &pb.SetProfile{Name: "Sam", DeviceName: proto.String("Studio Mac")}}})
 	if h := host(); h != "Studio Mac" {
 		t.Fatalf("set %q", h)
 	}
-	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SetProfile{SetProfile: &pb.SetProfile{Name: "Alex B"}}})
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SetProfile{SetProfile: &pb.SetProfile{Name: "Sam B"}}})
 	if h := host(); h != "Studio Mac" {
 		t.Fatalf("a name change reset it: %q", h)
 	}
-	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SetProfile{SetProfile: &pb.SetProfile{Name: "Alex B", DeviceName: proto.String("")}}})
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SetProfile{SetProfile: &pb.SetProfile{Name: "Sam B", DeviceName: proto.String("")}}})
 	if h := host(); h != "Aloha Isle" {
 		t.Fatalf("cleared %q", h)
 	}
