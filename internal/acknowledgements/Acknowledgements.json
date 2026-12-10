@@ -523,7 +523,7 @@
   },
   {
    "name": "go.mitchellh.com/libghostty",
-   "version": "v0.0.0-20261210001628-889c7843ea1c",
+   "version": "v0.0.0-20261210162307-a7ec562db4a7",
    "url": "https://pkg.go.dev/go.mitchellh.com/libghostty",
    "license": "MIT",
    "apps": [
