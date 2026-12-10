@@ -760,14 +760,16 @@ struct CommandPalette: View {
             }
             if model.floating(focused) != nil {
                 action("dock-pane", "Dock Pane", "rectangle.split.2x1", .teal, "float floating dock split", keys: Keys.floatOrDock) { FloatMotion.shared.dock(model, focused) }
-                action("minimise-pane", "Minimise Floating Pane", "minus.rectangle", .teal, "float floating minimize hide shelf", keys: Keys.minimiseFloat) {
-                    FloatMotion.shared.minimise(model, focused)
-                }
             } else if model.canFloat(focused) {
                 action("float-pane", "Float Pane", "macwindow.on.rectangle", .teal, "float floating popup overlay lift", keys: Keys.floatOrDock) { FloatMotion.shared.float(model, focused) }
             }
-            if let tab = model.selectedTab, !tab.floating.isEmpty {
-                let hidden = tab.floating.allSatisfy(\.minimised)
+            if model.canMinimise(focused) {
+                action("minimise-pane", "Minimise Pane", "minus.rectangle", .teal, "float floating split minimize hide shelf", keys: Keys.minimiseFloat) {
+                    FloatMotion.shared.minimise(model, focused)
+                }
+            }
+            if let tab = model.selectedTab, case let floats = AppModel.floats(of: tab), !floats.isEmpty {
+                let hidden = floats.allSatisfy(\.minimised)
                 action("toggle-floats", hidden ? "Show Floating Panes" : "Hide Floating Panes", "square.stack", .teal, "float floating minimize restore all shelf", keys: Keys.toggleFloats) {
                     FloatMotion.shared.toggleAll(model, tab)
                 }

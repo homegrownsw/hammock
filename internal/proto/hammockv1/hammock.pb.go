@@ -327,8 +327,8 @@ const (
 	FloatPane_ACTION_DOCK        FloatPane_Action = 2 // put it in the layout: beside target_pane_id (direction, before),
 	// or with none, back where it came from, else right of the focused pane
 	FloatPane_ACTION_FRAME      FloatPane_Action = 3 // move or resize it to frame
-	FloatPane_ACTION_MINIMISE   FloatPane_Action = 4
-	FloatPane_ACTION_RESTORE    FloatPane_Action = 5 // from the shelf (also raises it)
+	FloatPane_ACTION_MINIMISE   FloatPane_Action = 4 // a float, or a split pane (not the layout's only one: FloatingPane.from_layout)
+	FloatPane_ACTION_RESTORE    FloatPane_Action = 5 // from the shelf (also raises it; a split pane docks back where it was)
 	FloatPane_ACTION_RAISE      FloatPane_Action = 6 // to the front
 	FloatPane_ACTION_ZOOM       FloatPane_Action = 7 // fill the tab, or back to its frame if it does
 	FloatPane_ACTION_TOGGLE_ALL FloatPane_Action = 8 // tab_id: minimise every float showing, or restore those this minimised
@@ -3006,8 +3006,18 @@ type FloatingPane struct {
 	OriginPaneId    string          `protobuf:"bytes,6,opt,name=origin_pane_id,json=originPaneId,proto3" json:"origin_pane_id,omitempty"`
 	OriginDirection Split_Direction `protobuf:"varint,7,opt,name=origin_direction,json=originDirection,proto3,enum=hammock.v1.Split_Direction" json:"origin_direction,omitempty"`
 	OriginBefore    bool            `protobuf:"varint,8,opt,name=origin_before,json=originBefore,proto3" json:"origin_before,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// A split pane minimised (FloatPane ACTION_MINIMISE on a pane in the
+	// layout): it waits on the shelf, and restoring it docks it back where it
+	// was rather than floating it. Always minimised; clients show it on the
+	// shelf only, never as a card.
+	FromLayout bool `protobuf:"varint,9,opt,name=from_layout,json=fromLayout,proto3" json:"from_layout,omitempty"`
+	// Where it was, exactly: the panes of the part of the layout beside it
+	// (origin_pane_id is the nearest of them), and its share of the split
+	// they were in.
+	OriginPanes   []string `protobuf:"bytes,10,rep,name=origin_panes,json=originPanes,proto3" json:"origin_panes,omitempty"`
+	OriginWeight  float32  `protobuf:"fixed32,11,opt,name=origin_weight,json=originWeight,proto3" json:"origin_weight,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FloatingPane) Reset() {
@@ -3094,6 +3104,27 @@ func (x *FloatingPane) GetOriginBefore() bool {
 		return x.OriginBefore
 	}
 	return false
+}
+
+func (x *FloatingPane) GetFromLayout() bool {
+	if x != nil {
+		return x.FromLayout
+	}
+	return false
+}
+
+func (x *FloatingPane) GetOriginPanes() []string {
+	if x != nil {
+		return x.OriginPanes
+	}
+	return nil
+}
+
+func (x *FloatingPane) GetOriginWeight() float32 {
+	if x != nil {
+		return x.OriginWeight
+	}
+	return 0
 }
 
 // A rectangle in fractions (0–1) of a tab's area, from its top left.
@@ -32478,7 +32509,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\tauto_name\x18\x06 \x01(\tR\bautoName\x12\x19\n" +
 	"\bauto_key\x18\a \x01(\tR\aautoKey\x124\n" +
 	"\bfloating\x18\b \x03(\v2\x18.hammock.v1.FloatingPaneR\bfloating\x12$\n" +
-	"\x03git\x18\x14 \x01(\v2\x12.hammock.v1.TabGitR\x03git\"\xc3\x02\n" +
+	"\x03git\x18\x14 \x01(\v2\x12.hammock.v1.TabGitR\x03git\"\xac\x03\n" +
 	"\fFloatingPane\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12'\n" +
 	"\x05frame\x18\x02 \x01(\v2\x11.hammock.v1.FrameR\x05frame\x12\x1c\n" +
@@ -32487,7 +32518,12 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x06zoomed\x18\x05 \x01(\bR\x06zoomed\x12$\n" +
 	"\x0eorigin_pane_id\x18\x06 \x01(\tR\foriginPaneId\x12F\n" +
 	"\x10origin_direction\x18\a \x01(\x0e2\x1b.hammock.v1.Split.DirectionR\x0foriginDirection\x12#\n" +
-	"\rorigin_before\x18\b \x01(\bR\foriginBefore\"?\n" +
+	"\rorigin_before\x18\b \x01(\bR\foriginBefore\x12\x1f\n" +
+	"\vfrom_layout\x18\t \x01(\bR\n" +
+	"fromLayout\x12!\n" +
+	"\forigin_panes\x18\n" +
+	" \x03(\tR\voriginPanes\x12#\n" +
+	"\rorigin_weight\x18\v \x01(\x02R\foriginWeight\"?\n" +
 	"\x05Frame\x12\f\n" +
 	"\x01x\x18\x01 \x01(\x02R\x01x\x12\f\n" +
 	"\x01y\x18\x02 \x01(\x02R\x01y\x12\f\n" +

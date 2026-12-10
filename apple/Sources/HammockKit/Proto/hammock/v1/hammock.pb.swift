@@ -505,6 +505,19 @@ public nonisolated struct Hammock_V1_FloatingPane: Sendable {
 
   public var originBefore: Bool = false
 
+  /// A split pane minimised (FloatPane ACTION_MINIMISE on a pane in the
+  /// layout): it waits on the shelf, and restoring it docks it back where it
+  /// was rather than floating it. Always minimised; clients show it on the
+  /// shelf only, never as a card.
+  public var fromLayout: Bool = false
+
+  /// Where it was, exactly: the panes of the part of the layout beside it
+  /// (origin_pane_id is the nearest of them), and its share of the split
+  /// they were in.
+  public var originPanes: [String] = []
+
+  public var originWeight: Float = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3670,9 +3683,11 @@ public nonisolated struct Hammock_V1_FloatPane: Sendable {
 
     /// or with none, back where it came from, else right of the focused pane
     case frame // = 3
+
+    /// a float, or a split pane (not the layout's only one: FloatingPane.from_layout)
     case minimise // = 4
 
-    /// from the shelf (also raises it)
+    /// from the shelf (also raises it; a split pane docks back where it was)
     case restore // = 5
 
     /// to the front
@@ -14987,7 +15002,7 @@ nonisolated extension Hammock_V1_Tab: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hammock_V1_FloatingPane: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".FloatingPane"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}frame\0\u{1}minimised\0\u{3}minimised_by_all\0\u{1}zoomed\0\u{3}origin_pane_id\0\u{3}origin_direction\0\u{3}origin_before\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}frame\0\u{1}minimised\0\u{3}minimised_by_all\0\u{1}zoomed\0\u{3}origin_pane_id\0\u{3}origin_direction\0\u{3}origin_before\0\u{3}from_layout\0\u{3}origin_panes\0\u{3}origin_weight\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -15003,6 +15018,9 @@ nonisolated extension Hammock_V1_FloatingPane: SwiftProtobuf.Message, SwiftProto
       case 6: try { try decoder.decodeSingularStringField(value: &self.originPaneID) }()
       case 7: try { try decoder.decodeSingularEnumField(value: &self.originDirection) }()
       case 8: try { try decoder.decodeSingularBoolField(value: &self.originBefore) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.fromLayout) }()
+      case 10: try { try decoder.decodeRepeatedStringField(value: &self.originPanes) }()
+      case 11: try { try decoder.decodeSingularFloatField(value: &self.originWeight) }()
       default: break
       }
     }
@@ -15037,6 +15055,15 @@ nonisolated extension Hammock_V1_FloatingPane: SwiftProtobuf.Message, SwiftProto
     if self.originBefore != false {
       try visitor.visitSingularBoolField(value: self.originBefore, fieldNumber: 8)
     }
+    if self.fromLayout != false {
+      try visitor.visitSingularBoolField(value: self.fromLayout, fieldNumber: 9)
+    }
+    if !self.originPanes.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.originPanes, fieldNumber: 10)
+    }
+    if self.originWeight.bitPattern != 0 {
+      try visitor.visitSingularFloatField(value: self.originWeight, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -15049,6 +15076,9 @@ nonisolated extension Hammock_V1_FloatingPane: SwiftProtobuf.Message, SwiftProto
     if lhs.originPaneID != rhs.originPaneID {return false}
     if lhs.originDirection != rhs.originDirection {return false}
     if lhs.originBefore != rhs.originBefore {return false}
+    if lhs.fromLayout != rhs.fromLayout {return false}
+    if lhs.originPanes != rhs.originPanes {return false}
+    if lhs.originWeight != rhs.originWeight {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -15122,7 +15152,7 @@ nonisolated extension Hammock_V1_Layout: SwiftProtobuf.Message, SwiftProtobuf._M
         var hadOneofValue = false
         if let current = self.node {
           hadOneofValue = true
-          if case .split(let m) = current {v = m}
+          if case .split(let m) = current {v = m; self.node = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16553,7 +16583,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .hello(let m) = current {v = m}
+          if case .hello(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16566,7 +16596,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .subscribe(let m) = current {v = m}
+          if case .subscribe(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16579,7 +16609,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .createGroup(let m) = current {v = m}
+          if case .createGroup(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16592,7 +16622,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .renameGroup(let m) = current {v = m}
+          if case .renameGroup(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16605,7 +16635,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .closeGroup(let m) = current {v = m}
+          if case .closeGroup(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16618,7 +16648,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .createTab(let m) = current {v = m}
+          if case .createTab(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16631,7 +16661,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .renameTab(let m) = current {v = m}
+          if case .renameTab(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16644,7 +16674,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .closeTab(let m) = current {v = m}
+          if case .closeTab(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16657,7 +16687,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .createPane(let m) = current {v = m}
+          if case .createPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16670,7 +16700,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .closePane(let m) = current {v = m}
+          if case .closePane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16683,7 +16713,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .attachPane(let m) = current {v = m}
+          if case .attachPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16696,7 +16726,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .detachPane(let m) = current {v = m}
+          if case .detachPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16709,7 +16739,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .input(let m) = current {v = m}
+          if case .input(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16722,7 +16752,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .resize(let m) = current {v = m}
+          if case .resize(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16735,7 +16765,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .focus(let m) = current {v = m}
+          if case .focus(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16748,7 +16778,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readPane(let m) = current {v = m}
+          if case .readPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16761,7 +16791,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .signalPane(let m) = current {v = m}
+          if case .signalPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16774,7 +16804,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .presence(let m) = current {v = m}
+          if case .presence(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16787,7 +16817,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .clearAttention_p(let m) = current {v = m}
+          if case .clearAttention_p(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16800,7 +16830,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setLayout(let m) = current {v = m}
+          if case .setLayout(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16813,7 +16843,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .requestGrant(let m) = current {v = m}
+          if case .requestGrant(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16826,7 +16856,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .respondGrant(let m) = current {v = m}
+          if case .respondGrant(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16839,7 +16869,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .moveTab(let m) = current {v = m}
+          if case .moveTab(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16852,7 +16882,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .createPairing(let m) = current {v = m}
+          if case .createPairing(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16865,7 +16895,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .listDevices(let m) = current {v = m}
+          if case .listDevices(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16878,7 +16908,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .revokeDevice(let m) = current {v = m}
+          if case .revokeDevice(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16891,7 +16921,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .pair(let m) = current {v = m}
+          if case .pair(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16904,7 +16934,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .authenticate(let m) = current {v = m}
+          if case .authenticate(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16917,7 +16947,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setRemoteAccess(let m) = current {v = m}
+          if case .setRemoteAccess(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16930,7 +16960,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .switchAgent(let m) = current {v = m}
+          if case .switchAgent(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16943,7 +16973,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setColors(let m) = current {v = m}
+          if case .setColors(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16956,7 +16986,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setGroupIcon(let m) = current {v = m}
+          if case .setGroupIcon(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16969,7 +16999,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .shutdownDaemon(let m) = current {v = m}
+          if case .shutdownDaemon(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16982,7 +17012,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .listAudit(let m) = current {v = m}
+          if case .listAudit(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -16995,7 +17025,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .browserNavigate(let m) = current {v = m}
+          if case .browserNavigate(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17008,7 +17038,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .watchAgent(let m) = current {v = m}
+          if case .watchAgent(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17021,7 +17051,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .agentAnswer(let m) = current {v = m}
+          if case .agentAnswer(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17034,7 +17064,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .agentSend(let m) = current {v = m}
+          if case .agentSend(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17047,7 +17077,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readAgentFile(let m) = current {v = m}
+          if case .readAgentFile(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17060,7 +17090,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .createInvite(let m) = current {v = m}
+          if case .createInvite(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17073,7 +17103,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .revokeInvite(let m) = current {v = m}
+          if case .revokeInvite(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17086,7 +17116,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .respondJoin(let m) = current {v = m}
+          if case .respondJoin(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17099,7 +17129,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setMember(let m) = current {v = m}
+          if case .setMember(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17112,7 +17142,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .stopSharing(let m) = current {v = m}
+          if case .stopSharing(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17125,7 +17155,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setProfile(let m) = current {v = m}
+          if case .setProfile(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17138,7 +17168,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .joinShared(let m) = current {v = m}
+          if case .joinShared(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17151,7 +17181,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .leaveShared(let m) = current {v = m}
+          if case .leaveShared(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17164,7 +17194,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerHello(let m) = current {v = m}
+          if case .peerHello(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17177,7 +17207,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerJoin(let m) = current {v = m}
+          if case .peerJoin(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17190,7 +17220,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .uploadFile(let m) = current {v = m}
+          if case .uploadFile(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17203,7 +17233,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .moveGroup(let m) = current {v = m}
+          if case .moveGroup(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17216,7 +17246,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .registerPush(let m) = current {v = m}
+          if case .registerPush(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17229,7 +17259,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .browserCall(let m) = current {v = m}
+          if case .browserCall(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17242,7 +17272,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .browserLogs(let m) = current {v = m}
+          if case .browserLogs(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17255,7 +17285,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .simulatorCall(let m) = current {v = m}
+          if case .simulatorCall(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17268,7 +17298,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .mergeTab(let m) = current {v = m}
+          if case .mergeTab(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17281,7 +17311,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .breakOutPane(let m) = current {v = m}
+          if case .breakOutPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17294,7 +17324,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .replacePane(let m) = current {v = m}
+          if case .replacePane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17307,7 +17337,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .showPairing(let m) = current {v = m}
+          if case .showPairing(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17320,7 +17350,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .openMedia(let m) = current {v = m}
+          if case .openMedia(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17333,7 +17363,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .closeMedia(let m) = current {v = m}
+          if case .closeMedia(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17346,7 +17376,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .mediaAck(let m) = current {v = m}
+          if case .mediaAck(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17359,7 +17389,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .browserInput(let m) = current {v = m}
+          if case .browserInput(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17372,7 +17402,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .browserMenuChoice(let m) = current {v = m}
+          if case .browserMenuChoice(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17385,7 +17415,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .listSessions(let m) = current {v = m}
+          if case .listSessions(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17398,7 +17428,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .resumeSession(let m) = current {v = m}
+          if case .resumeSession(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17411,7 +17441,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .watchLog(let m) = current {v = m}
+          if case .watchLog(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17424,7 +17454,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readLog(let m) = current {v = m}
+          if case .readLog(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17437,7 +17467,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .clearLog_p(let m) = current {v = m}
+          if case .clearLog_p(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17450,7 +17480,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .startAgent(let m) = current {v = m}
+          if case .startAgent(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17463,7 +17493,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .listFolders(let m) = current {v = m}
+          if case .listFolders(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17476,7 +17506,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readSession(let m) = current {v = m}
+          if case .readSession(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17489,7 +17519,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readGroupIcon(let m) = current {v = m}
+          if case .readGroupIcon(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17502,7 +17532,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setGroupIconImage(let m) = current {v = m}
+          if case .setGroupIconImage(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17515,7 +17545,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sessionExcerpts(let m) = current {v = m}
+          if case .sessionExcerpts(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17528,7 +17558,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .reopenClosed(let m) = current {v = m}
+          if case .reopenClosed(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17541,7 +17571,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .discoverComputers(let m) = current {v = m}
+          if case .discoverComputers(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17554,7 +17584,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .linkComputer(let m) = current {v = m}
+          if case .linkComputer(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17567,7 +17597,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .respondLink(let m) = current {v = m}
+          if case .respondLink(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17580,7 +17610,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .unlinkComputer(let m) = current {v = m}
+          if case .unlinkComputer(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17593,7 +17623,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setComputerTint(let m) = current {v = m}
+          if case .setComputerTint(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17606,7 +17636,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .createLinkInvite(let m) = current {v = m}
+          if case .createLinkInvite(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17619,7 +17649,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerLinkHello(let m) = current {v = m}
+          if case .peerLinkHello(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17632,7 +17662,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerLinkReveal(let m) = current {v = m}
+          if case .peerLinkReveal(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17645,7 +17675,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerLinkConfirm(let m) = current {v = m}
+          if case .peerLinkConfirm(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17658,7 +17688,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .introduceComputers(let m) = current {v = m}
+          if case .introduceComputers(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17671,7 +17701,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerIntroLink(let m) = current {v = m}
+          if case .peerIntroLink(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17684,7 +17714,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .unlinkRequest(let m) = current {v = m}
+          if case .unlinkRequest(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17697,7 +17727,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sshAgentCall(let m) = current {v = m}
+          if case .sshAgentCall(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17710,7 +17740,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setGroupFolder(let m) = current {v = m}
+          if case .setGroupFolder(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17723,7 +17753,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .listDisplays(let m) = current {v = m}
+          if case .listDisplays(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17736,7 +17766,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .screenInput(let m) = current {v = m}
+          if case .screenInput(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17749,7 +17779,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setMediaView(let m) = current {v = m}
+          if case .setMediaView(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17762,7 +17792,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .serverStatus(let m) = current {v = m}
+          if case .serverStatus(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17775,7 +17805,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .endScreenSession(let m) = current {v = m}
+          if case .endScreenSession(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17788,7 +17818,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .screenSnapshot(let m) = current {v = m}
+          if case .screenSnapshot(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17801,7 +17831,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .saveSchedule(let m) = current {v = m}
+          if case .saveSchedule(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17814,7 +17844,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .deleteSchedule(let m) = current {v = m}
+          if case .deleteSchedule(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17827,7 +17857,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .runSchedule(let m) = current {v = m}
+          if case .runSchedule(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17840,7 +17870,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setSchedulePaused(let m) = current {v = m}
+          if case .setSchedulePaused(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17853,7 +17883,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .skipScheduleRun(let m) = current {v = m}
+          if case .skipScheduleRun(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17866,7 +17896,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .showOutput(let m) = current {v = m}
+          if case .showOutput(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17879,7 +17909,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .floatPane(let m) = current {v = m}
+          if case .floatPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17892,7 +17922,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .hammockKeyCommand(let m) = current {v = m}
+          if case .hammockKeyCommand(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17905,7 +17935,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .respondHammockKey(let m) = current {v = m}
+          if case .respondHammockKey(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17918,7 +17948,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setApprovalKey(let m) = current {v = m}
+          if case .setApprovalKey(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17931,7 +17961,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sshSetup(let m) = current {v = m}
+          if case .sshSetup(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17944,7 +17974,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setRemoteNetworks(let m) = current {v = m}
+          if case .setRemoteNetworks(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17957,7 +17987,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .editorPush(let m) = current {v = m}
+          if case .editorPush(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17970,7 +18000,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .editorSelect(let m) = current {v = m}
+          if case .editorSelect(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17983,7 +18013,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .editorCommand(let m) = current {v = m}
+          if case .editorCommand(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -17996,7 +18026,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readEditor(let m) = current {v = m}
+          if case .readEditor(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18009,7 +18039,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .listFiles(let m) = current {v = m}
+          if case .listFiles(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18022,7 +18052,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .configWritten(let m) = current {v = m}
+          if case .configWritten(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18035,7 +18065,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .proveApp(let m) = current {v = m}
+          if case .proveApp(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18048,7 +18078,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readDiff(let m) = current {v = m}
+          if case .readDiff(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18061,7 +18091,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readDiffFile(let m) = current {v = m}
+          if case .readDiffFile(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18074,7 +18104,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .diffCommand(let m) = current {v = m}
+          if case .diffCommand(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18087,7 +18117,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readReview(let m) = current {v = m}
+          if case .readReview(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18100,7 +18130,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .listReviews(let m) = current {v = m}
+          if case .listReviews(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18113,7 +18143,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .reviewCommand(let m) = current {v = m}
+          if case .reviewCommand(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18126,7 +18156,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readRepo(let m) = current {v = m}
+          if case .readRepo(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18139,7 +18169,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .holdPane(let m) = current {v = m}
+          if case .holdPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18152,7 +18182,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sleepPane(let m) = current {v = m}
+          if case .sleepPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18165,7 +18195,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .openWindow(let m) = current {v = m}
+          if case .openWindow(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18178,7 +18208,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .readEditorImage(let m) = current {v = m}
+          if case .readEditorImage(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18191,7 +18221,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .restartPane(let m) = current {v = m}
+          if case .restartPane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18204,7 +18234,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .listDir(let m) = current {v = m}
+          if case .listDir(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18217,7 +18247,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .filesCommand(let m) = current {v = m}
+          if case .filesCommand(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18230,7 +18260,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .resolveEditorLinks(let m) = current {v = m}
+          if case .resolveEditorLinks(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18243,7 +18273,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .restartRemoteAccess(let m) = current {v = m}
+          if case .restartRemoteAccess(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18256,7 +18286,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .setComposerDraft(let m) = current {v = m}
+          if case .setComposerDraft(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18269,7 +18299,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .cancelLimitResume(let m) = current {v = m}
+          if case .cancelLimitResume(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18282,7 +18312,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .scheduleWebhook(let m) = current {v = m}
+          if case .scheduleWebhook(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18295,7 +18325,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .calendarEvents(let m) = current {v = m}
+          if case .calendarEvents(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18308,7 +18338,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .removeWorktree(let m) = current {v = m}
+          if case .removeWorktree(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18321,7 +18351,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .pinCommand(let m) = current {v = m}
+          if case .pinCommand(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18334,7 +18364,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerRecord(let m) = current {v = m}
+          if case .peerRecord(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18347,7 +18377,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .macAppState(let m) = current {v = m}
+          if case .macAppState(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18360,7 +18390,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .slackCommand(let m) = current {v = m}
+          if case .slackCommand(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18373,7 +18403,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .quickReplyCommand(let m) = current {v = m}
+          if case .quickReplyCommand(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18386,7 +18416,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .reopenGroup(let m) = current {v = m}
+          if case .reopenGroup(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18399,7 +18429,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .restartAgent(let m) = current {v = m}
+          if case .restartAgent(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18412,7 +18442,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .webProcesses(let m) = current {v = m}
+          if case .webProcesses(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18425,7 +18455,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sshAgentAnswer(let m) = current {v = m}
+          if case .sshAgentAnswer(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18438,7 +18468,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .renamePane(let m) = current {v = m}
+          if case .renamePane(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -18451,7 +18481,7 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .writeProfile(let m) = current {v = m}
+          if case .writeProfile(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20756,7 +20786,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .helloReply(let m) = current {v = m}
+          if case .helloReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20769,7 +20799,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .error(let m) = current {v = m}
+          if case .error(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20782,7 +20812,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .ok(let m) = current {v = m}
+          if case .ok(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20795,7 +20825,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .state(let m) = current {v = m}
+          if case .state(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20808,7 +20838,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .paneSnapshot(let m) = current {v = m}
+          if case .paneSnapshot(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20821,7 +20851,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .paneOutput(let m) = current {v = m}
+          if case .paneOutput(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20834,7 +20864,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .paneText(let m) = current {v = m}
+          if case .paneText(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20847,7 +20877,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .created(let m) = current {v = m}
+          if case .created(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20860,7 +20890,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .grantDecision(let m) = current {v = m}
+          if case .grantDecision(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20873,7 +20903,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .authChallenge(let m) = current {v = m}
+          if case .authChallenge(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20886,7 +20916,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .pairing(let m) = current {v = m}
+          if case .pairing(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20899,7 +20929,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .devices(let m) = current {v = m}
+          if case .devices(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20912,7 +20942,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .paired(let m) = current {v = m}
+          if case .paired(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20925,7 +20955,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .auditLog(let m) = current {v = m}
+          if case .auditLog(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20938,7 +20968,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .agentView(let m) = current {v = m}
+          if case .agentView(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20951,7 +20981,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .agentFile(let m) = current {v = m}
+          if case .agentFile(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20964,7 +20994,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .invite(let m) = current {v = m}
+          if case .invite(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20977,7 +21007,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerJoined(let m) = current {v = m}
+          if case .peerJoined(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -20990,7 +21020,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .browserResult(let m) = current {v = m}
+          if case .browserResult(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21003,7 +21033,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .simulatorResult(let m) = current {v = m}
+          if case .simulatorResult(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21016,7 +21046,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerWelcome(let m) = current {v = m}
+          if case .peerWelcome(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21029,7 +21059,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .showPairing(let m) = current {v = m}
+          if case .showPairing(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21042,7 +21072,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .devicePaired(let m) = current {v = m}
+          if case .devicePaired(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21055,7 +21085,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .mediaTicket(let m) = current {v = m}
+          if case .mediaTicket(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21068,7 +21098,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .mediaFrame(let m) = current {v = m}
+          if case .mediaFrame(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21081,7 +21111,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .mediaEnded(let m) = current {v = m}
+          if case .mediaEnded(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21094,7 +21124,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .browserMenu(let m) = current {v = m}
+          if case .browserMenu(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21107,7 +21137,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .browserClipboard(let m) = current {v = m}
+          if case .browserClipboard(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21120,7 +21150,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .agentSwitched(let m) = current {v = m}
+          if case .agentSwitched(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21133,7 +21163,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sessionList(let m) = current {v = m}
+          if case .sessionList(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21146,7 +21176,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sessionResumed(let m) = current {v = m}
+          if case .sessionResumed(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21159,7 +21189,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .logView(let m) = current {v = m}
+          if case .logView(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21172,7 +21202,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .folderList(let m) = current {v = m}
+          if case .folderList(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21185,7 +21215,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .groupIcon(let m) = current {v = m}
+          if case .groupIcon(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21198,7 +21228,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sessionExcerpt(let m) = current {v = m}
+          if case .sessionExcerpt(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21211,7 +21241,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .discoveredComputers(let m) = current {v = m}
+          if case .discoveredComputers(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21224,7 +21254,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerLinkNonce(let m) = current {v = m}
+          if case .peerLinkNonce(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21237,7 +21267,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerLinked(let m) = current {v = m}
+          if case .peerLinked(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21250,7 +21280,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .peerIntroLinked(let m) = current {v = m}
+          if case .peerIntroLinked(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21263,7 +21293,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .unlinkTaken(let m) = current {v = m}
+          if case .unlinkTaken(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21276,7 +21306,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sshAgentReply(let m) = current {v = m}
+          if case .sshAgentReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21289,7 +21319,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .displays(let m) = current {v = m}
+          if case .displays(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21302,7 +21332,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .screenCursor(let m) = current {v = m}
+          if case .screenCursor(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21315,7 +21345,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .screenState(let m) = current {v = m}
+          if case .screenState(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21328,7 +21358,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .serverStatusReply(let m) = current {v = m}
+          if case .serverStatusReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21341,7 +21371,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .screenSnapshotReply(let m) = current {v = m}
+          if case .screenSnapshotReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21354,7 +21384,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .scheduleReply(let m) = current {v = m}
+          if case .scheduleReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21367,7 +21397,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .hammockKeyStatus(let m) = current {v = m}
+          if case .hammockKeyStatus(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21380,7 +21410,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sshSetupReply(let m) = current {v = m}
+          if case .sshSetupReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21393,7 +21423,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .editorUpdate(let m) = current {v = m}
+          if case .editorUpdate(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21406,7 +21436,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .editorPushReply(let m) = current {v = m}
+          if case .editorPushReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21419,7 +21449,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .fileList(let m) = current {v = m}
+          if case .fileList(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21432,7 +21462,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .approvalPending(let m) = current {v = m}
+          if case .approvalPending(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21445,7 +21475,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .appChallenge(let m) = current {v = m}
+          if case .appChallenge(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21458,7 +21488,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .diffContent(let m) = current {v = m}
+          if case .diffContent(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21471,7 +21501,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .diffFileText(let m) = current {v = m}
+          if case .diffFileText(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21484,7 +21514,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .review(let m) = current {v = m}
+          if case .review(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21497,7 +21527,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .reviewList(let m) = current {v = m}
+          if case .reviewList(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21510,7 +21540,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .reviewReply(let m) = current {v = m}
+          if case .reviewReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21523,7 +21553,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .repoInfo(let m) = current {v = m}
+          if case .repoInfo(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21536,7 +21566,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .agentAction(let m) = current {v = m}
+          if case .agentAction(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21549,7 +21579,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .openWindow(let m) = current {v = m}
+          if case .openWindow(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21562,7 +21592,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .editorImage(let m) = current {v = m}
+          if case .editorImage(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21575,7 +21605,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .dirListing(let m) = current {v = m}
+          if case .dirListing(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21588,7 +21618,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .filesChanged(let m) = current {v = m}
+          if case .filesChanged(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21601,7 +21631,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .editorLinks(let m) = current {v = m}
+          if case .editorLinks(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21614,7 +21644,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .scheduleWebhookReply(let m) = current {v = m}
+          if case .scheduleWebhookReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21627,7 +21657,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .pinReply(let m) = current {v = m}
+          if case .pinReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21640,7 +21670,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .triggerReply(let m) = current {v = m}
+          if case .triggerReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21653,7 +21683,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .slackReply(let m) = current {v = m}
+          if case .slackReply(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21666,7 +21696,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .quickReplies(let m) = current {v = m}
+          if case .quickReplies(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21679,7 +21709,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .sshAgentRequest(let m) = current {v = m}
+          if case .sshAgentRequest(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -21692,7 +21722,7 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
         var hadOneofValue = false
         if let current = self.msg {
           hadOneofValue = true
-          if case .profileWritten(let m) = current {v = m}
+          if case .profileWritten(let m) = current {v = m; self.msg = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32534,7 +32564,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .github(let m) = current {v = m}
+          if case .github(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32547,7 +32577,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .agent(let m) = current {v = m}
+          if case .agent(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32560,7 +32590,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .exit(let m) = current {v = m}
+          if case .exit(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32573,7 +32603,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .log(let m) = current {v = m}
+          if case .log(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32586,7 +32616,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .files(let m) = current {v = m}
+          if case .files(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32599,7 +32629,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .calendar(let m) = current {v = m}
+          if case .calendar(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32612,7 +32642,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .webhook(let m) = current {v = m}
+          if case .webhook(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32626,7 +32656,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .check(let m) = current {v = m}
+          if case .check(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32639,7 +32669,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .shortcut(let m) = current {v = m}
+          if case .shortcut(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32655,7 +32685,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .mac(let m) = current {v = m}
+          if case .mac(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32668,7 +32698,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .url(let m) = current {v = m}
+          if case .url(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -32681,7 +32711,7 @@ nonisolated extension Hammock_V1_EventTrigger: SwiftProtobuf.Message, SwiftProto
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .slack(let m) = current {v = m}
+          if case .slack(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {

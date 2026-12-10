@@ -1220,9 +1220,10 @@ func (d *Daemon) focusPane(id string) {
 	}
 	d.noteFocus(t.Id, id)
 	u := &pb.StateUpdate{}
-	// A float focused comes to the front, off the shelf if it's there: a
-	// pane revealed (a notification, Needs You) is never left out of sight.
-	if raised := raiseFloat(t, id); t.FocusedPaneId != id || raised {
+	// A float focused comes to the front, off the shelf if it's there (a
+	// split pane minimised docks back in): a pane revealed (a notification,
+	// Needs You) is never left out of sight.
+	if raised := d.unshelve(t, id); t.FocusedPaneId != id || raised {
 		t.FocusedPaneId = id
 		d.persist(d.store.PutTab(t))
 		u.Tabs = append(u.Tabs, proto.CloneOf(t))
@@ -1736,6 +1737,14 @@ func (d *Daemon) replacePane(id string, spec *pb.PaneSpec) (*pane, error) {
 		t.Floating[i].PaneId = p.id
 	} else {
 		replaceLeaf(t.Layout, id, p.id)
+	}
+	for _, f := range t.Floating {
+		remapOrigin(f, func(o string) string {
+			if o == id {
+				return p.id
+			}
+			return o
+		})
 	}
 	if t.FocusedPaneId == id {
 		t.FocusedPaneId = p.id

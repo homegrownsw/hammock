@@ -92,11 +92,17 @@ final class FloatMotion {
         guard model.canFloat(id) else { return }
         guard PaneMotion.enabled else { return model.arrange(id, .float) }
         from[id] = PaneSwap.shared.frames[id]
+        moveSplits()
+        model.arrange(id, .float)
+    }
+
+    /// The splits animate the change about to come (a pane leaving them or
+    /// coming back): their terminals hold still meanwhile.
+    private func moveSplits() {
+        guard PaneMotion.enabled else { return }
         animatesLayout = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.animatesLayout = false }
-        // The splits close up around it: their terminals hold still meanwhile.
         PaneMotion.shared.hold(for: Self.duration + 0.15)
-        model.arrange(id, .float)
     }
 
     /// Cards on their way to the shelf, and the chip each shrinks into (in
@@ -107,12 +113,18 @@ final class FloatMotion {
     /// The shelf's chips, where they are (tabSpace).
     @ObservationIgnored var chips: [String: CGRect] = [:]
 
-    /// Minimises a float: it shrinks into its chip on the shelf, then goes
-    /// there. Focus moves off it first, so its view (which keeps what it
-    /// last knew as it animates out) doesn't take the keyboard back.
+    /// Minimises a pane: a float shrinks into its chip on the shelf, then
+    /// goes there; a split pane goes there as the splits close up around it.
+    /// Focus moves off it first, so its view (which keeps what it last knew
+    /// as it animates out) doesn't take the keyboard back.
     func minimise(_ model: AppModel, _ id: String) {
-        guard let tab = model.panes[id].flatMap({ model.tabs[$0.tabID] }) else { return }
+        guard model.canMinimise(id), let tab = model.panes[id].flatMap({ model.tabs[$0.tabID] }) else { return }
         model.focusAway(from: [id])
+        guard model.floating(id) != nil else {
+            moveSplits()
+            model.arrange(id, .minimise)
+            return
+        }
         shrink(model, tab, [id]) { model.arrange(id, .minimise) }
     }
 
@@ -129,10 +141,21 @@ final class FloatMotion {
         shrink(model, tab, shown) { model.toggleFloats(tab.id) }
     }
 
-    /// Brings a float back off the shelf, growing out of its chip.
+    /// Brings a float back off the shelf, growing out of its chip; a split
+    /// pane goes back where it was in the splits.
     func restore(_ model: AppModel, _ id: String) {
-        if PaneMotion.enabled { restoring[id] = chips[id] }
+        if model.floating(id)?.fromLayout == true {
+            moveSplits()
+        } else if PaneMotion.enabled {
+            restoring[id] = chips[id]
+        }
         model.arrange(id, .restore)
+    }
+
+    /// Brings a split pane off the shelf as a float, growing out of its chip.
+    func floatOffShelf(_ model: AppModel, _ id: String) {
+        if PaneMotion.enabled { restoring[id] = chips[id] }
+        model.arrange(id, .float)
     }
 
     /// The chip a restored card grows out of, taken once.
@@ -543,7 +566,11 @@ private struct ShelfChip: View {
         .tooltip("Restore \(name)")
         .contextMenu {
             Button("Restore") { FloatMotion.shared.restore(model, paneID) }
-            Button("Dock Pane") { model.arrange(paneID, .dock) } // from the shelf: no card to move
+            if model.floating(paneID)?.fromLayout == true {
+                Button("Float Pane") { FloatMotion.shared.floatOffShelf(model, paneID) }
+            } else {
+                Button("Dock Pane") { model.arrange(paneID, .dock) } // from the shelf: no card to move
+            }
             if let p = pane {
                 Button("Rename Pane…") { TabSheets.shared.rename(p) }
             }
@@ -567,17 +594,17 @@ private struct ShelfChip: View {
     }
 }
 
-/// A pane's header buttons for floating: float or dock (the same button in
-/// every pane, highlighted on a floating one), and minimise on a float.
-/// Shown on a float, and on a split pane that can float (not a tab's only
-/// split pane, even with floats over it).
+/// A pane's header buttons for floating: minimise, and float or dock (the
+/// same button in every pane, highlighted on a floating one). Shown on a
+/// float, and on a split pane that can float (not a tab's only split pane,
+/// even with floats over it).
 struct FloatButtons: View {
     let model: AppModel
     let paneID: String
 
     var body: some View {
         let floats = model.floating(paneID) != nil
-        if floats {
+        if model.canMinimise(paneID) {
             button("minus", Keys.hint("Minimise", "minimise_float"), label: "Minimise", on: false) {
                 FloatMotion.shared.minimise(model, paneID)
             }
@@ -610,11 +637,12 @@ struct FloatPaneItems: View {
     var body: some View {
         if model.floating(paneID) != nil {
             Button("Dock Pane") { FloatMotion.shared.dock(model, paneID) }
-            Button("Minimise Pane") { FloatMotion.shared.minimise(model, paneID) }
         } else {
             Button("Float Pane") { FloatMotion.shared.float(model, paneID) }
                 .disabled(!model.canFloat(paneID))
         }
+        Button("Minimise Pane") { FloatMotion.shared.minimise(model, paneID) }
+            .disabled(!model.canMinimise(paneID))
     }
 }
 
@@ -633,15 +661,16 @@ struct FloatCommands: View {
         Button(floats ? "Dock Pane" : "Float Pane") { if let paneID { FloatMotion.shared.toggle(model, paneID) } }
             .keyboardShortcut(Keys.floatOrDock)
             .disabled(paneID.map { !floats && !model.canFloat($0) } ?? true)
-        Button("Minimise Floating Pane") { if let paneID { FloatMotion.shared.minimise(model, paneID) } }
+        Button("Minimise Pane") { if let paneID { FloatMotion.shared.minimise(model, paneID) } }
             .keyboardShortcut(Keys.minimiseFloat)
-            .disabled(!floats)
+            .disabled(!(paneID.map(model.canMinimise) ?? false))
         Button(allMinimised ? "Show Floating Panes" : "Hide Floating Panes") {
             if let tab = model.selectedTab { FloatMotion.shared.toggleAll(model, tab) }
         }
         .keyboardShortcut(Keys.toggleFloats)
-        .disabled(model.selectedTab?.floating.isEmpty ?? true)
+        .disabled(tabFloats.isEmpty)
     }
 
-    private var allMinimised: Bool { model.selectedTab.map { !$0.floating.isEmpty && $0.floating.allSatisfy(\.minimised) } ?? false }
+    private var tabFloats: [FloatingPane] { model.selectedTab.map(AppModel.floats(of:)) ?? [] }
+    private var allMinimised: Bool { !tabFloats.isEmpty && tabFloats.allSatisfy(\.minimised) }
 }

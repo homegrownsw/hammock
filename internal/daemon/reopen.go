@@ -321,10 +321,16 @@ func (d *Daemon) reopenPane(ct *closedTab) (*pb.Tab, error) {
 		return nil, err
 	}
 	if i := slices.IndexFunc(ct.floats, func(f *pb.FloatingPane) bool { return f.PaneId == ct.pane }); i >= 0 {
-		// It floated: it floats again, where it was.
+		// It floated: it floats again, where it was. Minimised from the
+		// splits, it goes back in them.
 		f := proto.CloneOf(ct.floats[i])
 		f.PaneId, f.Minimised, f.MinimisedByAll = p.id, false, false
 		t.Floating = append(t.Floating, f)
+		if f.FromLayout {
+			if err := d.dock(t, f, "", 0, false); err != nil {
+				return nil, err
+			}
+		}
 	} else if err := d.reopenInLayout(t, ct, p); err != nil {
 		return nil, err
 	}
@@ -452,13 +458,16 @@ func (d *Daemon) reopen(ct *closedTab) (*pb.Tab, error) {
 		}
 		nf := proto.CloneOf(f)
 		nf.PaneId = p.id
-		nf.OriginPaneId = newIDs[f.OriginPaneId]
 		t.Floating = append(t.Floating, nf)
 		newIDs[f.PaneId] = p.id
 		started = append(started, p)
 		if resume != nil {
 			resumes = append(resumes, func() { resume(d, p) })
 		}
+	}
+	// Once every pane has its new id: where each float came from may name one on the shelf.
+	for _, f := range t.Floating {
+		remapOrigin(f, func(o string) string { return newIDs[o] })
 	}
 	t.FocusedPaneId = started[0].id
 	if nf := newIDs[ct.focused]; nf != "" {

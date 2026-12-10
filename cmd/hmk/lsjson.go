@@ -52,7 +52,7 @@ type lsPane struct {
 	StartError string   `json:"start_error,omitempty"`
 	Agent      *lsAgent `json:"agent,omitempty"`
 	Floating   bool     `json:"floating,omitempty"`  // over the tab's splits rather than in them
-	Minimised  bool     `json:"minimised,omitempty"` // a floating pane on the tab's shelf
+	Minimised  bool     `json:"minimised,omitempty"` // on the tab's shelf: a float, or (not floating) a split pane, which restore puts back
 }
 
 type lsAgent struct {
@@ -133,7 +133,7 @@ func printWorldJSON(w *world) error {
 					Exited: p.Exited, ExitStatus: p.ExitStatus, StartError: p.StartError,
 				}
 				if f := floatOf(t, pid); f != nil {
-					lp.Floating, lp.Minimised = true, f.Minimised
+					lp.Floating, lp.Minimised = !f.FromLayout, f.Minimised
 				}
 				if a := p.Agent; a != nil {
 					lp.Agent = &lsAgent{

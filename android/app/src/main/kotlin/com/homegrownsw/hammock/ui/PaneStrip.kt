@@ -141,7 +141,7 @@ fun PaneStrip(model: AppModel, w: Workspace, tab: Tab, current: String, nav: Nav
 private fun StripPill(model: AppModel, w: Workspace, id: String, current: Boolean, floating: Hammock.FloatingPane?, nav: Nav, select: (String) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        PanePill(w.panes[id], w, current, floating != null, floating?.minimised == true,
+        PanePill(w.panes[id], w, current, floating != null && !floating.fromLayout, floating?.minimised == true,
             Modifier.combinedClickable(onClick = { select(id) }, onLongClick = { menu = true }))
         DropdownMenu(menu, { menu = false }) {
             w.panes[id]?.let { PaneTouchMenu(model, w, it, floating, nav) { menu = false } }
@@ -238,21 +238,32 @@ fun LayoutGlyph(layout: Layout, current: String, modifier: Modifier = Modifier) 
     }
 }
 
-/** A pane's touch-and-hold menu (its pill, its Exposé tile): its agent's actions, a float's place on the computer, moving and closing it. */
+/**
+ * A pane's touch-and-hold menu (its pill, its Exposé tile): its agent's actions, its place on the computer (a float's, or
+ * minimising a split pane, which restoring puts back), moving and closing it.
+ */
 @Composable
 fun PaneTouchMenu(model: AppModel, w: Workspace, pane: Pane, floating: Hammock.FloatingPane?, nav: Nav, close: () -> Unit) {
     val group = w.groupOfPane(pane.id)
     val drive = group?.canDrive != false && group?.offline != true
-    PaneMenuItems(model, w, pane, drive, nav, close, popAfterClose = false, floatActions = floating?.let { f ->
-        {
-            fun float(a: Hammock.FloatPane.Action) = model.send { setFloatPane(Hammock.FloatPane.newBuilder().setAction(a).setPaneId(pane.id).build()) }
-            if (f.minimised) DropdownMenuItem(text = { Text("Restore on the Computer") }, leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) }, enabled = drive,
-                onClick = { close(); float(Hammock.FloatPane.Action.ACTION_RESTORE) })
-            else DropdownMenuItem(text = { Text("Minimise on the Computer") }, leadingIcon = { Icon(Icons.Outlined.Minimize, null) }, enabled = drive,
-                onClick = { close(); float(Hammock.FloatPane.Action.ACTION_MINIMISE) })
-            DropdownMenuItem(text = { Text("Dock in the Splits") }, leadingIcon = { Icon(Icons.Outlined.VerticalSplit, null) }, enabled = drive,
-                onClick = { close(); float(Hammock.FloatPane.Action.ACTION_DOCK) })
+    // A split pane can go on the shelf unless it's the only one in the splits.
+    val minimisable = floating == null && (w.tabs[pane.tabId]?.layout?.paneIDs()?.size ?: 0) > 1
+    fun float(a: Hammock.FloatPane.Action) = model.send { setFloatPane(Hammock.FloatPane.newBuilder().setAction(a).setPaneId(pane.id).build()) }
+    @Composable
+    fun minimise() = DropdownMenuItem(text = { Text("Minimise on the Computer") }, leadingIcon = { Icon(Icons.Outlined.Minimize, null) }, enabled = drive,
+        onClick = { close(); float(Hammock.FloatPane.Action.ACTION_MINIMISE) })
+    PaneMenuItems(model, w, pane, drive, nav, close, popAfterClose = false, floatActions = when {
+        floating != null -> {
+            {
+                if (floating.minimised) DropdownMenuItem(text = { Text("Restore on the Computer") }, leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) }, enabled = drive,
+                    onClick = { close(); float(Hammock.FloatPane.Action.ACTION_RESTORE) })
+                else minimise()
+                if (!floating.fromLayout) DropdownMenuItem(text = { Text("Dock in the Splits") }, leadingIcon = { Icon(Icons.Outlined.VerticalSplit, null) }, enabled = drive,
+                    onClick = { close(); float(Hammock.FloatPane.Action.ACTION_DOCK) })
+            }
         }
+        minimisable -> { { minimise() } }
+        else -> null
     })
 }
 
@@ -269,16 +280,19 @@ fun ExposeScreen(model: AppModel, w: Workspace, tab: Tab, current: String, nav: 
                 Column(Modifier.weight(1f)) {
                     Text(w.title(tab), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val n = tab.layout.paneIDs().size
-                    val panes = if (n == 1) "1 pane" else "$n panes"
-                    Text(if (tab.floatingCount == 0) panes else "$panes · ${tab.floatingCount} floating",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val minimised = tab.floatingList.count { it.fromLayout }
+                    val floating = tab.floatingCount - minimised
+                    val counts = listOf(if (n == 1) "1 pane" else "$n panes") +
+                        listOfNotNull(if (floating > 0) "$floating floating" else null, if (minimised > 0) "$minimised minimised" else null)
+                    Text(counts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 FilledTonalButton(onClick = dismiss, colors = tintedButtonColors()) { Text("Done") }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { ExposeLayout(model, w, tab.layout, current, nav, pick) }
             if (tab.floatingCount > 0) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Floating", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (tab.floatingList.all { it.fromLayout }) "Minimised" else "Floating",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(tab.floatingList.reversed(), key = { it.paneId }) { f ->
                             ExposeTile(model, w, f.paneId, f.paneId == current, f, nav, pick, Modifier.width(170.dp).height(110.dp))

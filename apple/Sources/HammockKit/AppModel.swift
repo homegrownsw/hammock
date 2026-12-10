@@ -1247,9 +1247,10 @@ public final class AppModel {
 
     public func focus(_ paneID: String) {
         focusedPaneID = paneID
-        // A float comes to the front (off the shelf), as the daemon will have it.
+        // A float comes to the front (off the shelf), as the daemon will have
+        // it. (A split pane on the shelf goes back in the splits: the daemon's.)
         if let tid = panes[paneID]?.tabID, var t = tabs[tid], let i = t.floating.firstIndex(where: { $0.paneID == paneID }),
-           i != t.floating.count - 1 || t.floating[i].minimised {
+           !t.floating[i].fromLayout, i != t.floating.count - 1 || t.floating[i].minimised {
             var f = t.floating.remove(at: i)
             f.minimised = false
             f.minimisedByAll = false
@@ -2097,6 +2098,19 @@ extension AppModel {
     public func canFloat(_ paneID: String) -> Bool {
         guard let t = panes[paneID].flatMap({ tabs[$0.tabID] }) else { return false }
         return floating(paneID) == nil && Self.paneIDs(t.layout).count > 1
+    }
+
+    /// Whether a pane can go on its tab's shelf: a float showing, or a split
+    /// pane that isn't its tab's only one (restored, it goes back there).
+    public func canMinimise(_ paneID: String) -> Bool {
+        if let f = floating(paneID) { return !f.minimised }
+        return canFloat(paneID)
+    }
+
+    /// A tab's floating panes, showing or minimised: not its split panes on
+    /// the shelf, which Show or Hide Floating Panes leaves be.
+    public static func floats(of tab: WorkspaceTab) -> [FloatingPane] {
+        tab.floating.filter { !$0.fromLayout }
     }
 
     /// Docks a floating pane beside target (direction, before).

@@ -55,7 +55,7 @@ Press ⌃B, let go, then the key. ⌃B ? shows this list in the TUI.
 | ⌃B T | Reopen closed tab or pane |
 | ⌃B f | New floating pane |
 | ⌃B F | Float or dock pane |
-| ⌃B m | Minimise floating pane |
+| ⌃B m | Minimise pane |
 | ⌃B j | Hide or show floating panes |
 | ⌃B z | Zoom floating pane |
 | ⌃B n / ⌃B p | Next / previous tab |

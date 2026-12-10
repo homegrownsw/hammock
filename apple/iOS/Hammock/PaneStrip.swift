@@ -225,7 +225,7 @@ struct PaneStrip: View {
 
     private func pill(_ id: String, floating: FloatingPane? = nil) -> some View {
         Button { select(id) } label: {
-            PanePill(model: model, paneID: id, selected: selected(id), floating: floating != nil, minimised: floating?.minimised == true)
+            PanePill(model: model, paneID: id, selected: selected(id), floating: floating.map { !$0.fromLayout } ?? false, minimised: floating?.minimised == true)
         }
         .buttonStyle(.plain)
         .id(id)
@@ -440,8 +440,14 @@ struct PaneMenu: View {
             } else {
                 place.append(.button("Minimise on the Mac", systemImage: "minus.rectangle") { model.arrange(paneID, .minimise) })
             }
-            place.append(.button("Dock in the Splits", systemImage: "rectangle.split.2x1") { model.arrange(paneID, .dock) })
+            // A split pane on the shelf: Restore puts it back in the splits.
+            if !f.fromLayout {
+                place.append(.button("Dock in the Splits", systemImage: "rectangle.split.2x1") { model.arrange(paneID, .dock) })
+            }
         } else if let tab = pane.flatMap({ model.tab(of: $0) }), model.panes(in: tab).count > 1 {
+            if model.canMinimise(paneID) {
+                place.append(.button("Minimise on the Mac", systemImage: "minus.rectangle") { model.arrange(paneID, .minimise) })
+            }
             place.append(.button("Move to New Tab", systemImage: "rectangle.badge.plus") { Task { await model.breakOut(paneID) } })
         }
         if let pane {
@@ -525,7 +531,7 @@ struct ExposeScreen: View {
                     .frame(maxHeight: .infinity)
                 if !tab.floating.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Floating").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(AppModel.floats(of: tab).isEmpty ? "Minimised" : "Floating").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
                                 ForEach(Array(tab.floating.reversed()), id: \.paneID) { f in
@@ -558,8 +564,9 @@ struct ExposeScreen: View {
 
     private func summary(_ tab: WorkspaceTab) -> String {
         let n = AppModel.paneIDs(tab.layout).count
-        let panes = n == 1 ? "1 pane" : "\(n) panes"
-        return tab.floating.isEmpty ? panes : "\(panes) · \(tab.floating.count) floating"
+        let floating = AppModel.floats(of: tab).count, minimised = tab.floating.count - floating
+        return ([n == 1 ? "1 pane" : "\(n) panes"] + (floating > 0 ? ["\(floating) floating"] : []) + (minimised > 0 ? ["\(minimised) minimised"] : []))
+            .joined(separator: " · ")
     }
 
     private func pick(_ id: String) {

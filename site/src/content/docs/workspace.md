@@ -76,7 +76,9 @@ A floating pane sits over the tab's splits, handy for a dev server's output or a
 
 - **New Floating Pane** (⇧⌘F), or **Float or Dock Pane** (⇧⌘J) to lift the focused pane out or put it back.
 - Drag one by its header to move it; hold ⌥ to dock it into the split under the pointer.
-- **Minimise Floating Pane** (⌃⌘M) puts it, still running, on the tab's **shelf**, a short pane along the bottom. Click it there to bring it back. **Show or Hide Floating Panes** (⌘J) does it for them all.
+- **Minimise Pane** (⌃⌘M) puts it, still running, on the tab's **shelf**, a short pane along the bottom. Click it there to bring it back. **Show or Hide Floating Panes** (⌘J) does it for them all.
+
+A pane in the splits minimises too, when the tab has more than one: click it on the shelf to put it back where it was.
 
 ```sh
 hmk split PANE --float -- tail -f server.log

@@ -341,11 +341,12 @@ public enum Keybinds {
             .init("move_pane_to_new_tab", "Move Pane to New Tab", "Pane", nil, "break out detach"),
             .init("rename_pane", "Rename Pane…", "Pane", nil, "name title label"),
             .init("close_pane", "Close Pane", "Pane", nil),
+            // ⌘M is the window's Minimize. (Its id is from when only floats could.)
+            .init("minimise_float", "Minimise Pane", "Pane", c("m", cc), "minimize float hide shelf"),
             // Floating panes (⌘M is the window's Minimize, ⌥⌘F Focus on Group)
             .init("new_floating_pane", "New Floating Pane", "Floating Panes", c("f", cs), "float overlay popup window"),
             .init("toggle_floats", "Show or Hide Floating Panes", "Floating Panes", c("j"), "float overlay toggle"),
             .init("float_or_dock", "Float or Dock Pane", "Floating Panes", c("j", cs), "float overlay"),
-            .init("minimise_float", "Minimise Floating Pane", "Floating Panes", c("m", cc), "minimize float hide"),
             // Window: a tab, Group or pane in a window of its own (DetachedWindows.swift).
             .init("open_tab_in_new_window", "Open Tab in New Window", "Window", nil, "detach pop out separate screen share present mirror"),
             .init("open_group_in_new_window", "Open Group in New Window", "Window", nil, "detach pop out separate screen share present mirror"),

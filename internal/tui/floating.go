@@ -430,6 +430,23 @@ func (a *App) canFloat(paneID string) bool {
 	return t != nil && floatOf(t, paneID) == nil && len(layoutIDs(t.Layout)) > 1
 }
 
+// canMinimise reports whether a pane can go on its tab's shelf: a float, or
+// a split pane that isn't the layout's only one (restored, it goes back).
+func (a *App) canMinimise(paneID string) bool {
+	return a.isFloating(paneID) || a.canFloat(paneID)
+}
+
+// hasFloats reports whether a tab has floating panes, showing or minimised:
+// not split panes minimised, which Hide/Show Floating Panes leaves be.
+func hasFloats(t *pb.Tab) bool {
+	for _, f := range t.GetFloating() {
+		if !f.FromLayout {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) isFloating(paneID string) bool {
 	p := a.panes[paneID]
 	return p != nil && a.tabs[p.TabId] != nil && floatOf(a.tabs[p.TabId], paneID) != nil
@@ -439,14 +456,15 @@ func (a *App) arrange(paneID string, action pb.FloatPane_Action) {
 	if paneID == "" {
 		return
 	}
-	if action != pb.FloatPane_ACTION_FLOAT && !a.isFloating(paneID) {
+	if action == pb.FloatPane_ACTION_MINIMISE && !a.canMinimise(paneID) ||
+		action != pb.FloatPane_ACTION_FLOAT && action != pb.FloatPane_ACTION_MINIMISE && !a.isFloating(paneID) {
 		return
 	}
 	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_FloatPane{FloatPane: &pb.FloatPane{Action: action, PaneId: paneID}}}, nil)
 }
 
 func (a *App) toggleFloats(tabID string) {
-	if t := a.tabs[tabID]; t == nil || len(t.Floating) == 0 {
+	if t := a.tabs[tabID]; t == nil || !hasFloats(t) {
 		return
 	}
 	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_FloatPane{FloatPane: &pb.FloatPane{Action: pb.FloatPane_ACTION_TOGGLE_ALL, TabId: tabID}}}, nil)
@@ -461,5 +479,7 @@ func (a *App) floatMenuItems(id string) []menuItem {
 			menuItem{label: "Minimise Pane", hint: "⌃B m", run: func() { a.arrange(id, pb.FloatPane_ACTION_MINIMISE) }},
 			menuItem{label: "Zoom Pane", hint: "⌃B z", run: func() { a.arrange(id, pb.FloatPane_ACTION_ZOOM) }})
 	}
-	return append(items, menuItem{label: "Float Pane", hint: "⌃B F", disabled: !a.canFloat(id), run: func() { a.arrange(id, pb.FloatPane_ACTION_FLOAT) }})
+	return append(items,
+		menuItem{label: "Float Pane", hint: "⌃B F", disabled: !a.canFloat(id), run: func() { a.arrange(id, pb.FloatPane_ACTION_FLOAT) }},
+		menuItem{label: "Minimise Pane", hint: "⌃B m", disabled: !a.canMinimise(id), run: func() { a.arrange(id, pb.FloatPane_ACTION_MINIMISE) }})
 }

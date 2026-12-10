@@ -371,7 +371,7 @@ type paneView struct {
 	// The Mac app's WebKit processes drawing it (its agent view, editor,
 	// diff or files page): Activity Monitor's "Hammock Agent View" and so on.
 	WebProcesses []int32 `json:"web_processes,omitempty"`
-	Floating     string  `json:"floating,omitempty"` // "showing" or "minimised": over its tab's splits
+	Floating     string  `json:"floating,omitempty"` // "showing" or "minimised": over its tab's splits; "minimised from splits"
 	You          bool    `json:"is_you,omitempty"`
 	YoursToUse   bool    `json:"you_can_control,omitempty"`
 }
@@ -407,6 +407,9 @@ func (s *mcpServer) view(w *world, p *pb.Pane) paneView {
 			v.Floating = "showing"
 			if f.Minimised {
 				v.Floating = "minimised"
+			}
+			if f.FromLayout {
+				v.Floating = "minimised from splits" // restore puts it back in them
 			}
 		}
 		for _, sp := range w.groups {
@@ -483,7 +486,7 @@ type createArgs struct {
 
 type arrangeArgs struct {
 	PaneID    string `json:"pane_id" jsonschema:"a pane you created"`
-	Action    string `json:"action" jsonschema:"'float' (lift it out of the splits to float over its tab), 'dock' (put a floating pane back in the splits), 'minimise', 'restore' or 'zoom' (a floating pane fills its tab, or back)"`
+	Action    string `json:"action" jsonschema:"'float' (lift it out of the splits to float over its tab), 'dock' (put a floating pane back in the splits), 'minimise' (a floating pane, or one in the splits: onto the tab's shelf), 'restore' (off the shelf: a split pane goes back where it was) or 'zoom' (a floating pane fills its tab, or back)"`
 	Beside    string `json:"beside_pane_id,omitempty" jsonschema:"dock: the pane to dock beside; by default where it came from"`
 	Direction string `json:"direction,omitempty" jsonschema:"dock: 'right' (default), 'down', 'left' or 'up' of beside_pane_id"`
 }
@@ -638,7 +641,7 @@ func (s *mcpServer) register(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "arrange_pane",
-		Description: "Float, dock, minimise, restore or zoom a pane you created. A floating pane is a card over its tab's splits (e.g. a dev server's log over the user's work); minimised, it waits on the tab's shelf, still running.",
+		Description: "Float, dock, minimise, restore or zoom a pane you created. A floating pane is a card over its tab's splits (e.g. a dev server's log over the user's work); minimised, a floating pane or one in the splits waits on the tab's shelf, still running, and a split pane restored goes back where it was.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a arrangeArgs) (*mcp.CallToolResult, any, error) {
 		m := &pb.FloatPane{PaneId: a.PaneID}
 		switch a.Action {

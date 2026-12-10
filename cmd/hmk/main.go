@@ -117,7 +117,8 @@ Usage:
   hmk dock PANE [--beside PANE [--down|--left|--up]]
                                             put a floating pane back in the splits (where it came from,
                                             or beside another pane)
-  hmk minimise PANE | restore PANE         put a floating pane on its tab's shelf, or bring it back
+  hmk minimise PANE | restore PANE         put a pane on its tab's shelf, or bring it back (a split
+                                            pane back where it was in the splits)
   hmk floats TAB                           minimise every floating pane in a tab, or restore them
   hmk browser URL [--group GROUP] [--split PANE [--down]]
                                             open a web page in a browser tab (or split)
@@ -1482,6 +1483,9 @@ func printWorld(w *world) {
 					status = "  (floating)"
 					if f.Minimised {
 						status = "  (minimised)"
+					}
+					if f.FromLayout {
+						status = "  (minimised from the splits)"
 					}
 				}
 				if a := p.Agent; a != nil {

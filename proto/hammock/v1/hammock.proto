@@ -110,6 +110,16 @@ message FloatingPane {
   string origin_pane_id = 6;
   Split.Direction origin_direction = 7;
   bool origin_before = 8;
+  // A split pane minimised (FloatPane ACTION_MINIMISE on a pane in the
+  // layout): it waits on the shelf, and restoring it docks it back where it
+  // was rather than floating it. Always minimised; clients show it on the
+  // shelf only, never as a card.
+  bool from_layout = 9;
+  // Where it was, exactly: the panes of the part of the layout beside it
+  // (origin_pane_id is the nearest of them), and its share of the split
+  // they were in.
+  repeated string origin_panes = 10;
+  float origin_weight = 11;
 }
 
 // A rectangle in fractions (0–1) of a tab's area, from its top left.
@@ -849,8 +859,8 @@ message FloatPane {
     ACTION_DOCK = 2;          // put it in the layout: beside target_pane_id (direction, before),
                               // or with none, back where it came from, else right of the focused pane
     ACTION_FRAME = 3;         // move or resize it to frame
-    ACTION_MINIMISE = 4;
-    ACTION_RESTORE = 5;       // from the shelf (also raises it)
+    ACTION_MINIMISE = 4;      // a float, or a split pane (not the layout's only one: FloatingPane.from_layout)
+    ACTION_RESTORE = 5;       // from the shelf (also raises it; a split pane docks back where it was)
     ACTION_RAISE = 6;         // to the front
     ACTION_ZOOM = 7;          // fill the tab, or back to its frame if it does
     ACTION_TOGGLE_ALL = 8;    // tab_id: minimise every float showing, or restore those this minimised

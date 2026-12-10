@@ -792,12 +792,14 @@ func (a *App) paletteItems() []paletteItem {
 		act("new-floating-pane", "New Floating Pane", "⌃B f", "float floating popup overlay scratch pane", func() { a.newFloating(f) })
 		if a.isFloating(f) {
 			act("dock-pane", "Dock Pane", "⌃B F", "float floating dock split", func() { a.arrange(f, pb.FloatPane_ACTION_DOCK) })
-			act("minimise-pane", "Minimise Floating Pane", "⌃B m", "float floating minimize hide shelf", func() { a.arrange(f, pb.FloatPane_ACTION_MINIMISE) })
 			act("zoom-float", "Zoom Floating Pane", "⌃B z", "float floating zoom fill maximize", func() { a.arrange(f, pb.FloatPane_ACTION_ZOOM) })
 		} else if a.canFloat(f) {
 			act("float-pane", "Float Pane", "⌃B F", "float floating popup overlay", func() { a.arrange(f, pb.FloatPane_ACTION_FLOAT) })
 		}
-		if t := a.tabs[a.selTab]; t != nil && len(t.Floating) > 0 {
+		if a.canMinimise(f) {
+			act("minimise-pane", "Minimise Pane", "⌃B m", "float floating split minimize hide shelf", func() { a.arrange(f, pb.FloatPane_ACTION_MINIMISE) })
+		}
+		if t := a.tabs[a.selTab]; t != nil && hasFloats(t) {
 			tid := t.Id
 			act("toggle-floats", "Show/Hide Floating Panes", "⌃B j", "float floating minimize restore all shelf", func() { a.toggleFloats(tid) })
 		}
@@ -1283,7 +1285,7 @@ func (a *App) openHelp() {
 		"⌃B %   Split right                ⌃B \"   Split down",
 		"⌃B r   Rotate split",
 		"⌃B f   New floating pane          ⌃B F   Float / dock pane",
-		"⌃B m   Minimise floating pane     ⌃B j   Hide / show floats",
+		"⌃B m   Minimise pane              ⌃B j   Hide / show floats",
 		"⌃B z   Zoom floating pane",
 		"⌃B n/p Next / previous tab        ⌃B 1-9 Tab in this Group",
 		"⌃B o   Next pane                  ⌃B ←→  Move between panes",
