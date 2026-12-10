@@ -56,6 +56,7 @@ type devDevice struct {
 	cancel context.CancelFunc
 	ops    chan func() // its input, in order, one at a time
 	kick   chan struct{}
+	pubMu  sync.Mutex // one publish at a time: an older state never lands after a newer one
 
 	mu         sync.Mutex
 	info       iosdevice.Device
@@ -230,6 +231,8 @@ func (dv *devDevice) announce() {
 
 // publish puts the device's state in its panes: its name, setup and note.
 func (dv *devDevice) publish() {
+	dv.pubMu.Lock()
+	defer dv.pubMu.Unlock()
 	dv.mu.Lock()
 	info, note := dv.info, dv.note
 	var setup *pb.DeviceSetup

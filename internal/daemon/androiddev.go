@@ -64,6 +64,7 @@ type adbDevice struct {
 	cancel context.CancelFunc
 	ops    chan func()
 	kick   chan struct{}
+	pubMu  sync.Mutex // one publish at a time: an older state never lands after a newer one
 
 	mu      sync.Mutex
 	info    androiddevice.Device
@@ -302,6 +303,8 @@ func (ad *adbDevice) announce() {
 
 // publish puts the device's state in its panes: its name and note.
 func (ad *adbDevice) publish() {
+	ad.pubMu.Lock()
+	defer ad.pubMu.Unlock()
 	ad.mu.Lock()
 	info, note, known := ad.info, ad.note, ad.known
 	ad.mu.Unlock()

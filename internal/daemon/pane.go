@@ -88,6 +88,7 @@ type pane struct {
 	ops        chan func(*holder.Client) // queued writes to hc, drained off-lock
 	connecting bool                      // a holder is starting (spawnAsync): ops waits for it, hc is nil
 	holderPID  int                       // a starting holder's process (its program runs under it), until pid is known
+	endingPID  int                       // a holder asked to end (closeHolderLocked), for the next to wait for: it's on the same socket
 	handover   bool                      // closed for the next daemon to take over (detachHolder): holders keep running
 	cellW      int                       // the last cell size a client gave (setCellSize)
 	cellH      int
@@ -300,7 +301,13 @@ func (p *pane) startHolder(command []string) (*startedHolder, error) {
 	cols, rows, cwd := info.Cols, info.Rows, info.Cwd
 	await := p.awaitSize
 	p.awaitingSize = await > 0
+	ending := p.endingPID
+	p.endingPID = 0
 	p.mu.Unlock()
+	// The pane's last holder (Run Again, an agent restarted or woken) must
+	// be gone first: until then this one would find the socket taken and end
+	// without running anything, or lose it to the old one's cleanup.
+	awaitHolderEnd(ending, p.socket)
 	command = viaLoginShell(command, loginShell())
 
 	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {

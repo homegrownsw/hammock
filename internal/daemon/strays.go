@@ -37,6 +37,9 @@ func paneSockets(dir string) map[string]string {
 // Callers hold p.mu.
 func (p *pane) closeHolderLocked() {
 	socket := p.socket
+	if p.hc != nil {
+		p.endingPID = p.hc.HolderPID()
+	}
 	p.postLocked(func(hc *holder.Client) {
 		_ = hc.CloseHolder()
 		if pid := hc.HolderPID(); pid > 0 {
@@ -63,6 +66,15 @@ func endHolderIfStill(pid int, socket string) {
 			}
 		}
 		return
+	}
+}
+
+// awaitHolderEnd waits for holder pid, of socket, asked to end
+// (closeHolderLocked), to be gone: endHolderIfStill kills one that takes
+// more than a few seconds.
+func awaitHolderEnd(pid int, socket string) {
+	for deadline := time.Now().Add(8 * time.Second); pid > 0 && holderOf(pid, socket) && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
