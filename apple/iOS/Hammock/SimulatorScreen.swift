@@ -175,7 +175,7 @@ struct SimulatorScreen: View {
                         if status.waiting { ProgressView() }
                     }
                 } else if failed {
-                    ContentUnavailableView("Can't See This \(noun)", systemImage: "iphone.slash",
+                    ContentUnavailableView("Can’t See This \(noun)", systemImage: "iphone.slash",
                                            description: Text(physical ? "Its Mac isn't answering, or the device isn't connected."
                                                                       : "Its Mac isn't answering, or it's still booting."))
                 } else {

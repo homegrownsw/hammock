@@ -258,6 +258,7 @@ private struct GeneralSettings: View {
                     Text("Open in your default browser").tag(true)
                     Text("Open in a Hammock browser tab").tag(false)
                 }
+                .settingAnchor("general.browsernewtab")
                 Text("⌘-click, middle-click and sign-in windows always open in Hammock.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

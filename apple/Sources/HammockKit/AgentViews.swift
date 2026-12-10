@@ -2208,6 +2208,7 @@ struct Composer: View {
                     .disabled(!stops && !canSend)
                     .keyboardShortcut(.return, modifiers: .command)
                     .help(stops ? "Interrupt (Esc)" : shellCommand ? "Run (⌘↩)" : "Send (⌘↩)")
+                    .accessibilityLabel(stops ? "Interrupt" : shellCommand ? "Run" : "Send")
                     .animation(.snappy(duration: 0.2), value: stops)
                 }
                 .padding(.horizontal, 8)
@@ -3173,7 +3174,7 @@ struct ShellOutputView: View {
     var body: some View {
         ScrollView([.vertical]) {
             if !session.error.isEmpty {
-                ContentUnavailableView("No output", systemImage: "terminal", description: Text(session.error))
+                ContentUnavailableView("No Output", systemImage: "terminal", description: Text(session.error))
                     .frame(maxWidth: .infinity)
                     .padding(.top, 60)
             } else if session.shellOutput.isEmpty {

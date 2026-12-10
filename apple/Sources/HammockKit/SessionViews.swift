@@ -139,7 +139,7 @@ public struct PastSessionView: View {
             if let agent {
                 AgentPage(session: agent)
             } else if !failed.isEmpty {
-                ContentUnavailableView("Can’t read this session", systemImage: "exclamationmark.bubble", description: Text(failed))
+                ContentUnavailableView("Can’t Read This Session", systemImage: "exclamationmark.bubble", description: Text(failed))
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

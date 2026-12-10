@@ -136,7 +136,7 @@ import kotlin.math.roundToInt
  * right-click, hold and drag drags) or by touch (tap clicks where you tap),
  * pinch to zoom, and the keyboard with a bar of the Mac's modifier keys. As
  * the iPhone's ScreenViewer.swift. Shown full screen by the caller, over
- * everything, while `share` is open; minimised (Back, the controls' Minimize,
+ * everything, while `share` is open; minimised (Back, the controls' Minimise,
  * or a swipe down on them) it stays composed, drawing nothing, so its streams
  * go on, slowed to a frame or two a second, for the bar's thumbnail
  * (ScreenShareBar). End closes it. (The app lock, if it's on, guards it as it
@@ -479,7 +479,7 @@ private fun Controls(
             if (!tight) Text(if (playing) "Live" else "Connecting", color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
         }
         // Down to a bar that stays connected.
-        IconButton(onClick = onMinimise, modifier = Modifier.size(button)) { Icon(Icons.Filled.KeyboardArrowDown, "Minimize", tint = Color.White) }
+        IconButton(onClick = onMinimise, modifier = Modifier.size(button)) { Icon(Icons.Filled.KeyboardArrowDown, "Minimise", tint = Color.White) }
         // A plain circle: an IconButton keeps a 48dp touch target, wider than the bar has room for.
         Box(
             Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFFF3B30)).clickable(onClickLabel = "End screen sharing", onClick = onEnd),

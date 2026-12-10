@@ -58,7 +58,7 @@ struct BrowserScreen: View {
                         // Design notes' pins, on the page as it's drawn.
                         .overlay { PinLayer(model: model, paneID: paneID, area: pageFrame) }
                     } else if failed {
-                        ContentUnavailableView("Can't See This Page", systemImage: "globe",
+                        ContentUnavailableView("Can’t See This Page", systemImage: "globe",
                                                description: Text("Its Mac isn't answering."))
                     } else {
                         ProgressView()

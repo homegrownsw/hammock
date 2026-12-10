@@ -1588,7 +1588,7 @@ struct FilePreviewSheet: View {
                     }
                 } else if failed {
                     ContentUnavailableView(
-                        model.group(ofPane: preview.paneID)?.canDrive == false ? "Only people who can drive can open files." : "Can’t open this file",
+                        model.group(ofPane: preview.paneID)?.canDrive == false ? "Only people who can drive can open files." : "Can’t Open This File",
                         systemImage: "doc.questionmark", description: Text(preview.path))
                 } else {
                     ProgressView()

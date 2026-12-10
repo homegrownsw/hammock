@@ -297,7 +297,7 @@ internal fun ShellOutputView(state: AgentViewState, modifier: Modifier) {
     }
     LaunchedEffect(atEnd) { wasAtEnd = atEnd }
     when {
-        state.error.isNotEmpty() -> Empty("No output", state.error, modifier)
+        state.error.isNotEmpty() -> Empty("No Output", state.error, modifier)
         state.shellOutput.isEmpty() -> Empty("No output yet", null, modifier)
         else -> SelectionContainer(modifier) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {

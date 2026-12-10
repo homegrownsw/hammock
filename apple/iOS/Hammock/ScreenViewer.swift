@@ -203,7 +203,7 @@ struct PhoneScreenViewer: View {
             // Down to a bar that stays connected (a swipe down on these
             // controls does it too).
             Button { share.minimise() } label: { Image(systemName: "chevron.down").frame(width: 44, height: 44) }
-                .accessibilityLabel("Minimize")
+                .accessibilityLabel("Minimise")
             Button(role: .destructive) { share.end() } label: {
                 Image(systemName: "xmark").fontWeight(.semibold).frame(width: 20, height: 20)
             }
@@ -221,7 +221,7 @@ struct PhoneScreenViewer: View {
         .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { g in
             if g.translation.height > 40, g.translation.height > abs(g.translation.width) { share.minimise() }
         })
-        .accessibilityAction(named: "Minimize") { share.minimise() }
+        .accessibilityAction(named: "Minimise") { share.minimise() }
     }
 
     private func stateChip(words: Bool) -> some View {

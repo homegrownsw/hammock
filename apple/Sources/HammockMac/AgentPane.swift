@@ -158,7 +158,7 @@ struct RemoteFilePreview: View {
                     }
                 } else if failed {
                     ContentUnavailableView(
-                        model.group(ofPane: paneID)?.canDrive == false ? "Only people who can drive can open files." : "Can’t open this file",
+                        model.group(ofPane: paneID)?.canDrive == false ? "Only people who can drive can open files." : "Can’t Open This File",
                         systemImage: "doc.questionmark", description: Text(path))
                 } else {
                     ProgressView()

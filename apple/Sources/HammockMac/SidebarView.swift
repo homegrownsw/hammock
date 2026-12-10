@@ -1169,7 +1169,7 @@ struct TabRow: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .tooltip("Remove Worktree: \(tab.git.summary)", label: "Remove Worktree")
+            .tooltip("\(Keys.hint("Remove Worktree", "remove_worktree")): \(tab.git.summary)", label: "Remove Worktree")
             .accessibilityLabel("Remove Worktree")
         } else if tab.hasGit, tab.git.shown {
             GitMark(tab.git, size: compact ? 10 : 10.5)

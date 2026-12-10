@@ -409,7 +409,7 @@ fun PaneMenuItems(
     }
     if (drive) {
         val closer = LocalCloser.current
-        DropdownMenuItem(text = { Text("Rename Pane") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = {
+        DropdownMenuItem(text = { Text("Rename Pane…") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = {
             close()
             closer.renamePane(model, pane)
         })

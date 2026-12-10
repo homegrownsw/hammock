@@ -712,7 +712,7 @@ struct PaneCloseButton: View {
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
-            .tooltip("Close Pane", label: "Close Pane")
+            .tooltip(Keys.hint("Close Pane", "close_pane"), label: "Close Pane")
         }
     }
 }

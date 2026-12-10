@@ -56,7 +56,7 @@ struct ExitedPaneBar: View {
                 if words { Text("Close").fixedSize() } else { Image(systemName: "xmark") }
             }
             .buttonStyle(.bordered)
-            .tooltip("Close Pane", label: "Close")
+            .tooltip(Keys.hint("Close Pane", "close_pane"), label: "Close")
         }
         .controlSize(.small)
         .font(.callout)
