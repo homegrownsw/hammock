@@ -82,11 +82,6 @@ import Testing
         }
     }
     #endif
-
-    @Test func destinationsLeaveOutLinksThatShowThemselves() {
-        let text = Markdown.inline("See [the docs](https://example.com/docs), /tmp/notes.md and [this](vscode://open)")
-        #expect(AgentLink.destinations(text) == "https://example.com/docs\nvscode://open")
-    }
 }
 
 @Test func modelDisplayNames() {

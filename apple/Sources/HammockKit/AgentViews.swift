@@ -478,10 +478,6 @@ public struct AgentItem: Identifiable, Equatable {
     var tools: [AgentBlock] = []
     var thoughtSeconds: Int?
 
-    /// Roughly how much there is to lay out (a run of tools shows a line
-    /// each, closed), for how much of the conversation lays out in full.
-    var textSize: Int { (block.map { $0.text.utf8.count + $0.title.utf8.count } ?? 0) + tools.count * 100 + 100 }
-
     /// A turn shorter than this ends without a "Worked for" line.
     static let doneShownFromMs: Int64 = 30_000
 
@@ -634,19 +630,6 @@ public enum AgentLink {
         #else
         return []
         #endif
-    }
-
-    /// Where the links in some text go, one per line, leaving out those whose
-    /// text already shows it: shown on hover.
-    static func destinations(_ text: AttributedString) -> String {
-        var out: [String] = []
-        for run in text.runs {
-            guard let url = run.link else { continue }
-            let dest = url.isFileURL ? url.path : url.absoluteString
-            let shown = String(text[run.range].characters)
-            if shown != dest, shown != url.absoluteString, !out.contains(dest) { out.append(dest) }
-        }
-        return out.joined(separator: "\n")
     }
 }
 

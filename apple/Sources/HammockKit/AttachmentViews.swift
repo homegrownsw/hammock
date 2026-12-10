@@ -300,15 +300,3 @@ struct NumberBadge: View {
             .background(.black.opacity(0.42), in: Capsule())
     }
 }
-
-/// A video's play button, over its first frame.
-struct PlayBadge: View {
-    var body: some View {
-        Image(systemName: "play.fill")
-            .font(.title3)
-            .foregroundStyle(.white)
-            .frame(width: 40, height: 40)
-            .background(.black.opacity(0.45), in: Circle())
-            .allowsHitTesting(false)
-    }
-}

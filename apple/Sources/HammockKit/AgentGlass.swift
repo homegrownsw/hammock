@@ -48,39 +48,6 @@ extension View {
             self
         }
     }
-
-    /// A light sweeping across, for text about work in progress.
-    func shimmering(_ on: Bool = true) -> some View { modifier(Shimmer(on: on)) }
-}
-
-private struct Shimmer: ViewModifier {
-    let on: Bool
-    @State private var phase: CGFloat = -1.3
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        if !on || reduceMotion {
-            content
-        } else {
-            // The light drawn over the text and kept to its glyphs by its
-            // blend, in one group, rather than masked by a copy of the text:
-            // a mask of text was drawn again on the CPU every frame.
-            content
-                .overlay {
-                    GeometryReader { g in
-                        LinearGradient(colors: [.clear, .white.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: max(40, g.size.width * 0.5))
-                            .offset(x: phase * g.size.width)
-                    }
-                    .blendMode(.sourceAtop)
-                    .allowsHitTesting(false)
-                }
-                .compositingGroup()
-                .onAppear {
-                    withAnimation(.linear(duration: 1.8).repeatForever(autoreverses: false)) { phase = 1.3 }
-                }
-        }
-    }
 }
 
 private struct ProminentButton: ViewModifier {
