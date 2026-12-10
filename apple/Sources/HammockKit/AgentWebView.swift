@@ -227,7 +227,34 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     #endif
 
     /// The director's commands (AgentDebug).
-    func debug(_ cmd: String, _ arg: String) { if ready { call("hammock.debug(c, a)", ["c": cmd, "a": arg]) } }
+    func debug(_ cmd: String, _ arg: String) {
+        guard ready else { return }
+        // eval's "PATH<tab>CODE": the page's answer is written only to PATH, once.
+        if cmd == "eval" {
+            guard let path = arg.split(separator: "\t", maxSplits: 1).first, let file = Self.debugFile(String(path)) else { return }
+            debugFiles.insert(file)
+        }
+        call("hammock.debug(c, a)", ["c": cmd, "a": arg])
+    }
+
+    /// The files eval was given, not yet answered (debugResult).
+    private var debugFiles: Set<String> = []
+
+    /// PATH as written to: its folder's real path (no `..` or links), and only
+    /// in a temporary folder.
+    nonisolated static func debugFile(_ path: String) -> String? {
+        func real(_ p: String) -> String? {
+            guard let r = realpath(p, nil) else { return nil }
+            defer { free(r) }
+            return String(cString: r)
+        }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        let name = url.lastPathComponent
+        guard !name.isEmpty, name != "/", let dir = real(url.deletingLastPathComponent().path) else { return nil }
+        let file = (dir == "/" ? "" : dir) + "/" + name
+        let temps = [NSTemporaryDirectory(), "/tmp"].compactMap(real)
+        return temps.contains { file.hasPrefix($0 + "/") } ? file : nil
+    }
 
     #if DEBUG
     /// The demo's takes scrolling the conversation (HammockDebugScroll).
@@ -451,9 +478,9 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             if insets.top >= 0 { call("hammock.setInsets(i)", ["i": ["top": insets.top, "bottom": insets.bottom]]) }
             push(replace: true)
         case "debugResult":
-            // The director's `agent eval` (AgentDebug), only ever run by it.
-            if let path = m["path"] as? String, path.hasPrefix(NSTemporaryDirectory()) || path.hasPrefix("/private/tmp/") || path.hasPrefix("/tmp/") {
-                try? (m["text"] as? String ?? "").write(toFile: path, atomically: true, encoding: .utf8)
+            // The director's `agent eval` (AgentDebug): only to the file it named.
+            if let path = m["path"] as? String, let file = Self.debugFile(path), debugFiles.remove(file) != nil {
+                try? (m["text"] as? String ?? "").write(toFile: file, atomically: true, encoding: .utf8)
             }
         case "log":
             DevLog.agent("agent page: \(m["text"] as? String ?? "")")

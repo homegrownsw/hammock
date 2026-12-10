@@ -252,7 +252,7 @@ extension Push: UNUserNotificationCenterDelegate {
         DispatchQueue.main.async {
             // About the pane you're looking at: you can see it already. A
             // permission or a join is answered elsewhere, so still show it.
-            if !answered, let pane, let v = MainActor.assumeIsolated({ Push.shared.visiblePane }), v.pane == pane, host == nil || v.host.isEmpty || host == v.host {
+            if !answered, let pane, let v = MainActor.assumeIsolated({ Push.shared.visiblePane }), v.pane == pane, host == nil || v.host.isEmpty || host?.lowercased() == v.host.lowercased() {
                 done([])
             } else {
                 done([.banner, .sound, .list])
@@ -332,7 +332,7 @@ extension Push {
         // goes over a brief connection of its own, the Mac shown kept.
         let opens = [UNNotificationDefaultActionIdentifier, "join.drive", "key.approve"].contains(t.action)
             || UserDefaults.standard.bool(forKey: AppLock.key) // every action opens the app, whose lock asks
-        let other = t.host.flatMap { host in host == session.host?.id ? nil : session.hosts.first { $0.id == host } }
+        let other = t.host.flatMap { host in host.lowercased() == session.host?.id.lowercased() ? nil : session.hosts.first { $0.id.lowercased() == host.lowercased() } }
         if opens, let other { session.show(other) }
         if let key = t.key {
             // Its sheet shows while it waits (RootView); Approve approves at once.

@@ -307,9 +307,11 @@ final class MenuModel {
 
     private func connect() {
         let c = DaemonConnection(socketPath: DaemonConnection.defaultSocketPath)
-        c.onStateChange = { [weak self] ready, _ in
+        // Weak c: the connection holds this closure, so a strong one would keep
+        // each failed connection (one every 2 s while hmkd is down) alive.
+        c.onStateChange = { [weak self, weak c] ready, _ in
             DispatchQueue.main.async {
-                guard let self, self.conn === c else { return }
+                guard let self, let c, self.conn === c else { return }
                 self.connected = ready
                 if ready {
                     c.send { $0.hello = .with { $0.protocolVersion = 1; $0.clientKind = "menu"; $0.clientName = "Hammock Menu" } }

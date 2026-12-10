@@ -86,7 +86,7 @@ final class LiveActivities {
             for await state in a.activityStateUpdates where state == .ended || state == .dismissed {
                 watched.remove(a.id)
                 // Another from the same Mac may run now (one started since).
-                let others = Activity<HammockActivityAttributes>.activities.filter { $0.id != a.id && $0.attributes.host == host && $0.activityState == .active }
+                let others = Activity<HammockActivityAttributes>.activities.filter { $0.id != a.id && $0.attributes.host.lowercased() == host.lowercased() && $0.activityState == .active }
                 if others.isEmpty {
                     setToken(nil, for: host)
                     await tell(host)
@@ -159,7 +159,7 @@ final class LiveActivities {
         guard let model else { return }
         for _ in 0..<50 where !model.connected { try? await Task.sleep(for: .milliseconds(200)) }
         let result = await model.answerPrompt(pane: pane, item: item, prompt: prompt, allow: allow)
-        guard let a = Activity<HammockActivityAttributes>.activities.first(where: { $0.attributes.host.lowercased() == host.lowercased() }) else { return }
+        guard let a = Activity<HammockActivityAttributes>.activities.first(where: { $0.attributes.host.lowercased() == host.lowercased() && $0.activityState == .active }) else { return }
         var c = a.content.state
         guard c.prompt == prompt else { return } // moved on meanwhile
         switch result {
