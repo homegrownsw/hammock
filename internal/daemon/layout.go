@@ -3,6 +3,7 @@ package daemon
 import (
 	"crypto/rand"
 	"encoding/base32"
+	"math"
 	"slices"
 	"strings"
 
@@ -142,6 +143,24 @@ func removeFromLayout(root *pb.Layout, paneID string) *pb.Layout {
 	return root
 }
 
+// layoutWellFormed reports whether every node in a layout is a pane or a
+// split with children.
+func layoutWellFormed(l *pb.Layout) bool {
+	if l.GetPaneId() != "" {
+		return true
+	}
+	s := l.GetSplit()
+	if s == nil || len(s.Children) == 0 {
+		return false
+	}
+	for _, c := range s.Children {
+		if !layoutWellFormed(c) {
+			return false
+		}
+	}
+	return true
+}
+
 // layoutPanes lists pane ids in layout order.
 func layoutPanes(root *pb.Layout) []string {
 	if root == nil {
@@ -165,15 +184,20 @@ func equalWeights(n int) []float32 {
 	return w
 }
 
+// normalise scales weights for n children to sum to 1; any missing, not
+// positive or not finite, they're made equal.
 func normalise(w []float32, n int) []float32 {
 	if len(w) != n {
 		return equalWeights(n)
 	}
 	var sum float32
 	for _, v := range w {
+		if !(v > 0) || math.IsInf(float64(v), 0) {
+			return equalWeights(n)
+		}
 		sum += v
 	}
-	if sum <= 0 {
+	if math.IsInf(float64(sum), 0) {
 		return equalWeights(n)
 	}
 	for i := range w {

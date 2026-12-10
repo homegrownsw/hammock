@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -504,6 +505,28 @@ func TestSetLayout(t *testing.T) {
 	d.mu.Unlock()
 	if len(w) != 2 || w[0] < 0.74 || w[0] > 0.76 {
 		t.Fatalf("weights %v", w)
+	}
+	split := func(w []float32, children ...*pb.Layout) *pb.Layout {
+		return &pb.Layout{Node: &pb.Layout_Split{Split: &pb.Split{Direction: pb.Split_DIRECTION_VERTICAL, Children: children, Weights: w}}}
+	}
+	for name, l := range map[string]*pb.Layout{
+		"an empty split": split(nil, leaf(first), leaf(second), split(nil)),
+		"an empty node":  split(nil, leaf(first), leaf(second), &pb.Layout{}),
+	} {
+		if _, err := c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_SetLayout{SetLayout: &pb.SetLayout{TabId: tid, Layout: l}}}); err == nil {
+			t.Errorf("accepted %s", name)
+		}
+	}
+	// Weights that aren't positive and finite are made equal.
+	nan := float32(math.NaN())
+	for _, bad := range [][]float32{{nan, 1}, {float32(math.Inf(1)), 1}, {-1, 2}, {0, 1}, {3e38, 3e38}} {
+		call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SetLayout{SetLayout: &pb.SetLayout{TabId: tid, Layout: split(bad, leaf(first), leaf(second))}}})
+		d.mu.Lock()
+		w := d.tabs[tid].Layout.GetSplit().Weights
+		d.mu.Unlock()
+		if len(w) != 2 || w[0] != 0.5 || w[1] != 0.5 {
+			t.Errorf("%v: weights %v", bad, w)
+		}
 	}
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CloseTab{CloseTab: &pb.CloseTab{TabId: tid}}})
 }

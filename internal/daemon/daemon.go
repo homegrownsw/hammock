@@ -1567,6 +1567,9 @@ func (d *Daemon) setLayout(tabID string, l *pb.Layout) error {
 	if !ok {
 		return fmt.Errorf("no such tab %q", tabID)
 	}
+	if !layoutWellFormed(l) {
+		return errors.New("layout has an empty split, or a node that's neither pane nor split")
+	}
 	have, want := layoutPanes(t.Layout), layoutPanes(l)
 	slices.Sort(have)
 	slices.Sort(want)
