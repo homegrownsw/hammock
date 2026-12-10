@@ -71,6 +71,16 @@ struct PhoneTheme: Equatable, Sendable {
         return AppTheme.named(host.name).map(curated) ?? hammock
     }
 
+    /// The accent the Live Activities draw with for a pick here (Native and
+    /// Hammock: the iPhone's green, as the app); nil for the Mac's.
+    static func liveAccent(pref: String) -> LiveAccent? {
+        guard !pref.isEmpty, let t = AppTheme.named(pref) else { return nil }
+        let own = t.name == AppTheme.native || t.name == AppTheme.defaultName
+        guard let pair = own ? AppTheme.named(AppTheme.defaultName)?.accent : t.accent else { return nil }
+        func hex(_ v: UInt32) -> String { String(format: "#%06X", v) }
+        return LiveAccent(light: hex(pair.light), dark: hex(pair.dark))
+    }
+
     /// Remembers what the Mac sent, for the next launch.
     @MainActor static func remember(_ host: Hammock_V1_HostTheme?) {
         guard let host, host != lastMac, let data = try? host.serializedBytes() as Data else { return }

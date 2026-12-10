@@ -13,13 +13,14 @@ struct HammockWidgets: WidgetBundle {
     }
 }
 
-/// The app theme's accent, as the Mac sent it, else Hammock's green.
+/// The accent of the theme picked on the iPhone, else of the Mac's as it
+/// sent it, else Hammock's green.
 func accent(_ c: LiveContent, dark: Bool) -> Color {
     Color(rgb: accentRGB(c, dark: dark))
 }
 
 private func accentRGB(_ c: LiveContent, dark: Bool) -> (Double, Double, Double) {
-    if let rgb = c.accentRGB(dark: dark) { return rgb }
+    if let rgb = c.accentRGB(dark: dark, phone: LiveAccent.load()) { return rgb }
     let v = dark ? 0x3FB88A : 0x1F7A57
     return (Double(v >> 16 & 0xFF) / 255, Double(v >> 8 & 0xFF) / 255, Double(v & 0xFF) / 255)
 }

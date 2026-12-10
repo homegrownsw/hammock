@@ -49,6 +49,16 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertNil(LiveContent.rgb("green"))
     }
 
+    func testThemePickedOnThePhoneBeatsTheMacs() throws {
+        let c = try XCTUnwrap(LiveContent.decode(##"{"agent":"Claude","state":"working","status":"Working","since":5,"others":0,"waiting":0,"accent":"#1F7A57","accentDark":"#3FB88A"}"##))
+        let phone = LiveAccent(light: "#0000FF", dark: "#FF0000")
+        XCTAssertEqual(c.accentRGB(dark: false, phone: phone)?.2, 1)
+        XCTAssertEqual(c.accentRGB(dark: true, phone: phone)?.0, 1)
+        // Following the Mac's (or a phone accent that doesn't read): the Mac's.
+        XCTAssertEqual(c.accentRGB(dark: true, phone: nil)?.0 ?? 0, Double(0x3F) / 255, accuracy: 0.001)
+        XCTAssertEqual(c.accentRGB(dark: true, phone: LiveAccent(light: "", dark: "red"))?.0 ?? 0, Double(0x3F) / 255, accuracy: 0.001)
+    }
+
     func testNeedsYouList() {
         let a = NeedsYouItem(id: "at_1", host: "h1", pane: "pn_1", title: "api", place: "Web", ask: "Allow Bash: npm test?", at: 20)
         let b = NeedsYouItem(id: "at_2", host: "h1", pane: "pn_2", title: "ui", place: "Web", ask: "Claude asks: Which?", at: 10)

@@ -141,6 +141,14 @@ final class LiveActivities {
         }
     }
 
+    /// Draws the running activities again, as the theme picked here changed
+    /// (the widget reads its accent from the App Group: LiveAccent).
+    func redraw() {
+        Task {
+            for a in Activity<HammockActivityAttributes>.activities where a.activityState == .active { await a.update(a.content) }
+        }
+    }
+
     /// Allow or Deny on the activity (LiveAnswerIntent, once unlocked): as
     /// a notification's, through the Mac it's from. If the Mac pressed
     /// nothing (the prompt changed), the activity says so instead of

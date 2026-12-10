@@ -38,6 +38,10 @@ struct HammockIOSApp: App {
                 // Settings ▸ Theme (by default, the Mac's) colours the whole app.
                 .phoneTheme(PhoneTheme.resolve(pref: themePref, host: session.model?.hostTheme))
                 .onChange(of: session.model?.hostTheme) { PhoneTheme.remember($1) }
+                // The Live Activities' too, even those the Mac starts by push.
+                .onChange(of: themePref, initial: true) {
+                    if LiveAccent.save(PhoneTheme.liveAccent(pref: $1)) { LiveActivities.shared.redraw() }
+                }
         }
     }
 }

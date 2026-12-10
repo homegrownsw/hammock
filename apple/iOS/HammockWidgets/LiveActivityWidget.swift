@@ -6,7 +6,7 @@ import WidgetKit
 /// The Live Activity: the agent that most needs you (else the one at work),
 /// where it is, what it's doing and for how long, and how many others are;
 /// Allow and Deny when it waits on a permission prompt. In the theme's
-/// colours, as the Mac sent its accent.
+/// colours: the iPhone's own, else the Mac's as it sent its accent.
 struct HammockLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: HammockActivityAttributes.self) { context in

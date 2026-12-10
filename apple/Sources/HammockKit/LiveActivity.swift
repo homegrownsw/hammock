@@ -104,6 +104,13 @@ public struct LiveContent: Codable, Hashable, Sendable {
         LiveContent.rgb(dark ? (accentDark ?? accent) : accent)
     }
 
+    /// The accent to draw with: the iPhone's own theme's, when it has one
+    /// (LiveAccent), else the Mac's.
+    public func accentRGB(dark: Bool, phone: LiveAccent?) -> (Double, Double, Double)? {
+        if let phone, let rgb = LiveContent.rgb(dark ? phone.dark : phone.light) { return rgb }
+        return accentRGB(dark: dark)
+    }
+
     static func rgb(_ hex: String?) -> (Double, Double, Double)? {
         guard let hex, hex.count == 7, hex.hasPrefix("#"), let v = UInt32(hex.dropFirst(), radix: 16) else { return nil }
         return (Double(v >> 16 & 0xFF) / 255, Double(v >> 8 & 0xFF) / 255, Double(v & 0xFF) / 255)
@@ -224,6 +231,41 @@ public enum NeedsYouStore {
         #if os(iOS) && canImport(WidgetKit)
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
         #endif
+    }
+}
+
+/// The accent of a theme picked on the iPhone (Settings ▸ Theme), light and
+/// dark ("#RRGGBB"): its Live Activities draw with it rather than the Mac's.
+/// Kept in the App Group by the app, as the widget draws activities the Mac
+/// starts and updates by push, with the app not running.
+public struct LiveAccent: Codable, Hashable, Sendable {
+    public var light: String
+    public var dark: String
+
+    public init(light: String, dark: String) {
+        self.light = light
+        self.dark = dark
+    }
+
+    static let key = "liveAccent"
+
+    /// The iPhone's, nil while it follows the Mac's theme.
+    public static func load() -> LiveAccent? {
+        guard let d = UserDefaults(suiteName: NeedsYouStore.appGroup)?.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(LiveAccent.self, from: d)
+    }
+
+    /// Keeps it (nil: follow the Mac's); true if it changed.
+    @discardableResult
+    public static func save(_ accent: LiveAccent?) -> Bool {
+        guard accent != load() else { return false }
+        let defaults = UserDefaults(suiteName: NeedsYouStore.appGroup)
+        if let accent, let d = try? JSONEncoder().encode(accent) {
+            defaults?.set(d, forKey: key)
+        } else {
+            defaults?.removeObject(forKey: key)
+        }
+        return true
     }
 }
 
