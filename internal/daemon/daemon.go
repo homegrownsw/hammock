@@ -1029,6 +1029,7 @@ func (d *Daemon) startPaneOfKind(t *pb.Tab, spec *pb.PaneSpec) (*pane, error) {
 	if cols == 0 || rows == 0 {
 		cols, rows = 120, 34
 	}
+	cols, rows = min(cols, vt.MaxSize), min(rows, vt.MaxSize)
 	var logSrc *pb.LogSource
 	if spec.Log != nil {
 		c, label, err := logCommand(spec.Log)

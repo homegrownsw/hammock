@@ -8,6 +8,7 @@ import (
 
 	"github.com/homegrownsw/hammock/internal/client"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
+	"github.com/homegrownsw/hammock/internal/vt"
 )
 
 // newSizedTab makes a tab running a program that prints the size it starts
@@ -85,4 +86,30 @@ func TestNewPaneStartsAtOnceWithoutViewer(t *testing.T) {
 	c := dial(t, dir) // "test": shows no panes
 	paneID := newSizedTab(t, c, 80, 24)
 	waitOutput(t, c, paneID, "size:24 80")
+}
+
+// A size past what a terminal takes (65536 is 0 to a holder) is clamped, so
+// the pane, and the daemon started again on it, carry on.
+func TestHugeResizeSurvivesRestart(t *testing.T) {
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	c := dialViewer(t, dir)
+	paneID := newSizedTab(t, c, 80, 24)
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Resize{Resize: &pb.Resize{PaneId: paneID, Cols: 65536, Rows: 1 << 31}}})
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: paneID, Data: []byte("before\n")}}})
+	waitOutput(t, c, paneID, "before")
+
+	c.Close()
+	d.Shutdown()
+	waitUnlocked(t, dir)
+	startDaemon(t, dir)
+	c2 := dial(t, dir)
+	for _, p := range call(t, c2, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}}).GetState().GetPanes() {
+		if p.Id == paneID && (p.Exited || p.Cols != vt.MaxSize || p.Rows != vt.MaxSize) {
+			t.Fatalf("pane after restart: exited %v, %d×%d", p.Exited, p.Cols, p.Rows)
+		}
+	}
+	call(t, c2, &pb.ClientMessage{Msg: &pb.ClientMessage_AttachPane{AttachPane: &pb.AttachPane{PaneId: paneID}}})
+	call(t, c2, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: paneID, Data: []byte("after\n")}}})
+	waitOutput(t, c2, paneID, "after")
 }

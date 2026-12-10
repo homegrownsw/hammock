@@ -472,6 +472,9 @@ func (s *Server) serve(conn net.Conn, at PeerProc) {
 			if len(f.Payload) >= 4 {
 				cols := binary.BigEndian.Uint16(f.Payload[0:])
 				rows := binary.BigEndian.Uint16(f.Payload[2:])
+				if cols == 0 || rows == 0 {
+					break // no terminal is that size
+				}
 				s.mu.Lock()
 				s.cols, s.rows = cols, rows
 				if !s.exited {

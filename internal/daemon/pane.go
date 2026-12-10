@@ -985,7 +985,8 @@ const agentViewCols, agentViewRows = 160, 50
 // resize records c's viewport size and applies it if c is the active driver
 // (or there is none). 0×0: c no longer shows the terminal (it shows the
 // agent view, or nothing), and another client's size, or the agent view's,
-// takes over. Reports whether the pane's size changed.
+// takes over. A size past vt.MaxSize is clamped to it. Reports whether the
+// pane's size changed.
 func (p *pane) resize(c *conn, cols, rows uint32) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -995,6 +996,7 @@ func (p *pane) resize(c *conn, cols, rows uint32) bool {
 		}
 		return p.unsizeLocked(c)
 	}
+	cols, rows = min(cols, vt.MaxSize), min(rows, vt.MaxSize)
 	if c != nil {
 		p.sizeSeq++
 		p.sizes[c] = viewSize{cols, rows, p.sizeSeq}

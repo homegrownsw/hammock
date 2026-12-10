@@ -68,8 +68,15 @@ type Colors struct {
 	Dark                           bool
 }
 
-// New returns the best available mirror for a terminal of the given size.
-func New(cols, rows int) Mirror { return newMirror(cols, rows) }
+// MaxSize is the most columns or rows a terminal may have.
+const MaxSize = 10000
+
+// ClampSize keeps a column or row count within 1...MaxSize.
+func ClampSize(n int) int { return min(max(n, 1), MaxSize) }
+
+// New returns the best available mirror for a terminal of the given size,
+// clamped to 1...MaxSize each way.
+func New(cols, rows int) Mirror { return newMirror(ClampSize(cols), ClampSize(rows)) }
 
 // OSC tracks title (OSC 0/2) and working directory (OSC 7) reports in a PTY
 // byte stream, independent of the mirror implementation.

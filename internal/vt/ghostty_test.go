@@ -74,3 +74,19 @@ func TestGhosttyKeepsScrollbackLines(t *testing.T) {
 		t.Fatalf("replay kept %d lines (snapshot %d bytes), want close to 10,000", kept, len(snap))
 	}
 }
+
+// A size of 0, or past what a terminal takes, is clamped rather than
+// failing: a pane persisted at such a size still starts.
+func TestGhosttyClampsSize(t *testing.T) {
+	for _, sz := range [][2]int{{0, 0}, {0, 5}, {70000, 70000}} {
+		m := New(sz[0], sz[1])
+		m.Write([]byte("hi"))
+		m.Resize(0, 0)
+		m.Resize(1<<20, 3)
+		m.Write([]byte("there"))
+		if !strings.Contains(m.Text(false), "there") {
+			t.Fatalf("%v: text %q", sz, m.Text(false))
+		}
+		m.Close()
+	}
+}

@@ -97,6 +97,7 @@ func (m *ghosttyMirror) Write(p []byte) {
 }
 
 func (m *ghosttyMirror) Resize(cols, rows int) {
+	cols, rows = ClampSize(cols), ClampSize(rows)
 	m.rows, m.cols = rows, cols
 	_ = m.t.Resize(uint16(cols), uint16(rows), uint32(m.cellW), uint32(m.cellH))
 	m.gen++
