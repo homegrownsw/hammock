@@ -491,6 +491,7 @@ public final class MediaStream: @unchecked Sendable {
     private var assembled = Set<UInt32>()  // put together: later shards (parity, resends) are spare
     private var newestShard: UInt32 = 0
     private var datagramTimer: DispatchSourceTimer?
+    private var assembliesArmed = false
     private static let shardHeader = 15
 
     private func startDatagrams(_ g: NWConnectionGroup) {
@@ -501,6 +502,15 @@ public final class MediaStream: @unchecked Sendable {
             Self.log.notice("\(self.paneID, privacy: .public) \(self.sessionID, privacy: .public): no datagram flow")
             return
         }
+        // Set only while a frame's short of shards (armAssemblies): an idle
+        // share doesn't wake every 20 ms.
+        datagramTimer?.cancel()
+        assembliesArmed = false
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .distantFuture, repeating: .never)
+        t.setEventHandler { [weak self] in self?.checkAssemblies() }
+        t.resume()
+        datagramTimer = t
         flow.start(queue: queue)
         // Something on it, so the flow exists for the host too.
         flow.send(content: Data([0]), completion: .idempotent)
@@ -512,11 +522,18 @@ public final class MediaStream: @unchecked Sendable {
             }
         }
         read()
-        let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + .milliseconds(20), repeating: .milliseconds(20))
-        t.setEventHandler { [weak self] in self?.checkAssemblies() }
-        t.resume()
-        datagramTimer = t
+    }
+
+    /// Checks the frames still short of shards every 20 ms while there are
+    /// any (checkAssemblies stops it when there are none).
+    private func armAssemblies(_ on: Bool) {
+        guard on != assembliesArmed else { return }
+        assembliesArmed = on
+        if on {
+            datagramTimer?.schedule(deadline: .now() + .milliseconds(20), repeating: .milliseconds(20))
+        } else {
+            datagramTimer?.schedule(deadline: .distantFuture, repeating: .never)
+        }
     }
 
     private func shard(_ d: Data) {
@@ -541,6 +558,7 @@ public final class MediaStream: @unchecked Sendable {
         a.lastAt = Date()
         assemblies[seq] = a
         if a.have >= k { assemble(seq) }
+        if !assemblies.isEmpty { armAssemblies(true) }
     }
 
     /// Rebuilds what parity can; the record when every data shard's there.
@@ -601,6 +619,7 @@ public final class MediaStream: @unchecked Sendable {
                 nack(s)
             }
         }
+        if assemblies.isEmpty { armAssemblies(false) }
     }
 
     // MARK: Ordering and decoding

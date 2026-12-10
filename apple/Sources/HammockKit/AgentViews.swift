@@ -486,6 +486,7 @@ public struct AgentItem: Identifiable, Equatable {
     static let doneShownFromMs: Int64 = 30_000
 
     static func group(_ blocks: [AgentBlock]) -> [AgentItem] {
+        let blank = CharacterSet.whitespacesAndNewlines
         var out: [AgentItem] = []
         var run: [AgentBlock] = []
         // A run of tool calls is one row from its first call on, whatever
@@ -507,7 +508,7 @@ public struct AgentItem: Identifiable, Equatable {
                 out.append(AgentItem(id: "g:" + b.id, block: b))
             case .tool:
                 run.append(b)
-            case .thinking where !b.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+            case .thinking where b.text.unicodeScalars.contains(where: { !blank.contains($0) }):
                 // Thinking with words is Claude's narration ("Committing
                 // now."), shown in the terminal: it stands on its own, even
                 // between tool calls.

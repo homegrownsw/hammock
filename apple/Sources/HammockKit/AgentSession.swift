@@ -38,6 +38,8 @@ public final class AgentSession {
     /// The session's pull requests and artifacts, oldest first.
     public private(set) var links: [SessionLink] = []
     public private(set) var blocks: [AgentBlock] = []
+    /// Each block's place in blocks, by id.
+    @ObservationIgnored private var blockIndex: [String: Int] = [:]
     public private(set) var prompt = AgentPrompt()
     public private(set) var working = false
     public private(set) var status = ""
@@ -104,7 +106,13 @@ public final class AgentSession {
     /// conversation's watched (not loaded with it, or with earlier messages)
     /// are revealed as they appear (RevealsReply).
     @ObservationIgnored var arrived: [String: Date] = [:]
-    @ObservationIgnored private var images: [String: Data] = [:]
+    /// Files fetched (pictures, mostly), up to 32 MB of them: one let go
+    /// is fetched again if it's wanted.
+    private let images: NSCache<NSString, NSData> = {
+        let c = NSCache<NSString, NSData>()
+        c.totalCostLimit = 32 << 20
+        return c
+    }()
     /// Pictures as the agent view's page takes them (data: URLs), made once
     /// per ref, off the main thread (AgentWebBridge).
     @ObservationIgnored private(set) var pageImages: [String: String] = [:]
@@ -118,7 +126,12 @@ public final class AgentSession {
     }
     /// Pictures decoded, so a row made again (scrolled back to) shows its
     /// picture at once, at its size, not a placeholder that then grows.
-    @ObservationIgnored private var decoded: [String: PlatformImage] = [:]
+    /// Up to 32 MB of them, by their decoded size.
+    private let decoded: NSCache<NSString, PlatformImage> = {
+        let c = NSCache<NSString, PlatformImage>()
+        c.totalCostLimit = 32 << 20
+        return c
+    }()
     /// The rows you've opened (tool calls, groups, thinking, notes), by
     /// row: kept here, not in the rows, so a row made again (a lazy row
     /// scrolled away and back) stays open.
@@ -131,14 +144,24 @@ public final class AgentSession {
     }
 
     /// A picture already decoded, if it has been.
-    func decodedImage(_ ref: String) -> PlatformImage? { decoded[ref] }
+    func decodedImage(_ ref: String) -> PlatformImage? { decoded.object(forKey: ref as NSString) }
 
     /// A picture, fetched and decoded once.
     func image(_ ref: String) async -> PlatformImage? {
-        if let i = decoded[ref] { return i }
+        if let i = decodedImage(ref) { return i }
         guard let d = await file(ref), let i = PlatformImage(data: d) else { return nil }
-        decoded[ref] = i
+        decoded.setObject(i, forKey: ref as NSString, cost: Self.decodedBytes(i, else: d.count))
         return i
+    }
+
+    /// Roughly what a picture takes decoded: four bytes a pixel.
+    static func decodedBytes(_ i: PlatformImage, else fallback: Int) -> Int {
+        #if canImport(UIKit)
+        let px = i.size.width * i.scale * i.size.height * i.scale
+        #else
+        let px = i.representations.map { CGFloat($0.pixelsWide * $0.pixelsHigh) }.max() ?? 0
+        #endif
+        return px > 0 ? Int(px) * 4 : fallback
     }
     @ObservationIgnored private var imageWaiters: [String: [CheckedContinuation<Data?, Never>]] = [:]
 
@@ -184,6 +207,10 @@ public final class AgentSession {
     /// so a view doesn't regroup them each time it renders.
     public private(set) var items: [AgentItem] = []
 
+    private static func index(_ bs: [AgentBlock]) -> [String: Int] {
+        Dictionary(bs.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     func apply(_ v: Hammock_V1_AgentView) {
         if v.replace, let asked = askedAt, !shownSinceAsked {
             DevLog.agent("pane \(paneID): rows arrived after \(DevLog.since(asked)): \(v.blocks.count) blocks, \((try? v.serializedBytes() as [UInt8])?.count ?? 0) bytes, had \(blocks.count)")
@@ -193,34 +220,40 @@ public final class AgentSession {
         // even when the value is the same, so only write what changed: the
         // transcript re-renders when blocks change, not on each tick.
         var bs = blocks
+        var changed = false
         // Kept: rows already shown above a new snapshot's (coming back, or
         // reconnecting, sends the latest turns again).
         var keptAbove = false
         if v.replace {
             bs = v.blocks
-            if pastSession == nil, let first = v.blocks.first, let k = blocks.firstIndex(where: { $0.id == first.id }), k > 0 {
+            if pastSession == nil, let first = v.blocks.first, let k = blockIndex[first.id], k > 0 {
                 bs = Array(blocks[..<k]) + v.blocks
                 keptAbove = true
             }
+            changed = bs != blocks
             set(\.commands, v.commands)
             set(\.startCommands, Set(v.startCommands))
         } else if v.older {
             bs = v.blocks + bs
+            changed = !v.blocks.isEmpty
             loadingOlder = false
-        } else if !v.blocks.isEmpty {
-            var index = Dictionary(uniqueKeysWithValues: bs.enumerated().map { ($1.id, $0) })
+        } else {
+            // An update: the blocks that changed and those new, found by
+            // the index kept up as it goes rather than one made each time.
             for b in v.blocks {
-                if let i = index[b.id] {
-                    bs[i] = b
+                if let i = blockIndex[b.id] {
+                    if bs[i] != b { bs[i] = b; changed = true }
                 } else {
-                    index[b.id] = bs.count
+                    blockIndex[b.id] = bs.count
                     bs.append(b)
+                    changed = true
                     if b.kind == .text { arrived[b.id] = .now }
                 }
             }
         }
-        if bs != blocks {
+        if changed {
             blocks = bs
+            if v.replace || v.older { blockIndex = Self.index(bs) }
             let grouped = AgentItem.group(bs)
             if grouped != items { items = grouped }
         }
@@ -490,7 +523,7 @@ public final class AgentSession {
 
     /// An image or a referenced file, fetched once and cached.
     public func file(_ ref: String) async -> Data? {
-        if let d = images[ref] { return d }
+        if let d = images.object(forKey: ref as NSString) { return d as Data }
         if imageWaiters[ref] != nil {
             return await withCheckedContinuation { imageWaiters[ref, default: []].append($0) }
         }
@@ -498,7 +531,7 @@ public final class AgentSession {
         var data: Data?
         if let conn = model?.connection, let r = try? await conn.call({ $0.readAgentFile = .with { $0.paneID = self.paneID; $0.subagentID = self.subagentID; $0.shellID = self.shellID; $0.ref = ref } }) {
             data = r.agentFile.data
-            images[ref] = data
+            images.setObject(r.agentFile.data as NSData, forKey: ref as NSString, cost: r.agentFile.data.count)
         }
         for w in imageWaiters.removeValue(forKey: ref) ?? [] { w.resume(returning: data) }
         return data

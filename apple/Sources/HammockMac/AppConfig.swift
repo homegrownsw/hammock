@@ -215,6 +215,8 @@ final class AppConfig {
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in
             MainActor.assumeIsolated { AppConfig.shared.reloadIfChanged() }
         }
+        // Not to the millisecond: lets the system wake for it with others.
+        timer?.tolerance = 0.5
     }
 
     func theme(isDark: Bool) -> TerminalTheme { isDark ? darkTheme : lightTheme }
