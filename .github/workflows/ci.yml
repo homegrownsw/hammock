@@ -1,6 +1,5 @@
 # Go tests, vet and the benchmark gate on macOS (the daemon's home platform),
-# plus a build of the Swift clients. GitHub's runners are free for public repos;
-# Actions are switched on for the repo once it's public.
+# plus a build of the Swift clients, and the Android app on Linux.
 name: ci
 on:
   push:
@@ -25,28 +24,37 @@ jobs:
           xcode="$(ls -d /Applications/Xcode_27.*.app | sort -V | tail -1)"
           sudo xcode-select -s "$xcode" && xcodebuild -version
       - name: Tools
-        run: brew install just zig
-      # libghostty-vt, built once per pinned Ghostty commit (scripts/ghostty-deps.sh).
-      - name: Cache libghostty-vt
-        uses: actions/cache@v4
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install just
+      # libghostty-vt, built once per pinned Ghostty commit (scripts/ghostty-deps.sh), and saved as soon as
+      # it's built, so a later step failing doesn't lose it. Zig only builds it, so only on a miss.
+      - name: Restore libghostty-vt
+        id: ghostty
+        uses: actions/cache/restore@v4
         with:
           path: ~/Library/Caches/hammock/ghostty
           key: ghostty-${{ hashFiles('third_party/ghostty/VERSION') }}
+      - if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: libghostty-vt
+        run: just deps
+      - name: Save libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Caches/hammock/ghostty
+          key: ${{ steps.ghostty.outputs.cache-primary-key }}
+      # The justfile exports PKG_CONFIG_PATH for libghostty-vt.
       - name: Vet and test
-        run: |
-          just deps
-          export PKG_CONFIG_PATH=$PWD/third_party/ghostty/out/lib/pkgconfig
-          just vet test
+        run: just vet test
       # The race detector on the pane holder (quick, and what panes' input and proofs run through). The
       # daemon's whole suite under -race takes too long to run on every push.
       - name: Race (holder)
-        run: |
-          export PKG_CONFIG_PATH=$PWD/third_party/ghostty/out/lib/pkgconfig
-          just race ./internal/holder/
+        run: just race ./internal/holder/
       - name: Benchmark gate
-        run: |
-          export PKG_CONFIG_PATH=$PWD/third_party/ghostty/out/lib/pkgconfig
-          just bench-gate
+        run: just bench-gate
       - name: Swift build
         run: |
           just apple-deps
@@ -58,29 +66,40 @@ jobs:
     # The Android app: libghostty-vt and libhmkquic (Go: its QUIC video) for Android, the app's build, its
     # JVM tests and lint. Linux, where the runners already have the Android SDK.
     runs-on: ubuntu-latest
-    env:
-      HMK_GHOSTTY_CACHE: ${{ github.workspace }}/../ghostty-cache
     steps:
       - uses: actions/checkout@v4
+      # Where android-vt.sh builds libghostty-vt and android/terminal links it from. Outside the workspace:
+      # actions/cache refuses paths with `..`, and the job-level env can't read runner.temp.
+      - name: Cache dir
+        run: echo "HMK_GHOSTTY_CACHE=$RUNNER_TEMP/ghostty-cache" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - name: NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" >/dev/null
-      - name: Cache libghostty-vt
-        uses: actions/cache@v4
+      - name: Restore libghostty-vt
+        id: ghostty
+        uses: actions/cache/restore@v4
         with:
-          path: ${{ github.workspace }}/../ghostty-cache
+          path: ${{ env.HMK_GHOSTTY_CACHE }}
           key: ghostty-android-${{ hashFiles('third_party/ghostty/VERSION') }}
+      - if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+          use-cache: false
       - name: libghostty-vt for Android
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006" ./scripts/android-vt.sh
+      - name: Save libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.HMK_GHOSTTY_CACHE }}
+          key: ${{ steps.ghostty.outputs.cache-primary-key }}
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and test
         working-directory: android
