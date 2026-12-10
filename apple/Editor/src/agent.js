@@ -1144,9 +1144,12 @@ document.addEventListener("click", (e) => {
         const row = rowOf(act), id = row?.dataset.id
         const d = findDiff(data.get(id), act) || findDiff(pendingRow(row), act)
         if (d) post({ type: "copy", text: d.raw })
-        const old = act.innerHTML
+        // Its own icon kept while the checkmark shows: a second tap meanwhile
+        // mustn't take the checkmark for it.
+        if (act.dataset.icon == null) act.dataset.icon = act.innerHTML
         act.innerHTML = sym("checkmark")
-        setTimeout(() => { act.innerHTML = old }, 1500)
+        clearTimeout(act._copied)
+        act._copied = setTimeout(() => { act.innerHTML = act.dataset.icon; delete act.dataset.icon }, 1500)
         return
       }
       case "opendiff": post({ type: "openDiff", path: act.dataset.path }); return

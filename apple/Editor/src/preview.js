@@ -329,7 +329,8 @@ export class Preview {
     e.preventDefault()
     const href = a.getAttribute("href")
     if (href.startsWith("#")) {
-      const id = decodeURIComponent(href.slice(1))
+      let id = href.slice(1)
+      try { id = decodeURIComponent(id) } catch {} // a stray "%": as written
       const el = id && (document.getElementById(id) || document.getElementById(id.toLowerCase()))
       if (el) this.host.scrollTo({ top: el.offsetTop - 12, behavior: "smooth" })
       return
