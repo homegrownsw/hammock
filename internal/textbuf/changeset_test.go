@@ -45,6 +45,25 @@ func TestApply(t *testing.T) {
 	}
 }
 
+// Lengths that would add up past an int (to a document's length when they
+// wrap) are refused.
+func TestParseJSONRefusesHugeLengths(t *testing.T) {
+	const big = `9223372036854775807`
+	for _, s := range []string{
+		`[` + big + `,[0,"x"],` + big + `,[0,"y"],7]`,
+		`[[` + big + `,"x"],[` + big + `]]`,
+		`[1073741824,1]`,
+		`[[1073741824],[1,"x"]]`,
+	} {
+		if c, err := ParseJSON(s); err == nil {
+			t.Errorf("%s: parsed, for a document of %d", s, c.Len())
+		}
+	}
+	if c := mustParse(t, `[1073741823,[1,"x"]]`); c.Len() != MaxLen {
+		t.Fatalf("Len %d", c.Len())
+	}
+}
+
 func TestMapTies(t *testing.T) {
 	// Both insert at 2: the remote one (other) goes first when mapping the
 	// local over it (before=false), and the two orders agree.

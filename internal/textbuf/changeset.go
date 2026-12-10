@@ -135,6 +135,9 @@ func (c ChangeSet) Apply(t Text) (Text, error) {
 	out := make(Text, 0, c.NewLen())
 	pos := 0
 	for _, s := range c.secs {
+		if s.len < 0 || s.len > len(t)-pos {
+			return nil, errors.New("changes run past the end of the document")
+		}
 		if s.ins < 0 {
 			out = append(out, t[pos:pos+s.len]...)
 		} else {
@@ -251,6 +254,10 @@ func Diff(a, b Text) ChangeSet {
 	return c
 }
 
+// MaxLen is the longest document, in UTF-16 code units, ParseJSON takes
+// changes to: lengths past it would add up past what an int holds.
+const MaxLen = 1 << 30
+
 // ParseJSON reads ChangeSet.toJSON's form.
 func ParseJSON(s string) (ChangeSet, error) {
 	var raw []json.RawMessage
@@ -258,12 +265,14 @@ func ParseJSON(s string) (ChangeSet, error) {
 		return ChangeSet{}, fmt.Errorf("changes: %w", err)
 	}
 	var c ChangeSet
+	total := 0 // the old document's length so far
 	for _, r := range raw {
 		var n int
 		if json.Unmarshal(r, &n) == nil {
-			if n < 0 {
-				return ChangeSet{}, errors.New("changes: negative length")
+			if n < 0 || n > MaxLen-total {
+				return ChangeSet{}, errors.New("changes: length negative or too long")
 			}
+			total += n
 			c.keep(n)
 			continue
 		}
@@ -272,9 +281,10 @@ func ParseJSON(s string) (ChangeSet, error) {
 			return ChangeSet{}, errors.New("changes: an element is neither a number nor [deleted, ...lines]")
 		}
 		var del int
-		if err := json.Unmarshal(parts[0], &del); err != nil || del < 0 {
+		if err := json.Unmarshal(parts[0], &del); err != nil || del < 0 || del > MaxLen-total {
 			return ChangeSet{}, errors.New("changes: bad deletion length")
 		}
+		total += del
 		lines := make([]string, 0, len(parts)-1)
 		for _, p := range parts[1:] {
 			var l string
