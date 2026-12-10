@@ -139,13 +139,15 @@ func (d *Daemon) handleHook(w http.ResponseWriter, r *http.Request) {
 	}
 	d.mu.Lock()
 	cur := d.sched.list[s.Id]
-	var run *pb.ScheduleRun
-	queued := false
+	queued, failed := false, false
 	if cur == nil || !hasTrigger(cur, t) {
 		err = errors.New("gone")
 	} else {
 		d.audit("webhook", "schedule-webhook", cur.Id, cur.Name+" (from "+ip+")")
+		var run *pb.ScheduleRun
 		run, queued, err = d.fireEvent(cur, ev)
+		// Read under the lock: the run can end (endRun) once it's let go.
+		failed = run != nil && run.Status == pb.ScheduleRun_STATUS_FAILED
 	}
 	d.mu.Unlock()
 	switch {
@@ -160,7 +162,7 @@ func (d *Daemon) handleHook(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusAccepted)
 		status := "started"
-		if run != nil && run.Status == pb.ScheduleRun_STATUS_FAILED {
+		if failed {
 			status = "accepted" // (it didn't start: said with the task, not here)
 		}
 		_, _ = io.WriteString(w, status+"\n")
