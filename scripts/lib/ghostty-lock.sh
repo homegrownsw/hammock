@@ -7,6 +7,15 @@
 _ghostty_lock=""
 _ghostty_lock_held=""
 
+# The lock's modification time in seconds: BSD stat (macOS), GNU stat (Linux, android-vt.sh in CI), else now.
+_ghostty_lock_mtime() {
+  local t
+  t="$(stat -f %m "$_ghostty_lock" 2>/dev/null)" && [[ "$t" =~ ^[0-9]+$ ]] ||
+    t="$(stat -c %Y "$_ghostty_lock" 2>/dev/null)" && [[ "$t" =~ ^[0-9]+$ ]] ||
+    t="$(date +%s)"
+  echo "$t"
+}
+
 ghostty_lock() {
   [ -z "$_ghostty_lock_held" ] || return 0
   _ghostty_lock="$1.lock"
@@ -20,7 +29,7 @@ ghostty_lock() {
     fi
     # No PID yet: its owner is between mkdir and writing it, or died there (then it's stale after a while).
     if [ -z "$pid" ] && [ -d "$_ghostty_lock" ] &&
-      [ $(($(date +%s) - $(stat -f %m "$_ghostty_lock" 2>/dev/null || date +%s))) -gt 30 ]; then
+      [ $(($(date +%s) - $(_ghostty_lock_mtime))) -gt 30 ]; then
       rm -rf "$_ghostty_lock"
       continue
     fi
