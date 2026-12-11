@@ -327,6 +327,8 @@ var Keys = []Key{
 		Doc: "the lights' colours", Only: "Mac"},
 	{Name: "winter-lights-pattern", Group: "Winter", Value: "steady | twinkle | chase | flash", Default: "twinkle",
 		Doc: "how the lights shine", Only: "Mac"},
+	{Name: "winter-lights-hdr", Group: "Winter", Value: "true", Default: "false",
+		Doc: "true: lit bulbs shine at the display's full HDR brightness, on a display that has it", Only: "Mac"},
 
 	// TUI
 	{Name: "tui-animations", Group: "TUI", Value: "true", Default: "true",

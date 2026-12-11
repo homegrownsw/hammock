@@ -452,6 +452,7 @@ enum SettingsIndex {
             e(.winter, "Lights", "Lights", "winter.lights", "christmas fairy string bulbs holiday"),
             e(.winter, "Lights", "Colours", "winter.colors", "colors classic warm icy theme bulbs"),
             e(.winter, "Lights", "Pattern", "winter.pattern", "twinkle chase flash steady blink"),
+            e(.winter, "Lights", "HDR", "winter.hdr", "hdr bright brightness xdr extended dynamic range glow"),
             e(.winter, "Winter", "Hide Winter Permanently", "winter.hide", "hide winter off disable remove never christmas"),
             e(.appearance, "Cursor", "Cursor shape", "appearance.cursor", "block bar underline caret"),
             e(.appearance, "Cursor", "Cursor blink", "appearance.blink", "caret"),

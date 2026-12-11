@@ -163,6 +163,7 @@ extension AppConfig {
         #   winter-lights = true                   (false: no string of lights along the top of the window; Mac only)
         #   winter-lights-colors = complementary | classic | warm | icy | accent | theme   (the lights' colours; Mac only)
         #   winter-lights-pattern = steady | twinkle | chase | flash   (how the lights shine; Mac only)
+        #   winter-lights-hdr = true               (true: lit bulbs shine at the display's full HDR brightness, on a display that has it; Mac only)
         #
         # TUI
         #   tui-animations = true                  (false snaps instead of animating; hmk tui only)

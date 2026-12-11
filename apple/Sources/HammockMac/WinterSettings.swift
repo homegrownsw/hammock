@@ -103,6 +103,9 @@ struct WinterSettings: View {
                 .pickerStyle(.segmented)
                 .disabled(!config.winterLights)
                 .settingAnchor("winter.pattern")
+                Toggle("HDR", isOn: Binding(get: { config.winterLightsHDR }, set: { config.set("winter-lights-hdr", $0 ? "true" : nil) }))
+                    .disabled(!config.winterLights)
+                    .settingAnchor("winter.hdr")
             }
             }
             .disabled(!config.winterFun)
@@ -545,16 +548,29 @@ struct WinterLights: View {
         let pattern = Winter.reduceMotion ? "steady" : config.winterLightsPattern
         let colors = (LightColors(rawValue: config.winterLightsColors) ?? .complementary).colors
         let title = preview || !titleGap ? [] : TitleArea.shared.spans
+        let hdr = config.winterLightsHDR
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: pattern == "steady")) { tl in
+            // How much brighter than white the display can go (1: no HDR).
+            let headroom = hdr ? Double(NSScreen.main?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) : 1
             Canvas { ctx, size in
-                draw(&ctx, size: size, t: tl.date.timeIntervalSinceReferenceDate, pattern: pattern, colors: colors, title: title)
+                draw(&ctx, size: size, t: tl.date.timeIntervalSinceReferenceDate, pattern: pattern, colors: colors, title: title, headroom: headroom)
             }
         }
+        .allowedDynamicRange(hdr ? .high : nil)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double, pattern: String, colors: [Color], title: [ClosedRange<CGFloat>]) {
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double, pattern: String, colors: [Color], title: [ClosedRange<CGFloat>], headroom: Double) {
+        // HDR: the stops each colour brightens by, fully lit, to take its
+        // brightest channel to the display's peak (so it keeps its hue,
+        // rather than clipping towards white). 0 without HDR.
+        let white = headroom > 1 ? log2(headroom) : 0
+        let stops = colors.map { c -> Double in
+            guard white > 0 else { return 0 }
+            let r = c.resolve(in: ctx.environment)
+            return log2(max(1, headroom / Double(max(r.linearRed, r.linearGreen, r.linearBlue, 0.01))))
+        }
         let start: CGFloat = preview ? 12 : 84 // past the window's buttons
         let end = size.width - (preview ? 12 : 8)
         guard end > start + 40 else { return }
@@ -584,6 +600,10 @@ struct WinterLights: View {
                 }
                 let color = colors[i % colors.count]
                 let b = brightness(i, t: t, pattern: pattern)
+                let peak = stops[i % colors.count]
+                // As bright as it's lit (the glow half as many stops: a bloom, not a blob).
+                let lit = peak > 0 ? color.exposureAdjust(peak * b) : color
+                let halo = peak > 0 ? color.exposureAdjust(peak * b / 2) : color
                 // Hanging square to the wire, swung a touch either way.
                 let u = (bx - start).truncatingRemainder(dividingBy: seg) / seg
                 let slope = Double(sag * .pi / seg * cos(.pi * u))
@@ -594,18 +614,18 @@ struct WinterLights: View {
                 // Glow, when lit.
                 if b > 0.02 {
                     bulb.fill(Path(ellipseIn: CGRect(x: -10, y: -2, width: 20, height: 22)), with: .radialGradient(
-                        Gradient(colors: [color.opacity(0.6 * b), color.opacity(0)]), center: CGPoint(x: 0, y: 8), startRadius: 1, endRadius: 11))
+                        Gradient(colors: [halo.opacity(0.6 * b), color.opacity(0)]), center: CGPoint(x: 0, y: 8), startRadius: 1, endRadius: 11))
                 }
                 // Socket.
                 bulb.fill(Path(roundedRect: CGRect(x: -2, y: 0, width: 4, height: 3.4), cornerRadius: 0.8),
                           with: .color(Color(white: 0.12)))
                 // The bulb: its colour, dim when off; lit, it brightens to a pale core.
                 let glass = Path(ellipseIn: CGRect(x: -3.3, y: 2.8, width: 6.6, height: 9.6))
-                bulb.fill(glass, with: .color(color.opacity(0.55 + 0.45 * b)))
+                bulb.fill(glass, with: .color(lit.opacity(0.55 + 0.45 * b)))
                 bulb.fill(glass, with: .color(.black.opacity(0.28 * (1 - b))))
                 if b > 0.02 {
                     bulb.fill(Path(ellipseIn: CGRect(x: -1.8, y: 4.6, width: 3.6, height: 5.4)), with: .radialGradient(
-                        Gradient(colors: [.white.opacity(0.75 * b), color.opacity(0)]), center: CGPoint(x: 0, y: 7.2), startRadius: 0, endRadius: 3))
+                        Gradient(colors: [Color.white.exposureAdjust(white * b).opacity(0.75 * b), lit.opacity(0)]), center: CGPoint(x: 0, y: 7.2), startRadius: 0, endRadius: 3))
                 }
                 bulb.fill(Path(ellipseIn: CGRect(x: -2, y: 4, width: 1.3, height: 3)), with: .color(.white.opacity(0.2 + 0.3 * b)))
                 i += 1
