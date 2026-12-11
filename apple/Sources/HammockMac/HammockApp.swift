@@ -249,12 +249,12 @@ struct HammockApp: App {
                 }
                 Divider()
                 Button("Command Palette…") { PaletteState.shared.toggle() }.keyboardShortcut(Keys.palette)
-                Button("Find Session…") { PaletteState.shared.open(.sessions) }.keyboardShortcut(Keys.findSession)
-                Button("Resume a Session from This Group…") { if let g = currentGroup { PaletteState.shared.open(.sessions, group: g.id, inGroup: true) } }
+                Button("Resume Session…") { PaletteState.shared.open(.sessions) }.keyboardShortcut(Keys.findSession)
+                Button("Resume Session from This Group…") { if let g = currentGroup { PaletteState.shared.open(.sessions, group: g.id, inGroup: true) } }
                     .keyboardShortcut(Keys.findSessionInGroup)
                     .disabled(currentGroup?.canResumeSessions != true)
                 if model.hasLinkedComputers {
-                    Menu("Find Session On") {
+                    Menu("Resume Session On") {
                         ForEach(model.computers.filter { !$0.thisComputer }, id: \.userID) { c in
                             Button(c.name) { PaletteState.shared.open(.sessions, computer: c.userID) }
                                 .disabled(!c.online)

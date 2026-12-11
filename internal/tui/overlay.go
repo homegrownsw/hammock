@@ -406,7 +406,7 @@ func (a *App) groupMenu(id string, x, y int) {
 		{label: "Configure Group…", hint: "⌃B .", run: func() { a.openConfigureGroup(sp) }},
 		{label: "New Tab", run: func() { a.newTab(id, "") }},
 		{label: "New Editor Tab", run: func() { a.openEditor(id, "", false) }},
-		{label: "Resume a Session…", run: func() { a.openSessionFinderIn(id) }},
+		{label: "Resume Session…", run: func() { a.openSessionFinderIn(id) }},
 		{label: defaultAgentTitle(a.defaultAgentIn(id), ""), run: func() { a.startDefaultAgent(id) }, hidden: a.defaultAgentIn(id) == ""},
 		{label: "New Agent Tab…", run: func() { a.openStartAgent(id) }},
 	}
@@ -712,7 +712,7 @@ func (a *App) paletteItems() []paletteItem {
 		act("next-needs-you", "Next Agent That Needs You", "⌃B a", "needs you waiting attention question permission jump go agent queue", func() { a.revealNeedingYou(1) })
 		act("previous-needs-you", "Previous Agent That Needs You", "⌃B A", "needs you waiting attention question permission jump go back agent queue", func() { a.revealNeedingYou(-1) })
 	}
-	act("find-session", "Find Session…", "⌃B O", "resume claude codex agent conversation history search", func() { a.openSessionFinder("") })
+	act("find-session", "Resume Session…", "⌃B O", "find session resume claude codex agent conversation history search", func() { a.openSessionFinder("") })
 	act("schedules", "Automations", "⌃B @", "schedule scheduled tasks cron routine recurring timer automation triggers runs", func() { a.openSchedules("") })
 	act("new-schedule", "New Automation…", "", "schedule scheduled task cron routine recurring timer automation trigger claude codex command every day weekdays", func() {
 		a.openNewSchedule(a.currentGroup(), "", "claude")
@@ -727,7 +727,7 @@ func (a *App) paletteItems() []paletteItem {
 	// here or on a linked computer; not one shared with you).
 	if g := a.group(a.currentGroup()); g != nil && (g.HostUserId == "" || a.computerOf(g) != nil) {
 		id := g.Id
-		act("find-session-in-group", "Resume a Session from This Group…", "", "find resume claude codex agent conversation history group folder "+g.Name, func() { a.openSessionFinderIn(id) })
+		act("find-session-in-group", "Resume Session from This Group…", "", "find session resume claude codex agent conversation history group folder "+g.Name, func() { a.openSessionFinderIn(id) })
 	}
 	if a.focus != "" {
 		f := a.focus

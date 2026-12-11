@@ -80,7 +80,7 @@ Agents keep running when you quit Hammock, update it or it crashes. After your M
 
 To pick up an older session:
 
-- **File ▸ Find Session…** (⇧⌘O) searches past sessions on this Mac and resumes the one you pick in a new tab. **Resume a Session from This Group…** (⌥⌘O) looks only in the Group's folders.
+- **File ▸ Resume Session…** (⇧⌘O) searches past sessions on this Mac and resumes the one you pick in a new tab. **Resume Session from This Group…** (⌥⌘O) looks only in the Group's folders.
 - **`hmk sessions [QUERY]`** lists matching sessions, and **`hmk resume ID`** resumes one.
 
 **File ▸ Reopen Closed Tab or Pane** (⇧⌘T) brings back the last tab or pane you closed, and its agent resumes its session.

@@ -51,7 +51,7 @@ func newSessionFinder(group string) *sessionFinder {
 func (a *App) openSessionFinder(group string) { a.showSessionFinder(group, false) }
 
 // openSessionFinderIn shows only the sessions in the folders open in group
-// (its "Resume a Session…"), resumed there unless their folder has a Group.
+// (its "Resume Session…"), resumed there unless their folder has a Group.
 func (a *App) openSessionFinderIn(group string) { a.showSessionFinder(group, true) }
 
 func (a *App) showSessionFinder(group string, inGroup bool) {

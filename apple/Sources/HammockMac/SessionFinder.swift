@@ -6,7 +6,7 @@ import SwiftUI
 /// folder or anything said in it, and resume it in a new tab in its
 /// folder's Group (Phase 5's thread history browser). It's the palette in
 /// its other mode (PaletteState.mode), and looks like it. From a Group's
-/// "Resume a Session…", only the sessions in that Group's folders, until
+/// "Resume Session…", only the sessions in that Group's folders, until
 /// its chip is cleared.
 struct SessionFinder: View {
     let model: AppModel
@@ -159,7 +159,7 @@ struct SessionFinder: View {
     }
 
     /// The Group whose folders' sessions it shows, if it was opened from
-    /// that Group's "Resume a Session…" and that hasn't been cleared.
+    /// that Group's "Resume Session…" and that hasn't been cleared.
     private var inGroup: WorkspaceGroup? {
         guard state.sessionsInGroup, let id = state.sessionGroupID else { return nil }
         return model.groups.first { $0.id == id }

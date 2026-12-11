@@ -97,7 +97,7 @@ hmk window open tab TAB
 
 ## The command palette
 
-**Command Palette…** (⌘K) finds any action by name, with its shortcut, and any setting, which opens in Settings. **Find Session…** (⇧⌘O) searches agents' past sessions so you can resume one.
+**Command Palette…** (⌘K) finds any action by name, with its shortcut, and any setting, which opens in Settings. **Resume Session…** (⇧⌘O) searches agents' past sessions so you can resume one.
 
 ## Closing and reopening
 

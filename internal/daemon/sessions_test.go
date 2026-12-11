@@ -205,7 +205,7 @@ func TestAgentsReadTheirProjectsSessions(t *testing.T) {
 		t.Fatal("read another folder's session without asking")
 	}
 
-	// A Group's sessions (its "Resume a Session…"): its panes' projects,
+	// A Group's sessions (its "Resume Session…"): its panes' projects,
 	// not elsewhere; none for a Group with no terminals; agents must ask.
 	// The pane, for now, is below the session's folder: found by the git root.
 	p.mu.Lock()

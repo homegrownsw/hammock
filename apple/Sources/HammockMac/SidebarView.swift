@@ -342,10 +342,10 @@ struct SidebarView: View {
                             .disabled(group.offline)
                         NewAgentTabItems(model: model, groupID: group.id, short: true, shortcuts: false)
                             .disabled(!group.canAddTabs)
-                        Divider()
-                        Button("Resume a Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
-                            .disabled(group.offline)
                     }
+                    Button("Resume Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
+                        .keyboardShortcut(Keys.findSessionInGroup)
+                        .disabled(group.offline)
                     moveButtons(group)
                     if let c = model.computer(of: group) {
                         Button("Show Only \(c.name)") { withAnimation(.snappy(duration: 0.25)) { model.computerFilter = c.userID } }
@@ -375,9 +375,9 @@ struct SidebarView: View {
                     Divider()
                     Menu("New Tab") {
                         NewTabMenuItems(model: model, groupID: group.id)
-                        Divider()
-                        Button("Resume a Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
                     }
+                    Button("Resume Session…") { PaletteState.shared.open(.sessions, group: group.id, inGroup: true) }
+                        .keyboardShortcut(Keys.findSessionInGroup)
                     if HammockTool.schedules.on {
                         Button("New Automation…") { ScheduleUI.shared.new(model, groupID: group.id) }
                     }

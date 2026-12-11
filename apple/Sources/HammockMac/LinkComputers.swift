@@ -739,7 +739,7 @@ struct ComputerSwitcher: View {
             .disabled(!c.online)
         NewAgentTabItems(model: model, computerID: c.thisComputer ? "" : c.userID, computerName: c.thisComputer ? "This Mac" : c.name, shortcuts: false)
             .disabled(!c.online)
-        Button(c.thisComputer ? "Find Session on This Mac…" : "Find Session on \(c.name)…") { PaletteState.shared.open(.sessions, computer: c.thisComputer ? "" : c.userID) }
+        Button(c.thisComputer ? "Resume Session on This Mac…" : "Resume Session on \(c.name)…") { PaletteState.shared.open(.sessions, computer: c.thisComputer ? "" : c.userID) }
             .disabled(!c.online)
         if model.screenComputers.contains(where: { $0.userID == c.userID }) {
             Button(c.thisComputer ? "Show Screen of This Mac" : "Show Screen of \(c.name)") {

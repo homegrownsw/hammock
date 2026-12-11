@@ -20,12 +20,12 @@ final class PaletteState {
     var isOpen = ProcessInfo.processInfo.environment["HMK_DEBUG_PALETTE"] != nil || ProcessInfo.processInfo.environment["HMK_DEBUG_SESSIONS"] != nil
     var mode: Mode = ProcessInfo.processInfo.environment["HMK_DEBUG_SESSIONS"] != nil ? .sessions : .commands
     /// The Group a session resumes into when it has none in its folder (a
-    /// Group's "Resume a Session…"); else the selected tab's.
+    /// Group's "Resume Session…"); else the selected tab's.
     var sessionGroupID: String?
-    /// A linked computer whose sessions the finder shows (Find Session on…).
+    /// A linked computer whose sessions the finder shows (Resume Session on…).
     var sessionComputerID = ""
     /// The finder shows only the sessions in the folders open in
-    /// sessionGroupID (a Group's "Resume a Session…"), until it's cleared.
+    /// sessionGroupID (a Group's "Resume Session…"), until it's cleared.
     var sessionsInGroup = false
     /// The window of its own it opened in (DetachedWindows), or nil: the main window's.
     var window: UUID?
@@ -477,7 +477,7 @@ struct CommandPalette: View {
                 if c.online {
                     action("new-group-on:" + c.userID, "New Group on \(name)", "square.stack.3d.up.badge.plus", .purple, "create computer \(c.name)", keys: Keys.newGroupOn(i)) { Task { await model.newGroup(on: id) } }
                     if !c.thisComputer {
-                        action("find-session-on:" + c.userID, "Find Session on \(c.name)…", "clock.arrow.circlepath", .orange, "resume history claude codex computer \(c.name)") {
+                        action("find-session-on:" + c.userID, "Resume Session on \(c.name)…", "clock.arrow.circlepath", .orange, "find session resume history claude codex computer \(c.name)") {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaletteState.shared.open(.sessions, computer: c.userID) }
                         }
                     }
@@ -535,14 +535,14 @@ struct CommandPalette: View {
                 BrowserPage.copyAddress(model, focused)
             }
         }
-        action("find-session", "Find Session…", "clock.arrow.circlepath", .orange, "resume history claude codex thread conversation", keys: Keys.findSession) {
+        action("find-session", "Resume Session…", "clock.arrow.circlepath", .orange, "find session resume history claude codex thread conversation", keys: Keys.findSession) {
             // Once the palette has closed.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaletteState.shared.open(.sessions) }
         }
         // Only the sessions in the folders open in the Group you're in.
         if let g = model.selectedTab.flatMap({ model.group(of: $0) }), g.canResumeSessions {
-            action("find-session-in-group", "Resume a Session from This Group…", "clock.arrow.circlepath", .orange,
-                   "find resume history claude codex thread conversation group folder \(g.name)", keys: Keys.findSessionInGroup) {
+            action("find-session-in-group", "Resume Session from This Group…", "clock.arrow.circlepath", .orange,
+                   "find session resume history claude codex thread conversation group folder \(g.name)", keys: Keys.findSessionInGroup) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaletteState.shared.open(.sessions, group: g.id, inGroup: true) }
             }
         }

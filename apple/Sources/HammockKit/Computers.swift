@@ -97,7 +97,7 @@ public let computerTints = [neutralTint, "#2563EB", "#7C3AED", "#15803D", "#C241
 extension WorkspaceGroup {
     /// On one of your other computers (linked), rather than shared with you.
     public var isOnLinkedComputer: Bool { isRemote && myRole == .owner }
-    /// Its sessions can be resumed from it ("Resume a Session…"): it's yours,
+    /// Its sessions can be resumed from it ("Resume Session…"): it's yours,
     /// here or on a linked computer that's reachable; not one shared with you.
     public var canResumeSessions: Bool { !isRemote || (isOnLinkedComputer && !offline) }
 }
