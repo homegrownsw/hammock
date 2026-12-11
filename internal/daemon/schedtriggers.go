@@ -212,6 +212,7 @@ func (d *Daemon) tryEvents(s *pb.Schedule, now time.Time) (*pb.ScheduleRun, bool
 	delete(d.sched.pending, s.Id)
 	d.savePending()
 	d.sched.lastEvent[s.Id] = now
+	d.saveLastEvent()
 	d.noteHeld(s, nil, "") // (saved below)
 	r, err := d.startRunFor(s, time.Time{}, false, q)
 	if err != nil {
@@ -262,6 +263,17 @@ func (d *Daemon) firePending(now time.Time) {
 func (d *Daemon) savePending() {
 	b, _ := json.Marshal(d.sched.pending)
 	d.persist(d.store.SetSetting("schedule_pending", string(b)))
+}
+
+// saveLastEvent keeps when events last started each task's run, so its
+// cooldown outlasts a restart. Callers hold d.mu.
+func (d *Daemon) saveLastEvent() {
+	ms := make(map[string]int64, len(d.sched.lastEvent))
+	for id, t := range d.sched.lastEvent {
+		ms[id] = t.UnixMilli()
+	}
+	b, _ := json.Marshal(ms)
+	d.persist(d.store.SetSetting("schedule_last_event", string(b)))
 }
 
 // eventsSummary is what a run records as having started it: the latest
@@ -878,6 +890,11 @@ func (d *Daemon) loadTriggers() {
 	_ = json.Unmarshal([]byte(d.store.Setting("schedule_triggers")), &d.sched.trig)
 	_ = json.Unmarshal([]byte(d.store.Setting("schedule_hooks")), &d.sched.hooks)
 	_ = json.Unmarshal([]byte(d.store.Setting("schedule_pending")), &d.sched.pending)
+	var last map[string]int64
+	_ = json.Unmarshal([]byte(d.store.Setting("schedule_last_event")), &last)
+	for id, ms := range last {
+		d.sched.lastEvent[id] = time.UnixMilli(ms)
+	}
 	if d.sched.pending == nil {
 		d.sched.pending = map[string][]*schedEvent{}
 	}

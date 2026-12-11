@@ -1271,6 +1271,7 @@ func (d *Daemon) deleteSchedule(id string) error {
 	}
 	delete(d.sched.pending, id)
 	delete(d.sched.lastEvent, id)
+	d.saveLastEvent()
 	d.triggersChanged()
 	d.publish(&pb.StateUpdate{DeletedScheduleIds: []string{id}})
 	d.audit("schedule:"+id, "schedule-delete", id, d.scheduleSummary(s))

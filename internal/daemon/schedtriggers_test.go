@@ -183,19 +183,23 @@ func TestTriggerRunAndCooldown(t *testing.T) {
 	if r := schedOf(d, id).Runs[0]; r.Trigger != "Triggered with data" || r.Manual {
 		t.Fatalf("run: %v", r)
 	}
-	// Two more within the cooldown: held, then the latest runs once.
+	// Two more within the cooldown, a restart between them: held, then
+	// the latest runs once.
 	if r := trigger("second"); r.GetCreated() != nil {
 		t.Fatalf("ran within the cooldown: %v", r)
-	}
-	trigger("third")
-	tick(d, clock, start.Add(10*time.Second))
-	if n := len(schedOf(d, id).Runs); n != 1 {
-		t.Fatalf("%d runs before the cooldown was up", n)
 	}
 	for deadline := time.Now().Add(10 * time.Second); runActive(schedOf(d, id).Runs[0]); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the first run never ended")
 		}
+	}
+	d.mu.Lock()
+	d.loadTriggers()
+	d.mu.Unlock()
+	trigger("third")
+	tick(d, clock, start.Add(10*time.Second))
+	if n := len(schedOf(d, id).Runs); n != 1 {
+		t.Fatalf("%d runs before the cooldown was up", n)
 	}
 	tick(d, clock, start.Add(31*time.Second))
 	out := eventOutputs(t, work, 2)
