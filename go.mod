@@ -13,7 +13,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/quic-go/quic-go v0.66.0
 	github.com/yuin/goldmark v1.8.7
-	go.mitchellh.com/libghostty v0.0.0-20261210162307-a7ec562db4a7
+	go.mitchellh.com/libghostty v0.0.0-20261210190507-cb560b30038f
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0

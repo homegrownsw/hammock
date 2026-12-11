@@ -17,7 +17,7 @@ const Emulated = true
 
 // GhosttyCommit is the libghostty-vt commit this build links against
 // (third_party/ghostty/VERSION).
-const GhosttyCommit = "45b9942a498931ac9cb2bc638f1e0608fce4d6a6"
+const GhosttyCommit = "eab9d18bcf61cf4899616fdc6ece62db7914f26d"
 
 type ghosttyMirror struct {
 	t     *libghostty.Terminal
