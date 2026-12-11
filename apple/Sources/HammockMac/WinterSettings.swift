@@ -537,6 +537,8 @@ enum LightColors: String, CaseIterable {
 
 /// A string of lights draped along the top of the window, past its
 /// buttons. Never takes a click (the toolbar still drags the window).
+/// Drawn into a layer of its own, not a Canvas: a Canvas draws into an
+/// 8-bit surface, which clips HDR to plain white.
 struct WinterLights: View {
     /// In Settings: one short string, to see the choices.
     var preview = false
@@ -548,28 +550,175 @@ struct WinterLights: View {
         let pattern = Winter.reduceMotion ? "steady" : config.winterLightsPattern
         let colors = (LightColors(rawValue: config.winterLightsColors) ?? .complementary).colors
         let title = preview || !titleGap ? [] : TitleArea.shared.spans
-        let hdr = config.winterLightsHDR
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: pattern == "steady")) { tl in
-            // How much brighter than white the display can go (1: no HDR).
-            let headroom = hdr ? Double(NSScreen.main?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) : 1
-            Canvas { ctx, size in
-                draw(&ctx, size: size, t: tl.date.timeIntervalSinceReferenceDate, pattern: pattern, colors: colors, title: title, headroom: headroom)
-            }
+            LightString(frame: .init(t: tl.date.timeIntervalSinceReferenceDate, pattern: pattern, title: title, preview: preview),
+                        colors: colors, hdr: config.winterLightsHDR)
         }
-        .allowedDynamicRange(hdr ? .high : nil)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double, pattern: String, colors: [Color], title: [ClosedRange<CGFloat>], headroom: Double) {
-        // HDR: the stops each colour brightens by, fully lit, to take its
-        // brightest channel to the display's peak (so it keeps its hue,
-        // rather than clipping towards white). 0 without HDR.
-        let white = headroom > 1 ? log2(headroom) : 0
-        let stops = colors.map { c -> Double in
-            guard white > 0 else { return 0 }
-            let r = c.resolve(in: ctx.environment)
-            return log2(max(1, headroom / Double(max(r.linearRed, r.linearGreen, r.linearBlue, 0.01))))
+/// What a frame of the lights shows, besides their colours.
+private struct LightsFrame: Equatable {
+    var t: Double
+    var pattern: String
+    var title: [ClosedRange<CGFloat>]
+    var preview: Bool
+}
+
+private struct LightString: NSViewRepresentable {
+    let frame: LightsFrame
+    let colors: [Color]
+    let hdr: Bool
+
+    func makeNSView(context: Context) -> LightsView { LightsView() }
+    func updateNSView(_ view: LightsView, context: Context) {
+        let env = context.environment
+        view.lights.update(frame: frame, colors: colors.map { $0.resolve(in: env) },
+                           wire: Color.primary.opacity(0.55).resolve(in: env), hdr: hdr)
+    }
+
+    final class LightsView: NSView {
+        let lights = LightsLayer()
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layer?.addSublayer(lights)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            lights.frame = bounds
+            CATransaction.commit()
+        }
+
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            lights.contentsScale = window?.backingScaleFactor ?? 2
+            lights.setNeedsDisplay()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            lights.screen = { [weak self] in self?.window?.screen }
+            viewDidChangeBackingProperties()
+        }
+    }
+}
+
+/// The lights, drawn with Core Graphics. With HDR, a lit bulb's colour goes
+/// up until its brightest channel reaches the display's peak (so it keeps
+/// its hue, rather than clipping towards white), its core to the peak's
+/// white, and its glow half as far.
+private final class LightsLayer: CALayer {
+    private var frameInfo = LightsFrame(t: 0, pattern: "steady", title: [], preview: false)
+    private var colors: [Color.Resolved] = []
+    private var wire = Color.Resolved(red: 0.5, green: 0.5, blue: 0.5)
+    private var hdr = false
+    /// The headroom the last frame was drawn for.
+    private var drawnHeadroom: CGFloat = 1
+    private var recheck = false
+    var screen: () -> NSScreen? = { nil }
+
+    override init() {
+        super.init()
+        needsDisplayOnBoundsChange = true
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func action(forKey event: String) -> CAAction? { nil }
+
+    func update(frame: LightsFrame, colors: [Color.Resolved], wire: Color.Resolved, hdr: Bool) {
+        guard frame != frameInfo || colors != self.colors || wire != self.wire || hdr != self.hdr else { return }
+        frameInfo = frame
+        self.colors = colors
+        self.wire = wire
+        if hdr != self.hdr {
+            self.hdr = hdr
+            contentsFormat = hdr ? .RGBA16Float : .RGBA8Uint
+            preferredDynamicRange = hdr ? .high : .standard
+        }
+        setNeedsDisplay()
+    }
+
+    /// How much brighter than white the display shows now (it rises once
+    /// HDR is on screen, and with the display dimmer), and could.
+    private var headroom: (now: CGFloat, potential: CGFloat) {
+        guard hdr, let s = screen() else { return (1, 1) }
+        return (s.maximumExtendedDynamicRangeColorComponentValue, s.maximumPotentialExtendedDynamicRangeColorComponentValue)
+    }
+
+    override func draw(in ctx: CGContext) {
+        let room = headroom
+        // Asks for all the display has; the colours use what it gives now.
+        contentsHeadroom = room.potential > 1 ? room.potential : 0
+        drawnHeadroom = room.now
+        // The headroom given rises a moment after HDR first shows, and
+        // changes with the display's brightness: a still string (Steady)
+        // redraws to catch up.
+        if hdr, !recheck {
+            recheck = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self else { return }
+                self.recheck = false
+                if self.headroom.now != self.drawnHeadroom { self.setNeedsDisplay() }
+            }
+        }
+        // Top down, as the lights were laid out.
+        ctx.translateBy(x: 0, y: bounds.height)
+        ctx.scaleBy(x: 1, y: -1)
+        draw(ctx, size: bounds.size, headroom: Double(room.now))
+    }
+
+    private static let space = CGColorSpace(name: CGColorSpace.extendedSRGB)!
+
+    /// `c` with its light multiplied by `gain` (linear), as extended sRGB.
+    private static func cg(_ c: Color.Resolved, gain: Double = 1, opacity: Double = 1) -> CGColor {
+        func enc(_ l: Float) -> CGFloat {
+            let v = Double(l) * gain
+            return CGFloat(v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055)
+        }
+        let comps = gain == 1
+            ? [CGFloat(c.red), CGFloat(c.green), CGFloat(c.blue)]
+            : [enc(c.linearRed), enc(c.linearGreen), enc(c.linearBlue)]
+        return CGColor(colorSpace: space, components: comps + [CGFloat(Double(c.opacity) * opacity)])!
+    }
+
+    private static let white = Color.Resolved(red: 1, green: 1, blue: 1)
+    private static let black = Color.Resolved(red: 0, green: 0, blue: 0)
+
+    /// Fills `rect`'s ellipse with a radial gradient from `inner` at
+    /// `center` to `outer` at `radius`, and `outer` beyond.
+    private static func radial(_ ctx: CGContext, _ rect: CGRect, _ inner: CGColor, _ outer: CGColor,
+                               center: CGPoint, from r0: CGFloat, to r1: CGFloat) {
+        guard let g = CGGradient(colorsSpace: space, colors: [inner, outer] as CFArray, locations: [0, 1]) else { return }
+        ctx.saveGState()
+        ctx.addEllipse(in: rect)
+        ctx.clip()
+        ctx.drawRadialGradient(g, startCenter: center, startRadius: r0, endCenter: center, endRadius: r1, options: [.drawsAfterEndLocation])
+        ctx.restoreGState()
+    }
+
+    private func draw(_ ctx: CGContext, size: CGSize, headroom: Double) {
+        let preview = frameInfo.preview, t = frameInfo.t, title = frameInfo.title
+        guard !colors.isEmpty else { return }
+        // HDR: each colour's gain, fully lit, to take its brightest channel
+        // to the display's peak. 1 without HDR.
+        let peaks = colors.map { c in
+            headroom > 1 ? max(1, headroom / Double(max(c.linearRed, c.linearGreen, c.linearBlue, 0.01))) : 1
         }
         let start: CGFloat = preview ? 12 : 84 // past the window's buttons
         let end = size.width - (preview ? 12 : 8)
@@ -581,11 +730,13 @@ struct WinterLights: View {
             let u = (x - start).truncatingRemainder(dividingBy: seg) / seg
             return top + sag * sin(.pi * u)
         }
-        var wire = Path()
-        wire.move(to: CGPoint(x: start, y: top))
+        ctx.beginPath()
+        ctx.move(to: CGPoint(x: start, y: top))
         var x = start
-        while x < end { x = min(end, x + 3); wire.addLine(to: CGPoint(x: x, y: y(x))) }
-        ctx.stroke(wire, with: .color(Color.primary.opacity(0.55)), lineWidth: 1)
+        while x < end { x = min(end, x + 3); ctx.addLine(to: CGPoint(x: x, y: y(x))) }
+        ctx.setStrokeColor(Self.cg(wire))
+        ctx.setLineWidth(1)
+        ctx.strokePath()
 
         let perSeg = 5
         var i = 0
@@ -599,42 +750,48 @@ struct WinterLights: View {
                     continue
                 }
                 let color = colors[i % colors.count]
-                let b = brightness(i, t: t, pattern: pattern)
-                let peak = stops[i % colors.count]
-                // As bright as it's lit (the glow half as many stops: a bloom, not a blob).
-                let lit = peak > 0 ? color.exposureAdjust(peak * b) : color
-                let halo = peak > 0 ? color.exposureAdjust(peak * b / 2) : color
+                let b = Self.brightness(i, t: t, pattern: frameInfo.pattern)
+                let peak = peaks[i % colors.count]
+                // As bright as it's lit (the glow half as far: a bloom, not a blob).
+                let lit = pow(peak, b), halo = pow(peak, b / 2)
                 // Hanging square to the wire, swung a touch either way.
                 let u = (bx - start).truncatingRemainder(dividingBy: seg) / seg
                 let slope = Double(sag * .pi / seg * cos(.pi * u))
-                let tilt = Angle.radians(atan(slope)) + .degrees(Double((i * 37) % 13) - 6)
-                var bulb = ctx
-                bulb.translateBy(x: bx, y: by)
-                bulb.rotate(by: tilt)
+                let tilt = atan(slope) + (Double((i * 37) % 13) - 6) * .pi / 180
+                ctx.saveGState()
+                ctx.translateBy(x: bx, y: by)
+                ctx.rotate(by: tilt)
                 // Glow, when lit.
                 if b > 0.02 {
-                    bulb.fill(Path(ellipseIn: CGRect(x: -10, y: -2, width: 20, height: 22)), with: .radialGradient(
-                        Gradient(colors: [halo.opacity(0.6 * b), color.opacity(0)]), center: CGPoint(x: 0, y: 8), startRadius: 1, endRadius: 11))
+                    Self.radial(ctx, CGRect(x: -10, y: -2, width: 20, height: 22),
+                                Self.cg(color, gain: halo, opacity: 0.6 * b), Self.cg(color, opacity: 0),
+                                center: CGPoint(x: 0, y: 8), from: 1, to: 11)
                 }
                 // Socket.
-                bulb.fill(Path(roundedRect: CGRect(x: -2, y: 0, width: 4, height: 3.4), cornerRadius: 0.8),
-                          with: .color(Color(white: 0.12)))
+                ctx.addPath(CGPath(roundedRect: CGRect(x: -2, y: 0, width: 4, height: 3.4), cornerWidth: 0.8, cornerHeight: 0.8, transform: nil))
+                ctx.setFillColor(CGColor(colorSpace: Self.space, components: [0.12, 0.12, 0.12, 1])!)
+                ctx.fillPath()
                 // The bulb: its colour, dim when off; lit, it brightens to a pale core.
-                let glass = Path(ellipseIn: CGRect(x: -3.3, y: 2.8, width: 6.6, height: 9.6))
-                bulb.fill(glass, with: .color(lit.opacity(0.55 + 0.45 * b)))
-                bulb.fill(glass, with: .color(.black.opacity(0.28 * (1 - b))))
+                let glass = CGRect(x: -3.3, y: 2.8, width: 6.6, height: 9.6)
+                ctx.setFillColor(Self.cg(color, gain: lit, opacity: 0.55 + 0.45 * b))
+                ctx.fillEllipse(in: glass)
+                ctx.setFillColor(Self.cg(Self.black, opacity: 0.28 * (1 - b)))
+                ctx.fillEllipse(in: glass)
                 if b > 0.02 {
-                    bulb.fill(Path(ellipseIn: CGRect(x: -1.8, y: 4.6, width: 3.6, height: 5.4)), with: .radialGradient(
-                        Gradient(colors: [Color.white.exposureAdjust(white * b).opacity(0.75 * b), lit.opacity(0)]), center: CGPoint(x: 0, y: 7.2), startRadius: 0, endRadius: 3))
+                    Self.radial(ctx, CGRect(x: -1.8, y: 4.6, width: 3.6, height: 5.4),
+                                Self.cg(Self.white, gain: pow(max(headroom, 1), b), opacity: 0.75 * b), Self.cg(color, gain: lit, opacity: 0),
+                                center: CGPoint(x: 0, y: 7.2), from: 0, to: 3)
                 }
-                bulb.fill(Path(ellipseIn: CGRect(x: -2, y: 4, width: 1.3, height: 3)), with: .color(.white.opacity(0.2 + 0.3 * b)))
+                ctx.setFillColor(Self.cg(Self.white, opacity: 0.2 + 0.3 * b))
+                ctx.fillEllipse(in: CGRect(x: -2, y: 4, width: 1.3, height: 3))
+                ctx.restoreGState()
                 i += 1
             }
         }
     }
 
     /// How bright bulb i is at time t, 0–1.
-    private func brightness(_ i: Int, t: Double, pattern: String) -> Double {
+    private static func brightness(_ i: Int, t: Double, pattern: String) -> Double {
         switch pattern {
         case "twinkle":
             // Each bulb on its own: mostly resting dim, now and then glowing
