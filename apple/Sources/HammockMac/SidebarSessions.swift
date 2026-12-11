@@ -7,10 +7,12 @@ enum SidebarMode: String {
     case groups, sessions
 }
 
-/// The Groups | Sessions switch is on (Settings ▸ Appearance); off, the
-/// sidebar lists only Groups.
+/// The Groups | Sessions switch (Settings ▸ Appearance): auto shows it once
+/// an agent has run in a pane, and keeps it from then on, so someone who
+/// never uses agents never sees it; true or false, always or never. Off,
+/// the sidebar lists only Groups.
 enum SessionsSwitch {
-    static let pref = Pref("sidebar-sessions", defaults: "sidebarSessions", true)
+    static let pref = Pref("sidebar-sessions", defaults: "sidebarSessions", .string, "auto")
 }
 
 /// The sidebar's mode, remembered between launches (state, not a setting).
@@ -25,7 +27,26 @@ final class SidebarModeState {
 
     /// Sessions is offered while its switch is on (with Horizontal Tabs
     /// too, whose tab bar hides while Sessions shows).
-    var applies: Bool { Prefs.shared.bool(SessionsSwitch.pref) }
+    var applies: Bool {
+        switch Prefs.shared.string(SessionsSwitch.pref) {
+        case "true": true
+        case "false": false
+        default: agentsSeen
+        }
+    }
+
+    private static let seenKey = "agentsSeen"
+
+    /// An agent has run in a pane here, ever (state, not a setting): the
+    /// switch's auto shows it from then on.
+    private(set) var agentsSeen = UserDefaults.standard.bool(forKey: seenKey)
+
+    /// An agent's in a pane: auto's switch shows, and stays.
+    func sawAgent() {
+        guard !agentsSeen else { return }
+        UserDefaults.standard.set(true, forKey: Self.seenKey)
+        agentsSeen = true
+    }
     var showsSessions: Bool { applies && mode == .sessions }
 
     /// Where the sidebar's two pages sit: 0 Groups, 1 Sessions, between

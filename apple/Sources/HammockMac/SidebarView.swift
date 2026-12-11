@@ -561,6 +561,11 @@ struct SidebarView: View {
             swipe.frame = $0
             SidebarModeState.shared.width = $0.width
         }
+        // The first agent in a pane brings the Groups | Sessions switch
+        // (its auto). Programs reporting their status don't count.
+        .onChange(of: model.panes.values.contains { $0.hasAgent && !$0.agent.harness.isEmpty }, initial: true) {
+            if $1 { SidebarModeState.shared.sawAgent() }
+        }
         .onAppear {
             swipe.window = { [weak scroller] in scroller?.table?.window }
             swipe.start()

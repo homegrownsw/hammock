@@ -476,7 +476,7 @@ struct AppearanceSettings: View {
     private var layout: SidebarLayout { .current }
     private var showFinished: Bool { Prefs.shared.bool(FinishedPrefs.pref) }
     private var showAgentsCollapsed: Bool { Prefs.shared.bool(CollapsedAgentsPrefs.pref) }
-    private var showSessionsSwitch: Bool { Prefs.shared.bool(SessionsSwitch.pref) }
+    private var showSessionsSwitch: Bool { SidebarModeState.shared.applies }
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -547,7 +547,8 @@ struct AppearanceSettings: View {
                 }
                 .disabled(layout == .horizontal)
                 .settingAnchor("appearance.collapsed")
-                PictureToggle(label: "Groups and Sessions switch", isOn: Prefs.shared.boolBinding(SessionsSwitch.pref)) {
+                PictureToggle(label: "Groups and Sessions switch",
+                              isOn: Binding(get: { showSessionsSwitch }, set: { Prefs.shared.set(SessionsSwitch.pref, $0) })) {
                     SessionsSwitchPicture(on: showSessionsSwitch)
                 }
                 .settingAnchor("appearance.sessions")
