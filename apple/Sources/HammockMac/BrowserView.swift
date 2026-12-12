@@ -1086,7 +1086,7 @@ struct BrowserPaneView: View {
                 }
                 .padding(.leading, 4)
             pinButton
-            FloatButtons(model: model, paneID: paneID)
+            ZoomButton(model: model, paneID: paneID) // with Float and Minimise
             PaneCloseButton(model: model, paneID: paneID)
         }
         .padding(.leading, 15) // lined up with the window title, as the terminal's header
