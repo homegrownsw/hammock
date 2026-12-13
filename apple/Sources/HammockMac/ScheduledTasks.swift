@@ -59,6 +59,28 @@ final class ScheduleUI {
         windowIsKey && editing == nil ? selected.flatMap { model.schedules[$0] } : nil
     }
 
+    /// Each automation's failed or gave-up run you've since looked at (its
+    /// page in the window, or its tab): the list's red dot is gone for it
+    /// until a later run fails. Kept across launches; on this Mac only.
+    private(set) var seenRuns: [String: String] =
+        UserDefaults.standard.dictionary(forKey: "automationSeenRuns") as? [String: String] ?? [:]
+
+    /// Marks the runs you're looking at as seen: the selected automation's
+    /// while the window's in front, and the one whose tab is selected while
+    /// Hammock is.
+    func markSeen(_ model: AppModel) {
+        let shown = selectedSchedule(model)?.id
+        let tab = NSApp.isActive ? model.selectedTabID : nil
+        var seen = seenRuns.filter { model.schedules[$0.key] != nil }
+        for s in model.schedules.values {
+            guard let r = s.runs.first, r.status.isProblem, seen[s.id] != r.id else { continue }
+            if s.id == shown || (!r.tabID.isEmpty && r.tabID == tab) { seen[s.id] = r.id }
+        }
+        guard seen != seenRuns else { return }
+        seenRuns = seen
+        UserDefaults.standard.set(seen, forKey: "automationSeenRuns")
+    }
+
     /// Run Automation Now (⌘R in the window).
     func runSelected(_ model: AppModel) {
         guard let s = selectedSchedule(model) else { return }
@@ -468,16 +490,18 @@ struct ScheduleListRow: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Red: its last run failed, or it can't run; orange: a run waits on you.
+    /// Red: it can't run, or its last run failed and you haven't looked at
+    /// it yet; orange: a run waits on you.
     private var dot: (color: Color, help: String)? {
         draft ? nil : Self.dot(schedule)
     }
 
-    static func dot(_ schedule: Schedule) -> (color: Color, help: String)? {
+    @MainActor static func dot(_ schedule: Schedule) -> (color: Color, help: String)? {
         if !schedule.error.isEmpty { return (.red, schedule.error) }
         guard let r = schedule.runs.first else { return nil }
         if schedule.runs.contains(where: { $0.status == .waiting }) { return (.orange, "Waiting for you") }
-        return r.status.isProblem ? (.red, "Last run: \(r.status.label)") : nil
+        guard r.status.isProblem, ScheduleUI.shared.seenRuns[schedule.id] != r.id else { return nil }
+        return (.red, "Last run: \(r.status.label)")
     }
 }
 
@@ -510,6 +534,20 @@ struct AutomationsToolbarButton: View {
         }
         .help(Keys.hint("Automations", "scheduled_tasks"))
         .accessibilityValue(badge == .orange ? "A run is waiting for you" : badge == .red ? "A run failed" : "")
+        // Always in the workspace window, so it notices you looking at a
+        // failed run, in the Automations window or its tab.
+        .onChange(of: seenKey, initial: true) { ScheduleUI.shared.markSeen(model) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            ScheduleUI.shared.markSeen(model)
+        }
+    }
+
+    /// What markSeen looks at: the automation shown, the tab selected, and
+    /// each automation's latest run.
+    private var seenKey: [String] {
+        let ui = ScheduleUI.shared
+        return [ui.selectedSchedule(model)?.id ?? "", model.selectedTabID ?? ""]
+            + model.sortedSchedules.map { "\($0.id):\($0.runs.first?.id ?? ""):\($0.runs.first?.status.rawValue ?? 0)" }
     }
 }
 
