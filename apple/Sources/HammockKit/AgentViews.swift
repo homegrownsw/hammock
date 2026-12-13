@@ -2894,8 +2894,26 @@ struct AgentStatusBar: View {
     }
 
     var body: some View {
+        // As room runs out, the context's words go (its ring stays), then the
+        // effort level, then the model.
+        ViewThatFits(in: .horizontal) {
+            bar(model: .full, contextWords: true)
+            bar(model: .full, contextWords: false)
+            bar(model: .nameOnly, contextWords: false)
+            bar(model: .hidden, contextWords: false)
+        }
+        .font(fonts.body(inline ? 0.76 : 0.82))
+        .foregroundStyle(inline ? .secondary : .primary)
+        .modifier(StatusChrome(inline: inline))
+    }
+
+    private enum ModelShown { case full, nameOnly, hidden }
+
+    @ViewBuilder
+    private func bar(model shown: ModelShown, contextWords: Bool) -> some View {
         HStack(spacing: 10) {
-            if harness == "claude" {
+            if shown == .hidden {
+            } else if harness == "claude" {
                 // The model, and its effort level in a submenu, as Claude's
                 // own apps have it.
                 Menu {
@@ -2926,7 +2944,7 @@ struct AgentStatusBar: View {
                     }
                 } label: {
                     // One string: the menu button drops styling within its label.
-                    Text(Self.displayName(session.agentModel) + (session.agentEffort.isEmpty ? "" : "  " + Self.effortName(session.agentEffort)))
+                    Text(Self.displayName(session.agentModel) + (session.agentEffort.isEmpty || shown == .nameOnly ? "" : "  " + Self.effortName(session.agentEffort)))
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -2948,19 +2966,17 @@ struct AgentStatusBar: View {
                 .help("Switch model (/model)")
             }
             if session.contextWindow > 0 {
-                Divider().frame(height: 12)
-                contextGauge
+                if shown != .hidden { Divider().frame(height: 12) }
+                contextGauge(words: contextWords)
             }
         }
-        .font(fonts.body(inline ? 0.76 : 0.82))
-        .foregroundStyle(inline ? .secondary : .primary)
-        .modifier(StatusChrome(inline: inline))
+        .fixedSize()
     }
 
     /// How full the context is, a menu to make room: its words say how
     /// much is left, and Compact and Clear (or Codex's New Chat) run those
     /// commands.
-    private var contextGauge: some View {
+    private func contextGauge(words: Bool) -> some View {
         let tint: Color = fraction > 0.9 ? .red : fraction > 0.75 ? .orange : .secondary
         let actions = Self.contextActions(harness: harness, commands: session.commands)
         return Menu {
@@ -2982,9 +2998,11 @@ struct AgentStatusBar: View {
                         .rotationEffect(.degrees(-90))
                 }
                 .frame(width: 12, height: 12)
-                Text("\(Int((fraction * 100).rounded()))% context")
-                    .monospacedDigit()
-                    .foregroundStyle(fraction > 0.75 ? tint : .secondary)
+                if words {
+                    Text("\(Int((fraction * 100).rounded()))% context")
+                        .monospacedDigit()
+                        .foregroundStyle(fraction > 0.75 ? tint : .secondary)
+                }
             }
             .contentShape(Rectangle())
         }
@@ -3023,7 +3041,8 @@ struct AgentStatusBar: View {
         let inline: Bool
         func body(content: Content) -> some View {
             if inline {
-                content.lineLimit(1).fixedSize()
+                // Not fixed in size: ViewThatFits picks what fits the room.
+                content.lineLimit(1)
             } else {
                 content
                     .padding(.horizontal, 16)
