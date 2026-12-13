@@ -101,3 +101,17 @@ func TestCleanOutput(t *testing.T) {
 		t.Errorf("split rune: %q %q", ready, held)
 	}
 }
+
+// Claude Code's git file watcher runs under a shell for the whole session;
+// that shell isn't one of the agent's commands. Its Bash tool's shells are.
+func TestAgentHelperShell(t *testing.T) {
+	watcher := []string{"/bin/sh", "-c", `exec 3<&0; "$@" & watcher=$!; (read -r _ <&3; kill 0) & stopper=$!; wait $watcher; kill $stopper`,
+		"sh", "/usr/bin/git", "-c", "core.fsmonitor=", "fsmonitor--daemon", "run"}
+	if !agentHelperShell(watcher) {
+		t.Error("git's fsmonitor daemon counted as an agent's shell")
+	}
+	command := []string{"/bin/zsh", "-c", "source ~/.claude/shell-snapshots/snapshot-zsh.sh && eval 'git fsmonitor--daemon status'"}
+	if agentHelperShell(command) {
+		t.Error("a Bash tool command not counted as an agent's shell")
+	}
+}

@@ -1331,6 +1331,15 @@ func runningSubagents(session string, waits *subagentWaits, alive time.Time) int
 // shells are the programs whose children are "what's running" in a pane.
 var shells = map[string]bool{"zsh": true, "bash": true, "fish": true, "sh": true, "dash": true, "ksh": true, "tcsh": true, "csh": true, "nu": true, "elvish": true, "xonsh": true}
 
+// agentHelperShell is a shell an agent keeps open around a helper of its
+// own rather than a command: Claude Code runs git's file watcher
+// (git fsmonitor--daemon) under sh, for as long as the session lasts, so
+// counted, every session that had touched git looked to have shells
+// running.
+func agentHelperShell(args []string) bool {
+	return slices.Contains(args, "fsmonitor--daemon")
+}
+
 // viaLoginShell runs a pane's command (hmk tab new -- CMD, create_pane)
 // through the person's login shell, as its agents, scheduled tasks and log
 // panes are: a daemon started at login (launchd) has only the system's PATH
@@ -1403,7 +1412,7 @@ func (p *pane) refreshProcesses() bool {
 					agentStart, agentPID = st, c
 				}
 				for _, cc := range procinfo.Children(c) {
-					if n, err := procinfo.Name(cc); err == nil && shells[strings.TrimPrefix(n, "-")] {
+					if n, err := procinfo.Name(cc); err == nil && shells[strings.TrimPrefix(n, "-")] && !agentHelperShell(procinfo.Args(cc)) {
 						agentShells++
 						if st, err := procinfo.StartTime(cc); err == nil && st.After(newest) {
 							newest = st
