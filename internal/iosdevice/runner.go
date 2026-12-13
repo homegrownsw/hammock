@@ -78,8 +78,12 @@ func StartRunner(products, udid, platform, logPath string, change func(RunnerSta
 	tok := make([]byte, 24)
 	_, _ = rand.Read(tok)
 	p := &Process{Port: port, Token: hex.EncodeToString(tok), done: make(chan struct{})}
+	// xcodebuild's logs and a result bundle each run, which would otherwise pile up in
+	// ~/Library/Developer/Xcode/DerivedData. Nothing is built: only this run's are kept.
+	derived := filepath.Join(os.TempDir(), "hmk-device-runner-"+udid)
+	os.RemoveAll(derived)
 	cmd := exec.Command("xcrun", "xcodebuild", "test-without-building", "-xctestrun", runs[0],
-		"-destination", "platform="+BuildPlatform(platform)+",arch=arm64,id="+udid)
+		"-destination", "platform="+BuildPlatform(platform)+",arch=arm64,id="+udid, "-derivedDataPath", derived)
 	// The test's environment: xcodebuild hands TEST_RUNNER_X to it as X.
 	cmd.Env = append(os.Environ(), fmt.Sprintf("TEST_RUNNER_HMK_DEVICE_RUNNER_PORT=%d", port), "TEST_RUNNER_HMK_DEVICE_RUNNER_TOKEN="+p.Token)
 	cmd.Dir = products

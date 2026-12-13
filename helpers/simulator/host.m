@@ -1690,11 +1690,16 @@ static NSString *prepareRunner(NSString **error) {
   dispatch_source_set_event_handler(r.acceptSrc, ^{ [gHost runnerConnected:wr]; });
   dispatch_resume(r.acceptSrc);
 
+  // xcodebuild's logs and result bundle, which would otherwise go in a new folder in
+  // ~/Library/Developer/Xcode/DerivedData each time (the xctestrun's path has this process's id in it), never
+  // removed. Nothing is built: it's only this run's, beside the runner, emptied each time.
+  NSString *derived = [xctestrun.stringByDeletingLastPathComponent stringByAppendingFormat:@"/derived-%@", udid];
+  [NSFileManager.defaultManager removeItemAtPath:derived error:nil];
   NSTask *t = [NSTask new];
   t.launchPath = @"/usr/bin/xcrun";
   t.arguments = @[ @"xcodebuild", @"test-without-building", @"-xctestrun", xctestrun, @"-destination", [@"id=" stringByAppendingString:udid],
                    @"-only-testing", @"HammockSimRunner/HammockSimRunner/testServe", @"-test-timeouts-enabled", @"NO",
-                   @"-collect-test-diagnostics", @"never", @"-parallel-testing-enabled", @"NO" ];
+                   @"-collect-test-diagnostics", @"never", @"-parallel-testing-enabled", @"NO", @"-derivedDataPath", derived ];
   NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
   env[@"TEST_RUNNER_HMK_SIM_RUNNER_SOCKET"] = r.socketPath;
   t.environment = env;
