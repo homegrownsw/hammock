@@ -97,6 +97,11 @@ pb "Add $t:DependentProductPaths array"
 pb "Add $t:DependentProductPaths:0 string __TESTROOT__/Release-$sdk/HammockSimRunnerHost.app"
 pb "Delete $t:DSTROOTPath" 2>/dev/null || true
 pb "Delete $t:CodeCoverageBuildableInfos" 2>/dev/null || true
+# The test never ends, so XCTest's default, recording the screen until it does, would fill the disk. No
+# recording, no screenshots, nothing kept.
+pb "Set $t:PreferredScreenCaptureFormat screenshots"
+pb "Set $t:SystemAttachmentLifetime keepNever"
+pb "Set $t:UserAttachmentLifetime keepNever"
 
 rm -rf "$out"
 mkdir -p "$out"

@@ -67,7 +67,15 @@ if [ ! -f "$cache/$hash.ok" ]; then
         rm -rf "$runnerApp"
       done
       # Code coverage's list of source files is the only absolute path in the xctestrun.
-      for f in "$products"/*.xctestrun; do plutil -remove CodeCoverageBuildableInfos "$f"; done
+      # The test never ends, so XCTest's default, recording the screen until it does, fills the simulator's
+      # disk (gigabytes an hour, and a second copy once it stops). No recording, no screenshots, nothing kept.
+      for f in "$products"/*.xctestrun; do
+        plutil -remove CodeCoverageBuildableInfos "$f"
+        t=TestConfigurations.0.TestTargets.0
+        plutil -replace "$t.PreferredScreenCaptureFormat" -string screenshots "$f"
+        plutil -replace "$t.SystemAttachmentLifetime" -string keepNever "$f"
+        plutil -replace "$t.UserAttachmentLifetime" -string keepNever "$f"
+      done
       mkdir -p "$cache/products"
       cp -R "$products/." "$cache/products/"
       touch "$cache/$hash.ok"
