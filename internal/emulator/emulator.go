@@ -73,7 +73,8 @@ type AVD struct {
 	Foldable bool   // a hinge
 	Width    int    // the screen, in pixels
 	Height   int
-	Density  int // dpi (160 is one pixel per dp)
+	Density  int    // dpi (160 is one pixel per dp)
+	Dir      string // the folder its .ini is in: the emulator's ANDROID_AVD_HOME
 }
 
 // Platform is Android or Android TV.
@@ -84,17 +85,57 @@ func (a AVD) Platform() string {
 	return PlatformAndroid
 }
 
-// AVDDir is where AVDs live: $ANDROID_AVD_HOME, else ~/.android/avd.
-func AVDDir() string {
-	if d := os.Getenv("ANDROID_AVD_HOME"); d != "" {
-		return d
-	}
+// AVDDirs are the folders AVDs may live in, in the order the emulator looks:
+// $ANDROID_AVD_HOME, $ANDROID_USER_HOME/avd, $ANDROID_EMULATOR_HOME/avd,
+// ~/.android/avd, and last $XDG_DATA_HOME/android/avd (~/.local/share), where
+// people who keep their home tidy point ANDROID_USER_HOME. The daemon doesn't
+// see variables set in the person's shell profile, so that last one finds
+// their AVDs anyway.
+func AVDDirs() []string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".android", "avd")
+	var dirs []string
+	add := func(d string) {
+		if d != "" && !slices.Contains(dirs, d) {
+			dirs = append(dirs, d)
+		}
+	}
+	add(os.Getenv("ANDROID_AVD_HOME"))
+	for _, v := range []string{"ANDROID_USER_HOME", "ANDROID_EMULATOR_HOME"} {
+		if d := os.Getenv(v); d != "" {
+			add(filepath.Join(d, "avd"))
+		}
+	}
+	add(filepath.Join(home, ".android", "avd"))
+	add(filepath.Join(cmp.Or(os.Getenv("XDG_DATA_HOME"), filepath.Join(home, ".local", "share")), "android", "avd"))
+	return dirs
 }
 
-// ListAVDs reads the AVDs in dir (AVDDir), by name.
-func ListAVDs(dir string) []AVD {
+// FindAVD finds an AVD by name in dirs (AVDDirs).
+func FindAVD(dirs []string, name string) (AVD, bool) {
+	for _, a := range ListAVDs(dirs...) {
+		if a.Name == name {
+			return a, true
+		}
+	}
+	return AVD{}, false
+}
+
+// ListAVDs reads the AVDs in dirs (AVDDirs), by name. One in more than one
+// folder is the first's.
+func ListAVDs(dirs ...string) []AVD {
+	var out []AVD
+	for _, dir := range dirs {
+		for _, a := range listAVDs(dir) {
+			if !slices.ContainsFunc(out, func(b AVD) bool { return b.Name == a.Name }) {
+				out = append(out, a)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b AVD) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+func listAVDs(dir string) []AVD {
 	inis, _ := filepath.Glob(filepath.Join(dir, "*.ini"))
 	var out []AVD
 	for _, ini := range inis {
@@ -118,9 +159,9 @@ func ListAVDs(dir string) []AVD {
 			Width:    atoi(c["hw.lcd.width"]),
 			Height:   atoi(c["hw.lcd.height"]),
 			Density:  atoi(c["hw.lcd.density"]),
+			Dir:      dir,
 		})
 	}
-	slices.SortFunc(out, func(a, b AVD) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
 
@@ -181,7 +222,7 @@ func RunningAVD(dir, avd string) (Running, bool) {
 // Boot starts an emulator for an AVD with no window and its gRPC controller
 // on a free port, behind a token (in its discovery file). It runs in its own
 // session, so it outlives the daemon, as simulators do; log is its output.
-func Boot(sdk, avd string, log *os.File) (*exec.Cmd, error) {
+func Boot(sdk string, avd AVD, log *os.File) (*exec.Cmd, error) {
 	if sdk == "" {
 		return nil, errors.New("no Android SDK found (install Android Studio, or set android-sdk in the config file)")
 	}
@@ -189,10 +230,10 @@ func Boot(sdk, avd string, log *os.File) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(filepath.Join(sdk, "emulator", "emulator"), "-avd", avd, "-no-window", "-no-boot-anim",
+	cmd := exec.Command(filepath.Join(sdk, "emulator", "emulator"), "-avd", avd.Name, "-no-window", "-no-boot-anim",
 		"-grpc", strconv.Itoa(port), "-grpc-use-token")
 	cmd.Stdout, cmd.Stderr = log, log
-	cmd.Env = append(os.Environ(), "ANDROID_SDK_ROOT="+sdk)
+	cmd.Env = append(os.Environ(), "ANDROID_SDK_ROOT="+sdk, "ANDROID_AVD_HOME="+avd.Dir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return nil, err

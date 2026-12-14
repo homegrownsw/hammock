@@ -245,13 +245,8 @@ func (s *emuSession) wait(d time.Duration) bool {
 // the pane closes, coming back when the emulator stops and starts again.
 func (s *emuSession) run() {
 	log := s.hub.d.log.With("component", "emulator", "avd", s.avd, "pane", s.id)
-	var info emulator.AVD
-	for _, a := range emulator.ListAVDs(emulator.AVDDir()) {
-		if a.Name == s.avd {
-			info = a
-		}
-	}
-	if info.Name == "" {
+	info, ok := emulator.FindAVD(emulator.AVDDirs(), s.avd)
+	if !ok {
 		s.note("There's no Android Virtual Device named "+s.avd, false)
 		return
 	}
@@ -390,7 +385,7 @@ func (s *emuSession) boot(log interface{ Info(string, ...any) }) (emulator.Runni
 		return emulator.Running{}, err
 	}
 	defer f.Close()
-	if _, err := emulator.Boot(emulatorSDK(), s.avd, f); err != nil {
+	if _, err := emulator.Boot(emulatorSDK(), s.info, f); err != nil {
 		s.note(err.Error(), true)
 		return emulator.Running{}, err
 	}
@@ -749,7 +744,7 @@ func emulatorDevices() []map[string]any {
 		running[r.AVD] = true
 	}
 	var out []map[string]any
-	for _, a := range emulator.ListAVDs(emulator.AVDDir()) {
+	for _, a := range emulator.ListAVDs(emulator.AVDDirs()...) {
 		runtime := "Android"
 		if api, ok := strings.CutPrefix(a.API, "android-"); ok {
 			if n, err := strconv.Atoi(api); err == nil {

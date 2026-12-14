@@ -121,8 +121,9 @@ func mcpInstructions(values map[string]string) string {
 			"They're also your own browser: for anything you'd use headless Chrome, Playwright or Puppeteer for (rendering an HTML, SVG or diagram file to check it, " +
 			"screenshotting a page with browser_screenshot, running a page's JS with browser_evaluate), use a browser pane rather than looking for a browser on the Mac; a path opens the file. " +
 			"When the user needn't see it, open it with minimised and close it with close_pane when you're done. ",
-		"simulator": "Simulator panes show iOS simulators: open one with sim_open, look with sim_screenshot, act with sim_tap/sim_swipe/sim_type, " +
-			"and install, launch and debug apps with sim_install_app, sim_launch_app and sim_logs; sim_shutdown when you're done. ",
+		"simulator": "Simulator panes show iOS, iPadOS and tvOS simulators and Android emulators (AVDs, avd:NAME): list them with sim_list_devices, open one with sim_open, " +
+			"look with sim_screenshot, act with sim_tap/sim_swipe/sim_type, and install, launch and debug apps (an .app or an .apk) with sim_install_app, sim_launch_app and sim_logs; " +
+			"sim_shutdown when you're done. Use them for an Android emulator too, rather than running emulator or adb yourself. ",
 		"log": "Log panes follow a file, the Mac's or a simulator's log, logcat or a command, parsed into entries: open one with log_open and read it filtered with log_read. ",
 		"editor": "Editor panes show a text file the user can edit: point them at code with editor_open (a file, with lines selected) or editor_select, " +
 			"and read what they have open and selected with editor_read; you edit files on disk as usual, and the pane reloads them. ",

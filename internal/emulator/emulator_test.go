@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,42 @@ func TestListAVDs(t *testing.T) {
 	}
 }
 
+func TestAVDDirs(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ANDROID_AVD_HOME", "")
+	t.Setenv("ANDROID_USER_HOME", "")
+	t.Setenv("ANDROID_EMULATOR_HOME", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	std, xdg := filepath.Join(home, ".android", "avd"), filepath.Join(home, ".local", "share", "android", "avd")
+	// One AVD in each, and one in both: a pointer in the standard folder to
+	// the XDG one's .avd, as people make by hand. The first folder's wins.
+	write(t, filepath.Join(xdg, "Scores.ini"), "path="+filepath.Join(xdg, "Scores.avd")+"\n")
+	write(t, filepath.Join(xdg, "Scores.avd", "config.ini"), "avd.ini.displayname=Scores\n")
+	write(t, filepath.Join(std, "Scores.ini"), "path="+filepath.Join(xdg, "Scores.avd")+"\n")
+	write(t, filepath.Join(std, "Pixel.ini"), "path="+filepath.Join(std, "Pixel.avd")+"\n")
+	write(t, filepath.Join(std, "Pixel.avd", "config.ini"), "avd.ini.displayname=Pixel\n")
+
+	dirs := AVDDirs()
+	if !slices.Equal(dirs, []string{std, xdg}) {
+		t.Fatalf("dirs = %v", dirs)
+	}
+	var got []string
+	for _, a := range ListAVDs(dirs...) {
+		got = append(got, a.Name+" in "+a.Dir)
+	}
+	if want := []string{"Pixel in " + std, "Scores in " + std}; !slices.Equal(got, want) {
+		t.Errorf("AVDs = %v, want %v", got, want)
+	}
+
+	// ANDROID_USER_HOME comes first; XDG_DATA_HOME moves the fallback.
+	t.Setenv("ANDROID_USER_HOME", "/u")
+	t.Setenv("XDG_DATA_HOME", "/x")
+	if dirs := AVDDirs(); !slices.Equal(dirs, []string{"/u/avd", std, "/x/android/avd"}) {
+		t.Errorf("dirs = %v", dirs)
+	}
+}
+
 func TestListRunning(t *testing.T) {
 	dir := t.TempDir()
 	me := os.Getpid()
@@ -82,9 +119,13 @@ func TestLive(t *testing.T) {
 	if avd == "" {
 		t.Skip("set HMK_EMULATOR_TEST to an AVD's name")
 	}
+	info, ok := FindAVD(AVDDirs(), avd)
+	if !ok {
+		t.Fatalf("no AVD named %s", avd)
+	}
 	sdk := SDKDir("")
 	log, _ := os.Create(cmp.Or(os.Getenv("HMK_EMULATOR_LOG"), filepath.Join(t.TempDir(), "emu.log")))
-	if _, err := Boot(sdk, avd, log); err != nil {
+	if _, err := Boot(sdk, info, log); err != nil {
 		t.Fatal(err)
 	}
 	r, err := WaitRunning(DiscoveryDir(), avd, 2*time.Minute)

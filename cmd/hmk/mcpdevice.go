@@ -152,7 +152,7 @@ func (s *mcpServer) registerDevice(server *mcp.Server) {
 	addTool(s, server, &mcp.Tool{
 		Name: "device_list",
 		Description: "List the person's real iPhones, iPads and Android devices that you may ask to use (name, model, OS, connected by USB or Wi-Fi, and who's using it). " +
-			"These are their own devices, not simulators: every device tool asks them first, and they allow you for a while.",
+			"These are their own devices, not simulators or Android emulators (those are sim_list_devices and sim_open): every device tool asks them first, and they allow you for a while.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ listArgs) (*mcp.CallToolResult, any, error) {
 		return ok(s.device(ctx, "", "device_list", nil))
 	})
