@@ -196,14 +196,13 @@ just release-all next                     # every app's next joint release, 2026
 just release-apple next                   # the Mac's and iPhone's alone
 just release-apple 2026.3.0               # …or a version of your choosing
 just release-android next                 # an Android release: 2026.5.0 → 2026.5.1 (run it in a Hammock pane: 1Password)
-just release-mac next allow-empty         # a release with no notes for people to read
 just release-mac next approved            # an agent's second run, once you've read the notes (step 3)
 HMK_RELEASE_DRYRUN=1 just release-apple next   # print the plan, change nothing
 ```
 
 With arguments every confirmation is a yes (the notes are still shown, step 3), and the edge
-cases fail instead: a release with nothing for people to read needs `allow-empty`, and a version must go up
-(the Mac's must be new).
+cases fail instead: a version must go up (the Mac's must be new). An app with no NEW or FIXED notes in a
+release says "Minor bug fixes." to the people reading them.
 
 ### Where releases go
 

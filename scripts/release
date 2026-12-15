@@ -5,8 +5,8 @@
 # from a worktree of its own at origin/main (scripts/release-worktree).
 #
 #   scripts/release <mac|ios|apple|android|all>                     prompts with gum
-#   scripts/release <mac|ios|apple|android|all> next [allow-empty]  the app's next version (below)
-#   scripts/release ios build [allow-empty]                         another TestFlight build of the iPhone's version
+#   scripts/release <mac|ios|apple|android|all> next                the app's next version (below)
+#   scripts/release ios build                                       another TestFlight build of the iPhone's version
 #   scripts/release <mac|ios|apple|android|all> <x.y.z> [...]       a version of your choosing
 #
 # Each app has its own version, YYYY.N.P (apple/iOS/Config/Version.xcconfig): the year, its Nth joint release,
@@ -92,7 +92,7 @@ case "$TARGET" in
   apple) PLATFORMS="mac ios" ;;
   android) PLATFORMS="android" ;;
   all) PLATFORMS="mac ios android" ;;
-  *) echo "usage: scripts/release <mac|ios|apple|android|all> [next | build | <x.y.z>] [allow-empty]" >&2; exit 2 ;;
+  *) echo "usage: scripts/release <mac|ios|apple|android|all> [next | build | <x.y.z>]" >&2; exit 2 ;;
 esac
 shift
 has() { [[ " $PLATFORMS " == *" $1 "* ]]; }
@@ -104,14 +104,13 @@ IOS_NOTES_LOCALES="en-GB en-US"
 
 usage() {
   cat >&2 <<EOF
-usage: scripts/release $TARGET [next | build | <x.y.z>] [allow-empty]
+usage: scripts/release $TARGET [next | build | <x.y.z>]
 
   (no arguments)   prompts with gum
   next             the next version: a patch for the Mac, iOS or Android (2026.1.0 → 2026.1.1),
                    the next joint release for apple or all (→ 2026.2.0, or 2027.1.0 in a new year)
   build            iOS only: another TestFlight build of the iPhone's version
   <x.y.z>          this version, higher than the app's last
-  allow-empty      cut a release even with no new notes for people to read
   approved         the person has read this release's notes and said to release them (below)
 EOF
   exit 2
@@ -121,7 +120,6 @@ EOF
 NONINTERACTIVE=0
 MODE=""
 ASKED_VER=""
-ALLOW_EMPTY=0
 APPROVED=0
 ARGS=("$@")
 if [ "$#" -gt 0 ]; then
@@ -130,7 +128,6 @@ if [ "$#" -gt 0 ]; then
     case "$a" in
       next) MODE=next ;;
       build) MODE=build ;;
-      allow-empty) ALLOW_EMPTY=1 ;;
       approved) APPROVED=1 ;;
       [0-9]*) MODE=version; ASKED_VER="$a" ;;
       *) echo "Unknown argument '$a'." >&2; usage ;;
@@ -418,18 +415,6 @@ for p in $PLATFORMS; do
   prev=$(render_family "$ROOT" "$p" "$(version_family "$ver")")
   set_var THIS "$p" "$this"
   set_var PREV "$p" "$prev"
-
-  if [ -z "$this" ]; then
-    if [ "$NONINTERACTIVE" = 1 ]; then
-      if [ "$ALLOW_EMPTY" != 1 ]; then
-        echo "No new notes for people to read in this $L release." >&2
-        echo "Add some with 'just note …', or add 'allow-empty' to cut a maintenance release." >&2
-        exit 1
-      fi
-    elif [ -z "$DRYRUN" ]; then
-      gum confirm "No new notes for people to read in this $L release. Cut a maintenance release anyway?" || stop
-    fi
-  fi
 done
 
 # iOS: TestFlight's What to Test, as plain text: this build's notes, then the earlier builds' of the version's
@@ -440,7 +425,7 @@ ios_notes() {
   prev=$(get_var PREV ios)
   fit_to_limit 4000 "$(
     printf 'This build\n\n'
-    if [ -n "$this" ]; then printf '%s\n' "$(lines_to_text "$this")"; else printf 'Behind-the-scenes improvements.\n'; fi
+    if [ -n "$this" ]; then printf '%s\n' "$(lines_to_text "$this")"; else printf '%s\n' "$NO_NOTES"; fi
     if [ -n "$prev" ]; then printf '\nEarlier %s builds\n\n%s\n' "$(version_family "$(get_var VER ios)")" "$(lines_to_text "$prev")"; fi
   )"
 }
@@ -452,7 +437,7 @@ notes_html() { # notes_html <mac|android>
   local this prev
   this=$(get_var THIS "$1")
   prev=$(get_var PREV "$1")
-  if [ -n "$this" ]; then lines_to_html "$this" "$(get_var TAG "$1")"; else echo "<p>Behind-the-scenes improvements.</p>"; fi
+  if [ -n "$this" ]; then lines_to_html "$this" "$(get_var TAG "$1")"; else echo "<ul><li>$NO_NOTES</li></ul>"; fi
   if [ -n "$prev" ]; then
     echo "<h3>Earlier in $(version_family "$(get_var VER "$1")")</h3>"
     lines_to_html "$prev" "$(get_var TAG "$1")"

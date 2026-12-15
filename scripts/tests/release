@@ -136,7 +136,7 @@ check "an INTERNAL note can't have one" fails \
 printf 'x' >"$tmp/shot.txt"
 check "only .png, .jpg and .gif" fails "$( (cd "$d" && ./scripts/note mac new --image "$tmp/shot.txt" --alt x "Text." >/dev/null 2>&1) && echo passes || echo fails)"
 git -C "$d" add -A && git -C "$d" commit -qm image && git -C "$d" push -q
-release "$d" apple next allow-empty
+release "$d" apple next
 check "the Mac's notes show it from the release's tag" yes "$(contains '<li>Windows of their own.<br><img src="https://raw.githubusercontent.com/homegrownsw/hammock/Mac-v2026.1.0-r3/release-notes/mac/v2026.1.0/windows-of-their-own.gif" alt="Two windows, side by side"' "$(cat "$tmp/notes.html")")"
 check "TestFlight's text leaves it out" "• Windows of their own." \
   "$(grep -F 'Windows of their own' "$d/apple/iOS/TestFlight/WhatToTest.en-GB.txt" 2>/dev/null)"
@@ -216,12 +216,12 @@ check "en-US is the same" "$wtt" "$(cat "$d/apple/iOS/TestFlight/WhatToTest.en-U
 check "filed the iOS notes" "0 3" "$(ls "$d/release-notes/ios/pending" | wc -l | tr -d ' ') $(ls "$d/release-notes/ios/v2026.1.0" | wc -l | tr -d ' ')"
 check "left the Mac's pending" "3" "$(ls "$d/release-notes/mac/pending" | wc -l | tr -d ' ')"
 check "built, then uploaded, the iPhone's alone" "ios build 2|ios upload 2|ios github 2|" "$(calls | tr '\n' '|')"
-check "a second cut needs notes" fails "$(release "$d" ios build && echo passes || echo fails)"
-release "$d" ios build allow-empty
+release "$d" ios build
 wtt=$(cat "$d/apple/iOS/TestFlight/WhatToTest.en-GB.txt")
-check "…or allow-empty, listing the earlier build's" yes "$(contains "Earlier 2026.1 builds" "$wtt")"
+check "a build with no notes of its own says so" "This build||Minor bug fixes.|" "$(printf '%s' "$wtt" | sed -n 1,3p | tr '\n' '|')"
+check "…then lists the earlier build's" yes "$(contains "Earlier 2026.1 builds" "$wtt")"
 check "…as r3, the same version" "iOS-v2026.1.0-r2 iOS-v2026.1.0-r3" "$(remote_tags "$d")"
-release "$d" ios next allow-empty
+release "$d" ios next
 check "a hotfix is the next patch" "iOS-v2026.1.0-r2 iOS-v2026.1.0-r3 iOS-v2026.1.1-r4" "$(remote_tags "$d")"
 check "…set in the tagged commit" "2026.1.1" "$(ver "$d" IOS iOS-v2026.1.1-r4)"
 check "…leaving the Mac's alone" "2026.1.0" "$(ver "$d" MAC iOS-v2026.1.1-r4)"
@@ -453,8 +453,8 @@ check "its update feed, in the release commit" \
 check "the Mac's and iPhone's versions and notes are left alone" "2026.1.0 2026.1.0 3 3" \
   "$(ver "$d" MAC) $(ver "$d" IOS) $(ls "$d/release-notes/mac/pending" | wc -l | tr -d ' ') $(ls "$d/release-notes/ios/pending" | wc -l | tr -d ' ')"
 check "the Android notes move under the version" "3" "$(ls "$d/release-notes/android/v2026.5.0" | wc -l | tr -d ' ')"
-check "a version released already isn't again" fails "$(release "$d" android 2026.5.0 allow-empty && echo passes || echo fails)"
-release "$d" android next allow-empty
+check "a version released already isn't again" fails "$(release "$d" android 2026.5.0 && echo passes || echo fails)"
+release "$d" android next
 check "the next is a patch" "Android-v2026.5.1-r3" "$(git -C "$d" describe --tags --abbrev=0 HEAD)"
 calls >/dev/null
 d=$(fixture 2026.5.0 2026.5.0 2026.5.0)

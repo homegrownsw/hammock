@@ -17,6 +17,8 @@ PLATFORMS_ALL="mac ios"
 # (scripts/release android) or with the others (scripts/release all).
 NOTE_PLATFORMS="mac ios android"
 label() { case "$1" in mac) echo Mac ;; ios) echo iOS ;; android) echo Android ;; esac; }
+# What people read for a release with no NEW or FIXED notes of its own.
+NO_NOTES="Minor bug fixes."
 
 note_tag() { head -n1 "$1" | sed -E 's/^tag:[[:space:]]*//' | tr '[:lower:]' '[:upper:]'; }
 note_body() { tail -n +2 "$1" | sed -E '/^date:[[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}$/d; /^order:[[:space:]]*[0-9]+[[:space:]]*$/d; /^image:/d' | tr '\n' ' ' | sed -E 's/[[:space:]]+/ /g; s/^ +//; s/ +$//'; }

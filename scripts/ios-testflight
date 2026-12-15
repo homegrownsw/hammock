@@ -141,7 +141,7 @@ EOF
     lines="$(render_dir "$work/release-notes/ios/v$version" "ios/v$version")"
     {
       echo "<h2>iPhone</h2>"
-      if [ -n "$lines" ]; then lines_to_html "$lines" "$tag"; else echo "<p>Behind-the-scenes improvements.</p>"; fi
+      if [ -n "$lines" ]; then lines_to_html "$lines" "$tag"; else echo "<ul><li>$NO_NOTES</li></ul>"; fi
     } >"$work/section.html"
     gh_release_section "$repo" "$home" ios "$work/section.html"
     echo "Hammock for iPhone $version (build $n): its notes are on https://github.com/$repo/releases/tag/$home"

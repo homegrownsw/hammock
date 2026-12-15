@@ -271,14 +271,14 @@ version *args:
     scripts/version "$@"
 
 # Cut a Mac release (a Sparkle update, published as a GitHub Release): `just release-mac next` (the next patch,
-# 2026.1.0 → 2026.1.1) or a version (+ allow-empty). Builds, notarizes (the fika-notary keychain profile; see share)
+# 2026.1.0 → 2026.1.1) or a version. Builds, notarizes (the fika-notary keychain profile; see share)
 # and uploads it. Versions: release-notes/README.md.
 [positional-arguments]
 release-mac *args:
     scripts/release-worktree mac "$@"
 
 # Cut a TestFlight build, built here and uploaded (scripts/ios-testflight): `just release-ios build` (another build of the
-# iPhone's version), `next` (a hotfix's new patch, which App Review sees again) or a version (+ allow-empty).
+# iPhone's version), `next` (a hotfix's new patch, which App Review sees again) or a version.
 [positional-arguments]
 release-ios *args:
     scripts/release-worktree ios "$@"
@@ -289,7 +289,7 @@ release-apple *args:
     scripts/release-worktree apple "$@"
 
 # Cut an Android release (an APK on a GitHub Release, signed with the key in 1Password; scripts/android-apk):
-# `just release-android next` (the next patch) or a version (+ allow-empty).
+# `just release-android next` (the next patch) or a version.
 [positional-arguments]
 release-android *args:
     scripts/release-worktree android "$@"
