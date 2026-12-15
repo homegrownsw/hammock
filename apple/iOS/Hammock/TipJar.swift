@@ -38,7 +38,11 @@ final class TipJar {
     /// Whether the app icons are unlocked: by a tip, or a GitHub sponsorship.
     var unlocked: Bool {
         #if DEBUG || HMK_DEV
-        if ProcessInfo.processInfo.environment["HMK_DEBUG_TIPPED"] == "1" { return true }
+        switch ProcessInfo.processInfo.environment["HMK_DEBUG_TIPPED"] {
+        case "1": return true
+        case "0": return GitHubSponsor.shared.verified  // tips left so far don't count: to try the sign-in
+        default: break
+        }
         #endif
         return count > 0 || inHistory || GitHubSponsor.shared.verified
     }

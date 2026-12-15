@@ -102,7 +102,7 @@ With it:
 | `HMK_DEBUG_THEME_PICKER=1` | With the settings tab, open Settings ▸ Theme. |
 | `HMK_DEBUG_ACKNOWLEDGEMENTS=1\|<name>` | With the settings tab, open Settings ▸ Acknowledgements (on that component's licence). Without the demo too. |
 | `HMK_DEBUG_TIPS=1\|thanks` | With the settings tab, open Settings ▸ Tip Jar with made-up tips (no App Store; tapping one goes through), or (`thanks`) with one going through a moment after it opens: the confetti and haptics. A tip that goes through counts, so the app icons stay unlocked on that simulator. Without the demo too. |
-| `HMK_DEBUG_TIPPED=1` | The app icons unlocked, as after a tip. |
+| `HMK_DEBUG_TIPPED=1\|0` | The app icons unlocked, as after a tip; or (`0`) locked whatever tips were left, unless a GitHub sponsor has signed in: to try the sign-in. |
 
 The Tip Jar's hooks (`HMK_DEBUG_TIPS`, `HMK_DEBUG_TIPPED`) work in `just ios-device`'s builds too (`HMK_DEV`), to try a tip on a real iPhone before the tips are in App Store Connect: `xcrun devicectl device process launch --terminate-existing --device <udid> --environment-variables '{"HMK_DEBUG_TIPS":"1"}' com.homegrownsw.hammock`.
 | `HMK_DEBUG_APP_ICONS=1` | With the settings tab, open Settings ▸ App Icon. Without the demo too. |
