@@ -18,6 +18,7 @@ struct SettingsScreen: View {
     #if DEBUG
     @State private var debugThemePicker = ProcessInfo.processInfo.environment["HMK_DEBUG_THEME_PICKER"] == "1"
     @State private var debugAcknowledgements = ProcessInfo.processInfo.environment["HMK_DEBUG_ACKNOWLEDGEMENTS"] != nil
+    @State private var debugTips = ProcessInfo.processInfo.environment["HMK_DEBUG_TIPS"] != nil
     #endif
     @AppStorage(TerminalPrefs.fontName) private var terminalFont = ""
     @AppStorage(TerminalPrefs.fontSize) private var terminalSize = TerminalPrefs.defaultSize
@@ -182,6 +183,9 @@ struct SettingsScreen: View {
                     Link("Hammock Documentation", destination: HammockLinks.docs)
                     NavigationLink("Acknowledgements") { AcknowledgementsScreen() }
                 }
+                Section {
+                    NavigationLink("Tip Jar") { TipJarScreen() }
+                }
             }
             .themedScreenBackground()
             .navigationTitle("Settings")
@@ -193,6 +197,8 @@ struct SettingsScreen: View {
             }
             // HMK_DEBUG_ACKNOWLEDGEMENTS=1 opens Acknowledgements.
             .navigationDestination(isPresented: $debugAcknowledgements) { AcknowledgementsScreen() }
+            // HMK_DEBUG_TIPS=1 (or =thanks) opens Tip Jar, with made-up tips.
+            .navigationDestination(isPresented: $debugTips) { TipJarScreen() }
             #endif
         }
     }

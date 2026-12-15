@@ -101,6 +101,7 @@ With it:
 | `HMK_DEBUG_LINK=down\|drop[:<s>]` | The demo's Mac can't be reached: `down`, never (the first load, then the connection bar's "Can't reach"); `drop`, from a moment after the app has its state (reconnecting, then can't reach), for `<s>` seconds if given. |
 | `HMK_DEBUG_THEME_PICKER=1` | With the settings tab, open Settings ▸ Theme. |
 | `HMK_DEBUG_ACKNOWLEDGEMENTS=1\|<name>` | With the settings tab, open Settings ▸ Acknowledgements (on that component's licence). Without the demo too. |
+| `HMK_DEBUG_TIPS=1\|thanks` | With the settings tab, open Settings ▸ Tip Jar with made-up tips (no App Store), or (`thanks`) as it is once a tip has gone through. Without the demo too. |
 | `HMK_DEBUG_OPEN_FIRST=1` | Open on Groups, with the first Group's first tab open. Without the demo too. |
 | `HMK_DEBUG_FAKE_SCAN=<hammock://pair/… link>` | Pairing for real in the simulator (a scratch daemon with `--remote-listen 127.0.0.1:PORT`): a pretend camera on the pairing screen scans that code after a moment (the simulator has no camera), for recording pairing. |
 | `HMK_DEBUG_SCREEN_BAR=1\|<name>` | A made-up Mac's screen (Studio, or `<name>`) minimised: its bar with a drawn thumbnail above the tab bar, and at the top of a pane (`HMK_DEBUG_PATH=p_polish`). No stream; tapping it does nothing. |

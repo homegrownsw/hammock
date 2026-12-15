@@ -22,6 +22,8 @@ struct HammockIOSApp: App {
         WatchBridge.shared.session = s
         // A conversation page loaded ahead, for the first agent view opened.
         Task { @MainActor in AgentViewWarmup.start() }
+        // Tips paid for away from Settings ▸ Tip Jar are finished whenever they arrive.
+        Task { @MainActor in TipJar.shared.listen() }
     }
 
     var body: some Scene {
