@@ -5,13 +5,14 @@ Icon, `scripts/app-icons`); so does signing in with GitHub as a sponsor of homeg
 deliver can't create them, so they're set up by hand in App Store Connect (Hammock ▸ Monetization ▸ In-App
 Purchases), each as a **Consumable** with these product IDs, which the app asks for:
 
-| Product ID                           | Reference name | Display name | Description           | Price |
+| Product ID                           | Reference name | Display name | Description           | Price (USD) |
 |--------------------------------------|----------------|--------------|-----------------------|-------|
 | `com.homegrownsw.hammock.tip.small`  | Small Tip      | Small Tip    | A small thank-you.    | 1.99  |
 | `com.homegrownsw.hammock.tip.medium` | Medium Tip     | Medium Tip   | A kind thank-you.     | 4.99  |
 | `com.homegrownsw.hammock.tip.large`  | Large Tip      | Large Tip    | A generous thank-you. | 9.99  |
 
-The app shows them cheapest first, with App Store Connect's names, descriptions and local prices. A product
+Prices are set in US dollars (United States as the base region), Apple converting the rest; each is on sale in all
+175 countries and regions, with English (U.K.) and English (U.S.) names. The app shows them cheapest first, with App Store Connect's names, descriptions and local prices. A product
 missing there is left out; with none, the screen says tips aren't available.
 
 - **Before selling any:** the Paid Apps agreement, banking and tax, in Business.
