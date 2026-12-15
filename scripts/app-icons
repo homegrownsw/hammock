@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# The iPhone's alternate app icons (Settings ▸ App Icon, unlocked by a tip), made from
+# apple/iOS/Icons/variants.json. For each icon but "default" (AppIcon.icon, drawn by hand), writes an
+# Icon Composer document to apple/iOS/Hammock/AppIcons/<name>.icon: the variant's background gradient,
+# and Hammock's mark, as it is or recoloured left to right with the variant's "mark" colours. Then
+# renders every icon's picker preview with ictool, and writes AppIcons.json, the picker's list, in order.
+#
+# Everything in apple/iOS/Hammock/AppIcons is generated: change variants.json and run `just app-icons`.
+# ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS makes each .icon an alternate icon. Never rename or
+# remove a shipped icon's name: iOS keeps it for people who chose it.
+#
+# Needs jq, ImageMagick (magick) and Xcode's Icon Composer (ictool).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+src=apple/iOS/Icons/variants.json
+out=apple/iOS/Hammock/AppIcons
+mark=apple/iOS/Hammock/AppIcon.icon/Assets/mark.png
+ictool="${ICTOOL:-$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool}"
+[[ -x "$ictool" ]] || { echo "app-icons: no ictool at $ictool (set ICTOOL)" >&2; exit 1; }
+command -v magick >/dev/null || { echo "app-icons: needs ImageMagick (brew install imagemagick)" >&2; exit 1; }
+
+# Check the list before writing anything.
+jq -e '
+  (.icons[0].name == "default") and
+  ([.icons[].name] | length == (unique | length)) and
+  all(.icons[]; (.name | test("^[a-z0-9-]+$")) and (.title | length > 0) and (.group | length > 0)) and
+  all(.icons[] | select(.name != "default"); (.background | length == 2)) and
+  all(.icons[] | (.background // []) + (.mark // []) + (.sheen // []) | .[]; test("^#[0-9A-Fa-f]{6}$"))
+' "$src" >/dev/null || { echo "app-icons: $src is invalid (default first, unique names, 2 background colours, #RRGGBB)" >&2; exit 1; }
+
+# #RRGGBB → Icon Composer's "srgb:r,g,b,1".
+srgb() { printf 'srgb:%.5f,%.5f,%.5f,1' "$(bc -l <<<"$((16#${1:1:2}))/255")" "$(bc -l <<<"$((16#${1:3:2}))/255")" "$(bc -l <<<"$((16#${1:5:2}))/255")"; }
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+rm -rf "$out"
+mkdir -p "$out"
+
+# Where the mark's stroke runs, left to right, so a recoloured mark's colours span the stroke, not the canvas.
+read -r left width < <(magick "$mark" -alpha extract -threshold 50% -format '%@' info: | awk -F'[x+]' '{print $3, $1}')
+
+jq -c '.icons[] | select(.name != "default")' "$src" | while read -r icon; do
+  name="$(jq -r .name <<<"$icon")"
+  doc="$out/$name.icon"
+  mkdir -p "$doc/Assets"
+  top="$(srgb "$(jq -r '.background[0]' <<<"$icon")")"
+  bottom="$(srgb "$(jq -r '.background[1]' <<<"$icon")")"
+  if jq -e '.mark' <<<"$icon" >/dev/null; then
+    # The mark's shape, coloured left to right with the colours: blended, or in even bands with "stripes".
+    swatches=(); for c in $(jq -r '.mark[]' <<<"$icon"); do swatches+=("xc:$c"); done
+    first="$(jq -r '.mark[0]' <<<"$icon")"; last="$(jq -r '.mark[-1]' <<<"$icon")"
+    filter=Triangle; jq -e '.stripes' <<<"$icon" >/dev/null && filter=Point
+    magick "${swatches[@]}" +append -filter "$filter" -resize "${width}x1024!" \
+      -background "$first" -gravity west -splice "${left}x0" \
+      -background "$last" -gravity west -extent 1024x1024 "$work/fill.png"
+    magick "$work/fill.png" \( "$mark" -alpha extract \) -alpha off -compose CopyOpacity -composite "$doc/Assets/mark.png"
+  else
+    cp "$mark" "$doc/Assets/mark.png"
+  fi
+  sheen=false
+  if jq -e '.sheen' <<<"$icon" >/dev/null; then
+    # A metallic background: the colours as bands across the icon, on a slant, under the mark.
+    swatches=(); for c in $(jq -r '.sheen[]' <<<"$icon"); do swatches+=("xc:$c"); done
+    last="$(jq -r '.sheen[-1]' <<<"$icon")"
+    magick "${swatches[@]}" +append -filter Triangle -resize 1500x1500! -background "$last" -rotate 30 +repage \
+      -gravity center -crop 1024x1024+0+0 +repage "$doc/Assets/sheen.png"
+    sheen=true
+  fi
+  jq -n --arg top "$top" --arg bottom "$bottom" --argjson sheen "$sheen" '{
+    fill: { "linear-gradient": [$top, $bottom] },
+    groups: ([{
+      layers: [{ glass: true, "image-name": "mark.png", name: "mark" }],
+      shadow: { kind: "neutral", opacity: 0.5 },
+      translucency: { enabled: false, value: 0.4 }
+    }] + (if $sheen then [{
+      layers: [{ glass: false, "image-name": "sheen.png", name: "sheen" }],
+      shadow: { kind: "none", opacity: 0.5 },
+      translucency: { enabled: false, value: 0.4 }
+    }] else [] end)),
+    "supported-platforms": { squares: "shared" }
+  }' > "$doc/icon.json"
+done
+
+# The picker's previews, as iOS draws each icon (60pt, @3x), and its list.
+jq -r '.icons[].name' "$src" | while read -r name; do
+  doc="$out/$name.icon"; [[ "$name" == default ]] && doc=apple/iOS/Hammock/AppIcon.icon
+  "$ictool" "$doc" --export-image --output-file "$out/AppIconPreview-$name.png" --platform iOS \
+    --rendition Default --width 60 --height 60 --scale 3 >/dev/null
+done
+jq '[.icons[] | {name, title, group}]' "$src" > "$out/AppIcons.json"
+echo "Wrote $(jq '.icons | length' "$src") icons to $out"

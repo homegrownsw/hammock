@@ -344,6 +344,14 @@ appstore-review *args:
 appstore-screenshots *args:
     marketing/scripts/appstore-screenshots {{args}}
 
+# App Review's screenshot for the tips (marketing/appstore/in-app-purchases.md).
+appstore-iap-screenshot *args:
+    marketing/scripts/appstore-iap-screenshot {{args}}
+
+# The iPhone's alternate app icons, from apple/iOS/Icons/variants.json (scripts/app-icons).
+app-icons:
+    scripts/app-icons
+
 # Compose the marketing images from the screenshots: [--only PANEL] [--device iphone|ipad|duo].
 appstore-marketing *args:
     node --disable-warning=ExperimentalWarning marketing/scripts/appstore-marketing.ts {{args}}

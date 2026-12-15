@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+#
+# App Review's screenshot for the tips (marketing/appstore/in-app-purchases.md): Settings ▸ Tip Jar in the iPhone
+# app's demo, with its made-up tips (HMK_DEBUG_TIPS), on the same 6.9" simulator as the App Store screenshots
+# (just appstore-screenshots), 1320 x 2868, status bar at 9:41. One picture serves all three tips.
+#
+#   just appstore-iap-screenshot               # into marketing/appstore/in-app-purchases/ (GENERATED, gitignored)
+#   just appstore-iap-screenshot --skip-build  # reuse appstore-screenshots' last Simulator build
+
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+bundle_id="com.homegrownsw.hammock"
+derived="marketing/build/DerivedData"
+app="$derived/Build/Products/Debug-iphonesimulator/Hammock.app"
+out="marketing/appstore/in-app-purchases"
+device_name="Hammock App Store iphone"
+device_type="com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max"
+
+if [ "${1:-}" != --skip-build ]; then
+  echo "==> Building the Debug app for the Simulator"
+  just deps >/dev/null
+  xcodebuild -project apple/iOS/HammockIOS.xcodeproj -scheme Hammock -configuration Debug \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath "$derived" \
+    CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -quiet build
+fi
+[ -d "$app" ] || { echo >&2 "no Simulator build at $app (run without --skip-build)"; exit 1; }
+
+udid=$(xcrun simctl list devices available -j | jq -r --arg n "$device_name" '[.devices[][] | select(.name == $n)][0].udid // empty')
+if [ -z "$udid" ]; then
+  for runtime in $(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | sort_by(.version) | reverse | .[].identifier'); do
+    udid=$(xcrun simctl create "$device_name" "$device_type" "$runtime" 2>/dev/null) && break
+  done
+fi
+[ -n "$udid" ] || { echo >&2 "Couldn't make a $device_type simulator"; exit 1; }
+cleanup() {
+  xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
+  xcrun simctl status_bar "$udid" clear >/dev/null 2>&1 || true
+  xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+echo "==> $device_name ($udid)"
+xcrun simctl boot "$udid" >/dev/null 2>&1 || true
+xcrun simctl bootstatus "$udid" -b >/dev/null
+xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
+  --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100
+xcrun simctl ui "$udid" appearance light
+xcrun simctl uninstall "$udid" "$bundle_id" >/dev/null 2>&1 || true
+xcrun simctl install "$udid" "$app"
+SIMCTL_CHILD_HMK_DEBUG_SAMPLE=1 SIMCTL_CHILD_HMK_DEBUG_SCREENSHOT=1 SIMCTL_CHILD_HMK_DEBUG_COCKPIT_TAB=settings \
+  SIMCTL_CHILD_HMK_DEBUG_TIPS=1 xcrun simctl launch --terminate-running-process "$udid" "$bundle_id" >/dev/null
+# The Tip Jar has nothing to wait for but the push onto Settings.
+sleep 8
+mkdir -p "$out"
+xcrun simctl io "$udid" screenshot --type=png --mask=ignored "$out/review-iphone69.png" >/dev/null 2>&1
+echo "Wrote $out/review-iphone69.png ($(sips -g pixelWidth -g pixelHeight "$out/review-iphone69.png" | awk '/pixel/ {printf "%s ", $2}'))"

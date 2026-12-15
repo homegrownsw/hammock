@@ -33,6 +33,10 @@ What the iPhone app sends, and where:
   Mac for that phone (a key only the phone and its Macs hold) and the relay only passes them to Apple. The relay
   reads the client's IP address only to rate-limit, in memory; it isn't stored or logged (Workers Logs are off in
   `wrangler.toml`).
+- **Tips** (Settings ▸ Tip Jar) are paid through StoreKit, which is Apple's; the app keeps only a count, on the
+  phone. **Sign In with GitHub** (Settings ▸ App Icon, for GitHub sponsors) talks to GitHub directly: the app asks
+  whether the account sponsors homegrownsw, keeps the yes on the phone and drops the token. Nothing reaches the
+  developer, so neither is collection.
 - **Nothing else**: no analytics, crash reporting, advertising or tracking SDKs, and no account. Crash reports and
   TestFlight feedback that Apple gathers are Apple's collection, not the app's, so they aren't on the label.
 

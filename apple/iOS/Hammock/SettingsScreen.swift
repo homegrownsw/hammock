@@ -19,6 +19,7 @@ struct SettingsScreen: View {
     @State private var debugThemePicker = ProcessInfo.processInfo.environment["HMK_DEBUG_THEME_PICKER"] == "1"
     @State private var debugAcknowledgements = ProcessInfo.processInfo.environment["HMK_DEBUG_ACKNOWLEDGEMENTS"] != nil
     @State private var debugTips = ProcessInfo.processInfo.environment["HMK_DEBUG_TIPS"] != nil
+    @State private var debugAppIcons = ProcessInfo.processInfo.environment["HMK_DEBUG_APP_ICONS"] == "1"
     #endif
     @AppStorage(TerminalPrefs.fontName) private var terminalFont = ""
     @AppStorage(TerminalPrefs.fontSize) private var terminalSize = TerminalPrefs.defaultSize
@@ -52,6 +53,11 @@ struct SettingsScreen: View {
                             }
                         } label: {
                             Text("Theme")
+                        }
+                    }
+                    NavigationLink { AppIconScreen() } label: {
+                        LabeledContent("App Icon") {
+                            if let icon = AppIconChoice.current { AppIconImage(icon: icon, size: 28) }
                         }
                     }
                     Picker("Appearance", selection: $appearance) {
@@ -199,6 +205,8 @@ struct SettingsScreen: View {
             .navigationDestination(isPresented: $debugAcknowledgements) { AcknowledgementsScreen() }
             // HMK_DEBUG_TIPS=1 (or =thanks) opens Tip Jar, with made-up tips.
             .navigationDestination(isPresented: $debugTips) { TipJarScreen() }
+            // HMK_DEBUG_APP_ICONS=1 opens App Icon.
+            .navigationDestination(isPresented: $debugAppIcons) { AppIconScreen() }
             #endif
         }
     }

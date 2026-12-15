@@ -1,0 +1,37 @@
+{
+  "icons": [
+    { "name": "default",     "title": "Hammock",     "group": "Hammock" },
+
+    { "name": "graphite",    "title": "Graphite",    "group": "Themes", "background": ["#5E5E68", "#141416"] },
+    { "name": "ocean",       "title": "Ocean",       "group": "Themes", "background": ["#2B6CC4", "#0A1828"] },
+    { "name": "lagoon",      "title": "Lagoon",      "group": "Themes", "background": ["#107884", "#081D20"] },
+    { "name": "rose",        "title": "Rose",        "group": "Themes", "background": ["#CC4A72", "#2A1019"] },
+    { "name": "lavender",    "title": "Lavender",    "group": "Themes", "background": ["#7352D1", "#19122C"] },
+    { "name": "sand",        "title": "Sand",        "group": "Themes", "background": ["#A87A1F", "#241F12"] },
+    { "name": "apricot",     "title": "Apricot",     "group": "Themes", "background": ["#CD641D", "#22140B"] },
+    { "name": "cocoa",       "title": "Cocoa",       "group": "Themes", "background": ["#845433", "#22160F"] },
+    { "name": "catppuccin",  "title": "Catppuccin",  "group": "Themes", "background": ["#8839EF", "#1E1E2E"] },
+    { "name": "tokyo-night", "title": "Tokyo Night", "group": "Themes", "background": ["#2E66C8", "#1A1B26"] },
+    { "name": "gruvbox",     "title": "Gruvbox",     "group": "Themes", "background": ["#AF3A03", "#282828"] },
+    { "name": "nord",        "title": "Nord",        "group": "Themes", "background": ["#5E81AC", "#2E3440"] },
+    { "name": "rose-pine",   "title": "Rosé Pine",   "group": "Themes", "background": ["#907AA9", "#191724"] },
+    { "name": "solarized",   "title": "Solarized",   "group": "Themes", "background": ["#268BD2", "#002B36"] },
+
+    { "name": "gold",        "title": "Gold",        "group": "Gold",   "background": ["#F2C94C", "#8C5E14"],
+      "sheen": ["#7A5212", "#C99428", "#F6D77A", "#FFF6D0", "#E2B04A", "#9A6A16", "#D9A43A", "#FBE7A1", "#B07A1A"],
+      "mark": ["#FFFFFF", "#FFF8E1"] },
+
+    { "name": "pride",       "title": "Pride",       "group": "Pride",  "background": ["#1A1A1F", "#050506"], "stripes": true,
+      "mark": ["#E40303", "#FF8C00", "#FFED00", "#008026", "#004DFF", "#750787"] },
+    { "name": "trans",       "title": "Trans",       "group": "Pride",  "background": ["#1A1A1F", "#050506"], "stripes": true,
+      "mark": ["#5BCEFA", "#F5A9B8", "#FFFFFF", "#F5A9B8", "#5BCEFA"] },
+    { "name": "bi",          "title": "Bi",          "group": "Pride",  "background": ["#1A1A1F", "#050506"], "stripes": true,
+      "mark": ["#D60270", "#D60270", "#9B4F96", "#0038A8", "#0038A8"] },
+    { "name": "lesbian",     "title": "Lesbian",     "group": "Pride",  "background": ["#1A1A1F", "#050506"], "stripes": true,
+      "mark": ["#D52D00", "#FF9A56", "#FFFFFF", "#D362A4", "#A30262"] },
+    { "name": "nonbinary",   "title": "Non-binary",  "group": "Pride",  "background": ["#1A1A1F", "#050506"], "stripes": true,
+      "mark": ["#FCF434", "#FFFFFF", "#9C59D1", "#5A5A5A"] },
+    { "name": "pan",         "title": "Pan",         "group": "Pride",  "background": ["#1A1A1F", "#050506"], "stripes": true,
+      "mark": ["#FF218C", "#FFD800", "#21B1FF"] }
+  ]
+}

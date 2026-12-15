@@ -1,0 +1,112 @@
+[
+  {
+    "name": "default",
+    "title": "Hammock",
+    "group": "Hammock"
+  },
+  {
+    "name": "graphite",
+    "title": "Graphite",
+    "group": "Themes"
+  },
+  {
+    "name": "ocean",
+    "title": "Ocean",
+    "group": "Themes"
+  },
+  {
+    "name": "lagoon",
+    "title": "Lagoon",
+    "group": "Themes"
+  },
+  {
+    "name": "rose",
+    "title": "Rose",
+    "group": "Themes"
+  },
+  {
+    "name": "lavender",
+    "title": "Lavender",
+    "group": "Themes"
+  },
+  {
+    "name": "sand",
+    "title": "Sand",
+    "group": "Themes"
+  },
+  {
+    "name": "apricot",
+    "title": "Apricot",
+    "group": "Themes"
+  },
+  {
+    "name": "cocoa",
+    "title": "Cocoa",
+    "group": "Themes"
+  },
+  {
+    "name": "catppuccin",
+    "title": "Catppuccin",
+    "group": "Themes"
+  },
+  {
+    "name": "tokyo-night",
+    "title": "Tokyo Night",
+    "group": "Themes"
+  },
+  {
+    "name": "gruvbox",
+    "title": "Gruvbox",
+    "group": "Themes"
+  },
+  {
+    "name": "nord",
+    "title": "Nord",
+    "group": "Themes"
+  },
+  {
+    "name": "rose-pine",
+    "title": "Rosé Pine",
+    "group": "Themes"
+  },
+  {
+    "name": "solarized",
+    "title": "Solarized",
+    "group": "Themes"
+  },
+  {
+    "name": "gold",
+    "title": "Gold",
+    "group": "Gold"
+  },
+  {
+    "name": "pride",
+    "title": "Pride",
+    "group": "Pride"
+  },
+  {
+    "name": "trans",
+    "title": "Trans",
+    "group": "Pride"
+  },
+  {
+    "name": "bi",
+    "title": "Bi",
+    "group": "Pride"
+  },
+  {
+    "name": "lesbian",
+    "title": "Lesbian",
+    "group": "Pride"
+  },
+  {
+    "name": "nonbinary",
+    "title": "Non-binary",
+    "group": "Pride"
+  },
+  {
+    "name": "pan",
+    "title": "Pan",
+    "group": "Pride"
+  }
+]

@@ -100,4 +100,4 @@ Devices lists the computers this iPhone is paired with: tap one to switch to it,
 
 ## Settings
 
-The iPhone's settings are its own, not your Mac's: the theme, fonts and sizes for the agent view, terminal and editors, attachments and dictation, which usage limits and notifications you see, and **Privacy**. **Require Face ID** there locks Hammock when you come back to it. **Tip Jar**, at the bottom, is where you can leave a tip to support Hammock's development; tips don't unlock anything.
+The iPhone's settings are its own, not your Mac's: the theme, fonts and sizes for the agent view, terminal and editors, attachments and dictation, which usage limits and notifications you see, and **Privacy**. **Require Face ID** there locks Hammock when you come back to it. **Tip Jar**, at the bottom, is where you can leave a tip to support Hammock's development. Any tip unlocks more app icons in Settings ▸ App Icon: one for each theme, a gold one and pride ones. If you sponsor Homegrown Software on GitHub, **Already a GitHub Sponsor? Sign In** there unlocks them too.

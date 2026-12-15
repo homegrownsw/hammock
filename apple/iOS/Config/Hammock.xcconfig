@@ -8,6 +8,9 @@ PRODUCT_BUNDLE_IDENTIFIER = com.homegrownsw.hammock
 // The icon is an Icon Composer bundle (Hammock/AppIcon.icon): Liquid Glass,
 // with iOS deriving the dark and tinted variants.
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+// Every other .icon (Hammock/AppIcons, made by `just app-icons`) is an alternate:
+// Settings ▸ App Icon, unlocked by a tip.
+ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES
 // The app's accent: Hammock's forest green (apple/Resources/Brand.xcassets,
 // shared with the Mac app).
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
@@ -32,3 +35,9 @@ INFOPLIST_KEY_NSFaceIDUsageDescription = Make sure it's you before opening Hammo
 // builds have no push; set it on the build (HMK_PUSH_RELAY=…), as
 // `just ios-device` does.
 HMK_PUSH_RELAY =
+
+// The GitHub OAuth app (homegrownsw's "Hammock for iPhone", device flow on) that
+// GitHub sponsors sign in with to unlock the app icons, read into Info.plist's
+// HammockGitHubClientID. A client ID is public; the app has no secret. Empty:
+// no sign-in.
+HMK_GITHUB_CLIENT_ID =

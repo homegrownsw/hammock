@@ -36,6 +36,10 @@
 	     empty builds have no push. Set with HMK_PUSH_RELAY=… on the build. -->
 	<key>HammockPushRelay</key>
 	<string>$(HMK_PUSH_RELAY)</string>
+	<!-- The GitHub OAuth app sponsors sign in with to unlock the app icons
+	     (GitHubSponsor.swift); empty: no sign-in. -->
+	<key>HammockGitHubClientID</key>
+	<string>$(HMK_GITHUB_CLIENT_ID)</string>
 	<!-- Export compliance, answered here rather than per build in App Store
 	     Connect: no non-exempt encryption. -->
 	<!-- Finding the Mac on this Wi‑Fi when its address has changed
@@ -57,6 +61,9 @@
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+	<!-- Finished tips stay in Transaction.all, so a tip left before a reinstall, or on another device, still unlocks the app icons (TipJar.swift). -->
+	<key>SKIncludeConsumableInAppPurchaseHistory</key>
 	<true/>
 </dict>
 </plist>
