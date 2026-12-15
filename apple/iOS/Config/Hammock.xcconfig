@@ -40,4 +40,4 @@ HMK_PUSH_RELAY =
 // GitHub sponsors sign in with to unlock the app icons, read into Info.plist's
 // HammockGitHubClientID. A client ID is public; the app has no secret. Empty:
 // no sign-in.
-HMK_GITHUB_CLIENT_ID =
+HMK_GITHUB_CLIENT_ID = Ov23ctUUbwDGZ7HsAjB5
