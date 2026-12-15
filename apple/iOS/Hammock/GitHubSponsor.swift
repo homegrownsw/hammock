@@ -47,7 +47,7 @@ final class GitHubSponsor {
     private func run() async {
         do {
             let device = try await post("https://github.com/login/device/code",
-                                        ["client_id": Self.clientID, "scope": "read:user"])
+                                        ["client_id": Self.clientID, "scope": "read:org"])
             guard let deviceCode = device["device_code"] as? String,
                   let userCode = device["user_code"] as? String,
                   let uri = (device["verification_uri"] as? String).flatMap(URL.init(string:)) else {
@@ -96,8 +96,12 @@ final class GitHubSponsor {
             "query": "{ viewer { login } organization(login: \"homegrownsw\") { viewerIsSponsoring } }",
         ])
         let (data, _) = try await URLSession.shared.data(for: request)
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let body = json["data"] as? [String: Any],
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        // viewerIsSponsoring needs read:org, which the sign-in asks for.
+        if let error = (json?["errors"] as? [[String: Any]])?.first?["message"] as? String ?? json?["message"] as? String {
+            throw Failure(error)
+        }
+        guard let body = json?["data"] as? [String: Any],
               let login = (body["viewer"] as? [String: Any])?["login"] as? String else {
             throw Failure("GitHub didn't say whether you're a sponsor.")
         }
