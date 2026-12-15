@@ -76,8 +76,12 @@ func jjLog(ctx context.Context, repo, rev, template string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// jjRoot is the commit id jj gives its root commit (root()), the empty
+// parent of every first commit. It's jj's alone: git has no such object.
+const jjRoot = "0000000000000000000000000000000000000000"
+
 // commit is the commit rev names: git's name for it, else (in a jj
-// repository) jj's.
+// repository) jj's. jj's root commit is EmptyTree, as nothing is.
 func commit(ctx context.Context, repo, rev string) (string, error) {
 	c, err := line(ctx, repo, "rev-parse", "--verify", "-q", rev+"^{commit}")
 	if err == nil && c != "" {
@@ -85,6 +89,9 @@ func commit(ctx context.Context, repo, rev string) (string, error) {
 	}
 	if isJJ(repo) {
 		if c, jerr := jjLog(ctx, repo, rev, "commit_id"); jerr == nil && isSHA(c) {
+			if c == jjRoot {
+				return EmptyTree, nil
+			}
 			return c, nil
 		}
 	}

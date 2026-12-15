@@ -280,7 +280,11 @@ func Resolve(ctx context.Context, dir string, src *pb.DiffSource) (*Resolved, er
 		}
 		dots := ".."
 		if s.MergeBase {
-			mb, err := line(ctx, repo, "merge-base", from, to)
+			// From nothing (jj's root()), the merge base is nothing too.
+			mb, err := from, error(nil)
+			if from != EmptyTree {
+				mb, err = line(ctx, repo, "merge-base", from, to)
+			}
 			if err != nil || mb == "" {
 				return nil, gone("%s and %s have no history in common", s.Base, s.Rev)
 			}

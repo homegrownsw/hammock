@@ -268,6 +268,16 @@ func TestJJFollowsChange(t *testing.T) {
 	if byJJ, err := Resolve(ctx, dir, ParseRev("@-")); err != nil || byJJ.Head != id {
 		t.Fatalf("@-: %v %v", byJJ, err)
 	}
+	// jj's root commit isn't git's: from it is from nothing.
+	for _, rev := range []string{"root()..@-", "root()...@-"} {
+		fromRoot, err := Resolve(ctx, dir, ParseRev(rev))
+		if err != nil || fromRoot.Base != EmptyTree {
+			t.Fatalf("%s: %v %v", rev, fromRoot, err)
+		}
+		if files, err := Files(ctx, fromRoot); err != nil || len(files) != 1 {
+			t.Fatalf("%s files: %v %v", rev, files, err)
+		}
+	}
 	before, _ := Fingerprint(ctx, r)
 
 	// The agent addresses a comment: an edit squashed into the change.
