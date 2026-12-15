@@ -36,17 +36,22 @@ struct AppIconImage: View {
     let icon: AppIconChoice
     var size: CGFloat = 60
 
+    /// The corner of iOS's icon mask, as a continuous rounded rectangle's
+    /// radius over the icon's width: fitted to the previews ictool draws
+    /// (rounder than the old 0.225).
+    static let cornerFraction: CGFloat = 0.258
+
     var body: some View {
         Group {
             if let image = icon.preview { Image(uiImage: image).resizable() } else { Color.secondary.opacity(0.2) }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size * Self.cornerFraction, style: .continuous))
     }
 }
 
 /// Settings ▸ App Icon: the Hammock icon, and, once you've left a tip, one
-/// for each theme, a gold one and pride ones.
+/// for each theme, special ones like Gold, and pride ones.
 struct AppIconScreen: View {
     @State private var jar = TipJar.shared
     @State private var selected = AppIconChoice.current?.name ?? "default"
@@ -55,6 +60,8 @@ struct AppIconScreen: View {
     @Environment(\.phoneTheme) private var theme
 
     private let columns = [GridItem(.adaptive(minimum: 76), spacing: 12)]
+    /// How far the selection ring's outer edge is from the icon's.
+    private let ring: CGFloat = 5
 
     var body: some View {
         List {
@@ -102,9 +109,10 @@ struct AppIconScreen: View {
                 AppIconImage(icon: icon)
                     .opacity(locked ? 0.45 : 1)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 60 * 0.225 + 4, style: .continuous)
+                        // Concentric with the icon: its radius plus the gap.
+                        RoundedRectangle(cornerRadius: 60 * AppIconImage.cornerFraction + ring, style: .continuous)
                             .strokeBorder(theme.accent, lineWidth: 3)
-                            .padding(-4)
+                            .padding(-ring)
                             .opacity(selected == icon.name ? 1 : 0)
                     }
                     .overlay(alignment: .bottomTrailing) {

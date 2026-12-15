@@ -77,7 +77,32 @@
   {
     "name": "gold",
     "title": "Gold",
-    "group": "Gold"
+    "group": "Special"
+  },
+  {
+    "name": "silver",
+    "title": "Silver",
+    "group": "Special"
+  },
+  {
+    "name": "rose-gold",
+    "title": "Rose Gold",
+    "group": "Special"
+  },
+  {
+    "name": "holographic",
+    "title": "Holographic",
+    "group": "Special"
+  },
+  {
+    "name": "phosphor",
+    "title": "Phosphor",
+    "group": "Special"
+  },
+  {
+    "name": "midnight",
+    "title": "Midnight",
+    "group": "Special"
   },
   {
     "name": "pride",

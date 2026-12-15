@@ -54,7 +54,9 @@ jq -c '.icons[] | select(.name != "default")' "$src" | while read -r icon; do
     magick "${swatches[@]}" +append -filter "$filter" -resize "${width}x1024!" \
       -background "$first" -gravity west -splice "${left}x0" \
       -background "$last" -gravity west -extent 1024x1024 "$work/fill.png"
-    magick "$work/fill.png" \( "$mark" -alpha extract \) -alpha off -compose CopyOpacity -composite "$doc/Assets/mark.png"
+    # "glow": false keeps only the stroke, edges smoothed, without the mark's soft halo (a dark mark's halo is a smudge).
+    shape=(-alpha extract); jq -e '.glow == false' <<<"$icon" >/dev/null && shape+=(-level 45%,65%)
+    magick "$work/fill.png" \( "$mark" "${shape[@]}" \) -alpha off -compose CopyOpacity -composite "$doc/Assets/mark.png"
   else
     cp "$mark" "$doc/Assets/mark.png"
   fi

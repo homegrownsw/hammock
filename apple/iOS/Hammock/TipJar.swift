@@ -142,7 +142,7 @@ struct TipJarScreen: View {
 
     /// The icons a tip unlocks, a few of them, for the strip.
     private var showcase: [AppIconChoice] {
-        ["gold", "pride", "ocean", "rose", "trans", "catppuccin", "lagoon"].compactMap { n in AppIconChoice.all.first { $0.name == n } }
+        ["gold", "pride", "holographic", "ocean", "phosphor", "rose", "trans", "silver"].compactMap { n in AppIconChoice.all.first { $0.name == n } }
     }
 
     var body: some View {
@@ -222,7 +222,7 @@ struct TipJarScreen: View {
             } footer: {
                 Text(jar.unlocked
                     ? "Unlocked. Thank you!"
-                    : "Any tip unlocks \(AppIconChoice.all.count - 1) app icons: one for each theme, a gold one and pride ones.")
+                    : "Any tip unlocks \(AppIconChoice.all.count - 1) app icons: one for each theme, special ones like Gold, and pride ones.")
             }
         }
         .themedScreenBackground()
