@@ -1208,8 +1208,9 @@ func (d *Daemon) closeGroup(id string, remember, keep bool) error {
 	return nil
 }
 
-// focusPane records pane focus for cwd inheritance.
-func (d *Daemon) focusPane(id string) {
+// focusPane records pane focus for cwd inheritance. keepShelved: a pane on
+// its tab's shelf (only looked at, on a phone) stays there, unfocused.
+func (d *Daemon) focusPane(id string, keepShelved bool) {
 	p, ok := d.panes[id]
 	if !ok {
 		return
@@ -1218,12 +1219,17 @@ func (d *Daemon) focusPane(id string) {
 	if t == nil {
 		return
 	}
-	d.noteFocus(t.Id, id)
 	u := &pb.StateUpdate{}
+	shelved := false
+	if i := floatIndex(t, id); i >= 0 {
+		shelved = t.Floating[i].Minimised
+	}
 	// A float focused comes to the front, off the shelf if it's there (a
 	// split pane minimised docks back in): a pane revealed (a notification,
 	// Needs You) is never left out of sight.
-	if raised := d.unshelve(t, id); t.FocusedPaneId != id || raised {
+	if keepShelved && shelved {
+		// Seen, but left where it is.
+	} else if d.noteFocus(t.Id, id); d.unshelve(t, id) || t.FocusedPaneId != id {
 		t.FocusedPaneId = id
 		d.persist(d.store.PutTab(t))
 		u.Tabs = append(u.Tabs, proto.CloneOf(t))

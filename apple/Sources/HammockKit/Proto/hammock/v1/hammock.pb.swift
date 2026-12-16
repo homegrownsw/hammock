@@ -3870,6 +3870,10 @@ public nonisolated struct Hammock_V1_Focus: Sendable {
 
   public var paneID: String = String()
 
+  /// Only looked at, on a phone: a pane on its tab's shelf (minimised) stays
+  /// there, and the tab's focus on the Mac stays where it is.
+  public var keepShelved: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -20200,7 +20204,7 @@ nonisolated extension Hammock_V1_Resize: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Hammock_V1_Focus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Focus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{3}keep_shelved\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -20209,6 +20213,7 @@ nonisolated extension Hammock_V1_Focus: SwiftProtobuf.Message, SwiftProtobuf._Me
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.paneID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.keepShelved) }()
       default: break
       }
     }
@@ -20218,11 +20223,15 @@ nonisolated extension Hammock_V1_Focus: SwiftProtobuf.Message, SwiftProtobuf._Me
     if !self.paneID.isEmpty {
       try visitor.visitSingularStringField(value: self.paneID, fieldNumber: 1)
     }
+    if self.keepShelved != false {
+      try visitor.visitSingularBoolField(value: self.keepShelved, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hammock_V1_Focus, rhs: Hammock_V1_Focus) -> Bool {
     if lhs.paneID != rhs.paneID {return false}
+    if lhs.keepShelved != rhs.keepShelved {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

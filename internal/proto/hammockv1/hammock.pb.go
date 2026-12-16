@@ -9155,8 +9155,11 @@ func (x *Resize) GetCellHeightPx() uint32 {
 
 // The user focused/typed into this pane on this client (makes it the active driver).
 type Focus struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PaneId        string                 `protobuf:"bytes,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	PaneId string                 `protobuf:"bytes,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	// Only looked at, on a phone: a pane on its tab's shelf (minimised) stays
+	// there, and the tab's focus on the Mac stays where it is.
+	KeepShelved   bool `protobuf:"varint,2,opt,name=keep_shelved,json=keepShelved,proto3" json:"keep_shelved,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9196,6 +9199,13 @@ func (x *Focus) GetPaneId() string {
 		return x.PaneId
 	}
 	return ""
+}
+
+func (x *Focus) GetKeepShelved() bool {
+	if x != nil {
+		return x.KeepShelved
+	}
+	return false
 }
 
 type ReadPane struct {
@@ -33044,9 +33054,10 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
 	"\x04rows\x18\x03 \x01(\rR\x04rows\x12\"\n" +
 	"\rcell_width_px\x18\x04 \x01(\rR\vcellWidthPx\x12$\n" +
-	"\x0ecell_height_px\x18\x05 \x01(\rR\fcellHeightPx\" \n" +
+	"\x0ecell_height_px\x18\x05 \x01(\rR\fcellHeightPx\"C\n" +
 	"\x05Focus\x12\x17\n" +
-	"\apane_id\x18\x01 \x01(\tR\x06paneId\"C\n" +
+	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12!\n" +
+	"\fkeep_shelved\x18\x02 \x01(\bR\vkeepShelved\"C\n" +
 	"\bReadPane\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x1e\n" +
 	"\n" +

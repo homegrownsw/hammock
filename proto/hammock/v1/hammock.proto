@@ -896,7 +896,12 @@ message Input { string pane_id = 1; bytes data = 2; }
 message Resize { string pane_id = 1; uint32 cols = 2; uint32 rows = 3; uint32 cell_width_px = 4; uint32 cell_height_px = 5; }
 
 // The user focused/typed into this pane on this client (makes it the active driver).
-message Focus { string pane_id = 1; }
+message Focus {
+  string pane_id = 1;
+  // Only looked at, on a phone: a pane on its tab's shelf (minimised) stays
+  // there, and the tab's focus on the Mac stays where it is.
+  bool keep_shelved = 2;
+}
 
 message ReadPane {
   string pane_id = 1;

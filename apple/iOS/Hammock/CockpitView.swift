@@ -1389,8 +1389,8 @@ struct PaneScreen: View {
         }
         .onChange(of: chrome) { _, on in if on, !inStrip { cameOnScreen() } }
         .onDisappear { if Push.shared.visiblePane?.pane == paneID { Push.shared.visiblePane = nil } }
-        .onChange(of: unseenFinish) { _, unseen in if unseen, chrome, scenePhase == .active { model.focus(paneID) } }
-        .onChange(of: scenePhase) { _, phase in if phase == .active, chrome, unseenFinish { model.focus(paneID) } }
+        .onChange(of: unseenFinish) { _, unseen in if unseen, chrome, scenePhase == .active { model.viewed(paneID) } }
+        .onChange(of: scenePhase) { _, phase in if phase == .active, chrome, unseenFinish { model.viewed(paneID) } }
     }
 
     /// An agent's pane (conversation or terminal) or a log's (log or
@@ -1475,7 +1475,7 @@ struct PaneScreen: View {
     }
 
     private func cameOnScreen() {
-        model.focus(paneID)
+        model.viewed(paneID)
         // Its own notifications aren't shown while it's on screen (Push).
         Push.shared.visiblePane = (Push.shared.session?.host?.id ?? "", paneID)
     }

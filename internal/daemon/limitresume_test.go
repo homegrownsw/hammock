@@ -229,7 +229,7 @@ func TestLimitResumeSeenIsCalm(t *testing.T) {
 		t.Fatalf("just stopped: seen %v, in Needs You %v; want an error to see", a.Seen, attentionFor(d, paneID))
 	}
 	d.mu.Lock()
-	d.focusPane(paneID)
+	d.focusPane(paneID, false)
 	d.mu.Unlock()
 	if a := limitAgent(d, paneID); !a.Seen || a.State != pb.AgentState_AGENT_STATE_ERRORED || a.GetLimitResume() == nil || attentionFor(d, paneID) {
 		t.Fatalf("seen: %v seen %v resume %v, in Needs You %v; want a calm wait", a.State, a.Seen, a.GetLimitResume(), attentionFor(d, paneID))

@@ -187,10 +187,17 @@ func TestMinimiseSplitPane(t *testing.T) {
 		}
 	}
 
-	// Revealed (a notification, Needs You focuses it), it's back too.
+	// Only looked at, on a phone: it stays on the shelf, focus where it was.
 	if err := float(pb.FloatPane_ACTION_MINIMISE, p3); err != nil {
 		t.Fatal(err)
 	}
+	focused := tab().FocusedPaneId
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Focus{Focus: &pb.Focus{PaneId: p3, KeepShelved: true}}})
+	if got = tab(); len(got.Floating) != 1 || !got.Floating[0].Minimised || got.FocusedPaneId != focused {
+		t.Fatalf("after looking: %v", got)
+	}
+
+	// Revealed (a notification, Needs You focuses it), it's back too.
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Focus{Focus: &pb.Focus{PaneId: p3}}})
 	if got = tab(); !layoutsClose(got.Layout, was) || len(got.Floating) != 0 {
 		t.Fatalf("after focus: %v", got)

@@ -1342,7 +1342,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		d.mu.Lock()
 		if c.peer == "" {
 			// A guest focusing doesn't move your focus; it's their presence.
-			d.focusPane(p.id)
+			d.focusPane(p.id, m.Focus.KeepShelved)
 			c.focus = p.id
 			d.peerPresence(d.id.me.UserId, p.id)
 		}

@@ -681,8 +681,11 @@ class AppModel private constructor(
         connection?.send { setInput(Hammock.Input.newBuilder().setPaneId(paneID).setData(ByteString.copyFrom(data)).build()) }
     }
 
+    /** A pane on this phone's screen. One on its tab's shelf stays there on the computer: seen, not restored or focused there. */
     fun focus(paneID: String) {
-        connection?.send { setFocus(Hammock.Focus.newBuilder().setPaneId(paneID).build()) }
+        val w = _workspace.value
+        val shelved = w.panes[paneID]?.let { w.tabs[it.tabId] }?.floatingList?.any { it.paneId == paneID && it.minimised } == true
+        connection?.send { setFocus(Hammock.Focus.newBuilder().setPaneId(paneID).setKeepShelved(shelved).build()) }
     }
 
     fun reportPresence(visible: List<String>, foreground: Boolean, focused: String = "") {

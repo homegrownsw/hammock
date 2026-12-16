@@ -1260,6 +1260,15 @@ public final class AppModel {
         conn?.send { $0.focus = .with { $0.paneID = paneID } }
     }
 
+    /// A pane on this phone's screen: focused, as focus(_:) does, unless
+    /// it's on its tab's shelf, where it stays on the Mac (seen, its agent's
+    /// finish acknowledged, but not restored or given the Mac's focus).
+    public func viewed(_ paneID: String) {
+        guard floating(paneID)?.minimised == true else { return focus(paneID) }
+        focusedPaneID = paneID
+        conn?.send { $0.focus = .with { $0.paneID = paneID; $0.keepShelved = true } }
+    }
+
     public func reportPresence(visible: [String], foreground: Bool) {
         let focused = focusedPaneID ?? selectedTab?.focusedPaneID ?? ""
         conn?.send { $0.presence = .with { $0.visiblePaneIds = visible; $0.foreground = foreground; $0.focusedPaneID = focused } }
