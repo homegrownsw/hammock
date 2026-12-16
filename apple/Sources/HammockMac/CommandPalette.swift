@@ -539,6 +539,12 @@ struct CommandPalette: View {
                 BrowserPage.copyAddress(model, focused)
             }
         }
+        if BrowserPage.canClearData(model, focused) {
+            action("clear-browsing-data", "Clear Browsing Data…", "trash", .blue,
+                   "history cookies cache site data logins sign out forget privacy reset browser web", keys: Keys.clearBrowsingData) {
+                BrowserPage.clearData(model, focused)
+            }
+        }
         action("find-session", "Resume Session…", "clock.arrow.circlepath", .orange, "find session resume history claude codex thread conversation", keys: Keys.findSession) {
             // Once the palette has closed.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaletteState.shared.open(.sessions) }

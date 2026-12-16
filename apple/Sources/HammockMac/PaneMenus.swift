@@ -450,6 +450,10 @@ struct PaneMenuItems: View {
         if let p = model.panes[paneID], p.kind == .browser, !p.url.hasPrefix("hmk-devtools:"), model.group(ofPane: paneID)?.isRemote != true {
             Button("Show DevTools") { Task { await model.showDevTools(paneID) } }
         }
+        if BrowserPage.canClearData(model, paneID) {
+            Button("Clear Browsing Data…") { BrowserPage.clearData(model, paneID) }
+                .keyboardShortcut(Keys.clearBrowsingData)
+        }
         if model.canPin(paneID) {
             Toggle("Pin Notes", isOn: Binding(get: { PinMode.shared.isOn(paneID) }, set: { PinMode.shared.set(paneID, $0) }))
                 .keyboardShortcut(Keys.pinNotes)

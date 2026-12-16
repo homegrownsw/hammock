@@ -763,6 +763,12 @@ message ClientMessage {
     // never agents, guests, phones or other computers. Replies
     // BrowserExtensions.
     BrowserExtensionCommand browser_extension_command = 186;
+    // The address bar's suggestions: pages visited in a Group's browser
+    // panes (its history), best first. Replies BrowserHistory.
+    BrowserHistoryQuery browser_history_query = 187;
+    // Clears a Group's browsing data: its history, cookies and site data,
+    // cached files. People only (agents are refused; hmk asks you first).
+    ClearBrowsingData clear_browsing_data = 188;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -1105,6 +1111,7 @@ message ServerMessage {
     SshAgentRequest ssh_agent_request = 94;
     ProfileWritten profile_written = 95;            // reply to WriteProfile
     BrowserExtensions browser_extensions = 96;      // reply to BrowserExtensionCommand
+    BrowserHistory browser_history = 97;            // reply to BrowserHistoryQuery
   }
 }
 
@@ -2113,6 +2120,30 @@ message BrowserExtension {
   string origin = 5;     // folder: the folder it was added from
   string icon_path = 6;  // its icon, on this Mac ("" for none)
   bool off = 7;          // turned off: installed, not loaded
+}
+
+// A Group's browser history matching text (what's typed in an address
+// bar: words found in a page's address or title; "" for the most visited),
+// at most limit pages (0: 8).
+message BrowserHistoryQuery {
+  string group_id = 1;
+  string text = 2;
+  uint32 limit = 3;
+}
+message BrowserHistory { repeated BrowserHistoryEntry entries = 1; }
+message BrowserHistoryEntry {
+  string url = 1;
+  string title = 2;
+  string icon_url = 3;  // its favicon's address ("" for none known)
+}
+
+// What to clear of a Group's browsing data. Its open pages stay open.
+// Replies Ok once it's cleared.
+message ClearBrowsingData {
+  string group_id = 1;
+  bool history = 2;
+  bool cookies = 3;  // cookies and site data (logins, local storage, databases)
+  bool cache = 4;    // cached pages, pictures and files
 }
 
 // The server as the menu bar shows it.

@@ -35,6 +35,10 @@ hmk browser http://localhost:3000 --split "$HMK_PANE_ID"
 hmk show coverage/index.html     # a file, image, PDF or URL beside this pane; again reloads it
 ```
 
+As you type in the address bar, pages this Group's browser panes have visited appear under it, and the first one that starts with what you typed fills in: press Return to go there, or keep typing. ↑ and ↓ pick a suggestion.
+
+Pane ▸ **Clear Browsing Data…** clears the Group's history, cookies and site data, or cached files (`hmk browser clear-data`); clearing cookies signs you out of websites in that Group.
+
 Pane ▸ Back (⌘←), Forward (⌘→) and Reload Page (⌘R) navigate the focused page; a text field on the page keeps ⌘← and ⌘→. Pane ▸ Show DevTools (⌥⌘I) opens Chromium's DevTools beside the page, and Pane ▸ **Open in Default Browser** and **Copy Address** take the page elsewhere. Links a page opens in a new tab go to your default browser unless you set Settings ▸ Browser ▸ Links that open a new tab (`browser-new-tab = hammock`); links to other apps (`mailto:` and so on) ask first.
 
 **Extensions** work in every Group's browser panes, each with that Group's logins. To add one, click **Add to Chrome** on its [Chrome Web Store](https://chromewebstore.google.com) page in a browser pane, or paste its link in Settings ▸ Browser ▸ Extensions, which also adds an unpacked extension's folder, and turns each off (it stays installed) or removes it. The pane's puzzle-piece button (Pane ▸ **Show Extensions**) opens their menu, and each one's popup from there; pin one in that menu to keep its button on the pane's toolbar, in that Group. Adding, removing or turning one on or off reloads every page. Web Store extensions update themselves once a day, taking effect when the browser next starts.

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -104,6 +105,7 @@ fun BrowserPane(
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var typing by remember { mutableStateOf(false) }
+    var addressing by remember { mutableStateOf(false) } // the address bar (AddressSheet)
     var menu by remember { mutableStateOf<Hammock.BrowserMenu?>(null) }
     var editingPin by remember(paneID) { mutableStateOf<String?>(null) }
     val fitted = fit(pixels, box)
@@ -278,6 +280,9 @@ fun BrowserPane(
             IconButton(onClick = { model.navigate(paneID, "reload") }, enabled = canDrive) {
                 Icon(Icons.Filled.Refresh, "Reload")
             }
+            IconButton(onClick = { typing = false; addressing = true }, enabled = canDrive) {
+                Icon(Icons.Filled.Search, "Address")
+            }
             IconButton(onClick = { typing = !typing }, enabled = canDrive) {
                 Icon(if (typing) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, if (typing) "Hide Keyboard" else "Type")
             }
@@ -294,6 +299,7 @@ fun BrowserPane(
     val locked by AppCover.locked.collectAsState()
     menu?.let { m -> if (!locked) PageMenuSheet(m) { i -> menu = null; model.answerBrowserMenu(m, i) } }
     editingPin?.let { id -> PinNoteSheet(model, pane, id, canDrive, scope) { editingPin = null } }
+    if (addressing && !locked) AddressSheet(model, pane) { addressing = false }
 }
 
 /** A menu the page opened (a <select>'s options or a right-click), as a list to pick from; dismissed is -1. */

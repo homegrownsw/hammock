@@ -160,6 +160,9 @@ func (d *Daemon) dropGoneProfiles() {
 		} else if !keep[id] {
 			delete(d.closedProfs, id)
 			d.browsers.dropProfile(browserProfileKey(id))
+			if k := browserProfileKey(id); k != "" {
+				d.persist(d.store.ClearHistory(k)) // its history goes with its logins
+			}
 		}
 	}
 }
@@ -263,6 +266,7 @@ func (h *browserHub) dropProfile(group string) {
 
 func (h *browserHub) close(id string) {
 	h.forget(id)
+	h.d.forgetVisits(id)
 	h.send(map[string]any{"t": "close", "id": id})
 	go h.d.closeOrphanDevTools() // after whoever's closing it has let go
 }
@@ -333,8 +337,13 @@ func (h *browserHub) spawn() error {
 	}
 	defer logf.Close()
 	root := browserProfileRoot(dir)
-	if err := prepareBrowserProfiles(root, h.d.browserProfiles()); err != nil {
+	live := h.d.browserProfiles()
+	if err := prepareBrowserProfiles(root, live); err != nil {
 		h.d.log.Error("browser profiles", "err", err)
+	}
+	// As their profiles: the history of Groups gone while no host ran.
+	if err := h.d.store.KeepHistory(live); err != nil {
+		h.d.log.Error("browser history", "err", err)
 	}
 	// It talks only to hmkd and the Hammock app, by their code signatures
 	// (helpers/common/peer.h).
@@ -569,9 +578,11 @@ func (d *Daemon) browserState(m hostMsg) {
 	}
 	info.Loading, info.CanGoBack, info.CanGoForward, info.FaviconUrl = m.Loading, m.Back, m.Fwd, m.Icon
 	changed := !proto.Equal(before, info)
+	after := proto.CloneOf(info)
 	p.mu.Unlock()
 	if changed {
 		d.paneChangedIfLive(p)
+		d.recordVisit(m.ID, after)
 	}
 }
 

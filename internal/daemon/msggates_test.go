@@ -33,8 +33,9 @@ var gateExempt = map[string][]string{
 		"SkipScheduleRun", "SshAgentCall", "SshSetup", "StopSharing", "UnlinkComputer",
 		"PeerRecord", "SshAgentAnswer", // a linked computer's (ownerCheck), never a guest's
 		"QuickReplyCommand",
-		"WriteProfile",            // this computer's daemon
-		"BrowserExtensionCommand", // this Mac's browser
+		"WriteProfile",                             // this computer's daemon
+		"BrowserExtensionCommand",                  // this Mac's browser
+		"BrowserHistoryQuery", "ClearBrowsingData", // the host's history and logins: not a guest's
 	},
 	// peer.go: the group, tab or pane a message is about, so a guest's daemon sends it to the host. Not named:
 	// about nothing hosted elsewhere (handled here).
@@ -49,9 +50,10 @@ var gateExempt = map[string][]string{
 		"ServerStatus", "SessionExcerpts", "SetApprovalKey", "SetColors", "SetComputerTint", "SetMediaView",
 		"SetMember", "SetProfile", "SetRemoteAccess", "SetRemoteNetworks", "ShowPairing", "ShutdownDaemon",
 		"SshAgentCall", "SshAgentAnswer", "SshSetup", "Subscribe", "UnlinkComputer", "UnlinkRequest", "PeerRecord",
-		"QuickReplyCommand",       // this computer's config
-		"WriteProfile",            // this computer's daemon
-		"BrowserExtensionCommand", // this Mac's browser
+		"QuickReplyCommand",                        // this computer's config
+		"WriteProfile",                             // this computer's daemon
+		"BrowserExtensionCommand",                  // this Mac's browser
+		"BrowserHistoryQuery", "ClearBrowsingData", // this computer's Groups (a shared Group's address bar suggests nothing)
 	},
 	// caller.go: what an agent in a pane may do. Not named: refused to agents.
 	"agentCheck": {
@@ -69,6 +71,8 @@ var gateExempt = map[string][]string{
 		"PeerRecord", "SshAgentAnswer",
 		"QuickReplyCommand",       // your phone's Settings
 		"BrowserExtensionCommand", // code in every page: yours to add
+		"BrowserHistoryQuery",     // where you've been: not an agent's to read
+		"ClearBrowsingData",       // signs you out of every site in a Group
 	},
 	// computers.go: what your other computers may ask of this one. Not named: refused to them.
 	"ownerCheck": {
@@ -80,9 +84,10 @@ var gateExempt = map[string][]string{
 		"RevokeDevice", "RevokeInvite", "ServerStatus", "SetApprovalKey", "SetColors", "SetMember", "SetProfile",
 		"SetRemoteAccess", "SetRemoteNetworks", "ShowOutput", "ShowPairing", "ShutdownDaemon", "SshSetup",
 		"StopSharing", "UnlinkComputer", "UnlinkRequest",
-		"QuickReplyCommand",       // your phone sets each computer's itself
-		"WriteProfile",            // each computer's own: hmk debug there
-		"BrowserExtensionCommand", // each computer's own
+		"QuickReplyCommand",                        // your phone sets each computer's itself
+		"WriteProfile",                             // each computer's own: hmk debug there
+		"BrowserExtensionCommand",                  // each computer's own
+		"BrowserHistoryQuery", "ClearBrowsingData", // each computer's own browser
 	},
 }
 

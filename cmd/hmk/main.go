@@ -126,6 +126,9 @@ Usage:
                                             the extensions in every Group's browser panes: add one from the
                                             Chrome Web Store (its link or id) or an unpacked folder; off keeps
                                             one installed but unloaded
+  hmk browser clear-data [GROUP] [--history] [--cookies] [--cache]
+                                            clear a Group's browsing data (this pane's Group's without
+                                            GROUP; all three without a flag); asks you first
   hmk nav PANE URL|back|forward|reload|stop  drive a browser pane
   hmk devtools PANE [--down]               show a browser pane's DevTools in a pane beside it
   hmk sim [DEVICE] [--group G] [--split PANE]  open a simulator, or an Android emulator (avd:NAME), in a tab (or split)
@@ -880,6 +883,9 @@ func runCommand(args []string) error {
 		}
 		if args[1] == "extension" || args[1] == "extensions" {
 			return browserExtensions(call, args[2:])
+		}
+		if args[1] == "clear-data" {
+			return clearBrowsingData(call, w, args[2:])
 		}
 		spec := &pb.PaneSpec{Url: args[1], CreatedByPaneId: paneEnv("PANE_ID")}
 		var m *pb.ClientMessage

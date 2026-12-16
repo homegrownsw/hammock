@@ -20,6 +20,7 @@ struct BrowserScreen: View {
     @State private var pixels = CGSize(width: 1600, height: 1000) // the video's size
     @State private var viewSize = CGSize.zero // where the page goes, in points
     @State private var typing = false
+    @State private var addressing = false // the address bar (AddressSheet)
     @State private var pageFrame = CGRect.zero // where the page is drawn, for design notes
     /// Changes as iPhone Duo folds and unfolds (its displays differ), when
     /// the video's restarted for the display it's on.
@@ -29,8 +30,8 @@ struct BrowserScreen: View {
     @Environment(\.inPaneStrip) private var inStrip
     @Environment(\.paneChrome) private var chrome
 
-    /// Back, Forward, Reload, typing and Safari: in the system's bottom
-    /// bar, or above the pane strip.
+    /// Back, Forward, Reload, the address bar, typing and Safari: in the
+    /// system's bottom bar, or above the pane strip.
     @ViewBuilder private var pageButtons: some View {
         Button("Back", systemImage: "chevron.left") { model.navigate(paneID, "back") }
             .disabled(!canDrive || pane?.canGoBack != true)
@@ -38,6 +39,11 @@ struct BrowserScreen: View {
             .disabled(!canDrive || pane?.canGoForward != true)
         Button("Reload", systemImage: "arrow.clockwise") { model.navigate(paneID, "reload") }
             .disabled(!canDrive)
+        Button("Address", systemImage: "magnifyingglass") {
+            typing = false
+            addressing = true
+        }
+        .disabled(!canDrive)
         Button(typing ? "Hide Keyboard" : "Type", systemImage: typing ? "keyboard.chevron.compact.down" : "keyboard") { typing.toggle() }
             .disabled(!canDrive)
         if let url = pane.flatMap({ URL(string: $0.url) }), url.scheme?.hasPrefix("http") == true {
@@ -99,6 +105,7 @@ struct BrowserScreen: View {
         }
         .background { if chrome { Color.clear.navigationTitle(pane.map { $0.title.isEmpty ? "Browser" : $0.title } ?? "Browser") } }
         .whileShown(active, id: hSize) { await watchVideo() }
+        .sheet(isPresented: $addressing) { AddressSheet(model: model, paneID: paneID) }
         .sheet(isPresented: Binding(get: { model.browserMenus[paneID] != nil }, set: { shown in
             if !shown, let m = model.browserMenus[paneID] { model.answerBrowserMenu(m, index: -1) }
         })) {

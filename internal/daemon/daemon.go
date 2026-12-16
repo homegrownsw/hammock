@@ -107,6 +107,7 @@ type Daemon struct {
 	focusOrder       map[string][]string
 	closedTabs       []*closedTab    // Reopen Closed Tab (reopen.go)
 	closedProfs      map[string]bool // closed Groups whose browser profiles Reopen Closed keeps (dropGoneProfiles)
+	visits           browserVisits   // recording browser history (browserhistory.go)
 	usage            *pb.UsageLimits // agents' usage limits (usage.go)
 	theme            *pb.HostTheme   // this Mac's theme, for the iPhone (theme.go)
 	live             liveHub         // phones' Live Activities (live.go)

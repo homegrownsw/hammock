@@ -112,6 +112,7 @@ enum Keys {
     static var browserExtensions: KeyboardShortcut? { shortcut("browser_extensions") }
     static var openInDefaultBrowser: KeyboardShortcut? { shortcut("open_in_default_browser") }
     static var copyPageAddress: KeyboardShortcut? { shortcut("copy_page_address") }
+    static var clearBrowsingData: KeyboardShortcut? { shortcut("clear_browsing_data") }
     static var splitLogRight: KeyboardShortcut? { shortcut("split_log_right") }
     static var splitDiffRight: KeyboardShortcut? { shortcut("split_diff_right") }
     static var splitFilesLeft: KeyboardShortcut? { shortcut("split_files_left") }

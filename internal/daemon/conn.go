@@ -1275,6 +1275,9 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			if isDevToolsAddress(u) {
 				return nil, errors.New("open DevTools from a page (Show DevTools), not by its address")
 			}
+			if c.kind != "mcp" && !c.caller.isAgent() {
+				d.noteTyped(p.id) // a person's address bar: it counts for more in its suggestions
+			}
 			d.browsers.navigate(p.id, a, u)
 		case "back", "forward", "reload", "stop":
 			d.browsers.navigate(p.id, a, "")
@@ -1282,6 +1285,24 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			return nil, fmt.Errorf("unknown browser action %q", a)
 		}
 		return nil, nil
+
+	case *pb.ClientMessage_BrowserHistoryQuery:
+		return d.browserHistory(m.BrowserHistoryQuery)
+
+	case *pb.ClientMessage_ClearBrowsingData:
+		// DevTools calls take a moment: not holding up the connection.
+		id := msg.Id
+		go func() {
+			reply := &pb.ServerMessage{Msg: &pb.ServerMessage_Ok{Ok: &pb.Ok{}}}
+			if err := d.clearBrowsingData(m.ClearBrowsingData); err != nil {
+				reply = &pb.ServerMessage{Msg: &pb.ServerMessage_Error{Error: &pb.Error{Message: err.Error()}}}
+			}
+			reply.ReplyTo = id
+			if id != 0 {
+				c.send(reply)
+			}
+		}()
+		return nil, errDeferred
 
 	case *pb.ClientMessage_AttachPane:
 		p, err := c.pane(m.AttachPane.PaneId)
@@ -1936,6 +1957,7 @@ func (c *conn) audited(msg *pb.ClientMessage) bool {
 	case *pb.ClientMessage_Input, *pb.ClientMessage_CreatePane, *pb.ClientMessage_CreateTab,
 		*pb.ClientMessage_ClosePane, *pb.ClientMessage_CloseTab, *pb.ClientMessage_SignalPane,
 		*pb.ClientMessage_BrowserNavigate, *pb.ClientMessage_AgentAnswer, *pb.ClientMessage_AgentSend, *pb.ClientMessage_UploadFile, *pb.ClientMessage_ClearLog, *pb.ClientMessage_StartAgent, *pb.ClientMessage_SetGroupIconImage, *pb.ClientMessage_SetGroupFolder,
+		*pb.ClientMessage_ClearBrowsingData,
 		*pb.ClientMessage_RemoveWorktree,
 		*pb.ClientMessage_EditorPush, *pb.ClientMessage_DiffCommand, *pb.ClientMessage_ReviewCommand:
 		return true
@@ -2014,6 +2036,8 @@ func auditAction(msg *pb.ClientMessage) string {
 		return "signal"
 	case *pb.ClientMessage_BrowserNavigate:
 		return "browse"
+	case *pb.ClientMessage_ClearBrowsingData:
+		return "clear-browsing-data"
 	case *pb.ClientMessage_AgentAnswer:
 		return "answer"
 	case *pb.ClientMessage_AgentSend:
@@ -2112,6 +2136,8 @@ func auditTarget(msg *pb.ClientMessage) string {
 		return m.SignalPane.PaneId
 	case *pb.ClientMessage_BrowserNavigate:
 		return m.BrowserNavigate.PaneId
+	case *pb.ClientMessage_ClearBrowsingData:
+		return m.ClearBrowsingData.GroupId
 	case *pb.ClientMessage_AgentAnswer:
 		return m.AgentAnswer.PaneId
 	case *pb.ClientMessage_AgentSend:

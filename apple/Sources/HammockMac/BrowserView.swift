@@ -885,7 +885,7 @@ private final class MenuPick: NSObject {
     @objc func pick(_ item: NSMenuItem) { chosen = item.tag }
 }
 
-enum BrowserCommand: String { case focusAddress, reload, back, forward, find, findNext, findPrevious, devTools, extensions }
+enum BrowserCommand: String { case focusAddress, reload, back, forward, find, findNext, findPrevious, devTools, extensions, clearData }
 
 extension BrowserCommand {
     /// Back, Forward or Reload for its action (`Keybinds`, group Browser).
@@ -1019,6 +1019,14 @@ struct BrowserPaneView: View {
     @State private var address = ""
     @State private var editing = false
     @FocusState private var addressFocused: Bool
+    @State private var addressSelection: TextSelection?
+    /// The address bar's suggestions from the Group's history, and what it
+    /// last filled in itself (a completion, a suggestion picked with the
+    /// arrow keys), which isn't typing.
+    @State private var suggestions: AddressSuggestions?
+    @State private var filledIn: String?
+    @State private var clearingData = false
+    @State private var hoveredSuggestion: Int?
     // Find in page (⌘F): its bar, what's searched for, and the results.
     @State private var finding = false
     @State private var findText = ""
@@ -1041,6 +1049,7 @@ struct BrowserPaneView: View {
                 .disabled(remote.map { !$0.canDrive || $0.offline } ?? false)
                 .contextMenu { PaneMenuItems(model: model, paneID: paneID) }
                 .paneSwapHandle(paneID, model: model)
+                .zIndex(1) // its suggestions over the page
             if finding, remote == nil {
                 findBar
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -1061,6 +1070,16 @@ struct BrowserPaneView: View {
             run(c)
         }
         .onChange(of: findText) { _, t in search(t, next: false) }
+        .onChange(of: address) { _, text in typed(text) }
+        .sheet(isPresented: $clearingData) {
+            if let g = model.group(ofPane: paneID) {
+                NavigationStack {
+                    ClearBrowsingDataForm(model: model, groupID: g.id) { clearingData = false }
+                        .navigationTitle("Clear Browsing Data")
+                }
+                .frame(width: 400, height: 260)
+            }
+        }
         .onAppear {
             address = pageURL
             // A new, empty browser tab starts in its address bar.
@@ -1068,7 +1087,10 @@ struct BrowserPaneView: View {
         }
         .onChange(of: pageURL) { _, u in if !addressFocused { address = u } }
         .onChange(of: addressFocused) { _, f in
-            if f { model.focus(paneID) } else { address = pageURL }
+            if f { model.focus(paneID) } else {
+                suggestions?.clear()
+                address = pageURL
+            }
         }
     }
 
@@ -1086,19 +1108,19 @@ struct BrowserPaneView: View {
             } else {
                 button("arrow.clockwise", Keys.hint("Reload", "browser_reload"), label: "Reload") { run(.reload) }
             }
-            TextField("Search or enter address", text: $address)
+            TextField("Search or enter address", text: $address, selection: $addressSelection)
                 .textFieldStyle(.plain)
                 .font(.callout)
                 .focused($addressFocused)
                 .padding(.horizontal, 8)
                 .frame(height: 22)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(addressFocused ? 0.09 : 0.05)))
-                .onSubmit {
-                    model.navigate(paneID, "load", url: address)
-                    addressFocused = false
-                    NotificationCenter.default.post(name: TerminalNSView.refocus, object: nil)
-                }
+                .overlay(alignment: .topLeading) { suggestionList }
+                .onSubmit { go(destination) }
+                .onKeyPress(.downArrow) { pick(1) }
+                .onKeyPress(.upArrow) { pick(-1) }
                 .onKeyPress(.escape) {
+                    suggestions?.clear()
                     address = pageURL
                     addressFocused = false
                     NotificationCenter.default.post(name: TerminalNSView.refocus, object: nil)
@@ -1176,11 +1198,96 @@ struct BrowserPaneView: View {
         case .devTools:
             guard remote == nil, !(pane?.url.hasPrefix("hmk-devtools:") ?? false) else { return }
             Task { await model.showDevTools(paneID) }
+        case .clearData:
+            if model.canClearBrowsingData(model.group(ofPane: paneID)?.id) { clearingData = true }
         case .extensions:
             // Chrome's own Extensions menu, by the top right of the page.
             guard remote == nil, !(pane?.url.hasPrefix("hmk-devtools:") ?? false) else { return }
             model.focus(paneID)
             BrowserHost.shared.send(["t": "extensions", "id": paneID])
+        }
+    }
+
+    // MARK: Address bar suggestions
+
+    /// The address bar's text changed: unless it filled that in itself, the
+    /// person typed, so it's looked up, and filled in once found when they
+    /// added to it (not when they deleted: the completion they deleted).
+    private func typed(_ text: String) {
+        guard addressFocused else { return }
+        if text == filledIn { return }
+        filledIn = nil
+        guard let groupID = model.group(ofPane: paneID)?.id, !text.isEmpty, text != pageURL else {
+            suggestions?.clear()
+            return
+        }
+        let s = suggestions ?? AddressSuggestions(model: model, groupID: groupID)
+        suggestions = s
+        s.groupID = groupID
+        let before = s.typed
+        let grew = text.count > before.count && text.lowercased().hasPrefix(before.lowercased())
+        s.update(text, grew: grew) { full in
+            guard address == text, addressFocused else { return }
+            fill(full, selectingFrom: text.count)
+        }
+    }
+
+    /// Shows text the address bar filled in, with what follows from
+    /// selected (so typing on replaces it).
+    private func fill(_ text: String, selectingFrom: Int) {
+        filledIn = text
+        address = text
+        let start = text.index(text.startIndex, offsetBy: min(selectingFrom, text.count))
+        addressSelection = TextSelection(range: start..<text.endIndex)
+    }
+
+    /// Up or down the suggestions (the arrow keys), showing the one picked,
+    /// or what was typed again past either end.
+    private func pick(_ by: Int) -> KeyPress.Result {
+        guard let s = suggestions, !s.entries.isEmpty else { return .ignored }
+        let text = s.move(by).map { AddressCompletion.display($0) } ?? s.typed
+        fill(text, selectingFrom: text.count)
+        return .handled
+    }
+
+    /// Where Return goes: the suggestion picked, or the page (or site) the
+    /// address bar filled in, with its own scheme, or else what was typed.
+    private var destination: String {
+        guard let s = suggestions else { return address }
+        if let h = s.highlighted, s.entries.indices.contains(h) { return s.entries[h].url }
+        return AddressCompletion.url(for: address, in: s.entries.map(\.url)) ?? address
+    }
+
+    private func go(_ url: String) {
+        suggestions?.clear()
+        model.navigate(paneID, "load", url: url)
+        addressFocused = false
+        NotificationCenter.default.post(name: TerminalNSView.refocus, object: nil)
+    }
+
+    /// The suggestions, under the address bar, over the page.
+    @ViewBuilder private var suggestionList: some View {
+        if addressFocused, let s = suggestions, !s.entries.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(s.entries.enumerated()), id: \.offset) { i, e in
+                    let on = s.highlighted == i
+                    AddressSuggestionRow(e, highlighted: on)
+                        .font(.callout)
+                        .foregroundStyle(on ? Color.white : Color.primary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(
+                            on ? Color.themeAccent : hoveredSuggestion == i ? Color.primary.opacity(0.08) : Color.clear))
+                        .onHover { hoveredSuggestion = $0 ? i : (hoveredSuggestion == i ? nil : hoveredSuggestion) }
+                        .onTapGesture { go(e.url) }
+                }
+            }
+            .padding(4)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+            .fixedSize(horizontal: false, vertical: true)
+            .offset(y: 26)
         }
     }
 
@@ -1296,6 +1403,21 @@ enum BrowserPage {
     static func openInDefaultBrowser(_ model: AppModel, _ paneID: String?) {
         guard let url = url(model, paneID) else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    /// Whether Clear Browsing Data… is offered for a pane: a browser pane in
+    /// a Group of yours (not DevTools).
+    static func canClearData(_ model: AppModel, _ paneID: String?) -> Bool {
+        guard let p = paneID.flatMap({ model.panes[$0] }), p.kind == .browser, !p.url.hasPrefix("hmk-devtools:") else { return false }
+        return model.canClearBrowsingData(model.group(ofPane: p.id)?.id)
+    }
+
+    /// Asks which of the pane's Group's browsing data to clear (its pane
+    /// shows the sheet: focused first, for a pane's own menu).
+    static func clearData(_ model: AppModel, _ paneID: String?) {
+        guard let paneID, canClearData(model, paneID) else { return }
+        model.focus(paneID)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { BrowserCommand.clearData.post() }
     }
 
     static func copyAddress(_ model: AppModel, _ paneID: String?) {

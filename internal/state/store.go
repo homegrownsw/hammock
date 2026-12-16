@@ -22,6 +22,7 @@ import (
 type Store struct {
 	db     *sql.DB
 	audits atomic.Int64 // events appended since opening (pruned every auditPruneEvery)
+	visits atomic.Int64 // browser visits recorded since opening (pruned every historyPruneEvery)
 }
 
 // The audit log keeps at most auditKeepRows events and none older than
@@ -137,6 +138,17 @@ CREATE TABLE IF NOT EXISTS audit (
   target TEXT NOT NULL,
   detail TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS browser_history (
+  group_id   TEXT NOT NULL,
+  url        TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  icon       TEXT NOT NULL DEFAULT '',
+  visits     INTEGER NOT NULL,
+  typed      INTEGER NOT NULL,
+  last_visit INTEGER NOT NULL,
+  PRIMARY KEY (group_id, url)
+);
+CREATE INDEX IF NOT EXISTS browser_history_recent ON browser_history (group_id, last_visit);
 `
 
 // Open opens (creating if needed) the store at path.
@@ -167,6 +179,9 @@ func Open(path string) (*Store, error) {
 	// it (the disk is full, say) mustn't keep the daemon from starting.
 	if err := (&Store{db: db}).PruneAudit(auditKeepRows, auditKeepFailed, auditKeepRefused, auditKeepAge); err != nil {
 		slog.Warn("state: prune audit", "err", err)
+	}
+	if err := (&Store{db: db}).PruneHistory(HistoryKeepPerGroup, HistoryKeepAge); err != nil {
+		slog.Warn("state: prune browser history", "err", err)
 	}
 	// Spaces were renamed Groups (2026-10-30); their records keep their ids.
 	if _, err := db.Exec(`UPDATE entities SET kind='group' WHERE kind='space'`); err != nil {

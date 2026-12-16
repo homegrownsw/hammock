@@ -60,6 +60,9 @@ func personOnly(msg *pb.ClientMessage) bool {
 	case *pb.ClientMessage_RespondGrant, *pb.ClientMessage_SaveSchedule, *pb.ClientMessage_DeleteSchedule:
 		// A person's answer, and a schedule saved without asking (an agent's asks).
 		return true
+	case *pb.ClientMessage_ClearBrowsingData:
+		// Signs you out of every site in the Group: yours to decide.
+		return true
 	case *pb.ClientMessage_ShutdownDaemon, *pb.ClientMessage_EndScreenSession, *pb.ClientMessage_ServerStatus,
 		*pb.ClientMessage_ClearAttention, *pb.ClientMessage_SetColors, *pb.ClientMessage_RestartRemoteAccess,
 		*pb.ClientMessage_WriteProfile:

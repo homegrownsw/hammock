@@ -1215,25 +1215,6 @@ struct TabRow: View {
     }
 }
 
-/// A page's favicon, or a globe until there is one.
-struct Favicon: View {
-    let url: String
-    var size: CGFloat = 16
-
-    var body: some View {
-        AsyncImage(url: URL(string: url)) { phase in
-            if let image = phase.image {
-                image.resizable().interpolation(.high).scaledToFit()
-                    .frame(width: size - 2, height: size - 2)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
-            } else {
-                Image(systemName: "globe").foregroundStyle(.secondary).font(.system(size: size - 2))
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
 
 /// The sidebar's footer: Groups | Sessions, then your computers (only this
 /// one until another is linked: LinkComputers.swift). The chosen computer

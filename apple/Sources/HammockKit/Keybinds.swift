@@ -326,6 +326,7 @@ public enum Keybinds {
             .init("browser_extensions", "Show Extensions", "Pane", nil, "browser chrome add-ons plugins 1password password manager web store puzzle"),
             .init("open_in_default_browser", "Open in Default Browser", "Pane", nil, "web page external safari chrome firefox system browser url link"),
             .init("copy_page_address", "Copy Address", "Pane", nil, "web page url link copy clipboard browser"),
+            .init("clear_browsing_data", "Clear Browsing Data…", "Pane", nil, "history cookies cache site data logins sign out forget privacy reset browser web"),
             .init("split_log_right", "Split Right with Log…", "Pane", nil, "logs console divide"),
             .init("split_diff_right", "Split Right with Diff…", "Pane", nil, "git review changes compare branch commit divide"),
             .init("split_files_left", "Split Left with Files", "Pane", c("e", cs), "file browser explorer tree folder sidebar divide"),

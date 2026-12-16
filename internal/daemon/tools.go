@@ -45,7 +45,8 @@ func msgTool(msg *pb.ClientMessage) string {
 	case *pb.ClientMessage_ReplacePane:
 		return specKind(m.ReplacePane.Spec)
 	case *pb.ClientMessage_BrowserNavigate, *pb.ClientMessage_BrowserCall, *pb.ClientMessage_BrowserLogs,
-		*pb.ClientMessage_BrowserInput, *pb.ClientMessage_ShowOutput:
+		*pb.ClientMessage_BrowserInput, *pb.ClientMessage_ShowOutput,
+		*pb.ClientMessage_BrowserHistoryQuery, *pb.ClientMessage_ClearBrowsingData:
 		return "browser"
 	case *pb.ClientMessage_SimulatorCall:
 		if m.SimulatorCall.Op == "devices" {

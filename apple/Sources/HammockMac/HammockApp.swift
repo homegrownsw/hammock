@@ -514,6 +514,9 @@ struct HammockApp: App {
                 Button("Copy Address") { BrowserPage.copyAddress(model, focused) }
                     .keyboardShortcut(Keys.copyPageAddress)
                     .disabled(BrowserPage.url(model, focused) == nil)
+                Button("Clear Browsing Data…") { BrowserPage.clearData(model, focused) }
+                    .keyboardShortcut(Keys.clearBrowsingData)
+                    .disabled(!BrowserPage.canClearData(model, focused))
                 if HammockTool.log.on {
                     Button("Split Right with Log…") { if let id = focused { LogUI.shared.split(model, id, .horizontal) } }
                         .keyboardShortcut(Keys.splitLogRight)

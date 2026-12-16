@@ -274,7 +274,10 @@ func TestBrowserGroupProfiles(t *testing.T) {
 		t.Fatal("a remembered closed Group's profile isn't kept")
 	}
 	// Forgotten (pushed out of the closed Groups): gone for good, so its
-	// profile is dropped.
+	// profile is dropped, and its history with it.
+	if err := d.store.AddVisit(b, "https://example.com/", "", "", false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	d.mu.Lock()
 	d.forgetClosedGroup(b, &pb.StateUpdate{})
 	d.dropGoneProfiles()
@@ -284,6 +287,9 @@ func TestBrowserGroupProfiles(t *testing.T) {
 	}
 	if d.browserProfiles()[b] {
 		t.Fatal("a gone Group's profile is kept at the host's start")
+	}
+	if es, _ := d.store.History(b, "", 10); len(es) != 0 {
+		t.Fatalf("a gone Group's history is kept: %+v", es)
 	}
 
 	// A Group nothing can bring back (no tabs to remember, and unnamed, so

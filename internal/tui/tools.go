@@ -38,7 +38,7 @@ func paletteTool(id string) string {
 		return "browser"
 	}
 	switch id {
-	case "new-browser":
+	case "new-browser", "clear-browsing-data":
 		return "browser"
 	case "new-log":
 		return "log"

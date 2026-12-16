@@ -675,6 +675,11 @@ func (a *App) paletteItems() []paletteItem {
 			}
 		})
 	})
+	if g := a.group(a.currentGroup()); g != nil && g.HostUserId == "" {
+		act("clear-browsing-data", "Clear Browsing Data…", "", "history cookies cache site data logins sign out forget privacy reset browser web", func() {
+			a.confirmClearBrowsingData(g)
+		})
+	}
 	if h := a.defaultAgentIn(a.currentGroup()); h != "" {
 		act("new-default-agent", defaultAgentTitle(h, ""), "", "start agent session launch default quick "+h, func() { a.startDefaultAgent("") })
 	}
@@ -1559,4 +1564,15 @@ func grantDetailItems(g *pb.GrantRequest) []menuItem {
 		}
 	}
 	return out
+}
+
+// confirmClearBrowsingData asks before clearing a Group's browsing data:
+// its history, its cookies and site data, its cached files.
+func (a *App) confirmClearBrowsingData(g *pb.Group) {
+	lines := []string{"Its browser panes' history, cookies and site data,", "and cached files. Signs you out of websites in it."}
+	a.openDialog(&dialog{title: "Clear Browsing Data of " + a.groupTitle(g) + "?", okLabel: "Clear", confirm: true, lines: lines, submit: func([]string) {
+		a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_ClearBrowsingData{ClearBrowsingData: &pb.ClearBrowsingData{
+			GroupId: g.Id, History: true, Cookies: true, Cache: true,
+		}}}, nil)
+	}})
 }

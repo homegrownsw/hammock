@@ -216,6 +216,8 @@ func (d *Daemon) personAsk(c *conn, msg *pb.ClientMessage) (string, error) {
 		return "take a picture of this computer's screen", nil
 	case *pb.ClientMessage_ListDisplays:
 		return "list this computer's displays", nil
+	case *pb.ClientMessage_ClearBrowsingData:
+		return "clear the " + clearedWhat(m.ClearBrowsingData) + " of " + d.groupLabel(m.ClearBrowsingData.GroupId) + "’s browser panes", nil
 	case *pb.ClientMessage_BrowserExtensionCommand:
 		ref := strings.TrimSpace(m.BrowserExtensionCommand.Ref)
 		if m.BrowserExtensionCommand.Action == "remove" {
