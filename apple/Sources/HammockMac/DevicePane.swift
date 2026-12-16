@@ -25,7 +25,7 @@ struct DeviceDriverBar: View {
     let driver: Hammock_V1_DeviceDriver
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+        TimelineView(CountdownSchedule(end: Date(timeIntervalSince1970: Double(driver.expiresUnixMs) / 1000))) { ctx in
             HStack(spacing: 8) {
                 Image(systemName: "sparkles").foregroundStyle(Color.themeAccent)
                 Text("\(driver.who) is using this device")
@@ -50,6 +50,38 @@ struct DeviceDriverBar: View {
         if s >= 3600 { return "\(s / 3600) h \(s % 3600 / 60) min left" }
         if s >= 60 { return "\((s + 59) / 60) min left" }
         return "\(s) s left"
+    }
+}
+
+/// When `DeviceDriverBar.left` changes: each minute until the last one,
+/// then each second, until `end`.
+struct CountdownSchedule: TimelineSchedule {
+    let end: Date
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+        Entries(upcoming: startDate, end: end)
+    }
+
+    struct Entries: Sequence, IteratorProtocol {
+        var upcoming: Date?
+        let end: Date
+
+        mutating func next() -> Date? {
+            guard let date = upcoming else { return nil }
+            upcoming = CountdownSchedule.following(date, end: end)
+            return date
+        }
+    }
+
+    /// The first moment after `date` the text shows something new: just past
+    /// the next whole minute (whole second, in the last minute) before `end`;
+    /// nil once it's reached.
+    static func following(_ date: Date, end: Date) -> Date? {
+        let left = end.timeIntervalSince(date)
+        guard left > 0 else { return nil }
+        let step: TimeInterval = left > 60 ? 60 : 1
+        let n = (left / step).rounded(.up) - 1
+        return end.addingTimeInterval(-step * n + 0.001)
     }
 }
 
