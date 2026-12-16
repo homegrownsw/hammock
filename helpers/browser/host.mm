@@ -354,6 +354,7 @@ static std::string gExtensions;
 // it was raised over, which gets the focus back when it closes.
 @property pid_t dialogApp;
 @property(strong) NSHashTable<NSWindow *> *placedDialogs;  // moved over their page
+@property(strong) NSHashTable<NSWindow *> *parkedDialogs;  // hidden: their page isn't shown
 - (void)broadcast:(NSDictionary *)msg;
 - (void)send:(NSDictionary *)msg to:(Conn *)c;
 - (void)toViewer:(Browser *)b msg:(NSDictionary *)msg;
@@ -1698,8 +1699,24 @@ static time_t mtimeOf(const char *path) {
   for (NSWindow *w in NSApp.windows) {
     if (!widget || ![w isKindOfClass:widget]) continue;
     if (isShadow(w)) continue;  // a page's own window, or one that's being adopted
-    if (w.visible) [up addObject:w];
-    else [self.placedDialogs removeObject:w];  // placed afresh if it opens again
+    if (!w.visible) {
+      [self.placedDialogs removeObject:w];  // placed afresh if it opens again
+      continue;
+    }
+    // One anchored to a page no pane shows (minimised, in another tab or
+    // Group: a sign-in prompt the page asked for) would open by where its pane
+    // last was, over whatever's there now: it waits, unseen, until the pane
+    // is shown, as Chrome's do for a tab in the background.
+    Browser *owner = w.parentWindow && isShadow(w.parentWindow) ? [self browserForWindow:w.parentWindow] : nil;
+    BOOL away = owner && !owner.viewer;
+    if (away != [self.parkedDialogs containsObject:w]) {
+      if (!self.parkedDialogs) self.parkedDialogs = [NSHashTable weakObjectsHashTable];
+      if (away) [self.parkedDialogs addObject:w];
+      else [self.parkedDialogs removeObject:w];
+      w.alphaValue = away ? 0 : 1;
+      w.ignoresMouseEvents = away;
+    }
+    if (!away) [up addObject:w];
   }
   if (!up.count) {
     if (!self.dialogApp) return;
