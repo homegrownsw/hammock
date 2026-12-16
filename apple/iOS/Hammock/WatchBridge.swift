@@ -29,6 +29,9 @@ final class WatchBridge: NSObject {
     @ObservationIgnored private var quickReplies: [String: [String]] = [:]
     @ObservationIgnored private var sweeping = false
     @ObservationIgnored private var publishPending = false
+    /// Group pictures as the watch has them (groupThumbnail), by the
+    /// picture's hash: those the last snapshot sent.
+    @ObservationIgnored private var thumbnails: [String: Data] = [:]
 
     func start() {
         guard WCSession.isSupported() else { return }
@@ -125,7 +128,7 @@ final class WatchBridge: NSObject {
                 let wanted = Set(sessions.compactMap(\.groupPicture))
                 for g in model.groups where wanted.contains(g.iconImage) {
                     await model.loadGroupPicture(g)
-                    if let png = model.groupPictures[g.iconImage].flatMap(Self.groupThumbnail) {
+                    if let png = thumbnail(g.iconImage, model.groupPictures[g.iconImage]) {
                         out.groupPictures = (out.groupPictures ?? [:]).merging([g.iconImage: png]) { a, _ in a }
                     }
                 }
@@ -135,6 +138,8 @@ final class WatchBridge: NSObject {
                 if out.quickReplies.isEmpty || h.id == session.host?.id { out.quickReplies = await self.quickReplies(model, host: h.id) }
             }
         }
+        // Kept for the next snapshot: only the pictures this one has.
+        thumbnails = thumbnails.filter { out.groupPictures?[$0.key] != nil }
         out.sessions = WatchSnapshot.ordered(out.sessions)
         out.schedules.sort { $0.nextRun < $1.nextRun }
         out.schedules = Array(out.schedules.prefix(3))
@@ -144,6 +149,15 @@ final class WatchBridge: NSObject {
         out.at = .now
         publish(out)
         return out
+    }
+
+    /// A Group picture (`hash`, its PNG) as the watch shows it: made once
+    /// per picture, not once per snapshot.
+    private func thumbnail(_ hash: String, _ png: Data?) -> Data? {
+        if let t = thumbnails[hash] { return t }
+        guard let t = png.flatMap(Self.groupThumbnail) else { return nil }
+        thumbnails[hash] = t
+        return t
     }
 
     /// The latest snapshot, for the watch's complications and its list
