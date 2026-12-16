@@ -179,3 +179,23 @@ func TestCompressKeepsContents(t *testing.T) {
 		t.Error("new output counted as compressed")
 	}
 }
+
+// An agent's placeholder, faint or in grey (Claude Code's light theme), is
+// left out of BottomText; typed text and its own colours aren't.
+func TestBottomTextLeavesOutPlaceholders(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want string }{
+		"faint":       {"❯ \x1b[2mTry \"fix lint errors\"\x1b[22m", "❯\n"},
+		"rgb grey":    {"❯ \x1b[38;2;95;95;95mTry \"fix lint errors\"\x1b[39m", "❯\n"},
+		"palette":     {"❯ \x1b[90mTry\x1b[39m \x1b[38;5;244mthis\x1b[39m", "❯\n"},
+		"typed":       {"❯ fix the \x1b[38;2;95;95;95mbug\x1b[39m", "❯ fix the\n"},
+		"coloured":    {"❯ \x1b[38;2;215;119;87m/review\x1b[39m now", "❯ /review now\n"},
+		"black/white": {"❯ \x1b[38;2;0;0;0mdark\x1b[39m \x1b[38;2;255;255;255mlight\x1b[39m", "❯ dark light\n"},
+	} {
+		m := New(60, 3)
+		m.Write([]byte("\r\n\r\n" + tc.in))
+		if got := m.BottomText(1); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+		m.Close()
+	}
+}

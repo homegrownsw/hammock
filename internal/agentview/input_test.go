@@ -29,7 +29,7 @@ func TestInputLines(t *testing.T) {
 func TestInputDraft(t *testing.T) {
 	rule := "────────────────────────────────────────"
 	for name, tc := range map[string]struct{ screen, want string }{
-		// Faint placeholders arrive as spaces (vt.Mirror.BottomText).
+		// Faint or grey placeholders arrive as spaces (vt.Mirror.BottomText).
 		"claude placeholder": {rule + "\n❯                                    \n" + rule + "\n   ~/x\n", ""},
 		"claude typed":       {rule + "\n❯ typed one\n  typed two\n" + rule + "\n   ~/x\n", "typed one\ntyped two"},
 		"codex placeholder":  {"\n›\n\n  GPT-6-Luna medium · ~/x\n", ""},

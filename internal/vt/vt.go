@@ -25,9 +25,9 @@ type Mirror interface {
 	Snapshot() []byte
 	// Text returns the visible screen (or screen + scrollback) as plain text.
 	Text(scrollback bool) string
-	// BottomText is the screen's last n rows as text with faint (dim) text
-	// left out, as spaces: what an agent's input box holds, without its
-	// placeholder.
+	// BottomText is the screen's last n rows as text with faint (dim) or
+	// grey text left out, as spaces: what an agent's input box holds,
+	// without its placeholder.
 	BottomText(n int) string
 	// SetCellSize sets the cell size in pixels that size queries (XTWINOPS)
 	// and Kitty graphics placements use; 0 means unknown.

@@ -364,6 +364,21 @@ func (m *ghosttyMirror) BottomText(n int) string {
 	return s
 }
 
+// grey reports whether c is a grey set by the program, which BottomText
+// counts as faint: Claude Code's light theme draws its placeholder in grey
+// (rgb 95,95,95) rather than faint. What's typed has the default colour.
+func grey(c libghostty.StyleColor) bool {
+	switch c.Tag {
+	case libghostty.StyleColorPalette:
+		return c.Palette == 8 || c.Palette >= 232
+	case libghostty.StyleColorRGB:
+		r, g, b := int(c.RGB.R), int(c.RGB.G), int(c.RGB.B)
+		hi, lo := max(r, g, b), min(r, g, b)
+		return hi-lo <= 8 && lo > 0 && hi < 255
+	}
+	return false
+}
+
 func (m *ghosttyMirror) bottomText(n int) string {
 	var b strings.Builder
 	for y := max(0, m.rows-n); y < m.rows; y++ {
@@ -383,7 +398,7 @@ func (m *ghosttyMirror) bottomText(n int) string {
 				line = append(line, ' ')
 				continue
 			}
-			if st, err := ref.Style(); err == nil && st.Faint() {
+			if st, err := ref.Style(); err == nil && (st.Faint() || grey(st.FgColor())) {
 				line = append(line, ' ')
 				continue
 			}
