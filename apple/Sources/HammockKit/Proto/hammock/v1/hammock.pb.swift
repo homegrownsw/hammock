@@ -6274,6 +6274,12 @@ public nonisolated struct Hammock_V1_AgentView: @unchecked Sendable {
     set {_uniqueStorage()._draft = newValue}
   }
 
+  /// with no draft: the prompt its input box suggests (its faded placeholder), offered in the message box
+  public var suggestion: String {
+    get {_storage._suggestion}
+    set {_uniqueStorage()._suggestion = newValue}
+  }
+
   /// a "!" command's output so far, while it runs (the screen's; the transcript has it once it's done)
   public var bangOutput: String {
     get {_storage._bangOutput}
@@ -24166,7 +24172,7 @@ nonisolated extension Hammock_V1_AgentReviewItem: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentView"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}replace\0\u{1}blocks\0\u{1}older\0\u{3}has_more\0\u{1}prompt\0\u{1}working\0\u{1}status\0\u{1}commands\0\u{3}session_id\0\u{1}error\0\u{1}subagents\0\u{3}subagent_id\0\u{1}model\0\u{3}context_tokens\0\u{3}context_window\0\u{1}draft\0\u{1}shells\0\u{3}shell_id\0\u{3}shell_output\0\u{1}tasks\0\u{1}links\0\u{3}start_commands\0\u{1}effort\0\u{3}bang_output\0\u{3}composer_draft\0\u{3}composer_rev\0\u{3}composer_writer\0\u{3}shell_progress\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}replace\0\u{1}blocks\0\u{1}older\0\u{3}has_more\0\u{1}prompt\0\u{1}working\0\u{1}status\0\u{1}commands\0\u{3}session_id\0\u{1}error\0\u{1}subagents\0\u{3}subagent_id\0\u{1}model\0\u{3}context_tokens\0\u{3}context_window\0\u{1}draft\0\u{1}shells\0\u{3}shell_id\0\u{3}shell_output\0\u{1}tasks\0\u{1}links\0\u{3}start_commands\0\u{1}effort\0\u{3}bang_output\0\u{3}composer_draft\0\u{3}composer_rev\0\u{3}composer_writer\0\u{3}shell_progress\0\u{1}suggestion\0")
 
   fileprivate class _StorageClass {
     var _paneID: String = String()
@@ -24186,6 +24192,7 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
     var _contextTokens: Int64 = 0
     var _contextWindow: Int64 = 0
     var _draft: String = String()
+    var _suggestion: String = String()
     var _bangOutput: String = String()
     var _shells: [Hammock_V1_AgentShell] = []
     var _shellID: String = String()
@@ -24225,6 +24232,7 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
       _contextTokens = source._contextTokens
       _contextWindow = source._contextWindow
       _draft = source._draft
+      _suggestion = source._suggestion
       _bangOutput = source._bangOutput
       _shells = source._shells
       _shellID = source._shellID
@@ -24284,6 +24292,7 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
         case 27: try { try decoder.decodeSingularInt64Field(value: &_storage._composerRev) }()
         case 28: try { try decoder.decodeSingularStringField(value: &_storage._composerWriter) }()
         case 29: try { try decoder.decodeSingularMessageField(value: &_storage._shellProgress) }()
+        case 30: try { try decoder.decodeSingularStringField(value: &_storage._suggestion) }()
         default: break
         }
       }
@@ -24383,6 +24392,9 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
       try { if let v = _storage._shellProgress {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
       } }()
+      if !_storage._suggestion.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._suggestion, fieldNumber: 30)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -24409,6 +24421,7 @@ nonisolated extension Hammock_V1_AgentView: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._contextTokens != rhs_storage._contextTokens {return false}
         if _storage._contextWindow != rhs_storage._contextWindow {return false}
         if _storage._draft != rhs_storage._draft {return false}
+        if _storage._suggestion != rhs_storage._suggestion {return false}
         if _storage._bangOutput != rhs_storage._bangOutput {return false}
         if _storage._shells != rhs_storage._shells {return false}
         if _storage._shellID != rhs_storage._shellID {return false}

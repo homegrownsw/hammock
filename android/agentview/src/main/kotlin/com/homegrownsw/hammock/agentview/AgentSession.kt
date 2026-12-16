@@ -45,6 +45,8 @@ data class AgentViewState(
     val status: String = "",
     /** What's typed in the agent's input box in the terminal. */
     val draft: String = "",
+    /** With no draft, the prompt its input box suggests (its faded placeholder): the message box shows it, and Tab takes it. */
+    val suggestion: String = "",
     /** The message box as your devices share it, through the daemon (the pane's own view only). */
     val sharedDraft: SharedDraft = SharedDraft(),
     /** A "!" command's output so far, while it runs (from the screen: the transcript has it once it's done). */
@@ -269,6 +271,7 @@ class AgentSession(
                 // What's typed in its input box in the terminal (the composer
                 // offers it; sending replaces it).
                 draft = if (subagentID.isEmpty()) v.draft else n.draft,
+                suggestion = if (subagentID.isEmpty()) v.suggestion else n.suggestion,
                 // What's in the message box on your other devices: with each
                 // replace (rev 0 there: the daemon has none), else when it changed.
                 sharedDraft = if (subagentID.isEmpty() && shellID.isEmpty() && (v.replace || v.composerRev > 0))

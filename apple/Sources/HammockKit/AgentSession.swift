@@ -45,6 +45,9 @@ public final class AgentSession {
     public private(set) var status = ""
     /// What's typed in the agent's input box in the terminal.
     public private(set) var draft = ""
+    /// With no draft, the prompt its input box suggests (its faded
+    /// placeholder): the message box shows it, and Tab takes it.
+    public private(set) var suggestion = ""
     /// The message box as your devices share it, through the daemon (the
     /// pane's own view only).
     public private(set) var sharedDraft = SharedDraft()
@@ -281,7 +284,10 @@ public final class AgentSession {
             set(\.status, v.status)
             // What's typed in its input box in the terminal (the message box
             // offers it; sending replaces it).
-            if subagentID.isEmpty, pastSession == nil { set(\.draft, v.draft) }
+            if subagentID.isEmpty, pastSession == nil {
+                set(\.draft, v.draft)
+                set(\.suggestion, v.suggestion)
+            }
             // What's in the message box on your other devices: with each
             // replace (rev 0 there: the daemon has none), else when it changed.
             if subagentID.isEmpty, shellID.isEmpty, pastSession == nil, v.replace || v.composerRev > 0 {

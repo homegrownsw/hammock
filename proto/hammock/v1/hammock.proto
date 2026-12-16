@@ -1513,6 +1513,7 @@ message AgentView {
   int64 context_tokens = 15;         // the context it took
   int64 context_window = 16;         // the window those count against
   string draft = 17;                 // what's typed in its input box in the terminal (not its placeholder)
+  string suggestion = 30;            // with no draft: the prompt its input box suggests (its faded placeholder), offered in the message box
   string bang_output = 25;           // a "!" command's output so far, while it runs (the screen's; the transcript has it once it's done)
   repeated AgentShell shells = 18;   // the session's background shells (sent when they change)
   string shell_id = 19;              // set: this is a view of that shell's output

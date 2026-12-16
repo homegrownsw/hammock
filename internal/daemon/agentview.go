@@ -88,6 +88,7 @@ type agentWatch struct {
 	working bool
 	status  string
 	draft   string  // what's typed in its input box in the terminal
+	suggest string  // with no draft, the prompt its input box suggests (its placeholder)
 	bang    string  // a running "!" command's output so far, from the screen
 	ctx     ctxInfo // the model and context last sent
 	// Claude's model and effort level as its start screen says, for before
@@ -444,7 +445,7 @@ func (w *agentWatch) refresh() *pb.AgentView {
 	}
 	var sc agentview.Screen
 	var prompt *pb.AgentPrompt
-	draft, bang := "", ""
+	draft, suggest, bang := "", "", ""
 	working := false
 	if w.sub == "" {
 		text := w.p.text(false)
@@ -456,9 +457,11 @@ func (w *agentWatch) refresh() *pb.AgentView {
 		if other {
 			sc.Working, sc.Status = false, ""
 		}
+		var bottom string
 		if len(sc.Options) == 0 && !other {
 			// A menu hides the input box: its ❯ line isn't a draft.
-			draft = agentview.InputDraft(w.p.bottomText(20))
+			bottom = w.p.bottomText(20)
+			draft = agentview.InputDraft(bottom)
 		}
 		prompt = agentview.Prompt(sc, w.pendingCall())
 		if len(sc.Options) == 0 && !other {
@@ -484,6 +487,11 @@ func (w *agentWatch) refresh() *pb.AgentView {
 			var running bool
 			if bang, running = agentview.BangOutput(text); running {
 				working = true
+			}
+			// Idle, its empty box's placeholder: a prompt it suggests
+			// (while it works, the placeholder is about the queue).
+			if !working && prompt.GetKind() == pb.AgentPrompt_KIND_NONE && bottom != "" {
+				suggest = agentview.InputSuggestion(text, bottom)
 			}
 		}
 		if subs := w.listSubagents(path); agents.Get(w.harness).Subagents && !slices.EqualFunc(subs, w.subs, func(a, b *pb.AgentSubagent) bool { return proto.Equal(a, b) }) {
@@ -514,17 +522,17 @@ func (w *agentWatch) refresh() *pb.AgentView {
 		snap := w.snapshot()
 		w.prompt, w.working, w.status, w.ctx = prompt, working, sc.Status, ctx
 		snap.Prompt, snap.Working, snap.Status = prompt, working, sc.Status
-		w.draft, snap.Draft = draft, draft
+		w.draft, snap.Draft, w.suggest, snap.Suggestion = draft, draft, suggest, suggest
 		w.bang, snap.BangOutput = bang, bang
 		return snap
 	}
-	same := proto.Equal(prompt, w.prompt) && working == w.working && sc.Status == w.status && ctx == w.ctx && draft == w.draft && bang == w.bang
+	same := proto.Equal(prompt, w.prompt) && working == w.working && sc.Status == w.status && ctx == w.ctx && draft == w.draft && suggest == w.suggest && bang == w.bang
 	if len(changed) == 0 && same && len(u.Subagents) == 0 && len(u.Shells) == 0 && u.Tasks == nil && u.Links == nil {
 		return nil
 	}
 	w.prompt, w.working, w.status, w.ctx = prompt, working, sc.Status, ctx
 	u.Blocks, u.Prompt, u.Working, u.Status = changed, prompt, working, sc.Status
-	w.draft, u.Draft = draft, draft
+	w.draft, u.Draft, w.suggest, u.Suggestion = draft, draft, suggest, suggest
 	w.bang, u.BangOutput = bang, bang
 	ctx.set(u)
 	return u
@@ -786,7 +794,7 @@ func startCommands(commands, starts []string) []string {
 // composer) without it would say it stopped working. Callers hold w.mu.
 func (w *agentWatch) withState(v *pb.AgentView) {
 	v.Prompt, v.Working, v.Status, v.Error = w.prompt, w.working, w.status, w.errText
-	v.Draft, v.BangOutput = w.draft, w.bang
+	v.Draft, v.Suggestion, v.BangOutput = w.draft, w.suggest, w.bang
 	w.ctx.set(v)
 }
 
@@ -800,7 +808,7 @@ func (w *agentWatch) snapshot() *pb.AgentView {
 		return v
 	}
 	v := &pb.AgentView{PaneId: w.p.id, SubagentId: w.sub, Replace: true, Prompt: w.prompt, Working: w.working, Status: w.status,
-		Commands: w.commands, StartCommands: w.starts, Error: w.errText, Subagents: w.subs, Shells: w.shells, Draft: w.draft}
+		Commands: w.commands, StartCommands: w.starts, Error: w.errText, Subagents: w.subs, Shells: w.shells, Draft: w.draft, Suggestion: w.suggest}
 	if w.parser == nil {
 		w.ctx.set(v)
 		return v

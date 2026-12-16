@@ -14415,6 +14415,7 @@ type AgentView struct {
 	ContextTokens int64                  `protobuf:"varint,15,opt,name=context_tokens,json=contextTokens,proto3" json:"context_tokens,omitempty"` // the context it took
 	ContextWindow int64                  `protobuf:"varint,16,opt,name=context_window,json=contextWindow,proto3" json:"context_window,omitempty"` // the window those count against
 	Draft         string                 `protobuf:"bytes,17,opt,name=draft,proto3" json:"draft,omitempty"`                                       // what's typed in its input box in the terminal (not its placeholder)
+	Suggestion    string                 `protobuf:"bytes,30,opt,name=suggestion,proto3" json:"suggestion,omitempty"`                             // with no draft: the prompt its input box suggests (its faded placeholder), offered in the message box
 	BangOutput    string                 `protobuf:"bytes,25,opt,name=bang_output,json=bangOutput,proto3" json:"bang_output,omitempty"`           // a "!" command's output so far, while it runs (the screen's; the transcript has it once it's done)
 	Shells        []*AgentShell          `protobuf:"bytes,18,rep,name=shells,proto3" json:"shells,omitempty"`                                     // the session's background shells (sent when they change)
 	ShellId       string                 `protobuf:"bytes,19,opt,name=shell_id,json=shellId,proto3" json:"shell_id,omitempty"`                    // set: this is a view of that shell's output
@@ -14580,6 +14581,13 @@ func (x *AgentView) GetContextWindow() int64 {
 func (x *AgentView) GetDraft() string {
 	if x != nil {
 		return x.Draft
+	}
+	return ""
+}
+
+func (x *AgentView) GetSuggestion() string {
+	if x != nil {
+		return x.Suggestion
 	}
 	return ""
 }
@@ -33467,7 +33475,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\tKIND_PLAN\x10\x03\"E\n" +
 	"\x0fAgentReviewItem\x12\x1a\n" +
 	"\bquestion\x18\x01 \x01(\tR\bquestion\x12\x16\n" +
-	"\x06answer\x18\x02 \x01(\tR\x06answer\"\x8e\b\n" +
+	"\x06answer\x18\x02 \x01(\tR\x06answer\"\xae\b\n" +
 	"\tAgentView\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x18\n" +
 	"\areplace\x18\x02 \x01(\bR\areplace\x12.\n" +
@@ -33488,7 +33496,10 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x05model\x18\x0e \x01(\tR\x05model\x12%\n" +
 	"\x0econtext_tokens\x18\x0f \x01(\x03R\rcontextTokens\x12%\n" +
 	"\x0econtext_window\x18\x10 \x01(\x03R\rcontextWindow\x12\x14\n" +
-	"\x05draft\x18\x11 \x01(\tR\x05draft\x12\x1f\n" +
+	"\x05draft\x18\x11 \x01(\tR\x05draft\x12\x1e\n" +
+	"\n" +
+	"suggestion\x18\x1e \x01(\tR\n" +
+	"suggestion\x12\x1f\n" +
 	"\vbang_output\x18\x19 \x01(\tR\n" +
 	"bangOutput\x12.\n" +
 	"\x06shells\x18\x12 \x03(\v2\x16.hammock.v1.AgentShellR\x06shells\x12\x19\n" +

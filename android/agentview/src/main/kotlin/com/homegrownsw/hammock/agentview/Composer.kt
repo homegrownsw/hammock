@@ -446,6 +446,8 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
         }
     }
     val showsTerminalDraft = !awaitingClear && state.draft.isNotEmpty() && text != tookDraft && !text.contains(state.draft) && !isGhost(state.draft)
+    // The prompt the agent suggests, while the box is empty: its placeholder, which Tab takes.
+    val suggestion = state.suggestion.takeIf { it.isNotEmpty() && text.isEmpty() && !dictation.active }
 
     // Saved once typing pauses, and on leaving. While stepping through what
     // was sent, what you were typing is the draft, not the message shown.
@@ -551,7 +553,7 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
                 }
                 val textStyle = (if (shellCommand) codeTextStyle(1f) else MaterialTheme.typography.bodyLarge).copy(color = MaterialTheme.colorScheme.onSurface)
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 8.dp)) {
-                    if (text.isEmpty()) Text("Message ${session.agentName}…", style = textStyle, color = c.tertiary)
+                    if (text.isEmpty()) Text(suggestion ?: "Message ${session.agentName}…", style = textStyle, color = c.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     CompositionLocalProvider(LocalClipboardManager provides linkClipboard) {
                     BasicTextField(
                         value, {
@@ -576,6 +578,8 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
                                 e.key == Key.Escape && dictation.active -> { dictation.stop(); true }
                                 // Not with Shift (selecting), Ctrl, Alt or Meta held: those are the field's.
                                 !e.isShiftPressed && !e.isCtrlPressed && !e.isAltPressed && !e.isMetaPressed && suggestionKey(e.key) -> true
+                                // Tab in the empty box takes the agent's suggestion, its placeholder.
+                                e.key == Key.Tab && !e.isShiftPressed && !e.isCtrlPressed && !e.isAltPressed && !e.isMetaPressed && suggestion != null -> { setText(suggestion); true }
                                 (e.key == Key.DirectionUp || e.key == Key.DirectionDown) &&
                                     !e.isShiftPressed && !e.isCtrlPressed && !e.isAltPressed && !e.isMetaPressed -> historyKey(e.key == Key.DirectionUp)
                                 else -> false

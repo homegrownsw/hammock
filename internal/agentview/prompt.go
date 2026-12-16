@@ -848,6 +848,28 @@ func InputDraft(text string) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
+// InputSuggestion is the prompt an empty input box suggests, from its faded
+// placeholder: screen is the screen with faint text, bottom without
+// (vt.Mirror.BottomText). Claude Code's `Try "…"` comes without its Try and
+// quotes; one it cut short (…) is no use as a prompt, so isn't one. Its
+// first letter is capitalised, as a message would be.
+func InputSuggestion(screen, bottom string) string {
+	if !HasInput(bottom) || InputDraft(bottom) != "" {
+		return ""
+	}
+	s := InputDraft(screen)
+	if t, ok := strings.CutPrefix(s, `Try "`); ok && strings.HasSuffix(t, `"`) {
+		s = strings.TrimSuffix(t, `"`)
+	}
+	if strings.HasSuffix(s, "…") {
+		return ""
+	}
+	if r, n := utf8.DecodeRuneInString(s); unicode.IsLower(r) {
+		s = string(unicode.ToUpper(r)) + s[n:]
+	}
+	return s
+}
+
 // bangFooter: lines Claude Code shows under a running "!" command that
 // aren't its output: how long it's run, and the key to background it.
 var bangFooter = regexp.MustCompile(`^\((\d+[hms] ?)+\)$|^\(ctrl\+b to run in background\)$|^Running…$`)

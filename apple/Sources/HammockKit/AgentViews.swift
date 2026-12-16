@@ -1947,8 +1947,13 @@ struct Composer: View {
         }
         c.onSubmit = send
         c.onTab = {
-            guard let s = highlighted else { return false }
-            complete(s)
+            if let s = highlighted {
+                complete(s)
+                return true
+            }
+            // The agent's suggestion, the placeholder an empty box shows.
+            guard let s = suggestion else { return false }
+            replaceText(s)
             return true
         }
         c.onFiles = { urls in Task { await attachFiles(urls) } }
@@ -2126,7 +2131,8 @@ struct Composer: View {
                 textView
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
-                            Text("Message \(session.agentName)…")
+                            Text(suggestion ?? "Message \(session.agentName)…")
+                                .lineLimit(1).truncationMode(.tail)
                                 .font(shellCommand ? fonts.code() : fonts.body())
                                 .foregroundStyle(.tertiary)
                                 .allowsHitTesting(false)
@@ -2706,6 +2712,13 @@ struct Composer: View {
     /// (the draft has line breaks where it had spaces), and shows a long
     /// paste as "[Pasted text …]". Nor do its attachments, as the terminal
     /// shows them while they're pasted: "[Image #3]", or a video's path.
+    /// The prompt the agent suggests, while the box is empty: its placeholder,
+    /// which Tab takes.
+    private var suggestion: String? {
+        let s = session.suggestion
+        return s.isEmpty || !text.isEmpty || !doc.chips.isEmpty || dictation.active ? nil : s
+    }
+
     private func isGhost(_ s: String) -> Bool {
         guard let j = justSent, Date.now < j.until else { return false }
         if s.contains("[Image #") || s.contains("/hammock/attachments/") { return true }

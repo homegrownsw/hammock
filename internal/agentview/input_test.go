@@ -41,3 +41,22 @@ func TestInputDraft(t *testing.T) {
 		}
 	}
 }
+
+func TestInputSuggestion(t *testing.T) {
+	rule := "────────────────────────────────────────"
+	box := func(line string) string { return rule + "\n" + line + "\n" + rule + "\n   ~/x\n" }
+	for name, tc := range map[string]struct{ screen, bottom, want string }{
+		"try":        {box("❯ Try \"fix lint errors\""), box("❯"), "Fix lint errors"},
+		"cut short":  {box("❯ Try \"edit hammock.proto to…\""), box("❯"), ""},
+		"predicted":  {box("❯ run the tests again"), box("❯"), "Run the tests again"},
+		"typed":      {box("❯ fix it"), box("❯ fix it"), ""},
+		"half typed": {box("❯ fix lint errors"), box("❯ fix"), ""},
+		"empty":      {box("❯"), box("❯"), ""},
+		"command":    {box("❯ /review"), box("❯"), "/review"},
+		"no box":     {"$ ls\n", "$ ls\n", ""},
+	} {
+		if got := InputSuggestion(tc.screen, tc.bottom); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}

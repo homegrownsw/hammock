@@ -160,6 +160,9 @@ func printView(v *pb.AgentView) {
 	if v.Draft != "" {
 		printfSafe("» draft (typed in the terminal): %q\n", v.Draft)
 	}
+	if v.Suggestion != "" {
+		printfSafe("» suggestion (Tab takes it): %q\n", v.Suggestion)
+	}
 }
 
 // runStartAgent: hmk agent claude|codex [--dir DIR] [--group GROUP] [--on
