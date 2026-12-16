@@ -51,7 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -442,8 +442,8 @@ private fun TerminalTile(model: AppModel, p: Pane) {
 private fun AgentTailTile(model: AppModel, p: Pane) {
     val session = remember(model, p.id) { AgentSession.of(model, p.id) }
     DisposableEffect(session) { session.start(); onDispose { session.stop() } }
-    val state by session.state.collectAsState()
-    val tail = agentTail(state.blocks)
+    val state by session.state.collectAsStateWithLifecycle()
+    val tail = remember(state.blocks) { agentTail(state.blocks) }
     val accent = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
         for (b in tail) when (b.kind) {
