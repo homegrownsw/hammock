@@ -175,6 +175,7 @@ final class TerminalNSView: NSView {
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
         if let refocusObserver { NotificationCenter.default.removeObserver(refocusObserver) }
         if let motionObserver { NotificationCenter.default.removeObserver(motionObserver) }
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
     }
 
     /// Asks for a redraw, unless panes are moving or it's folded away: then
@@ -183,9 +184,41 @@ final class TerminalNSView: NSView {
         if holding { pendingDisplay = true } else { needsDisplay = true }
     }
 
-    /// Not drawing for now: folded away, or panes moving and this pane
-    /// holding its last drawing still until they settle (PaneMotion).
-    private var holding: Bool { folded || (PaneMotion.shared.isMoving && motionTarget == nil) }
+    /// Not drawing for now: folded away, its window out of sight, or panes
+    /// moving and this pane holding its last drawing still until they
+    /// settle (PaneMotion).
+    private var holding: Bool { folded || outOfSight || (PaneMotion.shared.isMoving && motionTarget == nil) }
+
+    /// Its window can't be seen at all (covered, on another Space, behind a
+    /// full-screen app, minimised): output is still parsed, but drawn only
+    /// once some of the window shows again.
+    private var outOfSight = false
+    private var occlusionObserver: NSObjectProtocol?
+
+    /// Follows the window it's in (each its own: a window of its own, a
+    /// floating pane's panel).
+    private func watchOcclusion(_ w: NSWindow?) {
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        occlusionObserver = nil
+        guard let w else { outOfSight = false; return }
+        occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.occlusionChanged() }
+        }
+        occlusionChanged()
+    }
+
+    private func occlusionChanged() {
+        let now = window.map { !$0.occlusionState.contains(.visible) } ?? false
+        guard now != outOfSight else { return }
+        outOfSight = now
+        // Back in sight: drawn as it is now, in this pass, before the
+        // window's next frame shows the drawing it was left with.
+        if !outOfSight, pendingDisplay, !holding {
+            pendingDisplay = false
+            needsDisplay = true
+            displayIfNeeded()
+        }
+    }
 
     /// The size panes are moving to, while they move (a zoom): the grid is
     /// already that size, and Metal draws at it, pinned top left and clipped
@@ -293,7 +326,7 @@ final class TerminalNSView: NSView {
             pendingDisplay = true
         }
         if pendingGrid { pendingGrid = false; reportGrid() }
-        if pendingDisplay, !folded { pendingDisplay = false; needsDisplay = true }
+        if pendingDisplay, !folded, !outOfSight { pendingDisplay = false; needsDisplay = true }
     }
 
     override var isFlipped: Bool { true }
@@ -362,6 +395,7 @@ final class TerminalNSView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        watchOcclusion(window)
         TerminalDrivers.track(self)
         registerForDraggedTypes(Self.dropTypes)
         reportGrid()
