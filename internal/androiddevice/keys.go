@@ -25,6 +25,7 @@ const (
 	KeyMute       = 164
 	KeyPlayPause  = 85
 	KeyAppSwitch  = 187
+	KeyPaste      = 279
 )
 
 // Buttons are a device's buttons, by sim_press_button's and device_press_button's names.

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/homegrownsw/hammock/internal/emulator/emupb"
 )
 
 func write(t *testing.T, path, s string) {
@@ -218,5 +220,30 @@ func TestSDKDir(t *testing.T) {
 	t.Setenv("ANDROID_HOME", sdk)
 	if d := SDKDir(""); d != sdk {
 		t.Fatalf("ANDROID_HOME: got %q", d)
+	}
+}
+
+func TestHasKeyboard(t *testing.T) {
+	status := func(entries ...string) *emupb.EmulatorStatus {
+		l := &emupb.EntryList{}
+		for i := 0; i < len(entries); i += 2 {
+			l.Entry = append(l.Entry, &emupb.Entry{Key: entries[i], Value: entries[i+1]})
+		}
+		return &emupb.EmulatorStatus{HardwareConfig: l}
+	}
+	for _, c := range []struct {
+		st   *emupb.EmulatorStatus
+		want bool
+	}{
+		{status("hw.lcd.width", "1080", "hw.keyboard", "no"), false},
+		{status("hw.keyboard", "false"), false},
+		{status("hw.keyboard", "true"), true},
+		{status("hw.keyboard", "yes"), true},
+		{status("hw.lcd.width", "1080"), true}, // not said: as before
+		{&emupb.EmulatorStatus{}, true},
+	} {
+		if got := HasKeyboard(c.st); got != c.want {
+			t.Errorf("HasKeyboard(%v) = %v, want %v", c.st.GetHardwareConfig(), got, c.want)
+		}
 	}
 }

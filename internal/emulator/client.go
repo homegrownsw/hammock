@@ -62,6 +62,19 @@ func (c *Client) Status(ctx context.Context) (*emupb.EmulatorStatus, error) {
 	return &st, c.call(ctx, "getStatus", &emptypb.Empty{}, &st)
 }
 
+// HasKeyboard reports whether the emulator has a hardware keyboard
+// (hw.keyboard), which Key and Text type on: without one, Android never sees
+// them, though the calls succeed. True when its status doesn't say.
+func HasKeyboard(st *emupb.EmulatorStatus) bool {
+	for _, e := range st.GetHardwareConfig().GetEntry() {
+		if e.GetKey() == "hw.keyboard" {
+			v := e.GetValue() // "false" in its status ("no" in config.ini)
+			return v != "false" && v != "no"
+		}
+	}
+	return true
+}
+
 // Frames are an emulator's screen, written into shared memory: a file the
 // emulator maps and writes each frame into (RGBA, row by row), with a
 // message for each.
@@ -172,7 +185,8 @@ func (c *Client) Key(ctx context.Context, key string, phase KeyPhase) error {
 	return c.call(ctx, "sendKey", &emupb.KeyboardEvent{EventType: t, Key: key}, nil)
 }
 
-// Text types text (any characters: the emulator sends them as typed).
+// Text types text (any characters: the emulator sends them as typed), on
+// its hardware keyboard (HasKeyboard).
 func (c *Client) Text(ctx context.Context, text string) error {
 	return c.call(ctx, "sendKey", &emupb.KeyboardEvent{Text: text}, nil)
 }

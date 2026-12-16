@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/homegrownsw/hammock/internal/androiddevice"
 	"github.com/homegrownsw/hammock/internal/emulator"
 	"github.com/homegrownsw/hammock/internal/hammockconfig"
 )
@@ -59,6 +60,7 @@ type emuSession struct {
 	client   *emulator.Client
 	running  emulator.Running
 	booted   bool
+	noKeys   bool    // no hardware keyboard (hw.keyboard = no): keys and text go by adb
 	mayBoot  bool    // boot it if none runs: on opening, and when asked to start it
 	w, h     int     // the last frame, in pixels
 	turn     float32 // degrees the device is turned (0, 90 left, 180, 270)
@@ -411,6 +413,7 @@ func (s *emuSession) waitBooted(c *emulator.Client) bool {
 		if err == nil && st.Booted {
 			s.mu.Lock()
 			s.booted = true
+			s.noKeys = !emulator.HasKeyboard(st)
 			s.mu.Unlock()
 			s.announce()
 			return true
@@ -478,6 +481,18 @@ var androidButtons = map[string]string{
 	"volume_up": "AudioVolumeUp", "volume_down": "AudioVolumeDown",
 }
 
+// emulatorKeycodes are the emulator's key names (androidButtons,
+// androidRemote, usageKeys, Paste) as Android's keycodes, for an emulator
+// without a hardware keyboard, whose keys go by adb.
+var emulatorKeycodes = map[string]int{
+	"GoBack": androiddevice.KeyBack, "GoHome": androiddevice.KeyHome, "AppSwitch": androiddevice.KeyAppSwitch,
+	"Power": androiddevice.KeyPower, "AudioVolumeUp": androiddevice.KeyVolumeUp, "AudioVolumeDown": androiddevice.KeyVolumeDown,
+	"AudioVolumeMute": androiddevice.KeyMute, "MediaPlayPause": androiddevice.KeyPlayPause,
+	"ArrowUp": androiddevice.KeyDpadUp, "ArrowDown": androiddevice.KeyDpadDown, "ArrowLeft": androiddevice.KeyDpadLeft,
+	"ArrowRight": androiddevice.KeyDpadRight, "Enter": androiddevice.KeyEnter, "Backspace": androiddevice.KeyDel,
+	"Tab": androiddevice.KeyTab, "Delete": androiddevice.KeyForwardDel, "Paste": androiddevice.KeyPaste,
+}
+
 // androidRemote is an Android TV remote's buttons, by sim_remote's names.
 var androidRemote = map[string]string{
 	"up": "ArrowUp", "down": "ArrowDown", "left": "ArrowLeft", "right": "ArrowRight", "select": "Enter",
@@ -520,7 +535,7 @@ func (d *Daemon) emulatorCall(s *emuSession, op string, args simArgs) (reply any
 		return nil, err
 	}
 	s.mu.Lock()
-	turn, fw, fh := s.turn, float64(s.w)/scale, float64(s.h)/scale
+	turn, fw, fh, noKeys, serial := s.turn, float64(s.w)/scale, float64(s.h)/scale, s.noKeys, s.running.ADBSerial()
 	s.mu.Unlock()
 	at := func(x, y float64) (int, int) { return toScreen(x, y, fw, fh, turn, scale) }
 	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
@@ -534,6 +549,29 @@ func (d *Daemon) emulatorCall(s *emuSession, op string, args simArgs) (reply any
 		return c.Touches(ctx, emulator.Touch{ID: 1, X: sx, Y: sy, Pressure: pressure})
 	}
 	key := func(name string, phase emulator.KeyPhase) error { return c.Key(ctx, name, phase) }
+	text := func(t string) error { return c.Text(ctx, t) }
+	if noKeys { // the emulator's keys never reach Android: adb's input instead
+		a := androiddevice.ADB{Path: adbPath(), Serial: serial}
+		key = func(name string, phase emulator.KeyPhase) error {
+			code, ok := emulatorKeycodes[name]
+			if !ok {
+				return fmt.Errorf("key %q: this emulator has no hardware keyboard (hw.keyboard)", name)
+			}
+			if phase == emulator.KeyDown {
+				return nil // adb presses a key whole: on its release
+			}
+			return a.KeyEvent(ctx, code)
+		}
+		text = func(t string) error {
+			if strings.IndexFunc(t, func(r rune) bool { return r > 126 }) < 0 {
+				return a.InputText(ctx, t)
+			}
+			if err := c.SetClipboard(ctx, t); err != nil { // input text takes ASCII only
+				return err
+			}
+			return a.KeyEvent(ctx, androiddevice.KeyPaste)
+		}
+	}
 	switch op {
 	case "touch":
 		if !slices.Contains([]string{"down", "move", "up"}, args.Phase) {
@@ -576,7 +614,7 @@ func (d *Daemon) emulatorCall(s *emuSession, op string, args simArgs) (reply any
 		}
 		err = playFingers(ctx, c, paths, at)
 	case "text":
-		err = c.Text(ctx, args.Text)
+		err = text(args.Text)
 	case "key":
 		name, ok := usageKeys[args.Usage]
 		if !ok {
