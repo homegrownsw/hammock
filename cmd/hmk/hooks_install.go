@@ -373,10 +373,21 @@ func fileExistsAt(p string) bool {
 	return err == nil && !st.IsDir()
 }
 
-// installCodexMCP adds Hammock's MCP server to Codex's config.toml.
+// codexMCPCommandRE is the command line of an existing [mcp_servers.hammock].
+var codexMCPCommandRE = regexp.MustCompile(`(?m)(^\[mcp_servers\.hammock\][ \t]*\n(?:[^\[\n][^\n]*\n|\n)*?[ \t]*command[ \t]*=[ \t]*)("(?:[^"\\\n]|\\.)*")`)
+
+// installCodexMCP adds Hammock's MCP server to Codex's config.toml, or
+// points the one there at exe (the app moved).
 func installCodexMCP(doc []byte, exe string) ([]byte, bool) {
 	if bytes.Contains(doc, []byte("[mcp_servers.hammock]")) {
-		return doc, false
+		m := codexMCPCommandRE.FindSubmatchIndex(doc)
+		want := fmt.Sprintf("%q", exe)
+		if m == nil || string(doc[m[4]:m[5]]) == want {
+			return doc, false
+		}
+		out := append([]byte{}, doc[:m[4]]...)
+		out = append(out, want...)
+		return append(out, doc[m[5]:]...), true
 	}
 	out := append([]byte{}, doc...)
 	if len(out) > 0 && !bytes.HasSuffix(out, []byte("\n")) {

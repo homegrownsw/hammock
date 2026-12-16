@@ -170,3 +170,19 @@ func TestClaudeHookCommandQuotesAndReplacesUnquoted(t *testing.T) {
 		t.Fatalf("uninstall: %s", removed)
 	}
 }
+
+// Codex's MCP entry follows the app when it moves, and is left alone
+// otherwise, with what's around it.
+func TestInstallCodexMCPRepoints(t *testing.T) {
+	const old = "/Users/me/Developer/app/dist/Hammock.app/Contents/Helpers/hmk"
+	const exe = "/Applications/Hammock.app/Contents/Helpers/hmk"
+	doc := "[features]\nhooks = true\n\n[mcp_servers.hammock]\ncommand = \"" + old + "\"\nargs = [\"mcp\"]\n\n[mcp_servers.other]\ncommand = \"" + old + "\"\n"
+	out, changed := installCodexMCP([]byte(doc), exe)
+	want := strings.Replace(doc, old, exe, 1)
+	if !changed || string(out) != want {
+		t.Fatalf("got changed=%v\n%s\nwant\n%s", changed, out, want)
+	}
+	if again, changed := installCodexMCP(out, exe); changed || string(again) != want {
+		t.Errorf("second install changed it:\n%s", again)
+	}
+}
