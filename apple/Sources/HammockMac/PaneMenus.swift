@@ -1256,13 +1256,12 @@ enum CloseGuard {
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         alert.buttons[0].hasDestructiveAction = true
-        // A destructive button loses Return; this one is what Close asked for.
-        alert.buttons[0].keyEquivalent = "\r"
         let done: (NSApplication.ModalResponse) -> Void = { r in
             if alert.suppressionButton?.state == .on { Prefs.shared.set(pref, false) }
             if r == .alertFirstButtonReturn { then() }
         }
-        if let w = WorkspaceWindow.current { alert.beginSheetModal(for: w, completionHandler: done) } else { done(alert.runModal()) }
+        // A destructive button loses Return; this one is what Close asked for.
+        alert.showWithReturnOnFirst(on: WorkspaceWindow.current, done: done)
     }
 
     /// Before something else is shown in a pane's place (its menu's Show):
@@ -1283,9 +1282,7 @@ enum CloseGuard {
         alert.addButton(withTitle: "Replace")
         alert.addButton(withTitle: "Cancel")
         alert.buttons[0].hasDestructiveAction = true
-        alert.buttons[0].keyEquivalent = "\r"
-        let done: (NSApplication.ModalResponse) -> Void = { r in if r == .alertFirstButtonReturn { then() } }
-        if let w = WorkspaceWindow.current { alert.beginSheetModal(for: w, completionHandler: done) } else { done(alert.runModal()) }
+        alert.showWithReturnOnFirst(on: WorkspaceWindow.current) { r in if r == .alertFirstButtonReturn { then() } }
     }
 
     /// What replacing a pane would lose, or nil when it's known to be
@@ -1326,5 +1323,16 @@ enum CloseGuard {
         let tabs = group.tabIds.count
         confirm(model, panes: ids, title: "Close “\(model.title(of: group))”?", button: "Close Group",
                 always: tabs > 1 ? "Its \(tabs) tabs will be closed." : nil, then: then)
+    }
+}
+
+extension NSAlert {
+    /// Shows it as a sheet on `window` (modally without one), with Return
+    /// on its first button though that's destructive. NSAlert takes Return
+    /// off a destructive button whenever it lays itself out, showing
+    /// included, so it goes back on once the alert is up.
+    func showWithReturnOnFirst(on window: NSWindow?, done: @escaping (NSApplication.ModalResponse) -> Void) {
+        DispatchQueue.main.async { self.buttons.first?.keyEquivalent = "\r" }
+        if let window { beginSheetModal(for: window, completionHandler: done) } else { done(runModal()) }
     }
 }
