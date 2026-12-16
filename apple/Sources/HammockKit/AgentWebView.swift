@@ -451,6 +451,16 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     /// once this has moved.
     private(set) var changes = 0
 
+    /// Returns once the page has drawn what's been sent to it (the next
+    /// frame after the calls before this one), or a moment on if it doesn't
+    /// draw (out of a window): a preview pictures it then, not on a timer.
+    func drawn() async {
+        guard ready else { return }
+        _ = try? await webView.callAsyncJavaScript(
+            "await new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 250) })",
+            arguments: [:], in: nil, in: .page)
+    }
+
     private func call(_ js: String, _ args: [String: Any]) {
         changes &+= 1
         webView.callAsyncJavaScript(js, arguments: args, in: nil, in: .page) { r in
@@ -1387,12 +1397,27 @@ public struct AgentPreview: View {
         .onAppear { if lease == nil { lease = AgentLease(model, paneID) } }
         .onDisappear { web.returnPreview() }
         .task(id: paneID) {
-            // A moment to load and land at its end, then as it changes: once
-            // something's been sent to the page, and once more a second on
-            // (what it sent may still have been drawing).
-            try? await Task.sleep(for: .milliseconds(300))
+            // The first as soon as the page has the conversation and has
+            // drawn it, then as it changes: once something's been sent to
+            // the page, and once more a second on (what it sent may still
+            // have been drawing).
             var seen: Int?
             var again = false
+            while image == nil, !Task.isCancelled {
+                if let s = lease?.session, s.heard, web.bridge.session === s, web.bridge.ready {
+                    let changes = web.bridge.changes
+                    await web.bridge.drawn()
+                    if let i = await snapshot() {
+                        // Once more a second on, as below: pictures may still be loading.
+                        again = true
+                        seen = changes
+                        withAnimation(.easeOut(duration: 0.15)) { image = i }
+                        break
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            try? await Task.sleep(for: .seconds(1))
             while !Task.isCancelled {
                 let changes = web.bridge.changes
                 if image == nil || changes != seen || again, let i = await snapshot() {
