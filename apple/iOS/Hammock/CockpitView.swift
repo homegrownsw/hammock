@@ -114,10 +114,12 @@ struct SessionsView: View {
     var body: some View {
         CockpitSplit(model: model, session: session, path: $path, placeholder: "No Session Selected") {
             TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                // Once per evaluation: the list and its empty state share it.
+                let sections = sessionRows
                 List(selection: cockpitSelection($path)) {
                     let ready = readyRuns(model, now: ctx.date)
                     // A ready run shows once, as its schedule's.
-                    let rows = sessionRows.without(panes: Set(ready.map(\.run.paneID)))
+                    let rows = sections.without(panes: Set(ready.map(\.run.paneID)))
                     let waiting = model.attention.filter { $0.state == .needsInput || $0.state == .errored }
                     let others = rows.needsYou.filter { r in !waiting.contains { $0.paneID == r.pane.id } }
                     if !model.grants.isEmpty || !waiting.isEmpty || !others.isEmpty || !model.joinRequests.isEmpty {
@@ -181,7 +183,7 @@ struct SessionsView: View {
                 #endif
                 .refreshable { await model.refresh() }
                 .overlay {
-                    if model.connected, !model.groups.isEmpty, model.grants.isEmpty, sessionRows.isEmpty, model.schedules.isEmpty {
+                    if model.connected, !model.groups.isEmpty, model.grants.isEmpty, sections.isEmpty, model.schedules.isEmpty {
                         ContentUnavailableView {
                             Label("No Agent Sessions", systemImage: "bubble.left.and.text.bubble.right")
                         } description: {

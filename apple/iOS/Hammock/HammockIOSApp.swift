@@ -484,6 +484,36 @@ struct PairConfirmSheet: View {
     }
 }
 
+/// The Needs You widget and the watch, following the Mac shown. A view of
+/// its own, drawing nothing: what they read (every pane) changes several
+/// times a second while agents work, and only this view is evaluated again
+/// for it, not the root's.
+private struct ShownMacFollowers: View {
+    let model: AppModel
+    let session: Session
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onChange(of: model.needsYouItems(host: session.host?.id.lowercased() ?? ""), initial: true) { _, items in
+                guard let h = session.host, model.connected, !session.isDemo else { return }
+                let badge = model.badgeCount
+                NeedsYouStore.update { s in
+                    var s = s.replacing(host: h.id.lowercased(), with: items)
+                    s.badge = badge
+                    return s
+                }
+            }
+            // The watch's complications and list follow the agents' states
+            // (with Hammock on a paired watch only).
+            .onChange(of: WatchBridge.shared.watchAppInstalled ? WatchSnapshots.signature(model) : [], initial: true) { _, _ in
+                guard model.connected, !session.isDemo else { return }
+                WatchBridge.shared.shownMacChanged()
+            }
+    }
+}
+
 struct RootView: View {
     let session: Session
     @Environment(\.scenePhase) private var scenePhase
@@ -526,21 +556,7 @@ struct RootView: View {
                     guard let h = session.host, model.connected, !session.isDemo else { return }
                     LiveActivities.shared.apply(c, host: h.id, mac: h.hostName)
                 }
-                .onChange(of: model.needsYouItems(host: session.host?.id.lowercased() ?? ""), initial: true) { _, items in
-                    guard let h = session.host, model.connected, !session.isDemo else { return }
-                    let badge = model.badgeCount
-                    NeedsYouStore.update { s in
-                        var s = s.replacing(host: h.id.lowercased(), with: items)
-                        s.badge = badge
-                        return s
-                    }
-                }
-                // The watch's complications and list follow the agents' states
-                // (with Hammock on a paired watch only).
-                .onChange(of: WatchBridge.shared.watchAppInstalled ? WatchSnapshots.signature(model) : [], initial: true) { _, _ in
-                    guard model.connected, !session.isDemo else { return }
-                    WatchBridge.shared.shownMacChanged()
-                }
+                .background { ShownMacFollowers(model: model, session: session) }
                 .onChange(of: model.connected, initial: true) { _, on in
                     guard on else { return }
                     Task { await Push.shared.registerWithMac() }
