@@ -847,6 +847,12 @@ static NSString *downloadPath(NSString *name) {
   return path;
 }
 
+// Chrome's Extensions page (not an extension's options, which it shows there
+// too: those open as the extension's own page, browserOpen).
+static BOOL chromeExtensionsPage(NSString *url) {
+  return [url hasPrefix:@"chrome://extensions"] && ![url containsString:@"options="];
+}
+
 // A link for another app (obsidian:, zoommtg:, mailto:, …): the app macOS
 // would open it with. nil for the web's own schemes, and for a scheme no app
 // handles (that one fails as before, on the error page).
@@ -894,12 +900,20 @@ class Client : public CefClient,
   // here would let any page launch apps. The app showing the page asks first
   // (and opens it), for a link clicked or an address asked for; one a page
   // follows by itself is dropped, as Chrome would without a click.
-  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool user_gesture,
-                      bool) override {
+  //
+  // Chrome's Extensions page isn't shown in a pane (it would be a second,
+  // different list): an address, a link or a restored tab going there opens
+  // Hammock's, in Settings, as Manage Extensions does, and the page stays.
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+                      bool user_gesture, bool) override {
     Browser *b = b_;
     if (!b) return false;
     BOOL asked = b.navAsked;
     b.navAsked = NO;
+    if (frame->IsMain() && chromeExtensionsPage(str(request->GetURL()))) {
+      if (user_gesture || asked) [gHost toViewer:b msg:@{@"t" : @"manageExtensions", @"id" : b.bid}];
+      return true;
+    }
     return offerExternal(b, request->GetURL(), user_gesture || asked);
   }
   bool offerExternal(Browser *b, const CefString &url, bool wanted) {
@@ -989,7 +1003,7 @@ class Client : public CefClient,
     Browser *b = b_;
     if (!b) return true;
     NSString *url = str(target_url);
-    if ([url hasPrefix:@"chrome://extensions"] && ![url containsString:@"options="]) {
+    if (chromeExtensionsPage(url)) {
       // Chrome's Extensions page, as the Extensions menu's Manage Extensions
       // opens it from a page: Hammock's list, in Settings, as for the command.
       [gHost toViewer:b msg:@{@"t" : @"manageExtensions", @"id" : b.bid}];
@@ -1488,7 +1502,7 @@ class Adopter : public CefClient, public CefLifeSpanHandler, public CefRequestHa
         from = o;
       }
     }
-    if ([url hasPrefix:@"chrome://extensions"] && ![url containsString:@"options="]) {
+    if (chromeExtensionsPage(url)) {
       // Chrome's Extensions page (its Extensions menu's Manage Extensions):
       // Hammock's list, in Settings, as for the command.
       if (from) [gHost toViewer:from msg:@{@"t" : @"manageExtensions", @"id" : from.bid}];
