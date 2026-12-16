@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strings"
 )
@@ -46,8 +45,7 @@ func init() {
 // it doesn't approve anything Amp would ask you about, and Amp's own
 // permissions still apply.
 func ampPlugin(exe string) []byte {
-	q, _ := json.Marshal(exe)
-	return []byte(strings.NewReplacer("__HMK__", string(q), "__MARKER__", pluginMarker).Replace(ampPluginSource))
+	return []byte(strings.NewReplacer("__HOOK__", hookArgvJS(exe), "__MARKER__", pluginMarker).Replace(ampPluginSource))
 }
 
 const ampPluginSource = `// __MARKER__: tells Hammock what Amp is doing in a
@@ -57,7 +55,7 @@ import { spawn } from "node:child_process"
 
 export const description = "Tells Hammock what Amp is doing, when Amp runs in a Hammock pane. Written by hmk hooks install."
 
-const HMK = __HMK__
+const HOOK = __HOOK__ // hmk-hook, or hmk hook (hookArgv)
 
 // One at a time, in order (a turn's last tool and its end come moments
 // apart), never holding Amp up: each waits for the one before, three
@@ -82,7 +80,7 @@ function send(event, payload) {
           done()
         }
         try {
-          const child = spawn(HMK, ["hook", "amp", event], { stdio: ["pipe", "ignore", "ignore"] })
+          const child = spawn(HOOK[0], [...HOOK.slice(1), "amp", event], { stdio: ["pipe", "ignore", "ignore"] })
           child.on("error", finish)
           child.on("exit", finish)
           child.stdin.on("error", () => {})

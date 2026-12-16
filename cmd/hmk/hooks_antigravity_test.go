@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/homegrownsw/hammock/internal/hookfwd"
 )
 
 func TestAntigravityHooksInstall(t *testing.T) {
@@ -100,14 +102,14 @@ func TestAntigravityHooksInstall(t *testing.T) {
 func TestAntigravityHookAnswers(t *testing.T) {
 	t.Setenv("HMK_PANE_ID", "")
 	var out bytes.Buffer
-	_ = forwardHook([]string{"antigravity", "PreInvocation"}, strings.NewReader(`{"conversationId":"c"}`), &out)
+	hookfwd.Forward([]string{"antigravity", "PreInvocation"}, strings.NewReader(`{"conversationId":"c"}`), &out)
 	if out.String() != "{}\n" {
 		t.Fatalf("outside Hammock: %q", out.String())
 	}
 	t.Setenv("HMK_PANE_ID", "p1")
 	t.Setenv("HMK_HOOK_SOCKET", filepath.Join(t.TempDir(), "none.sock"))
 	out.Reset()
-	_ = forwardHook([]string{"antigravity", "Stop"}, strings.NewReader(`{"conversationId":"c"}`), &out)
+	hookfwd.Forward([]string{"antigravity", "Stop"}, strings.NewReader(`{"conversationId":"c"}`), &out)
 	if out.String() != "{}\n" {
 		t.Fatalf("in Hammock, daemon away: %q", out.String())
 	}

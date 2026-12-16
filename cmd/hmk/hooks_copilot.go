@@ -20,7 +20,9 @@ import (
 
 var copilotHookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "ErrorOccurred", "SessionEnd"}
 
-const copilotHookMarker = " hook copilot"
+// copilotHookMarker is in each command of Hammock's file, whether it runs
+// `hmk hook copilot` or `hmk-hook copilot`.
+const copilotHookMarker = "hook copilot "
 
 func init() {
 	hookTargets["copilot"] = copilotHookTarget

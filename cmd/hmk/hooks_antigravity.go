@@ -99,7 +99,7 @@ func antigravityHookCommand(exe, event string) string {
 // antigravityIsHammocks: a hooks.json entry is the one Hammock wrote.
 func antigravityIsHammocks(v any) bool {
 	b, _ := json.Marshal(v)
-	return strings.Contains(string(b), " hook antigravity ")
+	return strings.Contains(string(b), "hook antigravity ") // hmk hook, or hmk-hook
 }
 
 // antigravityJSONEqual: a and b are the same JSON.

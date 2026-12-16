@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/homegrownsw/hammock/internal/daemon"
+	"github.com/homegrownsw/hammock/internal/hookfwd"
 )
 
 func TestCursorHooksInstall(t *testing.T) {
@@ -104,7 +105,7 @@ func TestCursorHookAnswersNeutrally(t *testing.T) {
 
 	t.Setenv("HMK_PANE_ID", "")
 	var out bytes.Buffer
-	_ = forwardHook([]string{"cursor"}, strings.NewReader(payload), &out)
+	hookfwd.Forward([]string{"cursor"}, strings.NewReader(payload), &out)
 	if out.String() != "{}\n" {
 		t.Fatalf("outside Hammock: %q", out.String())
 	}
@@ -112,7 +113,7 @@ func TestCursorHookAnswersNeutrally(t *testing.T) {
 	t.Setenv("HMK_PANE_ID", "p1")
 	t.Setenv("HMK_HOOK_SOCKET", sock)
 	out.Reset()
-	_ = forwardHook([]string{"cursor"}, strings.NewReader(payload), &out)
+	hookfwd.Forward([]string{"cursor"}, strings.NewReader(payload), &out)
 	if out.String() != "{}\n" {
 		t.Fatalf("in Hammock: %q", out.String())
 	}
@@ -126,12 +127,12 @@ func TestCursorHookAnswersNeutrally(t *testing.T) {
 	}
 
 	out.Reset()
-	_ = forwardHook([]string{"claude"}, strings.NewReader(payload), &out)
+	hookfwd.Forward([]string{"claude"}, strings.NewReader(payload), &out)
 	if out.String() != "{}\n" {
 		t.Fatalf("claude hook in Cursor: %q", out.String())
 	}
 	out.Reset()
-	_ = forwardHook([]string{"claude"}, strings.NewReader(`{"session_id":"s","hook_event_name":"Stop"}`), &out)
+	hookfwd.Forward([]string{"claude"}, strings.NewReader(`{"session_id":"s","hook_event_name":"Stop"}`), &out)
 	if out.Len() != 0 {
 		t.Fatalf("claude hook printed %q", out.String())
 	}

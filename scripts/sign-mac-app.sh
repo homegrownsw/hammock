@@ -102,6 +102,7 @@ if [ -d "$sparkle" ]; then
 fi
 sign "$app/Contents/Helpers/Hammock Pane.app"
 sign "$app/Contents/Helpers/hmk"
+sign "$app/Contents/Helpers/hmk-hook"
 sign "$app/Contents/MacOS/hmkd"
 # NESTED_ONLY=1: everything but the app itself, which Xcode signs after its
 # build phases (the HammockMacApp target in apple/iOS/HammockIOS.xcodeproj).

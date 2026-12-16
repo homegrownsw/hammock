@@ -4,7 +4,7 @@
 # just: the Xcode project's HammockMac target):
 #   - libghostty-vt (third_party/ghostty/out) and its xcframework
 #     (apple/Frameworks), from the shared build (ghostty-deps.sh);
-#   - hmkd, hmk and pane-holder (Go);
+#   - hmkd, hmk, hmk-hook and pane-holder (Go);
 #   - Hammock Browser.app (CEF), Hammock Simulator.app, Hammock Screen.app and
 #     Hammock Key.app.
 # Needs zig, go, pkg-config and cmake; xcodegen for the simulator runner.

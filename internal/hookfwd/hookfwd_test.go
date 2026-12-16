@@ -1,4 +1,4 @@
-package main
+package hookfwd
 
 import (
 	"encoding/json"
@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// A hook payload bigger than hookPayloadMax (a Write of a large file) still
+// A hook payload bigger than payloadMax (a Write of a large file) still
 // says its event, session and tool, with the long strings cut.
 func TestReadHookPayloadSlimsLargePayloads(t *testing.T) {
-	big := strings.Repeat("é", hookPayloadMax)
+	big := strings.Repeat("é", payloadMax)
 	in, _ := json.Marshal(map[string]any{
 		"session_id":      "s1",
 		"hook_event_name": "PermissionRequest",
@@ -18,8 +18,8 @@ func TestReadHookPayloadSlimsLargePayloads(t *testing.T) {
 		"n":               3,
 		"list":            []any{1, "a", nil, true},
 	})
-	out := readHookPayload(strings.NewReader(string(in)))
-	if !json.Valid(out) || len(out) > hookPayloadMax {
+	out := readPayload(strings.NewReader(string(in)))
+	if !json.Valid(out) || len(out) > payloadMax {
 		t.Fatalf("payload %d bytes, valid %v", len(out), json.Valid(out))
 	}
 	var p struct {
@@ -39,12 +39,12 @@ func TestReadHookPayloadSlimsLargePayloads(t *testing.T) {
 	if p.SessionID != "s1" || p.Event != "PermissionRequest" || p.Tool != "Write" || p.Input.FilePath != "/w/big.txt" || p.N != 3 || len(p.List) != 4 {
 		t.Fatalf("slimmed to %+v", p)
 	}
-	if n := len(p.Input.Content); n == 0 || n > hookStringMax || !strings.HasPrefix(big, p.Input.Content) {
+	if n := len(p.Input.Content); n == 0 || n > stringMax || !strings.HasPrefix(big, p.Input.Content) {
 		t.Fatalf("content cut to %d bytes", n)
 	}
 
 	small := `{"hook_event_name":"Stop"}`
-	if got := readHookPayload(strings.NewReader(small)); string(got) != small {
+	if got := readPayload(strings.NewReader(small)); string(got) != small {
 		t.Fatalf("small payload changed: %s", got)
 	}
 }

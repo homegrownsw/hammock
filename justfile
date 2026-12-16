@@ -116,7 +116,7 @@ program-icons:
 # The libghostty-vt xcframework in the Swift package (now part of `deps`).
 apple-deps: deps
 
-# Build Hammock for Linux into dist/linux: hmk, hmkd and pane-holder, and a
+# Build Hammock for Linux into dist/linux: hmk, hmk-hook, hmkd and pane-holder, and a
 # tarball, for each architecture (amd64 and arm64 unless named), with zig.
 linux *archs:
     ./scripts/build-linux.sh {{archs}}

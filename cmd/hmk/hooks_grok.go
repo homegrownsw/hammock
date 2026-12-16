@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 )
 
@@ -17,13 +16,15 @@ import (
 // trusted (/hooks-trust, or --trust).
 //
 // Grok also runs Claude Code's hooks from ~/.claude/settings.json, Hammock's
-// among them: fromGrok tells `hmk hook claude` it was Grok, which has its
+// among them: hookfwd tells `hmk hook claude` it was Grok, which has its
 // own.
 
 var grokHookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
 	"Notification", "Stop", "StopFailure", "StopCancelled", "SessionEnd"}
 
-const grokHookMarker = " hook grok"
+// grokHookMarker is in each command of Hammock's file, whether it runs
+// `hmk hook grok` or `hmk-hook grok`.
+const grokHookMarker = "hook grok "
 
 func init() {
 	hookTargets["grok"] = grokHookTarget
@@ -79,7 +80,3 @@ func grokHooksFile(exe string) []byte {
 	out, _ := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
 	return append(out, '\n')
 }
-
-// fromGrok: this hook was run by Grok (which sets GROK_HOOK_EVENT for every
-// hook it runs).
-func fromGrok() bool { return os.Getenv("GROK_HOOK_EVENT") != "" }

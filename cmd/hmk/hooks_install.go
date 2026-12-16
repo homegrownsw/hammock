@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/homegrownsw/hammock/internal/hookfwd"
 )
 
 // StopFailure fires in place of Stop when an API error (a dropped
@@ -31,7 +33,8 @@ const hookMarkerCodexJSON = " hook codex"
 // installClaudeHooks merges Hammock's hook entries into Claude Code's
 // settings JSON, keeping every existing hook. It returns the new document and
 // whether anything changed. Hammock entries pointing at another hmk binary
-// (the app moved) are repointed at exe.
+// (the app moved), or at `hmk hook` where hmk-hook is now beside it, are
+// repointed (hookCommand).
 func installClaudeHooks(doc []byte, exe string) ([]byte, bool, error) {
 	return installHooksJSON(doc, claudeHookCommand(exe), hookMarker, claudeHookEvents, "*", func(string) int { return 5 })
 }
@@ -39,7 +42,7 @@ func installClaudeHooks(doc []byte, exe string) ([]byte, bool, error) {
 // installCodexHooks does the same for Codex's hooks.json (whose matchers are
 // regular expressions: none matches every tool).
 func installCodexHooks(doc []byte, exe string) ([]byte, bool, error) {
-	return installHooksJSON(doc, shellQuote(exe)+hookMarkerCodexJSON, hookMarkerCodexJSON, codexHookEvents, "", codexHookTimeout)
+	return installHooksJSON(doc, hookCommand(exe, "codex", ""), hookMarkerCodexJSON, codexHookEvents, "", codexHookTimeout)
 }
 
 // codexHookTimeout: Codex clamps SessionEnd hooks to 3 s (and warns).
@@ -154,9 +157,10 @@ func uninstallHooksJSON(doc []byte, marker string) ([]byte, bool, error) {
 }
 
 // claudeHookCommand is the shell command Claude Code runs for Hammock's hooks:
-// exe, quoted when it has anything a shell would split or expand (an app in
-// "Hammock β.app", say), so an older unquoted entry is replaced on reinstall.
-func claudeHookCommand(exe string) string { return shellQuote(exe) + hookMarker }
+// hookCommand's, its program quoted when it has anything a shell would split
+// or expand (an app in "Hammock β.app", say), so an older unquoted entry is
+// replaced on reinstall.
+func claudeHookCommand(exe string) string { return hookCommand(exe, "claude", "") }
 
 // shellQuote quotes s for a POSIX shell, leaving plain paths as they are.
 func shellQuote(s string) string {
@@ -174,9 +178,17 @@ func isHammockHook(cmd any) bool { return isHookFor(cmd, hookMarker) }
 
 // isHookFor reports whether cmd is "<hmk> <marker>", or that and an event
 // name ("<hmk> hook gemini BeforeAgent"): the program must be hmk itself,
-// as atuin's Codex hook is "atuin hook codex".
+// as atuin's Codex hook is "atuin hook codex". The forwarder's ("<hmk-hook>
+// gemini BeforeAgent", marker without its " hook") counts too, so either
+// is repointed or removed.
 func isHookFor(cmd any, marker string) bool {
 	c := strings.TrimSpace(fmt.Sprint(cmd))
+	return isHookBy(c, marker, "hmk") || isHookBy(c, strings.TrimPrefix(marker, " hook"), hookfwd.Program)
+}
+
+// isHookBy: c is "<program> <marker>" (and maybe an event name), its program
+// named name.
+func isHookBy(c, marker, name string) bool {
 	prog, ok := strings.CutSuffix(c, marker)
 	if !ok {
 		i := strings.LastIndex(c, marker+" ")
@@ -189,7 +201,7 @@ func isHookFor(cmd any, marker string) bool {
 	if len(prog) >= 2 && prog[0] == '\'' && prog[len(prog)-1] == '\'' {
 		prog = strings.ReplaceAll(prog[1:len(prog)-1], `'\''`, "'")
 	}
-	return filepath.Base(prog) == "hmk"
+	return filepath.Base(prog) == name
 }
 
 func asSlice(v any) []any {

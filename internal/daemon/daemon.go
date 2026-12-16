@@ -31,6 +31,7 @@ import (
 	"github.com/homegrownsw/hammock/internal/holder"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 	"github.com/homegrownsw/hammock/internal/state"
+	"github.com/homegrownsw/hammock/internal/statedir"
 	"github.com/homegrownsw/hammock/internal/vt"
 )
 
@@ -176,29 +177,11 @@ type Daemon struct {
 func SocketPath(dir string) string { return filepath.Join(dir, "run", "hmkd.sock") }
 
 // HookSocketPath returns the agent-hook socket path for a state dir.
-func HookSocketPath(dir string) string { return filepath.Join(dir, "run", "hooks.sock") }
+func HookSocketPath(dir string) string { return statedir.HookSocket(dir) }
 
-// DefaultDir is the default state directory: $HMK_DIR, else the one
-// named by the enclosing app bundle (so "Hammock β" and Hammock keep
-// separate daemons), else ~/Library/Application Support/Hammock on a Mac
-// and $XDG_STATE_HOME/hammock (~/.local/state/hammock) elsewhere.
-func DefaultDir() string {
-	if d := os.Getenv("HMK_DIR"); d != "" {
-		return d
-	}
-	home, _ := os.UserHomeDir()
-	if runtime.GOOS != "darwin" {
-		if x := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(x) {
-			return filepath.Join(x, "hammock")
-		}
-		return filepath.Join(home, ".local", "state", "hammock")
-	}
-	name := "Hammock"
-	if n := bundleStateDir(); n != "" {
-		name = n
-	}
-	return filepath.Join(home, "Library", "Application Support", name)
-}
+// DefaultDir is the default state directory (statedir.Default): $HMK_DIR,
+// else the enclosing app bundle's, else the platform's.
+func DefaultDir() string { return statedir.Default() }
 
 var (
 	autoTabName   = regexp.MustCompile(`^Tab [0-9]+$`)

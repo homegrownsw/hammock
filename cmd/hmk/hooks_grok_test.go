@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/homegrownsw/hammock/internal/daemon"
+	"github.com/homegrownsw/hammock/internal/hookfwd"
 )
 
 func TestGrokHooksInstall(t *testing.T) {
@@ -117,8 +118,8 @@ func TestClaudeHookInGrok(t *testing.T) {
 	t.Setenv("GROK_HOOK_EVENT", "stop")
 	payload := `{"hookEventName":"stop","hook_event_name":"Stop","sessionId":"s1","session_id":"s1","reason":"end_turn"}`
 	var out bytes.Buffer
-	_ = forwardHook([]string{"claude"}, strings.NewReader(payload), &out)
-	_ = forwardHook([]string{"grok", "Stop"}, strings.NewReader(payload), &out)
+	hookfwd.Forward([]string{"claude"}, strings.NewReader(payload), &out)
+	hookfwd.Forward([]string{"grok", "Stop"}, strings.NewReader(payload), &out)
 	if out.Len() != 0 {
 		t.Errorf("printed %q", out.String())
 	}

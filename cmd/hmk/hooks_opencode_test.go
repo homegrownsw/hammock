@@ -68,7 +68,7 @@ func TestOpenCodePluginInstall(t *testing.T) {
 		if !strings.Contains(string(b), pluginMarker) {
 			t.Errorf("%s has no marker", f)
 		}
-		if f != "hammock/index.js" && !strings.Contains(string(b), `const HMK = "/Applications/Hammock \"β\".app/Contents/Helpers/hmk"`) {
+		if f != "hammock/index.js" && !strings.Contains(string(b), `const HOOK = ["/Applications/Hammock \"β\".app/Contents/Helpers/hmk","hook"]`) {
 			t.Errorf("%s doesn't run this hmk:\n%s", f, b)
 		}
 		if f != "hammock/index.js" && !strings.Contains(string(b), `process.env.HMK_PANE_ID`) {

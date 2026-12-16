@@ -114,20 +114,19 @@ func isHammockMCP(e map[string]any) bool {
 
 // piExtension is Hammock's Pi extension, calling exe.
 func piExtension(exe string) []byte {
-	q, _ := json.Marshal(exe)
-	return []byte(strings.Replace(piExtensionSource, "__HMK__", string(q), 1))
+	return []byte(strings.Replace(piExtensionSource, "__HOOK__", hookArgvJS(exe), 1))
 }
 
 const piExtensionSource = `// ` + pluginMarker + `: tells Hammock what Pi is doing.
 // Reinstalling Hammock's hooks rewrites this file; ` + "`hmk hooks install --uninstall --harness pi`" + ` removes it.
 // Outside a Hammock pane (no HMK_PANE_ID), and in Pi's print, JSON and RPC
-// modes, it does nothing. Each event runs ` + "`hmk hook pi <event>`" + ` with a little
+// modes, it does nothing. Each event runs ` + "`hmk-hook pi <event>`" + ` with a little
 // JSON on stdin, in the background, one after another: Pi never waits for it.
 // @ts-nocheck
 
 import { spawn } from "node:child_process";
 
-const HMK = __HMK__;
+const HOOK = __HOOK__; // hmk-hook, or hmk hook (hookArgv)
 const inHammock = !!process.env.HMK_PANE_ID;
 
 export default function (pi) {
@@ -148,7 +147,7 @@ export default function (pi) {
 			const timer = setTimeout(finish, 3000);
 			timer.unref?.();
 			try {
-				const child = spawn(HMK, ["hook", "pi", event], { stdio: ["pipe", "ignore", "ignore"] });
+				const child = spawn(HOOK[0], [...HOOK.slice(1), "pi", event], { stdio: ["pipe", "ignore", "ignore"] });
 				child.on("error", finish);
 				child.on("exit", finish);
 				child.stdin.on("error", () => {});

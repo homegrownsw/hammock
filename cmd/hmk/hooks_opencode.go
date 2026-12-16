@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,16 +89,15 @@ func openCodeHookTarget() hookTarget {
 // openCodePluginSource fills in a plugin's source: the hmk it runs, the harness
 // it reports as and the agent's name.
 func openCodePluginSource(src, exe, harness, name string) []byte {
-	q, _ := json.Marshal(exe)
-	return []byte(strings.NewReplacer("__HMK__", string(q), "__HARNESS__", harness, "__NAME__", name, "__MARKER__", pluginMarker).Replace(src))
+	return []byte(strings.NewReplacer("__HOOK__", hookArgvJS(exe), "__HARNESS__", harness, "__NAME__", name, "__MARKER__", pluginMarker).Replace(src))
 }
 
-// openCodePluginSend is how each plugin tells Hammock: `hmk hook HARNESS EVENT` with
+// openCodePluginSend is how each plugin tells Hammock: `hmk-hook HARNESS EVENT` with
 // the payload on stdin, in the background and in order, never failing or
 // holding the agent up.
 const openCodePluginSend = `import { spawn, spawnSync } from "node:child_process"
 
-const HMK = __HMK__
+const HOOK = __HOOK__ // hmk-hook, or hmk hook (hookArgv)
 const HARNESS = "__HARNESS__"
 
 // One at a time, in order (a turn's last tool and its end come moments
@@ -119,7 +117,7 @@ function send(event, payload) {
           done()
         }
         try {
-          const child = spawn(HMK, ["hook", HARNESS, event], { stdio: ["pipe", "ignore", "ignore"] })
+          const child = spawn(HOOK[0], [...HOOK.slice(1), HARNESS, event], { stdio: ["pipe", "ignore", "ignore"] })
           child.on("error", finish)
           child.on("exit", finish)
           child.stdin.on("error", () => {})
@@ -351,7 +349,7 @@ export default {
     // Quitting: say so before the process is gone.
     const exit = () => {
       try {
-        spawnSync(HMK, ["hook", HARNESS, "SessionEnd"], {
+        spawnSync(HOOK[0], [...HOOK.slice(1), HARNESS, "SessionEnd"], {
           input: JSON.stringify({ session_id: selected }),
           stdio: ["pipe", "ignore", "ignore"],
           timeout: 1000,

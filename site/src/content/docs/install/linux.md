@@ -18,7 +18,7 @@ Tarballs for amd64 and arm64 come with each Mac release. They need glibc 2.28 or
 
 ```sh
 tar -xzf hammock-linux-amd64.tar.gz && cd hammock-*/
-mkdir -p ~/.local/bin && cp hmk hmkd pane-holder ~/.local/bin/
+mkdir -p ~/.local/bin && cp hmk hmk-hook hmkd pane-holder ~/.local/bin/
 hmk service install     # a systemd user service, from boot, panes kept across restarts
 hmk hooks install       # your agents (Claude Code, Codex and others found) report to Hammock
 ```

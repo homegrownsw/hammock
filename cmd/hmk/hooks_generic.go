@@ -7,19 +7,51 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/homegrownsw/hammock/internal/hookfwd"
 )
 
 // Builders for the usual kinds of hook configuration, so an agent's
 // hookTarget (hooks_agents.go) is mostly a description of its own.
 
-// hookCommand is the command an agent runs for Hammock's hooks: `hmk hook
-// HARNESS`, and the event's name when the agent's payload doesn't say it.
+// hookCommand is the command an agent runs for Hammock's hooks: `hmk-hook
+// HARNESS` (or `hmk hook HARNESS`: hookArgv), and the event's name when the
+// agent's payload doesn't say it.
 func hookCommand(exe, harness, event string) string {
-	cmd := shellQuote(exe) + " hook " + harness
+	argv := hookArgv(exe)
+	cmd := shellQuote(argv[0])
+	for _, a := range argv[1:] {
+		cmd += " " + a
+	}
+	cmd += " " + harness
 	if event != "" {
 		cmd += " " + event
 	}
 	return cmd
+}
+
+// hookArgv is how hooks run Hammock for exe: hmk-hook beside it, which
+// forwards the event as `exe hook` would without hmk's start-up (agents run
+// one around every tool call); else, where only hmk was copied, `exe hook`.
+func hookArgv(exe string) []string {
+	if fw := filepath.Join(filepath.Dir(exe), hookfwd.Program); isProgram(fw) {
+		return []string{fw}
+	}
+	return []string{exe, "hook"}
+}
+
+// hookArgvJS is hookArgv as a JavaScript array, for the plugins Hammock
+// writes.
+func hookArgvJS(exe string) string {
+	b, _ := json.Marshal(hookArgv(exe))
+	return string(b)
+}
+
+// isProgram: path is an executable file (a var, so tests don't depend on
+// what's installed on the Mac running them).
+var isProgram = func(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o111 != 0
 }
 
 // nestedHooks describes hooks in Claude Code's shape, which many agents

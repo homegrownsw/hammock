@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Puts what the Mac app bundles besides its own executable into a built
-# Hammock.app: hmkd (Contents/MacOS), the CLI, the pane holder and the browser
-# and simulator hosts (Contents/Helpers), and the daemon's login item
+# Hammock.app: hmkd (Contents/MacOS), the CLI and its hook forwarder, the pane
+# holder and the browser and simulator hosts (Contents/Helpers), and the daemon's login item
 # (Contents/Library/LaunchAgents). From bin/, built by `just build browser
 # simulator` (or scripts/build-mac-payloads.sh):
 #   scripts/embed-mac-helpers.sh APP BUNDLE_ID AGENT_LABEL [STATE_DIR]
@@ -26,13 +26,16 @@ set_version() { # set_version BUNDLE…
   done
 }
 
-for f in hmkd hmk pane-holder; do
+for f in hmkd hmk hmk-hook pane-holder; do
   [ -x "$bin/$f" ] || { echo "error: $bin/$f isn't built (just build, or scripts/build-mac-payloads.sh)" >&2; exit 1; }
 done
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
 cp "$bin/hmkd" "$app/Contents/MacOS/hmkd"
 # The CLI lives in Helpers, apart from the app and daemon executables.
 cp "$bin/hmk" "$app/Contents/Helpers/hmk"
+# What agents' hooks run (cmd/hmk-hook), beside the CLI, where hmk hooks
+# install looks for it.
+cp "$bin/hmk-hook" "$app/Contents/Helpers/hmk-hook"
 # The pane holder (one per terminal pane) is a helper bundle whose
 # executable is "Hammock Pane": Activity Monitor then lists each as a Hammock
 # Pane rather than "pane-holder" or one more "Hammock", and tools that name

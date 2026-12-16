@@ -42,6 +42,7 @@ Components:
 | Hammock Menu | Swift | The menu bar item: a login item of its own that shows the server's state. |
 | Hammock for iPhone | Swift (SwiftUI + UIKit) | The iPhone client, with a notification service extension. |
 | `hmk` | Go | CLI, TUI (`hmk tui`), hook forwarder (`hmk hook`) and MCP server (`hmk mcp`), in one binary. |
+| `hmk-hook` | Go | The hook forwarder on its own (`internal/hookfwd`, which `hmk hook` runs too): agents run it around every tool call, so it links only the standard library and leaf packages and starts in a few milliseconds, not hmk's tens. |
 | Push relay | JavaScript (Cloudflare Worker, D1) | Holds the APNs key and forwards ciphertext to phones ([relay/push](../relay/push/README.md)). |
 
 On Linux (and Unraid) there are `hmkd`, `pane-holder` and `hmk` only: no browser, simulator, screen or key helpers ([linux.md](linux.md)).
@@ -209,7 +210,7 @@ Every agent Hammock knows is one `agents.Agent` value in its own file in `intern
 
 ### 6.2 State detection
 
-1. **Hooks (primary).** `hmk hooks install` (or onboarding, with consent) merges Hammock's hooks into each agent's own config (for Claude Code `~/.claude/settings.json`, for Codex `~/.codex/hooks.json`), backing it up first. A hook runs `hmk hook <harness> [event]`, which posts the event to the daemon over `run/hooks.sock`; it must never block or fail the agent. The daemon takes hook events only from inside its panes, and finds the pane from the sender's process, not from `HMK_PANE_ID` (§5.6). Claude Code's mapping: `SessionStart` → starting, `UserPromptSubmit`/`PreToolUse` → working, `PermissionRequest` and a permission `Notification` → needs input, `Stop` → idle, `StopFailure` (an API error ended the turn) → errored, `SessionEnd` → exited. Other agents map their events to these names.
+1. **Hooks (primary).** `hmk hooks install` (or onboarding, with consent) merges Hammock's hooks into each agent's own config (for Claude Code `~/.claude/settings.json`, for Codex `~/.codex/hooks.json`), backing it up first. A hook runs `hmk-hook <harness> [event]` (`hmk hook <harness> [event]` where hmk-hook isn't beside hmk, and in older installs, until reinstalled), which posts the event to the daemon over `run/hooks.sock`; it must never block or fail the agent. The daemon takes hook events only from inside its panes, and finds the pane from the sender's process, not from `HMK_PANE_ID` (§5.6). Claude Code's mapping: `SessionStart` → starting, `UserPromptSubmit`/`PreToolUse` → working, `PermissionRequest` and a permission `Notification` → needs input, `Stop` → idle, `StopFailure` (an API error ended the turn) → errored, `SessionEnd` → exited. Other agents map their events to these names.
 2. **Heuristics (fallback).** For a pane with no hook in the last 2 minutes, the daemon looks for a known agent process under the pane's shell (by executable name and path) and infers working, needs input or idle from the bottom of the mirrored screen, using each agent's own screen patterns.
 3. **Exit status** from the holder for errored and exited.
 
@@ -296,7 +297,7 @@ An editor pane shows a text file; the daemon owns its buffer (`editor.go`), and 
 
 ## 10. macOS integration
 
-- The app bundles `hmkd` (`Contents/MacOS`), the CLI (`Contents/Helpers/hmk`), the holder and the helpers (`Contents/Helpers`), the menu bar item (`Contents/Library/LoginItems`) and the daemon's launchd plist (`Contents/Library/LaunchAgents`). Runs as you; no root.
+- The app bundles `hmkd` (`Contents/MacOS`), the CLI (`Contents/Helpers/hmk`) and its hook forwarder (`Contents/Helpers/hmk-hook`), the holder and the helpers (`Contents/Helpers`), the menu bar item (`Contents/Library/LoginItems`) and the daemon's launchd plist (`Contents/Library/LaunchAgents`). Runs as you; no root.
 - The app starts its daemon (in its own session) if none answers. *Run Daemon at Login* registers it with `SMAppService.agent(plistName:)`; launchd then restarts it after a crash and leaves holders running (`AbandonProcessGroup`).
 - **Updates:** Sparkle (`HammockUpdates`). Release builds carry the appcast URL and EdDSA public key (`SUFeedURL`, `SUPublicEDKey`); the appcast and signed updates (with deltas) are assets of each GitHub Release, and the app reads the feed at `https://homegrownsw.com/hammock/appcast.xml`, which redirects to the latest release (`scripts/mac-update`, release-notes/README.md). Checks run daily and ask before installing. After an update the app finds the running daemon is another version, asks it to exit (`ShutdownDaemon`) and starts the bundled one, which reconnects to the holders, so panes survive. Local and development builds have no feed.
 - Not sandboxed (it starts and talks to helpers and private frameworks); distributed with Developer ID and notarisation, not the Mac App Store. The iPhone app is on TestFlight.

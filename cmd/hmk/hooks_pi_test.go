@@ -26,7 +26,7 @@ func TestPiHookTarget(t *testing.T) {
 		t.Fatalf("extension edit: %s %v", ext.path, ext.changed)
 	}
 	src := string(ext.new)
-	for _, want := range []string{pluginMarker, `const HMK = "/Applications/Hammock.app/Contents/Helpers/hmk";`, `spawn(HMK, ["hook", "pi", event]`,
+	for _, want := range []string{pluginMarker, `const HOOK = ["/Applications/Hammock.app/Contents/Helpers/hmk","hook"];`, `spawn(HOOK[0], [...HOOK.slice(1), "pi", event]`,
 		"process.env.HMK_PANE_ID", `ctx.mode === "tui"`, `pi.on("agent_settled"`, `pi.on("before_agent_start"`} {
 		if !strings.Contains(src, want) {
 			t.Errorf("extension lacks %q", want)

@@ -44,7 +44,7 @@ func TestAmpHookTarget(t *testing.T) {
 		t.Fatalf("install: %+v", e)
 	}
 	src, _ := os.ReadFile(hmk)
-	for _, want := range []string{pluginMarker, `const HMK = "` + exe + `"`, `spawn(HMK, ["hook", "amp", event]`, "process.env.HMK_PANE_ID",
+	for _, want := range []string{pluginMarker, `const HOOK = ["` + exe + `","hook"]`, `spawn(HOOK[0], [...HOOK.slice(1), "amp", event]`, "process.env.HMK_PANE_ID",
 		`amp.on("tool.call"`, `return { action: "allow" }`, `.state.subscribe(`, "export default function (amp)"} {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("plugin lacks %q", want)

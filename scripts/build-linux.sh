@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Builds Hammock for Linux: hmk, hmkd and pane-holder for each architecture
+# Builds Hammock for Linux: hmk, hmk-hook, hmkd and pane-holder for each architecture
 # asked (amd64 and arm64 by default), cross-compiled with zig from a Mac (or
 # built on Linux), and a tarball of each:
-#   dist/linux/<arch>/{hmk,hmkd,pane-holder}
+#   dist/linux/<arch>/{hmk,hmk-hook,hmkd,pane-holder}
 #   dist/linux/hammock-<version>-linux-<arch>.tar.gz
 #
 # libghostty-vt is built once per pinned Ghostty commit and architecture, in
@@ -73,17 +73,18 @@ for arch in "${archs[@]}"; do
   name="hammock-$version-linux-$arch"
   stage="$(mktemp -d)"
   mkdir "$stage/$name"
-  cp "$bin"/{hmk,hmkd,pane-holder} "$stage/$name/"
+  cp "$bin"/{hmk,hmk-hook,hmkd,pane-holder} "$stage/$name/"
   cp "$notices" "$root/LICENSE" "$stage/$name/"
   cat > "$stage/$name/README.txt" <<EOF
 Hammock $version for Linux ($arch)
 
-hmk (the CLI and TUI), hmkd (the daemon) and pane-holder (one per pane,
-keeping it running across daemon restarts). Keep the three together.
+hmk (the CLI and TUI), hmk-hook (what agents' hooks run), hmkd (the
+daemon) and pane-holder (one per pane, keeping it running across daemon
+restarts). Keep the four together.
 
 Install, for your own user:
 
-  mkdir -p ~/.local/bin && cp hmk hmkd pane-holder ~/.local/bin/
+  mkdir -p ~/.local/bin && cp hmk hmk-hook hmkd pane-holder ~/.local/bin/
   hmk service install     # run hmkd from boot with systemd (lingering)
   hmk hooks install       # let the agents it finds report to Hammock
 

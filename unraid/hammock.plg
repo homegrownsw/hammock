@@ -21,7 +21,7 @@
 ]]>
 </CHANGES>
 
-<!-- The package: hmk, hmkd and pane-holder, and this plugin's page and scripts. -->
+<!-- The package: hmk, hmk-hook, hmkd and pane-holder, and this plugin's page and scripts. -->
 <FILE Name="&plgdir;/&package;">
 <URL>&baseURL;/&package;</URL>
 <SHA256>&sha256;</SHA256>

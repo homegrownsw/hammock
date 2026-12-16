@@ -16,7 +16,7 @@ root="$(cd "$here/.." && pwd)"
 bin="$root/dist/linux/amd64"
 out="$root/dist/unraid"
 
-for f in hmk hmkd pane-holder; do
+for f in hmk hmk-hook hmkd pane-holder; do
   [ -x "$bin/$f" ] || { echo "no $bin/$f: run just linux amd64 first" >&2; exit 1; }
 done
 count="$("$root/scripts/commit-number" "$root")"
@@ -30,7 +30,7 @@ Hammock $(git -C "$root" describe --always --dirty) for Unraid.}"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 cp -R "$here/package/." "$stage/"
-cp "$bin"/{hmk,hmkd,pane-holder} "$stage/usr/local/hammock/bin/"
+cp "$bin"/{hmk,hmk-hook,hmkd,pane-holder} "$stage/usr/local/hammock/bin/"
 # The licences of what's in them (build-linux.sh writes it), and Hammock's.
 cp "$root/dist/linux/THIRD_PARTY_NOTICES.txt" "$root/LICENSE" "$stage/usr/local/hammock/"
 find "$stage" -name .DS_Store -delete
