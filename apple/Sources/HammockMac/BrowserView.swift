@@ -116,17 +116,24 @@ final class BrowserHost {
         retry() // the host restarts (the daemon replaces it), and pages come back
     }
 
+    /// Read into, again each time.
+    private var readBuffer = [UInt8](repeating: 0, count: 65536)
+
     private func readable() {
-        var buf = [UInt8](repeating: 0, count: 65536)
-        let n = read(fd, &buf, buf.count)
+        let n = read(fd, &readBuffer, readBuffer.count)
         if n < 0, errno == EAGAIN || errno == EINTR { return }
         guard n > 0 else { disconnect(); return }
-        inbuf.append(buf, count: n)
-        while let nl = inbuf.firstIndex(of: 0x0A) {
-            let line = inbuf[inbuf.startIndex..<nl]
-            inbuf = Data(inbuf[(nl + 1)...])
+        inbuf.append(readBuffer, count: n)
+        // Each whole line, then what's left kept once (not copied per line).
+        var start = inbuf.startIndex
+        while let nl = inbuf[start...].firstIndex(of: 0x0A) {
+            let line = inbuf[start..<nl]
+            start = nl + 1
             if let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { handle(m) }
+            // (Handling it can't replace inbuf, but don't run past it if it did.)
+            guard inbuf.indices.contains(start) || start == inbuf.endIndex else { return }
         }
+        if start > inbuf.startIndex { inbuf = Data(inbuf[start...]) }
     }
 
     private func handle(_ m: [String: Any]) {
