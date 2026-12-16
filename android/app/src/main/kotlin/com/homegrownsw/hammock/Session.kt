@@ -346,7 +346,9 @@ class Session(
         }
         m.onIdentityChanged = { id ->
             scope.launch {
-                if (_hosts.value.none { it.id == h.id }) return@launch
+                val stored = _hosts.value.firstOrNull { it.id == h.id } ?: return@launch
+                // Said on every sign-in: written only when it moved.
+                if (stored.address == id.address && stored.addresses == id.addresses && stored.lanSubnets == id.lanSubnets) return@launch
                 update(h.id) { it.copy(address = id.address, addresses = id.addresses, lanSubnets = id.lanSubnets) }
             }
         }
