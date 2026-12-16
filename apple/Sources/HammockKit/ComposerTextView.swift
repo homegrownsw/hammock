@@ -87,6 +87,10 @@ final class ComposerTextController: NSObject {
     var onChange: (ComposerDoc, Int?) -> Void = { _, _ in }
     var onSubmit: () -> Void = {}
     var onTab: () -> Bool = { false }
+    /// The agent's suggested prompt, while the box is empty (nil: none):
+    /// the iPhone's edit menu offers it.
+    var suggestion: () -> String? = { nil }
+    var onSuggestion: (String) -> Void = { _ in }
     var onFiles: ([URL]) -> Void = { _ in }
     var onImages: ([Data]) -> Void = { _ in }
     var onFocus: (Bool) -> Void = { _ in }
@@ -965,6 +969,14 @@ extension ComposerTextController: UITextViewDelegate {
         // Typing while dictating stops it, and then types as usual.
         userEditing()
         return true
+    }
+
+    /// The edit menu (a tap in the box once it has the keyboard) offers the
+    /// agent's suggestion, as well as Paste.
+    func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard let s = suggestion() else { return nil }
+        let use = UIAction(title: "Use Suggestion") { [weak self] _ in self?.onSuggestion(s) }
+        return UIMenu(children: [use] + suggestedActions)
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) { onFocus(true) }

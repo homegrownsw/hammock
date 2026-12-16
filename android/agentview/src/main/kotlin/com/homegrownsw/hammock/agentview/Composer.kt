@@ -446,8 +446,12 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
         }
     }
     val showsTerminalDraft = !awaitingClear && state.draft.isNotEmpty() && text != tookDraft && !text.contains(state.draft) && !isGhost(state.draft)
-    // The prompt the agent suggests, while the box is empty: its placeholder, which Tab takes.
-    val suggestion = state.suggestion.takeIf { it.isNotEmpty() && text.isEmpty() && !dictation.active }
+    // The prompt the agent suggests, while the box is empty: its placeholder, which Tab takes. Only with a
+    // hardware keyboard: there's nothing to take it with on the touch screen alone.
+    val suggestion = state.suggestion.takeIf {
+        it.isNotEmpty() && text.isEmpty() && !dictation.active &&
+            androidx.compose.ui.platform.LocalConfiguration.current.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO
+    }
 
     // Saved once typing pauses, and on leaving. While stepping through what
     // was sent, what you were typing is the draft, not the message shown.
@@ -553,8 +557,7 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
                 }
                 val textStyle = (if (shellCommand) codeTextStyle(1f) else MaterialTheme.typography.bodyLarge).copy(color = MaterialTheme.colorScheme.onSurface)
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 8.dp)) {
-                    if (text.isEmpty()) Text(suggestion ?: "Message ${session.agentName}…", style = textStyle, color = c.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = if (suggestion != null) Modifier.padding(end = 56.dp) else Modifier)
+                    if (text.isEmpty()) Text(suggestion ?: "Message ${session.agentName}…", style = textStyle, color = c.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     CompositionLocalProvider(LocalClipboardManager provides linkClipboard) {
                     BasicTextField(
                         value, {
@@ -588,9 +591,6 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
                         },
                     )
                     }
-                    // No Tab to take the suggestion on a touch screen: Use does. Text-sized, so the box doesn't grow.
-                    if (suggestion != null) Text("Use", style = textStyle.copy(fontWeight = FontWeight.SemiBold), color = c.accent,
-                        modifier = Modifier.align(Alignment.TopEnd).clickable(onClickLabel = "Use suggestion") { setText(suggestion) }.padding(horizontal = 8.dp))
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box {
