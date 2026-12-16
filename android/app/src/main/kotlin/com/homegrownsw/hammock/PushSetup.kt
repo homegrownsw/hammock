@@ -40,17 +40,24 @@ object PushSetup {
         }
         // Off until the app starts: no token is made before then (manifest).
         FirebaseMessaging.getInstance().isAutoInitEnabled = true
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> scope.launch { registerToken(ctx, token) } }
+        // Each start (a push waking the app is one): registered again only
+        // when the token or relay changed, or weekly.
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> scope.launch { registerToken(ctx, token, always = false) } }
     }
 
     /**
      * Registers this phone's token with the relay (keeping its id and secret
      * there across new tokens), then tells the computer shown where to push.
-     * Re-registering weekly keeps the relay from forgetting an unused phone.
+     * Re-registering weekly keeps the relay from forgetting an unused phone:
+     * not [always], it's skipped while the same token's registration is newer.
      */
-    fun registerToken(ctx: Context, token: String) {
+    fun registerToken(ctx: Context, token: String, always: Boolean = true) {
         val prev = PushRegistration.current(ctx)
         val relay = prev?.relayURL ?: BuildConfig.PUSH_RELAY
+        if (!always && PushRegistration.isRecent(ctx, token, relay, System.currentTimeMillis())) {
+            Push.turnAwayForgotten(ctx) // any forgotten while the relay was out of reach
+            return
+        }
         val body = JSONObject().put("token", token).put("provider", "fcm")
         if (prev != null) body.put("id", prev.relayID).put("secret", prev.secret)
         try {
@@ -66,7 +73,7 @@ object PushSetup {
                 return
             }
             val r = JSONObject(c.inputStream.bufferedReader().readText())
-            PushRegistration.save(ctx, PushRegistration(relay, r.getString("id"), r.getString("secret")))
+            PushRegistration.save(ctx, PushRegistration(relay, r.getString("id"), r.getString("secret")), token, System.currentTimeMillis())
         } catch (e: Exception) {
             Log.w(TAG, "relay register: $e")
             return
