@@ -172,24 +172,29 @@ function createMd() {
 const md = createMd()
 
 /** A message's Markdown: prose blocks, code blocks and tables. */
-function markdown(text) {
+function markdownEl(text) {
   // Prose that runs together (headings, paragraphs, lists, quotes) goes in
   // one block, at the native view's spacing; code and tables stand apart.
-  const html = md.render(text || "")
+  // The parsed elements are moved into place, not written out and parsed again.
   const tmp = document.createElement("div")
-  tmp.innerHTML = html
-  let out = "", prose = ""
+  tmp.innerHTML = md.render(text || "")
+  const root = document.createElement("div")
+  root.className = "md"
+  let prose = null
   for (const el of Array.from(tmp.children)) {
     if (el.classList.contains("code") || el.classList.contains("tbl") || el.tagName === "HR") {
-      if (prose) { out += `<div class="prose sel">${prose}</div>`; prose = "" }
-      out += el.outerHTML
+      prose = null
+      root.appendChild(el)
     } else {
-      prose += el.outerHTML
+      if (!prose) { prose = document.createElement("div"); prose.className = "prose sel"; root.appendChild(prose) }
+      prose.appendChild(el)
     }
   }
-  if (prose) out += `<div class="prose sel">${prose}</div>`
-  return `<div class="md">${out}</div>`
+  return root
 }
+
+/** The same, as HTML, for rows made as a whole from a string. */
+const markdown = (text) => markdownEl(text).outerHTML
 
 /** One line of Markdown, without links (a row you tap as a whole). */
 function inlineText(s) {
@@ -239,9 +244,22 @@ const PROSE_LANGS = new Set(["markdown", "md", "text", "txt", "plain", "plaintex
 // so it lasts as the row is drawn again.
 const wrapChoice = new Map()
 
+/** A short name for what a block holds (cyrb53), so its data-key isn't a second copy of its text. */
+function hashKey(s) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36) + "-" + s.length.toString(36)
+}
+
 function codeBlock(code, lang, { max = 420, wraps = false } = {}) {
   const l = (lang || "").toLowerCase()
-  const key = l + "\0" + code
+  const key = hashKey(l + "\0" + code)
   let wrap = wrapChoice.get(key)
   if (wrap === undefined) wrap = cfg.codeWrap === "always" ? true : cfg.codeWrap === "never" ? false : wraps || PROSE_LANGS.has(l)
   return `<div class="code${wrap ? " wrap" : ""}" style="--max:${max}px" data-key="${esc(key)}">` +
@@ -254,6 +272,8 @@ function codeBlock(code, lang, { max = 420, wraps = false } = {}) {
 // ---- rows ----
 
 const opened = new Set()
+/** Elements made since pictures were last looked for (loadImages): only they can hold a box for a picture the page has already. */
+let unseen = []
 
 function toolIcon(b) {
   switch (b.tool) {
@@ -375,15 +395,19 @@ function patchGroup(el, old, r) {
   const open = opened.has(r.id)
   if (old?.kind !== "group" || r.kind !== "group" || !root?.classList.contains("group") || root.classList.contains("open") !== open) return false
   const made = []
+  // What it last drew is kept on it, rather than drawn again from old to compare.
   const head = groupHead(r)
-  if (head !== groupHead(old)) { const h = fromHTML(head); root.firstElementChild.replaceWith(h); made.push(h) }
+  if (head !== (root._head ?? groupHead(old))) { const h = fromHTML(head); root.firstElementChild.replaceWith(h); made.push(h) }
+  root._head = head
   const body = root.querySelector(":scope > .body")
   if (!open) {
     const pics = groupPics(r)
-    if (pics !== groupPics(old)) {
+    if (pics !== (root._pics ?? groupPics(old))) {
       const n = pics ? fromHTML(pics) : null
       if (body && n) body.replaceWith(n); else if (body) body.remove(); else if (n) root.appendChild(n)
+      if (n) unseen.push(n)
     }
+    root._pics = pics
   } else {
     if (!body) return false
     const had = new Map(old.tools.map((t) => [t.id, t]))
@@ -404,6 +428,7 @@ function patchGroup(el, old, r) {
     }
     for (const c of kids.values()) c.remove()
   }
+  unseen.push(...made)
   for (const m of made) if (m.querySelector(".mid, .code pre, .diff .lines") || m.matches(".mid")) fitSoon(m)
   return true
 }
@@ -525,8 +550,12 @@ function build(r) {
   const el = document.createElement("div")
   el.className = "row"
   el.dataset.id = r.id
-  el.innerHTML = rowHTML(r)
+  // A message's Markdown, its parsed elements put straight in.
+  const prose = r.kind === "text" ? r.text : r.kind === "thinking" && r.text.trim() ? r.text.trim() : null
+  if (prose != null) el.appendChild(markdownEl(prose))
+  else el.innerHTML = rowHTML(r)
   if (el.querySelector(".mid, .code pre, .diff .lines")) fitSoon(el)
+  unseen.push(el)
   return el
 }
 
@@ -541,8 +570,9 @@ function fitHeights(roots) {
   // Every block measured, then every one changed: a change between two
   // measurements would have the page laid out again for each.
   const els = roots.flatMap((r) => (r.isConnected ? [...r.querySelectorAll(".code pre, .diff:not(.peek) .lines")] : []))
-  const all = els.filter((el) => shownAll.has(blockKey(el)))
-  const cut = els.filter((el) => !shownAll.has(blockKey(el))).map((el) => [el, el.scrollHeight > el.clientHeight + 1])
+  const keyed = els.map((el) => [el, shownAll.has(blockKey(el))])
+  const all = keyed.filter(([, on]) => on).map(([el]) => el)
+  const cut = keyed.filter(([, on]) => !on).map(([el]) => [el, el.scrollHeight > el.clientHeight + 1])
   for (const el of all) el.classList.add("all")
   for (const [el, over] of cut) {
     const more = el.nextElementSibling?.classList.contains("showall") ? el.nextElementSibling : null
@@ -677,6 +707,7 @@ function renderTail(t, force = false) {
       row = { json: pj, el }
       tailRows.set(p.id, row)
       if (el.querySelector(".mid, .code pre, .diff .lines")) fitSoon(el)
+      unseen.push(el)
       if (!pendingShown.has(p.id)) { pendingShown.add(p.id); el.firstElementChild?.classList.add("arriving") }
     }
     want.push(row.el)
@@ -961,7 +992,8 @@ function update(u) {
     if (missing) post({ type: "resync" })
   }
   if (u.tail) renderTail(u.tail)
-  loadImages()
+  // In what this update made: a box made before it already has its picture, or waits for image().
+  loadImages(unseen)
   if (result?.fresh) {
     setTop(maxTop())
     follow = true
@@ -989,8 +1021,11 @@ const asked = new Set()
 const shown = new Set()
 const isVideo = (ref) => /\.(mp4|mov|m4v|webm)$/i.test(ref)
 
-function loadImages() {
-  for (const box of document.querySelectorAll(".pic:not(.set)")) {
+/** Each picture box not yet set, in roots (connected) or the whole page: its picture, or asked for. */
+function loadImages(roots = null) {
+  const boxes = roots ? new Set(roots.flatMap((r) => (r.isConnected ? [...r.querySelectorAll(".pic:not(.set)")] : []))) : document.querySelectorAll(".pic:not(.set)")
+  unseen = []
+  for (const box of boxes) {
     const ref = box.dataset.ref
     if (images.has(ref)) setImage(box, images.get(ref))
     else if (!asked.has(ref)) { asked.add(ref); post({ type: "image", ref }) }
@@ -1207,9 +1242,12 @@ document.addEventListener("contextmenu", (e) => {
   if (e.target.closest(".user.pending")) { e.preventDefault(); post({ type: "pendingMenu", x: e.clientX, y: e.clientY }) }
 })
 
+/** Running times (runningTime's), kept up to date by WebKit: empty, and nothing to look through, while nothing runs. */
+const timers = document.getElementsByClassName("time")
+
 setInterval(() => {
   if (document.documentElement.classList.contains("parked")) return // out of sight: brought up to date as it shows
-  for (const t of document.querySelectorAll("[data-since]")) {
+  for (const t of timers) {
     const text = elapsed(Number(t.dataset.since))
     if (t.textContent !== text) t.textContent = text
   }
@@ -1259,7 +1297,7 @@ function toTop() {
 /** Shown, or parked out of sight (animations wait). */
 function setFront(front) {
   document.documentElement.classList.toggle("parked", !front)
-  if (front) for (const t of document.querySelectorAll("[data-since]")) t.textContent = elapsed(Number(t.dataset.since))
+  if (front) for (const t of timers) t.textContent = elapsed(Number(t.dataset.since))
 }
 
 window.hammock = { debug, setFront, configure, update, setInsets, image, toLatest, toTop, debugScroll }
