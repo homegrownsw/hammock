@@ -159,10 +159,11 @@ PLIST
 # Prod's Swift executables (the app and the menu bar item) lose their symbols, a
 # third of their size, as Xcode strips an archive. Their debug info is kept
 # beside the app first, in $name.dSYMs (a release keeps each build's: scripts/mac-update),
-# so a crash report can still be symbolicated. β keeps its symbols, for the debugger.
+# so a crash report can still be symbolicated (DSYM_DIR puts them elsewhere: just prod, into
+# dist/ rather than /Applications). β keeps its symbols, for the debugger.
 # STRIP=0/1 overrides.
 if [ "${STRIP:-$([ "$variant" = prod ] && echo 1 || echo 0)}" = 1 ]; then
-  dsyms="$parent/$name.dSYMs"
+  dsyms="${DSYM_DIR:-$parent}/$name.dSYMs"
   rm -rf "$dsyms" && mkdir -p "$dsyms"
   for exe in "$app/Contents/MacOS/Hammock" "$app/Contents/Library/LoginItems/Hammock Menu.app/Contents/MacOS/Hammock Menu"; do
     [ -f "$exe" ] || continue

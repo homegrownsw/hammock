@@ -46,7 +46,7 @@ dir="${dir:-$root/dist}"
 [ "$dir" = "$root/dist" ] && identity="${PROD_SIGN_IDENTITY:-}"
 
 app="$dir/Hammock.app"
-OUT="$dir" SIGN_IDENTITY="$identity" "$root/scripts/build-mac-app.sh"
+OUT="$dir" DSYM_DIR="$root/dist" SIGN_IDENTITY="$identity" "$root/scripts/build-mac-app.sh"
 hmk="$app/Contents/Helpers/hmk"
 [ -x "$hmk" ] || { echo "just prod: the build left no $app" >&2; exit 1; }
 # Prod's own hmk, on prod's daemon: not a pane's (HMK_SOCKET and HMK_DIR beat
