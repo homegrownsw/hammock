@@ -39,6 +39,30 @@ func TestRingWrapAndReadFrom(t *testing.T) {
 	}
 }
 
+func TestRingAppendFromKeepsPrefix(t *testing.T) {
+	r := NewRing(8)
+	r.Write([]byte("abcdefghij")) // keeps "cdefghij"
+	got, at := r.AppendFrom([]byte("hdr"), 0, 4)
+	if string(got) != "hdrcdef" || at != 2 {
+		t.Fatalf("got %q at %d", got, at)
+	}
+	if got, at := r.AppendFrom([]byte("hdr"), 10, 0); string(got) != "hdr" || at != 10 {
+		t.Fatalf("nothing new: got %q at %d", got, at)
+	}
+}
+
+func TestOutputFrameBuiltInPlace(t *testing.T) {
+	frame := append(make([]byte, outputHeader), "output"...)
+	putOutputHeader(frame, 42)
+	var want bytes.Buffer
+	if err := WriteFrame(&want, FrameOutput, append(u64(42), "output"...)); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(frame, want.Bytes()) {
+		t.Fatalf("frame %x, WriteFrame's %x", frame, want.Bytes())
+	}
+}
+
 func startHolderB(t testing.TB, cmd ...string) (*Server, string) { return startHolderTB(t, cmd...) }
 
 func startHolder(t *testing.T, cmd ...string) (*Server, string) { return startHolderTB(t, cmd...) }
@@ -299,6 +323,50 @@ func TestOrphanExitOnlyOnceDeletedAndAlone(t *testing.T) {
 			t.Fatal("the child outlived its holder")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestIdleExitOnlyOnceExitedAndAlone(t *testing.T) {
+	dir, err := os.MkdirTemp("", "h") // short: a socket's path has a length limit
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "p.sock")
+	s, err := Start(Config{Socket: sock, Command: []string{"/bin/sh", "-c", "read x"}, IdleExit: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Shutdown)
+	ended := func(within time.Duration) bool {
+		select {
+		case <-s.Done():
+			return true
+		case <-time.After(within):
+			return false
+		}
+	}
+	// Running, no one attached: it keeps running.
+	if ended(600 * time.Millisecond) {
+		t.Fatal("ended while its child was running")
+	}
+	// Exited, but a client is attached: it keeps running.
+	c, err := Dial(sock, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Input([]byte("\n")); err != nil {
+		t.Fatal(err)
+	}
+	for r := newReader(c); !r.next(t).Exited; {
+	}
+	if ended(600 * time.Millisecond) {
+		t.Fatal("ended with a client attached")
+	}
+	// Exited and alone: it ends.
+	c.Close()
+	if !ended(3 * time.Second) {
+		t.Fatal("an idle holder kept running")
 	}
 }
 

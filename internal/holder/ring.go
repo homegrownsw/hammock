@@ -1,5 +1,7 @@
 package holder
 
+import "slices"
+
 // Ring is a fixed-capacity byte ring buffer addressed by monotonic offsets.
 // Offsets count every byte ever written; only the most recent Cap() bytes are
 // retained. It is not safe for concurrent use.
@@ -47,23 +49,27 @@ func (r *Ring) Write(p []byte) {
 // ReadFrom returns a copy of the retained bytes from offset from to End(),
 // along with the offset the returned bytes actually start at (which is later
 // than from if from has already been overwritten).
-func (r *Ring) ReadFrom(from uint64) ([]byte, uint64) { return r.ReadFromMax(from, 0) }
+func (r *Ring) ReadFrom(from uint64) ([]byte, uint64) {
+	out, at := r.AppendFrom(nil, from, 0)
+	return out, at
+}
 
-// ReadFromMax is ReadFrom limited to at most max bytes (0 = no limit).
-func (r *Ring) ReadFromMax(from uint64, max int) ([]byte, uint64) {
+// AppendFrom is ReadFrom limited to at most max bytes (0 = no limit),
+// appended to out (which it grows as it needs to) rather than copied anew.
+func (r *Ring) AppendFrom(out []byte, from uint64, max int) ([]byte, uint64) {
 	start := r.Start()
 	if from < start {
 		from = start
 	}
 	if from >= r.end {
-		return nil, r.end
+		return out, r.end
 	}
 	end := r.end
 	if max > 0 && end-from > uint64(max) {
 		end = from + uint64(max)
 	}
 	n := uint64(len(r.buf))
-	out := make([]byte, 0, end-from)
+	out = slices.Grow(out, int(end-from))
 	for off := from; off < end; {
 		pos := off % n
 		chunk := n - pos

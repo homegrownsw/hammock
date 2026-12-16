@@ -56,6 +56,23 @@ type Frame struct {
 	Payload []byte
 }
 
+// outputHeader is a FrameOutput's bytes before its output: the frame's
+// type and length, then the output's offset.
+const outputHeader = 5 + 8
+
+// keepFrameBuf is the largest output frame buffer a holder's writer keeps
+// for the next frame (a burst's, up to maxChunk, is let go).
+const keepFrameBuf = 64 << 10
+
+// putOutputHeader fills in the header of frame, a FrameOutput whose output
+// (at offset at) follows its first outputHeader bytes: as WriteFrame
+// would write it.
+func putOutputHeader(frame []byte, at uint64) {
+	frame[0] = byte(FrameOutput)
+	binary.BigEndian.PutUint32(frame[1:5], uint32(len(frame)-5))
+	binary.BigEndian.PutUint64(frame[5:outputHeader], at)
+}
+
 // WriteFrame writes f to w as a single Write call.
 func WriteFrame(w io.Writer, t FrameType, payload []byte) error {
 	if len(payload) > MaxFramePayload {

@@ -133,6 +133,7 @@ type Server struct {
 	exitStatus int32
 	exitSignal int32 // the signal that ended the child, 0 if it exited itself
 	lastDetach time.Time
+	idleKick   chan struct{} // wakes idleWatch (cap 1); nil without one
 	closing    bool
 	closeAsked bool // a client sent FrameClose (shutdown may not have begun)
 	// handingOver turns new clients away while the holder hands the pane
@@ -229,6 +230,10 @@ func Start(cfg Config) (*Server, error) {
 // run starts the server's goroutines, for a holder started or resumed.
 func (s *Server) run() {
 	s.handoff.init(s)
+	watchIdle := s.cfg.IdleExit > 0 || (s.cfg.Install != "" && s.cfg.OrphanExit > 0)
+	if watchIdle {
+		s.idleKick = make(chan struct{}, 1) // (before anything that kicks it)
+	}
 	if s.pty != nil {
 		go s.writePTY()
 	}
@@ -236,7 +241,7 @@ func (s *Server) run() {
 		go s.readPTY()
 	}
 	go s.accept()
-	if s.cfg.IdleExit > 0 || (s.cfg.Install != "" && s.cfg.OrphanExit > 0) {
+	if watchIdle {
 		go s.idleWatch()
 	}
 	go s.handoff.watch(s)
@@ -347,6 +352,7 @@ func (s *Server) readPTY() {
 		c.notify()
 	}
 	s.mu.Unlock()
+	s.idleKicked()
 }
 
 func (s *Server) accept() {
@@ -450,6 +456,7 @@ func (s *Server) serve(conn net.Conn, at PeerProc) {
 	}
 	s.clients[c] = struct{}{}
 	s.mu.Unlock()
+	s.idleKicked()
 
 	if WriteFrame(conn, FrameInfo, info.marshal()) != nil {
 		s.detach(c)
@@ -505,17 +512,26 @@ func (s *Server) serve(conn net.Conn, at PeerProc) {
 func (s *Server) write(c *client) {
 	defer s.detach(c)
 	sentExit := false
+	// Each output frame is built in place, its header and the ring's bytes
+	// copied once into buf, which is kept for the next unless a burst grew
+	// it past keepFrameBuf.
+	var buf []byte
 	for {
 		s.mu.Lock()
-		data, at := s.ring.ReadFromMax(c.offset, maxChunk)
-		c.offset = at + uint64(len(data))
+		frame, at := s.ring.AppendFrom(append(buf[:0], make([]byte, outputHeader)...), c.offset, maxChunk)
+		n := len(frame) - outputHeader
+		c.offset = at + uint64(n)
 		exited, status, sig := s.exited, s.exitStatus, s.exitSignal
 		s.mu.Unlock()
 
 		switch {
-		case len(data) > 0:
-			if WriteFrame(c.conn, FrameOutput, append(u64(at), data...)) != nil {
+		case n > 0:
+			putOutputHeader(frame, at)
+			if _, err := c.conn.Write(frame); err != nil {
 				return
+			}
+			if buf = frame; cap(buf) > keepFrameBuf {
+				buf = nil
 			}
 			continue
 		case exited && !sentExit:
@@ -541,32 +557,71 @@ func (s *Server) detach(c *client) {
 		s.lastDetach = time.Now()
 	}
 	s.mu.Unlock()
+	s.idleKicked()
 	c.close()
 }
 
+// idleKicked has idleWatch look again: a client came or went, or the
+// child exited.
+func (s *Server) idleKicked() {
+	if s.idleKick == nil {
+		return
+	}
+	select {
+	case s.idleKick <- struct{}{}:
+	default:
+	}
+}
+
+// orphanEvery is how often a holder alone past OrphanExit looks whether
+// its build has been deleted.
+const orphanEvery = time.Second
+
+// idleWatch ends the holder once it's idle (IdleExit) or orphaned
+// (OrphanExit). It sleeps while a client is attached, as the daemon
+// always is, and otherwise until the next deadline.
 func (s *Server) idleWatch() {
-	t := time.NewTicker(time.Second)
+	t := time.NewTimer(time.Hour)
+	t.Stop()
 	defer t.Stop()
 	for {
+		s.mu.Lock()
+		alone := len(s.clients) == 0
+		since := time.Since(s.lastDetach)
+		exited := s.exited
+		s.mu.Unlock()
+		idleOn := s.cfg.IdleExit > 0 && exited && alone
+		orphanOn := s.cfg.Install != "" && s.cfg.OrphanExit > 0 && alone
+		if idleOn && since > s.cfg.IdleExit {
+			s.shutdown("idle: the child exited and no one was attached")
+			return
+		}
+		if orphanOn && since > s.cfg.OrphanExit && gone(s.cfg.Install) {
+			s.shutdown("orphaned: this build was deleted and no one has been attached since")
+			return
+		}
+		wait := time.Duration(-1) // none: until kicked
+		if idleOn {
+			wait = s.cfg.IdleExit - since
+		}
+		if orphanOn {
+			w := max(s.cfg.OrphanExit-since, orphanEvery)
+			if wait < 0 || w < wait {
+				wait = w
+			}
+		}
+		var fire <-chan time.Time
+		if wait >= 0 {
+			t.Reset(wait + time.Millisecond) // (past it: since > deadline)
+			fire = t.C
+		}
 		select {
 		case <-s.done:
 			return
-		case <-t.C:
-			s.mu.Lock()
-			alone := len(s.clients) == 0
-			since := time.Since(s.lastDetach)
-			idle := s.cfg.IdleExit > 0 && s.exited && alone && since > s.cfg.IdleExit
-			orphaned := s.cfg.Install != "" && s.cfg.OrphanExit > 0 && alone && since > s.cfg.OrphanExit
-			s.mu.Unlock()
-			if idle {
-				s.shutdown("idle: the child exited and no one was attached")
-				return
-			}
-			if orphaned && gone(s.cfg.Install) {
-				s.shutdown("orphaned: this build was deleted and no one has been attached since")
-				return
-			}
+		case <-s.idleKick:
+		case <-fire:
 		}
+		t.Stop()
 	}
 }
 
