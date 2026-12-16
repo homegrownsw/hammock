@@ -664,6 +664,11 @@ func TestClaudeScreenModel(t *testing.T) {
 	if m, e := ClaudeScreenModel(screen); m != "Opus 5.5 (1M context)" || e != "medium" {
 		t.Fatalf("%q %q", m, e)
 	}
+	// Since 2.1.348 the effort level is on the model's line.
+	screen = " ▐▛███▛█   Claude Code v2.1.348\n▝▜██████▀  Opus 5.5 with xhigh effort · Claude Team\n ▝▝   ▝▝   ~/Developer/app\n\n────\n❯ \n────\n"
+	if m, e := ClaudeScreenModel(screen); m != "Opus 5.5" || e != "xhigh" {
+		t.Fatalf("%q %q", m, e)
+	}
 	if m, e := ClaudeScreenModel("> run the tests\n\n⏺ Ran 3 tests · /effort\n❯ \n"); m != "" || e != "" {
 		t.Fatalf("read %q %q off a conversation", m, e)
 	}

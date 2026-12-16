@@ -1226,13 +1226,16 @@ func plural(n int, word string) string {
 // Claude Code's start screen says the model and effort level before any
 // reply does:
 //
-//	 ▐▛███▜▌   Claude Code v2.1.323
-//	▝▜█████▛▘  Opus 5.5 · Claude Team
-//	  ▘▘ ▝▝    ~/Developer/app
-//	◐ medium · /effort
+//	 ▐▛███▛█   Claude Code v2.1.348
+//	▝▜██████▀  Opus 5.5 with medium effort · Claude Team
+//	 ▝▝   ▝▝   ~/Developer/app
+//
+// Before 2.1.348 the effort level had a line of its own, under the logo:
+// "◐ medium · /effort".
 var (
 	claudeBanner = regexp.MustCompile(`Claude Code v\d`)
 	claudeLogo   = regexp.MustCompile(`^[\s\x{2580}-\x{259F}]*`)
+	bannerEffort = regexp.MustCompile(`^(.+) with (low|medium|high|xhigh|max) effort$`)
 	effortNotice = regexp.MustCompile(`^\s*\S?\s*(low|medium|high|xhigh|max) · /effort\b`)
 )
 
@@ -1245,6 +1248,9 @@ func ClaudeScreenModel(text string) (model, effort string) {
 			next := claudeLogo.ReplaceAllString(lines[i+1], "")
 			if m, _, ok := strings.Cut(next, " · "); ok && m != "" && m[0] >= 'A' && m[0] <= 'Z' {
 				model = strings.TrimSpace(m)
+				if b := bannerEffort.FindStringSubmatch(model); b != nil {
+					model, effort = b[1], b[2]
+				}
 			}
 		}
 		if m := effortNotice.FindStringSubmatch(l); m != nil {
