@@ -988,6 +988,13 @@ class Client : public CefClient,
     if (!user_gesture) return true;
     Browser *b = b_;
     if (!b) return true;
+    NSString *url = str(target_url);
+    if ([url hasPrefix:@"chrome://extensions"] && ![url containsString:@"options="]) {
+      // Chrome's Extensions page, as the Extensions menu's Manage Extensions
+      // opens it from a page: Hammock's list, in Settings, as for the command.
+      [gHost toViewer:b msg:@{@"t" : @"manageExtensions", @"id" : b.bid}];
+      return true;
+    }
     if (offerExternal(b, target_url, true)) return true;
     CFTimeInterval now = CACurrentMediaTime();
     BOOL page = disposition == CEF_WOD_NEW_FOREGROUND_TAB && !b.pressAsksTab && now - b.pressAt < 1 &&
