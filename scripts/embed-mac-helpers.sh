@@ -89,10 +89,6 @@ if [ -d "$screen" ]; then
   # with one id β and prod would share that grant, and resetting one would
   # reset the other.
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $id.screen" "$app/Contents/Helpers/Hammock Screen.app/Contents/Info.plist"
-  # This variant's icon (β's for Hammock β), as System Settings shows it.
-  if [ -f "$app/Contents/Resources/AppIcon.icns" ]; then
-    cp "$app/Contents/Resources/AppIcon.icns" "$app/Contents/Helpers/Hammock Screen.app/Contents/Resources/AppIcon.icns"
-  fi
 else
   echo "warning: $screen not built; screen sharing won't work (just screen)" >&2
 fi
@@ -106,9 +102,6 @@ if [ -d "$keyapp" ]; then
   # signature's identifier is what the Hammock Key's keychain item trusts, so
   # β's helper can't silently read the real one's.
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $id.key" "$app/Contents/Helpers/Hammock Key.app/Contents/Info.plist"
-  if [ -f "$app/Contents/Resources/AppIcon.icns" ]; then
-    cp "$app/Contents/Resources/AppIcon.icns" "$app/Contents/Helpers/Hammock Key.app/Contents/Resources/AppIcon.icns"
-  fi
 else
   echo "warning: $keyapp not built; no Hammock Key (just key)" >&2
 fi
@@ -142,6 +135,26 @@ PLIST
 else
   echo "warning: $menu not built; no menu bar item (scripts/build-menu-app.sh)" >&2
 fi
+# Each helper's icon: this variant's (β's for Hammock β), badged with what
+# it is, as 1Password's Add Browser, System Settings' privacy lists and
+# Activity Monitor show it (scripts/helper-icon.sh).
+if cmp -s "$app/Contents/Resources/AppIcon.icns" "$root/apple/Resources/AppIcon-Beta.icns"; then
+  icon_base="$root/apple/Resources/AppIcon-Beta-1024.png" icon_colour=2673C7
+else
+  icon_base="$root/apple/Resources/AppIcon-1024.png" icon_colour=1D6046
+fi
+helper_icon() { # helper_icon BUNDLE SF_SYMBOL
+  [ -d "$1" ] || return 0
+  mkdir -p "$1/Contents/Resources"
+  "$root/scripts/helper-icon.sh" "$icon_base" "$2" "$icon_colour" "$1/Contents/Resources/AppIcon.icns"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile AppIcon" "$1/Contents/Info.plist" 2>/dev/null ||
+    /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$1/Contents/Info.plist"
+}
+helper_icon "$app/Contents/Helpers/Hammock Pane.app" terminal.fill
+helper_icon "$app/Contents/Helpers/Hammock Browser.app" globe
+helper_icon "$app/Contents/Helpers/Hammock Simulator.app" iphone
+helper_icon "$app/Contents/Helpers/Hammock Screen.app" display
+helper_icon "$app/Contents/Helpers/Hammock Key.app" key.fill
 # The daemon's login item (SMAppService.agent, DaemonService.swift).
 mkdir -p "$app/Contents/Library/LaunchAgents"
 cat > "$app/Contents/Library/LaunchAgents/$label.plist" <<PLIST

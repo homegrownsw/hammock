@@ -173,3 +173,10 @@ Over `adb reverse` (TCP only) QUIC can't connect, and the video falls back to in
 
 Unset a pane's `HMK_SOCKET` first. Against that `HMK_DIR`, `hmk group new NAME`, then `hmk browser URL` or
 `hmk sim DEVICE`, opens a pane to watch from the phone. The stream logs to logcat under `HammockVideo`.
+
+## Browser panes' Chromium
+
+`HMK_DEBUG_BROWSER_PORT=<port>`, in the daemon's environment, opens Chromium's own DevTools port on 127.0.0.1 in the
+browser host it starts, to look at what extensions see: `curl localhost:<port>/json` lists every target, extensions'
+service workers and popups included. Anything on this Mac could drive every page through it, so only on a β you're
+testing; restart the host (`hmk browser extension` add or remove, or quit it) to take it away.

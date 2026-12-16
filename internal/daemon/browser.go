@@ -20,6 +20,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/homegrownsw/hammock/internal/browserext"
 	"github.com/homegrownsw/hammock/internal/hammockconfig"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
@@ -183,10 +184,14 @@ type browserHub struct {
 
 	media    *hostMedia     // video (hostmedia.go)
 	devtools devtoolsBridge // DevTools panes' frontends (devtools.go)
+
+	exts   *browserext.Store // Hammock's extensions (browserext.go)
+	chrome string            // the host's Chromium version (hello)
+	pid    int               // the host's (hello)
 }
 
 func newBrowserHub(d *Daemon) *browserHub {
-	h := &browserHub{d: d, path: browserHostPath(), kick: make(chan struct{}, 1)}
+	h := &browserHub{d: d, path: browserHostPath(), kick: make(chan struct{}, 1), exts: browserext.NewStore(browserExtensionsDir(d.cfg.Dir))}
 	h.devtools.h = h
 	h.media = &hostMedia{d: d, name: "browser", socket: func() string { return BrowserSocketPath(d.cfg.Dir) }, ensure: h.ensure, pages: true}
 	return h
@@ -216,7 +221,10 @@ func browserHostPath() string {
 
 // ensure starts the connection loop and wakes it.
 func (h *browserHub) ensure() {
-	h.start.Do(func() { go h.run() })
+	h.start.Do(func() {
+		go h.run()
+		go h.updateExtensions()
+	})
 	select {
 	case h.kick <- struct{}{}:
 	default:
@@ -303,10 +311,13 @@ func (h *browserHub) run() {
 		h.read(c)
 		h.mu.Lock()
 		h.c = nil
+		pid := h.pid
+		h.pid = 0
 		h.mu.Unlock()
 		h.failCalls()
 		c.Close()
 		time.Sleep(500 * time.Millisecond)
+		waitForExit(pid)
 	}
 }
 
@@ -327,9 +338,13 @@ func (h *browserHub) spawn() error {
 	}
 	// It talks only to hmkd and the Hammock app, by their code signatures
 	// (helpers/common/peer.h).
-	cmd := exec.Command(h.path, "--socket="+BrowserSocketPath(dir), "--profile="+root)
+	exts := h.prepareExtensions(root)
+	cmd := exec.Command(h.path, "--socket="+BrowserSocketPath(dir), "--profile="+root, "--extensions="+exts)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.Env = baseEnv()
+	if port := os.Getenv("HMK_DEBUG_BROWSER_PORT"); port != "" { // (docs/debug-hooks.md)
+		cmd.Env = append(cmd.Env, "HMK_DEBUG_BROWSER_PORT="+port)
+	}
 	// Its own session, so it outlives the daemon (as pane holders do).
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -347,6 +362,10 @@ type hostMsg struct {
 	Groups  map[string]string `json:"groups"` // hello: each browser's Group profile
 	Built   int64             `json:"built"`
 	Pid     int               `json:"pid"`
+	Chrome  string            `json:"chrome"` // hello: its Chromium's version
+	Group   string            `json:"group"`  // open: the Group whose profile opened it
+	Fresh   bool              `json:"fresh"`  // open: as its profile loaded (browserOpen)
+	From    string            `json:"from"`   // open: the page in use in its Group
 	URL     string            `json:"url"`
 	Title   string            `json:"title"`
 	Icon    string            `json:"icon"`
@@ -385,6 +404,9 @@ func (h *browserHub) read(c net.Conn) {
 		}
 		switch m.T {
 		case "hello":
+			h.mu.Lock()
+			h.pid, h.chrome = m.Pid, m.Chrome
+			h.mu.Unlock()
 			// A host from an older build (the app was updated): replace it.
 			if st, err := os.Stat(h.path); err == nil && m.Built != 0 && st.ModTime().Unix() != m.Built {
 				h.d.log.Info("replacing outdated browser host", "pid", m.Pid)
@@ -414,6 +436,8 @@ func (h *browserHub) read(c net.Conn) {
 			h.d.browserState(m)
 		case "popup":
 			h.d.browserPopup(m.ID, m.URL, m.Page)
+		case "open":
+			h.d.browserOpen(m.URL, m.Group, m.From, m.Fresh)
 		case "download":
 			h.d.log.Info("download", "pane", m.ID, "path", m.Path, "done", m.Done, "failed", m.Failed)
 		}

@@ -13,7 +13,11 @@ struct SettingsView: View {
     /// The sidebar row under the pointer: its pill.
     @State private var hovered: String?
     private var nav: SettingsNav { .shared }
-    private var selected: SettingsTab { SettingsTab(rawValue: tab) ?? .general }
+    /// The pane showing: General in place of one that's hidden (its tool turned off, Winter out of season).
+    private var selected: SettingsTab {
+        let t = SettingsTab(rawValue: tab) ?? .general
+        return t == .about || SettingsTab.sidebar.joined().contains(t) ? t : .general
+    }
 
     init(model: AppModel, initialQuery: String = "") {
         self.model = model
@@ -155,6 +159,7 @@ struct SettingsView: View {
         case .terminal: TerminalSettings()
         case .tools: ToolsSettings()
         case .editor: EditorSettings()
+        case .browser: BrowserSettings(model: model)
         case .keyboard: KeyboardSettings()
         case .agents: AgentSettings()
         case .agentView: AgentViewSettings()
@@ -250,18 +255,6 @@ private struct GeneralSettings: View {
                     ForEach(LinkTarget.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .settingAnchor("general.linkopen")
-            }
-            Section("Browser panes") {
-                Picker("Links that open a new tab", selection: Binding(
-                    get: { AppConfig.shared.browserNewTabExternal },
-                    set: { AppConfig.shared.set("browser-new-tab", $0 ? nil : "hammock") })) {
-                    Text("Open in your default browser").tag(true)
-                    Text("Open in a Hammock browser tab").tag(false)
-                }
-                .settingAnchor("general.browsernewtab")
-                Text("⌘-click, middle-click and sign-in windows always open in Hammock.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
             }
             Section("Links to other apps") {
                 let schemes = AppConfig.shared.browserOpenSchemes

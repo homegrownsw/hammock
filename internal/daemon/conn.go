@@ -1126,6 +1126,25 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 	case *pb.ClientMessage_WriteProfile:
 		return d.writeProfile(m.WriteProfile)
 
+	case *pb.ClientMessage_BrowserExtensionCommand:
+		// (browserext.go.) An add downloads: answered when it's done, without
+		// holding up the connection.
+		if m.BrowserExtensionCommand.Action != "add" {
+			return d.browserExtensionCommand(c.ctx, m.BrowserExtensionCommand)
+		}
+		id := msg.Id
+		go func() {
+			reply, err := d.browserExtensionCommand(c.ctx, m.BrowserExtensionCommand)
+			if err != nil {
+				reply = &pb.ServerMessage{Msg: &pb.ServerMessage_Error{Error: &pb.Error{Message: err.Error()}}}
+			}
+			reply.ReplyTo = id
+			if id != 0 {
+				c.send(reply)
+			}
+		}()
+		return nil, errDeferred
+
 	case *pb.ClientMessage_EndScreenSession:
 		d.endScreenSessions(m.EndScreenSession)
 		return nil, nil
@@ -2149,7 +2168,7 @@ func (c *conn) handleRemoteAuth(msg *pb.ClientMessage) (*pb.ServerMessage, error
 		return r, err, true
 	case *pb.ClientMessage_CreatePairing, *pb.ClientMessage_ShowPairing, *pb.ClientMessage_ListDevices, *pb.ClientMessage_RevokeDevice, *pb.ClientMessage_SetRemoteAccess, *pb.ClientMessage_RestartRemoteAccess, *pb.ClientMessage_SetRemoteNetworks,
 		*pb.ClientMessage_ShutdownDaemon, *pb.ClientMessage_ListAudit, *pb.ClientMessage_BrowserCall, *pb.ClientMessage_BrowserLogs,
-		*pb.ClientMessage_ServerStatus, *pb.ClientMessage_EndScreenSession, *pb.ClientMessage_WriteProfile,
+		*pb.ClientMessage_ServerStatus, *pb.ClientMessage_EndScreenSession, *pb.ClientMessage_WriteProfile, *pb.ClientMessage_BrowserExtensionCommand,
 		*pb.ClientMessage_HammockKeyCommand, *pb.ClientMessage_SshSetup, *pb.ClientMessage_ConfigWritten, *pb.ClientMessage_HoldPane,
 		*pb.ClientMessage_OpenWindow, *pb.ClientMessage_CalendarEvents, *pb.ClientMessage_MacAppState, *pb.ClientMessage_WebProcesses:
 		return nil, errors.New("only available on this Mac"), true

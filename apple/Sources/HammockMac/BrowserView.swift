@@ -154,6 +154,8 @@ final class BrowserPaneNSView: NSView, NSTextInputClient {
     var onAddNote: ((CGPoint) -> Void)?
     /// Find in page's results: how many matches, and which is selected (1-based).
     var onFound: ((Int, Int) -> Void)?
+    /// The host's word about extensions (extInstall, manageExtensions).
+    var onExtensions: (([String: Any]) -> Void)?
     var isFocusTarget = false {
         didSet { if isFocusTarget, !oldValue { focusSoon() } }
     }
@@ -263,7 +265,16 @@ final class BrowserPaneNSView: NSView, NSTextInputClient {
     func handle(_ m: [String: Any]) {
         switch m["t"] as? String {
         case "layer":
-            if let ctx = (m["ctx"] as? NSNumber)?.uint32Value { show(context: ctx) }
+            // The layer is the page's whole window, with Chrome's toolbar
+            // (its Extensions button, which anchors extensions' popups) above
+            // the page: shown moved up by the toolbar's height, out of view.
+            let top = (m["top"] as? NSNumber)?.doubleValue ?? 0
+            if let ctx = (m["ctx"] as? NSNumber)?.uint32Value { show(context: ctx, top: top) }
+        case "extInstall", "manageExtensions", "state":
+            // The Chrome Web Store's Add to Chrome in this page, Chrome's
+            // Extensions menu's Manage Extensions, or the page's state, for
+            // the extensions pinned to its toolbar (BrowserExtensionsUI).
+            onExtensions?(m)
         case "cursor":
             cursor = Self.cursor((m["type"] as? Int) ?? 0)
             if !ResizeCursor.holding, let w = window, w.isKeyWindow, let p = w.mouseLocationOutsideOfEventStream as NSPoint?, bounds.contains(convert(p, from: nil)) {
@@ -309,8 +320,16 @@ final class BrowserPaneNSView: NSView, NSTextInputClient {
     /// restart). The new host goes on top, transparent until Chromium draws
     /// into it, and the old one stays underneath briefly, so the swap never
     /// shows a blank frame.
-    private func show(context ctx: UInt32) {
-        if let r = remote, (r.value(forKey: "contextId") as? NSNumber)?.uint32Value == ctx { return }
+    private func show(context ctx: UInt32, top: Double) {
+        if let r = remote, (r.value(forKey: "contextId") as? NSNumber)?.uint32Value == ctx {
+            if r.position.y != -top {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                r.position = CGPoint(x: 0, y: -top)
+                CATransaction.commit()
+            }
+            return
+        }
         guard let cls = NSClassFromString("CALayerHost") as? CALayer.Type else { return }
         let old = remote
         CATransaction.begin()
@@ -318,7 +337,7 @@ final class BrowserPaneNSView: NSView, NSTextInputClient {
         let l = cls.init()
         l.setValue(NSNumber(value: ctx), forKey: "contextId")
         l.anchorPoint = .zero
-        l.position = .zero
+        l.position = CGPoint(x: 0, y: -top)
         container.addSublayer(l)
         remote = l
         CATransaction.commit()
@@ -866,7 +885,7 @@ private final class MenuPick: NSObject {
     @objc func pick(_ item: NSMenuItem) { chosen = item.tag }
 }
 
-enum BrowserCommand: String { case focusAddress, reload, back, forward, find, findNext, findPrevious, devTools }
+enum BrowserCommand: String { case focusAddress, reload, back, forward, find, findNext, findPrevious, devTools, extensions }
 
 extension BrowserCommand {
     /// Back, Forward or Reload for its action (`Keybinds`, group Browser).
@@ -979,6 +998,7 @@ struct BrowserView: NSViewRepresentable {
         v.onFound = onFound
         v.onPage = onPage
         v.onAddNote = { [paneID, model] p in model.addPin(paneID, at: p) }
+        v.onExtensions = { [model] m in BrowserExtensionsUI.handle(model, m) }
         v.isFocusTarget = isFocused
         return v
     }
@@ -1085,6 +1105,25 @@ struct BrowserPaneView: View {
                     return .handled
                 }
                 .padding(.leading, 4)
+            if remote == nil, !pageURL.hasPrefix("hmk-devtools:") {
+                // Those pinned in Chrome's Extensions menu, each opening its popup.
+                ForEach(BrowserPins.shared.pinned(paneID), id: \.id) { e in
+                    Button {
+                        model.focus(paneID)
+                        BrowserHost.shared.send(["t": "action", "id": paneID, "ext": e.id])
+                    } label: {
+                        Image(nsImage: BrowserPins.shared.icon(e))
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: 16, height: 16)
+                            .frame(width: 24, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .tooltip(e.name, label: e.name)
+                }
+                button("puzzlepiece.extension", Keys.hint("Extensions", "browser_extensions"), label: "Extensions") { run(.extensions) }
+            }
             pinButton
             ZoomButton(model: model, paneID: paneID) // with Float and Minimise
             PaneCloseButton(model: model, paneID: paneID)
@@ -1137,6 +1176,11 @@ struct BrowserPaneView: View {
         case .devTools:
             guard remote == nil, !(pane?.url.hasPrefix("hmk-devtools:") ?? false) else { return }
             Task { await model.showDevTools(paneID) }
+        case .extensions:
+            // Chrome's own Extensions menu, by the top right of the page.
+            guard remote == nil, !(pane?.url.hasPrefix("hmk-devtools:") ?? false) else { return }
+            model.focus(paneID)
+            BrowserHost.shared.send(["t": "extensions", "id": paneID])
         }
     }
 

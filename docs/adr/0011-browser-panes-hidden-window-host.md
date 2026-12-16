@@ -22,3 +22,4 @@ ADR-0005 chose daemon-owned CEF helpers with remote CoreAnimation layers for loc
 - Built as decided ([notes](../internals/browser-panes.md)): one host per daemon, windowed Chromium behind a hidden window, its `CALayerHost` shown in the app, input replayed into its view.
 - The OSR fallback wasn't built. The remote tier encodes Chromium's DevTools screencast instead ([ADR-0012](0012-remote-video-over-quic.md)).
 - Accessibility bridging is still not designed.
+- Amended by [ADR-0017](0017-chrome-style-browser-panes.md) (2026-12-16): Chrome-style browsers in CEF Views windows, for extensions.

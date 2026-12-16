@@ -758,6 +758,11 @@ message ClientMessage {
     // ServerStatus: never agents, guests, phones or other computers. Replies
     // ProfileWritten.
     WriteProfile write_profile = 185;
+    // Hammock's browser extensions, in every Group's browser panes (Settings
+    // ▸ Browser, hmk browser extension). This computer's own clients only:
+    // never agents, guests, phones or other computers. Replies
+    // BrowserExtensions.
+    BrowserExtensionCommand browser_extension_command = 186;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -1099,6 +1104,7 @@ message ServerMessage {
     // SshAgentCall). It answers with ClientMessage.ssh_agent_answer.
     SshAgentRequest ssh_agent_request = 94;
     ProfileWritten profile_written = 95;            // reply to WriteProfile
+    BrowserExtensions browser_extensions = 96;      // reply to BrowserExtensionCommand
   }
 }
 
@@ -2081,6 +2087,30 @@ message ProfileWritten {
   uint64 heap_held = 3;     // bytes: the heap's spans in use, live or not yet reused
   uint64 heap_released = 4; // bytes: given back to the system
   uint64 runtime_sys = 5;   // bytes: all the Go runtime has from the system
+}
+
+// action: "list"; "add" (ref: a Chrome Web Store link or id, or an unpacked
+// extension's folder on this Mac); "remove" (ref: its id); or "check"
+// (manifest: an extension's manifest.json, for the app's install dialog,
+// which shows what it may do). Adding or removing one restarts browser
+// panes' host: each page reloads.
+message BrowserExtensionCommand {
+  string action = 1;
+  string ref = 2;
+  string manifest = 3;
+}
+message BrowserExtensions {
+  repeated BrowserExtension extensions = 1;  // list, add, remove: every one installed
+  BrowserExtension added = 2;                // add
+  repeated string warnings = 3;              // check: what it may do, in Chrome's words
+}
+message BrowserExtension {
+  string id = 1;
+  string name = 2;
+  string version = 3;
+  string source = 4;     // "webstore" or "folder"
+  string origin = 5;     // folder: the folder it was added from
+  string icon_path = 6;  // its icon, on this Mac ("" for none)
 }
 
 // The server as the menu bar shows it.

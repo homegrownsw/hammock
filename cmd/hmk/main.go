@@ -122,6 +122,9 @@ Usage:
   hmk floats TAB                           minimise every floating pane in a tab, or restore them
   hmk browser URL [--group GROUP] [--split PANE [--down]]
                                             open a web page in a browser tab (or split)
+  hmk browser extension [ls] | add LINK|ID|FOLDER | rm ID
+                                            the extensions in every Group's browser panes: add one from the
+                                            Chrome Web Store (its link or id) or an unpacked folder
   hmk nav PANE URL|back|forward|reload|stop  drive a browser pane
   hmk devtools PANE [--down]               show a browser pane's DevTools in a pane beside it
   hmk sim [DEVICE] [--group G] [--split PANE]  open a simulator, or an Android emulator (avd:NAME), in a tab (or split)
@@ -873,6 +876,9 @@ func runCommand(args []string) error {
 	case "browser":
 		if len(args) < 2 {
 			return fmt.Errorf("usage: hmk browser URL [--group GROUP] [--split PANE [--down]]")
+		}
+		if args[1] == "extension" || args[1] == "extensions" {
+			return browserExtensions(call, args[2:])
 		}
 		spec := &pb.PaneSpec{Url: args[1], CreatedByPaneId: paneEnv("PANE_ID")}
 		var m *pb.ClientMessage

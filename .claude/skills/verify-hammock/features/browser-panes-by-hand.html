@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Browser panes, by hand: what a person tries in β after a CEF bump (scripts/cef-bump), because these
+  Browser panes, by hand: what a person tries in β after a CEF bump (scripts/cef-bump) or a change to the browser host, because these
   rely on Chromium internals the automated checks can't reach (ADR-0011). Self-contained: no network.
   Open it in a worktree's β:  eval "$(just beta-env)" && hmk browser "file://$PWD/.claude/skills/verify-hammock/features/browser-panes-by-hand.html"
 -->
@@ -43,7 +43,7 @@
   <span class="stat">Chromium <b id="ver">?</b></span>
   <span class="stat">scrollY <b id="sy">0</b></span>
   <span class="stat">zoom <b id="zoom">1.00</b>×</span>
-  <span class="stat">checked <b id="count">0/4</b></span>
+  <span class="stat">checked <b id="count">0</b></span>
 </header>
 <main>
   <section id="s-scroll">
@@ -83,6 +83,40 @@
     <textarea rows="3" spellcheck="true">Rihgt-click a mispeled word here for suggestions.</textarea>
   </section>
 
+  <section id="s-perm">
+    <h2><input type="checkbox"> Permission prompts</h2>
+    <p>Click each: Chrome's own prompt should open over the top of the page. Allow one and block another: the page says which it got. Ask again: an answer you gave is remembered.</p>
+    <div class="row">
+      <button id="cam">Camera</button>
+      <button id="mic">Microphone</button>
+      <button id="geo">Location</button>
+      <button id="clip">Read the clipboard</button>
+    </div>
+    <video id="preview" autoplay muted playsinline width="160" height="90" hidden></video>
+  </section>
+
+  <section id="s-upload">
+    <h2><input type="checkbox"> Uploading files</h2>
+    <p>Choose files with the button: the Mac's open panel should appear, and the page lists what you picked. Then drag a file from the Finder onto the box.</p>
+    <div class="row"><input type="file" id="files" multiple> <input type="file" id="folder" webkitdirectory> <span class="muted">a folder</span></div>
+    <div class="inner" id="drop" style="height: 70px">Drop files here</div>
+  </section>
+
+  <section id="s-download">
+    <h2><input type="checkbox"> Downloading</h2>
+    <p>Each should download into your Downloads folder (or ask where, if Hammock does): a file the page makes, one with its name set by the page, and one the page starts by itself.</p>
+    <div class="row">
+      <a id="dl-text" download="hammock-test.txt">A text file</a>
+      <a id="dl-svg" download>A picture (named by the page)</a>
+      <button id="dl-auto">Start a download</button>
+    </div>
+  </section>
+
+  <section id="s-ext">
+    <h2><input type="checkbox"> Extensions</h2>
+    <p>With an extension added (Settings ▸ Browser): the pane's puzzle piece opens Chrome's Extensions menu under it; an extension's popup opens from there, and one pinned in it gets a button on the pane's toolbar that opens its popup. A page an extension opens (its options) arrives as a new tab next to this one, and is shown.</p>
+  </section>
+
   <section>
     <h2>What the page saw</h2>
     <pre id="log"></pre>
@@ -115,7 +149,41 @@
     log(`${s.id}: ${[...s.selectedOptions].map((o) => o.text).join(', ')}`)));
   addEventListener('contextmenu', (e) => log(`right-click on <${e.target.tagName.toLowerCase()}>`));
 
+  // Permission prompts.
+  const media = (kind) => navigator.mediaDevices.getUserMedia({ [kind]: true }).then((s) => {
+    log(`${kind}: allowed (${s.getTracks().map((t) => t.label || t.kind).join(', ')})`);
+    if (kind === 'video') { $('preview').srcObject = s; $('preview').hidden = false; setTimeout(() => { s.getTracks().forEach((t) => t.stop()); $('preview').hidden = true; }, 4000); }
+    else s.getTracks().forEach((t) => t.stop());
+  }, (e) => log(`${kind}: ${e.name} (${e.message})`));
+  $('cam').onclick = () => media('video');
+  $('mic').onclick = () => media('audio');
+  $('geo').onclick = () => navigator.geolocation.getCurrentPosition(
+    (p) => log(`location: allowed (±${Math.round(p.coords.accuracy)} m)`),
+    (e) => log(`location: refused (${e.message})`), { timeout: 15000 });
+  $('clip').onclick = () => navigator.clipboard.readText().then(
+    (t) => log(`clipboard: allowed (${t.length} characters)`), (e) => log(`clipboard: ${e.name} (${e.message})`));
+
+  // Uploads.
+  const listFiles = (how, files) => log(`${how}: ${[...files].map((f) => `${f.webkitRelativePath || f.name} (${f.size} B)`).join(', ') || 'nothing'}`);
+  $('files').onchange = (e) => listFiles('chose', e.target.files);
+  $('folder').onchange = (e) => listFiles('chose a folder', e.target.files);
+  $('drop').ondragover = (e) => { e.preventDefault(); $('drop').style.borderColor = 'var(--accent)'; };
+  $('drop').ondragleave = () => { $('drop').style.borderColor = ''; };
+  $('drop').ondrop = (e) => { e.preventDefault(); $('drop').style.borderColor = ''; listFiles('dropped', e.dataTransfer.files); };
+
+  // Downloads.
+  const blobURL = (text, type) => URL.createObjectURL(new Blob([text], { type }));
+  $('dl-text').href = blobURL(`Downloaded from Hammock's browser pane test page at ${new Date().toISOString()}\n`, 'text/plain');
+  $('dl-svg').href = blobURL(decodeURIComponent($('pic').src.split(',')[1]), 'image/svg+xml');
+  $('dl-svg').download = 'hammock-test-picture.svg';
+  $('dl-auto').onclick = () => {
+    const a = Object.assign(document.createElement('a'), { href: blobURL('{"started": "by the page"}\n', 'application/json'), download: 'hammock-test.json' });
+    document.body.append(a); a.click(); a.remove(); log('started a download: hammock-test.json');
+  };
+  document.querySelectorAll('a[download]').forEach((a) => a.addEventListener('click', () => log(`download: ${a.download}`)));
+
   const sections = document.querySelectorAll('section h2 input');
+  $('count').textContent = `0/${sections.length}`;
   sections.forEach((box) => box.addEventListener('change', () => {
     box.closest('section').classList.toggle('done', box.checked);
     $('count').textContent = `${[...sections].filter((b) => b.checked).length}/${sections.length}`;

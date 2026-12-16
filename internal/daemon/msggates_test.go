@@ -33,7 +33,8 @@ var gateExempt = map[string][]string{
 		"SkipScheduleRun", "SshAgentCall", "SshSetup", "StopSharing", "UnlinkComputer",
 		"PeerRecord", "SshAgentAnswer", // a linked computer's (ownerCheck), never a guest's
 		"QuickReplyCommand",
-		"WriteProfile", // this computer's daemon
+		"WriteProfile",            // this computer's daemon
+		"BrowserExtensionCommand", // this Mac's browser
 	},
 	// peer.go: the group, tab or pane a message is about, so a guest's daemon sends it to the host. Not named:
 	// about nothing hosted elsewhere (handled here).
@@ -48,8 +49,9 @@ var gateExempt = map[string][]string{
 		"ServerStatus", "SessionExcerpts", "SetApprovalKey", "SetColors", "SetComputerTint", "SetMediaView",
 		"SetMember", "SetProfile", "SetRemoteAccess", "SetRemoteNetworks", "ShowPairing", "ShutdownDaemon",
 		"SshAgentCall", "SshAgentAnswer", "SshSetup", "Subscribe", "UnlinkComputer", "UnlinkRequest", "PeerRecord",
-		"QuickReplyCommand", // this computer's config
-		"WriteProfile",      // this computer's daemon
+		"QuickReplyCommand",       // this computer's config
+		"WriteProfile",            // this computer's daemon
+		"BrowserExtensionCommand", // this Mac's browser
 	},
 	// caller.go: what an agent in a pane may do. Not named: refused to agents.
 	"agentCheck": {
@@ -65,7 +67,8 @@ var gateExempt = map[string][]string{
 		"SetComposerDraft", "StopSharing", "UnlinkComputer", "UnlinkRequest", "UploadFile",
 		"PinCommand", // design notes are you telling an agent something
 		"PeerRecord", "SshAgentAnswer",
-		"QuickReplyCommand", // your phone's Settings
+		"QuickReplyCommand",       // your phone's Settings
+		"BrowserExtensionCommand", // code in every page: yours to add
 	},
 	// computers.go: what your other computers may ask of this one. Not named: refused to them.
 	"ownerCheck": {
@@ -77,8 +80,9 @@ var gateExempt = map[string][]string{
 		"RevokeDevice", "RevokeInvite", "ServerStatus", "SetApprovalKey", "SetColors", "SetMember", "SetProfile",
 		"SetRemoteAccess", "SetRemoteNetworks", "ShowOutput", "ShowPairing", "ShutdownDaemon", "SshSetup",
 		"StopSharing", "UnlinkComputer", "UnlinkRequest",
-		"QuickReplyCommand", // your phone sets each computer's itself
-		"WriteProfile",      // each computer's own: hmk debug there
+		"QuickReplyCommand",       // your phone sets each computer's itself
+		"WriteProfile",            // each computer's own: hmk debug there
+		"BrowserExtensionCommand", // each computer's own
 	},
 }
 

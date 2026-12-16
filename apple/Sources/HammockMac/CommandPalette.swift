@@ -515,6 +515,10 @@ struct CommandPalette: View {
                 action("devtools", "Show DevTools", "hammer", .blue, "inspect console network elements web inspector", keys: Keys.devTools) {
                     Task { await model.showDevTools(f) }
                 }
+                action("browser-extensions", "Show Extensions", "puzzlepiece.extension", .blue,
+                       "chrome add-ons plugins 1password password manager web store", keys: Keys.browserExtensions) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { BrowserCommand.extensions.post() }
+                }
             }
         }
         if let f = focused, model.canPin(f) {

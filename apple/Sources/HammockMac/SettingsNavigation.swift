@@ -9,10 +9,14 @@ import SwiftUI
 extension SettingsTab: Identifiable {
     var id: String { rawValue }
 
-    /// The sidebar, in its groups. Winter only in season (Winter.inSeason).
+    /// The sidebar, in its groups. Winter only in season (Winter.inSeason);
+    /// a tool's pane only while it's on in Tools (Editor's while either it or
+    /// the diff viewer is).
     @MainActor static var sidebar: [[SettingsTab]] {
-        [
-            [.general, .appearance, .terminal, .tools, .editor, .keyboard] + (Winter.inSeason ? [.winter] : []),
+        let editor: [SettingsTab] = HammockTool.editor.on || HammockTool.diff.on ? [.editor] : []
+        let browser: [SettingsTab] = HammockTool.browser.on ? [.browser] : []
+        return [
+            [.general, .appearance, .terminal, .tools] + editor + browser + [.keyboard] + (Winter.inSeason ? [.winter] : []),
             [.agents, .agentView, .notifications],
             [.devices, .remoteAccess, .sharing, .ssh, .activity],
         ]
@@ -25,6 +29,7 @@ extension SettingsTab: Identifiable {
         case .terminal: "Terminal"
         case .tools: "Tools"
         case .editor: "Editor"
+        case .browser: "Browser"
         case .keyboard: "Keyboard"
         case .agents: "Agents"
         case .agentView: "Agent View"
@@ -46,6 +51,7 @@ extension SettingsTab: Identifiable {
         case .terminal: "apple.terminal.fill"
         case .tools: "wrench.and.screwdriver.fill"
         case .editor: "doc.text.fill"
+        case .browser: "globe"
         case .keyboard: "keyboard.fill"
         case .agents: "sparkles"
         case .agentView: "text.bubble.fill"
@@ -67,6 +73,7 @@ extension SettingsTab: Identifiable {
         case .terminal: Color(red: 0.15, green: 0.19, blue: 0.16)
         case .tools: .cyan
         case .editor: .indigo
+        case .browser: Color(red: 0.2, green: 0.55, blue: 0.85)
         case .agents: .orange
         case .agentView: .purple
         case .notifications: .red
@@ -88,6 +95,7 @@ extension SettingsTab: Identifiable {
         case .terminal: "The terminal's font, copying and pasting, and images programs show."
         case .tools: "What Hammock and its agents can do beside your terminals. If you already do one of these your own way, turn it off and neither Hammock nor its agents will offer it."
         case .editor: "Editor and diff panes: wrapping, line numbers, indents, font, Vim keys and how diffs are laid out."
+        case .browser: "Browser panes: the extensions in every Group's pages, and where links that open a new tab go."
         case .keyboard: "Change any shortcut. Search by name or keys."
         case .agents: "Closing agents at work, keeping this Mac awake while they work, continuing them when a usage limit resets, putting idle ones to sleep, usage limits in the sidebar, and Hammock's hooks and tools for agents."
         case .agentView: "How agent panes open, and the agent view's colour and fonts."
@@ -417,7 +425,9 @@ enum SettingsIndex {
             e(.general, "Command-line tool", "Install the hmk command", "general.cli", "cli terminal path shell"),
             e(.general, "Privacy", "Full Disk Access for programs in panes", "general.fulldiskaccess", "privacy permission files 1password op tcc security"),
             e(.general, "Links", "Clicked links open in", "general.linkopen", "url click command ⌘ browser safari chrome pane tab hammock web link-open"),
-            e(.general, "Browser panes", "Links that open a new tab", "general.browsernewtab", "browser new tab window popup external default safari chrome browser-new-tab"),
+            e(.browser, "Extensions", "Extensions", "browser.extensions", "chrome web store add-ons plugins 1password password manager install remove"),
+            e(.browser, "Extensions", "Add Unpacked…", "browser.unpacked", "extension folder developer load unpacked manifest"),
+            e(.browser, "New Tabs", "Links that open a new tab", "browser.newtab", "browser new tab window popup external default safari chrome browser-new-tab"),
             e(.general, "Links to other apps", "Links to other apps", "general.links", "browser url scheme open obsidian zoom"),
             e(.general, "Simulators", "Shut down simulators when their last pane closes", "general.simulators", "ios xcode iphone done"),
             e(.about, "Updates", "Check for updates daily", "about.updates", "sparkle version upgrade"),

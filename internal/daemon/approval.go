@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/homegrownsw/hammock/internal/browserext"
 	"github.com/homegrownsw/hammock/internal/procinfo"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
@@ -215,6 +216,20 @@ func (d *Daemon) personAsk(c *conn, msg *pb.ClientMessage) (string, error) {
 		return "take a picture of this computer's screen", nil
 	case *pb.ClientMessage_ListDisplays:
 		return "list this computer's displays", nil
+	case *pb.ClientMessage_BrowserExtensionCommand:
+		ref := strings.TrimSpace(m.BrowserExtensionCommand.Ref)
+		if m.BrowserExtensionCommand.Action == "remove" {
+			name := "a browser extension"
+			if e, err := d.browsers.exts.Get(ref); err == nil {
+				name = "the browser extension “" + oneLine(e.Name, 60) + "”"
+			}
+			return "remove " + name + " from your browser panes", nil
+		}
+		what := "a browser extension from " + oneLine(ref, 80)
+		if id, ok := browserext.ParseWebStoreRef(ref); ok {
+			what = "a browser extension from the Chrome Web Store (" + id + ")"
+		}
+		return "add " + what + " to your browser panes, where it can read and change every page", nil
 	}
 	return "do something only you may (" + msgName(msg) + ")", nil
 }

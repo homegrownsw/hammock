@@ -35,7 +35,18 @@ hmk browser http://localhost:3000 --split "$HMK_PANE_ID"
 hmk show coverage/index.html     # a file, image, PDF or URL beside this pane; again reloads it
 ```
 
-Pane ▸ Back (⌘←), Forward (⌘→) and Reload Page (⌘R) navigate the focused page; a text field on the page keeps ⌘← and ⌘→. Pane ▸ Show DevTools (⌥⌘I) opens Chromium's DevTools beside the page, and Pane ▸ **Open in Default Browser** and **Copy Address** take the page elsewhere. Links a page opens in a new tab go to your default browser unless you set Settings ▸ General ▸ Links that open a new tab (`browser-new-tab = hammock`); links to other apps (`mailto:` and so on) ask first.
+Pane ▸ Back (⌘←), Forward (⌘→) and Reload Page (⌘R) navigate the focused page; a text field on the page keeps ⌘← and ⌘→. Pane ▸ Show DevTools (⌥⌘I) opens Chromium's DevTools beside the page, and Pane ▸ **Open in Default Browser** and **Copy Address** take the page elsewhere. Links a page opens in a new tab go to your default browser unless you set Settings ▸ Browser ▸ Links that open a new tab (`browser-new-tab = hammock`); links to other apps (`mailto:` and so on) ask first.
+
+**Extensions** work in every Group's browser panes, each with that Group's logins. To add one, click **Add to Chrome** on its [Chrome Web Store](https://chromewebstore.google.com) page in a browser pane, or paste its link in Settings ▸ Browser ▸ Extensions, which also adds an unpacked extension's folder and removes them. The pane's puzzle-piece button (Pane ▸ **Show Extensions**) opens their menu, and each one's popup from there; pin one in that menu to keep its button on the pane's toolbar, in that Group. Adding or removing one reloads every page. Web Store extensions update themselves once a day, taking effect when the browser next starts.
+
+```sh
+hmk browser extension add https://chromewebstore.google.com/detail/1password/aeblfdkhhhdcdjpifhhbdiojplfjncoa
+hmk browser extension ls
+```
+
+A password manager's extension that talks to its Mac app (1Password, Bitwarden) needs that app to trust Hammock's browser: in 1Password, add **Hammock Browser** under Settings ▸ Browser ▸ Add Browser. 1Password only trusts it while Hammock is in your Applications folder. Agents can't open an extension's popup or its pages.
+
+A page that asks for your camera, microphone or location gets Chrome's own prompt, over the page. Asked while an agent or another of your devices is using the page, it's refused.
 
 **Agents** open pages with [`browser_open`](/hammock/docs/reference/mcp/#browser_open), read them with [`browser_snapshot`](/hammock/docs/reference/mcp/#browser_snapshot), act on them, attach files the agent can read to a page's uploads with [`browser_upload`](/hammock/docs/reference/mcp/#browser_upload) (each file listed in [Settings ▸ Activity](/hammock/docs/remote/#activity)), and use [`show_output`](/hammock/docs/reference/mcp/#show_output) to show you a report.
 

@@ -22,11 +22,17 @@
 //   client -> host: create, close, nav, back, forward, reload, stop, zoom,
 //                   attach, detach, geom, focus, ev, ti, menuResult,
 //                   contextResult, dialogResult, fileResult, dragEnd, eval, quit,
+//                   extensions (open Chrome's Extensions menu over the page),
+//                   action {ext} (press a pinned extension's button: its popup),
 //                   cdp (a DevTools protocol call), cdpEvents (subscribe)
-//   host -> client: hello, state, popup (page: a new-tab link the person's
-//                   own click opened, which may go to their browser), download (to everyone);
+//   host -> client: hello (with its Chromium's version), state (with "pins": the
+//                   IDs pinned to its profile's toolbar), popup (page: a new-tab link the person's
+//                   own click opened, which may go to their browser), download,
+//                   open (a window Chrome opened itself: url, group, fresh) (to everyone);
 //                   layer, cursor, ti, unhandled, menu, context, dialog, file, drag,
-//                   external, page (to the client the browser is attached to);
+//                   external, page, extInstall (the Web Store's Add to Chrome),
+//                   manageExtensions (to the client the browser is attached to;
+//                   layer has "top": the toolbar's height above the page);
 //                   cdpResult (to the caller), cdpEvent (to subscribers);
 //                   menu, context and clipboard go to a remote viewer instead
 //                   (through the daemon) when its input came last
@@ -74,15 +80,24 @@
 #include "../common/peer.h"
 
 #include <map>
+#include <set>
+#include <vector>
 #include <string>
 
 #include "include/cef_app.h"
 #include "include/cef_application_mac.h"
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
+#include "include/cef_command_ids.h"
 #include "include/cef_command_line.h"
+#include "include/cef_version.h"
 #include "include/cef_devtools_message_observer.h"
+#include "include/cef_pack_strings.h"
 #include "include/cef_parser.h"
+#include "include/cef_resource_bundle.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_window.h"
+#include "include/views/cef_box_layout.h"
 #include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_library_loader.h"
 
@@ -94,15 +109,108 @@ static NSString *str(const CefString &s) { return [NSString stringWithUTF8String
 
 #pragma mark - Shadow window
 
-// Never shown (alpha 0, ignores the mouse); reports itself key while its pane
-// is focused, so Chromium draws a caret and treats the page as active.
-@interface ShadowWindow : NSWindow
+// Each browser is a Chrome-style CEF browser in a window of its own (CEF Views:
+// Chrome style can't be put in a window of ours), made a shadow window: never
+// shown (alpha 0, ignores the mouse), kept behind its pane, and reporting
+// itself key while its pane is focused, so Chromium draws a caret and treats
+// the page as active. Chrome's toolbar sits in that window above the page,
+// out of the pane: it's there for what anchors to it (extension buttons and
+// their popups, Chrome's Extensions menu, permission prompts).
+@interface NSWindow (Spoof)
 @property BOOL spoofKey;
 @end
-@implementation ShadowWindow
-- (BOOL)canBecomeKeyWindow { return YES; }
-- (BOOL)isKeyWindow { return self.spoofKey; }
+static char kSpoofKey, kShadow;
+@implementation NSWindow (Spoof)
+- (BOOL)spoofKey { return [objc_getAssociatedObject(self, &kSpoofKey) boolValue]; }
+- (void)setSpoofKey:(BOOL)on { objc_setAssociatedObject(self, &kSpoofKey, @(on), OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
 @end
+
+// Chromium's window is KVO-observed, so its class can't be swapped: its
+// class's key methods are patched once instead, to spoof only for windows
+// marked as shadows.
+static void patchKey(Class cls) {
+  static NSMutableSet *done = [NSMutableSet set];
+  if ([done containsObject:cls]) return;
+  [done addObject:cls];
+  for (NSString *name in @[ @"isKeyWindow", @"canBecomeKeyWindow" ]) {
+    SEL sel = NSSelectorFromString(name);
+    BOOL isKey = sel == @selector(isKeyWindow);
+    Method m = class_getInstanceMethod(cls, sel);
+    BOOL (*orig)(id, SEL) = (BOOL(*)(id, SEL))method_getImplementation(m);
+    IMP imp = imp_implementationWithBlock(^BOOL(NSWindow *s) {
+      if (!objc_getAssociatedObject(s, &kShadow)) return orig(s, sel);
+      return isKey ? s.spoofKey : YES;
+    });
+    if (!class_addMethod(cls, sel, imp, method_getTypeEncoding(m))) method_setImplementation(m, imp);
+  }
+}
+
+// How many panes are focused. While one is, this app counts as active to
+// Chromium, which only treats a key window of an active app as the one in
+// use (extension popups, Chrome's menus and prompts open only there).
+static int gFocused;
+static void patchActive() {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Method m = class_getInstanceMethod(NSApplication.class, @selector(isActive));
+    BOOL (*orig)(id, SEL) = (BOOL(*)(id, SEL))method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^BOOL(id s) { return gFocused > 0 || orig(s, @selector(isActive)); }));
+  });
+}
+
+static void makeShadow(NSWindow *w) {
+  patchKey(w.class);  // -class hides KVO's subclass
+  patchActive();
+  objc_setAssociatedObject(w, &kShadow, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  w.alphaValue = 0;
+  w.ignoresMouseEvents = YES;
+  w.hasShadow = NO;
+  w.opaque = NO;
+  w.collectionBehavior = NSWindowCollectionBehaviorTransient | NSWindowCollectionBehaviorIgnoresCycle |
+                         NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorCanJoinAllSpaces;
+}
+
+static BOOL isShadow(NSWindow *w) { return objc_getAssociatedObject(w, &kShadow) != nil; }
+
+// Tells Chromium (through Views' window delegate, which it listens to) that a
+// shadow window became key, or stopped being.
+static void setKey(NSWindow *w, BOOL on) {
+  if (w.spoofKey == on) return;
+  w.spoofKey = on;
+  gFocused += on ? 1 : -1;
+  NSNotification *n = [NSNotification notificationWithName:on ? NSWindowDidBecomeKeyNotification : NSWindowDidResignKeyNotification
+                                                     object:w];
+  id<NSWindowDelegate> d = w.delegate;
+  if (on && [d respondsToSelector:@selector(windowDidBecomeKey:)]) [d windowDidBecomeKey:n];
+  if (!on && [d respondsToSelector:@selector(windowDidResignKey:)]) [d windowDidResignKey:n];
+  [NSNotificationCenter.defaultCenter postNotification:n];
+}
+
+static NSView *findView(NSView *v, NSString *name);
+
+// Chrome's toolbar's height: the window keeps it above the page, so the page
+// is the window's bottom part, and its points are the window's from the
+// bottom left as they were when the page filled it.
+static CGFloat toolbarHeight(NSWindow *w) {
+  NSView *page = findView(w.contentView, @"WebContentsViewCocoa");
+  if (!page) return 0;
+  return MAX(0, w.contentView.bounds.size.height - NSMaxY([page convertRect:page.bounds toView:nil]));
+}
+static NSSize pageSize(NSWindow *w) {
+  NSSize s = w.contentView.bounds.size;
+  s.height = MAX(0, s.height - toolbarHeight(w));
+  return s;
+}
+// In screen coordinates.
+static NSRect pageFrame(NSWindow *w) {
+  NSRect f = w.frame;
+  f.size.height = MAX(0, f.size.height - toolbarHeight(w));
+  return f;
+}
+
+// Extensions to load into every profile: Hammock's own store of unpacked
+// extensions (--extensions, from the daemon), each folder with a manifest.
+static std::string gExtensions;
 
 // Wraps an NSEvent rebuilt from CGEvent bytes. AppKit has no public
 // constructor for scroll or gesture events, and one rebuilt from CGEvent data
@@ -132,19 +240,23 @@ static NSString *str(const CefString &s) { return [NSString stringWithUTF8String
 @interface Browser : NSObject {
  @public
   CefRefPtr<CefBrowser> cef;
+  CefRefPtr<CefWindow> win;  // its window, through Views (layoutPage moves it)
   CefRefPtr<CefRegistration> devtools;
 }
 @property(copy) NSString *bid;
 // Its Group's profile ("": the in-memory fallback). While it closes to
 // reopen in another Group's (reopenURL set), the profile and URL to reopen with.
 @property(copy) NSString *profile, *reopenURL, *reopenProfile;
-@property(strong) ShadowWindow *window;
+@property(strong) NSWindow *window;  // Chromium's own, made a shadow window
+@property CFTimeInterval agentAt;  // an agent's latest input (DevTools Input.*)
 @property(weak) Conn *viewer;  // the client showing this browser
 @property uint32_t lastCtx;
-@property double lastScale;
+@property double lastScale, lastTop;
 @property(weak) NSView *mouseTarget;
 @property(copy) NSString *url, *title, *icon, *pendingURL, *errorURL;
 @property BOOL loading, back, fwd, closing;
+@property BOOL focused;  // its pane is focused (the window spoofs key once it has one)
+@property CFTimeInterval focusedAt;  // when it last was: the page in use in its Group
 // The next navigation was asked for by a client (address bar, hammock, an
 // agent): a link for another app it leads to is offered without a click.
 @property BOOL navAsked;
@@ -171,6 +283,7 @@ static NSString *str(const CefString &s) { return [NSString stringWithUTF8String
 // page only does that: the rest of it (to the button's release) is dropped,
 // since it was aimed at the page as it was.
 @property NSRect paneRect;
+@property NSInteger belowWid;  // the app window the page sits behind (geom)
 @property(weak) Session *sizer, *lastRemote;
 @property BOOL swallowLocal, swallowRemote;
 @property(copy) NSDictionary *pageSent;  // what the Mac viewer was last told (page)
@@ -254,6 +367,7 @@ static NSString *str(const CefString &s) { return [NSString stringWithUTF8String
 - (void)devtoolsIn:(NSString *)raw to:(Browser *)b;
 - (void)sendClipboard:(NSString *)text of:(Browser *)b;
 - (void)startCasting:(Browser *)b;
+- (void)layoutPage:(Browser *)b;
 @end
 
 static Host *gHost;
@@ -282,17 +396,104 @@ static NSString *profileDir(NSString *key) {
   return [gHost.profileRoot stringByAppendingPathComponent:[@"group-" stringByAppendingString:key]];
 }
 
-static CefRefPtr<CefRequestContext> profileContext(NSString *key) {
-  auto it = gProfiles.find(key.UTF8String);
-  if (it != gProfiles.end()) return it->second;
+// Chrome's own features that would get in the way: its password manager and
+// autofill (people bring their own, as an extension) and its translate bar.
+static void quietChrome(CefRefPtr<CefRequestContext> ctx) {
+  for (const char *pref : {"credentials_enable_service", "credentials_enable_autosignin", "autofill.profile_enabled",
+                           "autofill.credit_card_enabled", "translate.enabled"}) {
+    CefString err;
+    if (ctx->CanSetPreference(pref) && !ctx->SetPreference(pref, [] {
+          CefRefPtr<CefValue> v = CefValue::Create();
+          v->SetBool(false);
+          return v;
+        }(), err))
+      fprintf(stderr, "browser-host: can't set %s: %s\n", pref, err.ToString().c_str());
+  }
+}
+
+// A Chrome-style browser made with a profile that hasn't finished loading
+// never appears, so browsers wait for theirs (whenReady). When it loaded: a
+// window an extension opens in its first moments is its first-run page,
+// which every Group's copy of it would open again (fresh).
+static std::map<std::string, CFTimeInterval> gReadyAt;
+static std::map<std::string, std::vector<void (^)(CefRefPtr<CefRequestContext>)>> gWaiting;
+
+// Extensions pinned to the toolbar, each profile's (Chrome's own list, which
+// its Extensions menu's pins change), shown on the pane's toolbar: those
+// loaded, in Chrome's order, which is its toolbar's.
+static NSSet<NSString *> *gLoadedExts;
+static std::map<std::string, NSArray<NSString *> *> gPins;
+static std::vector<CefRefPtr<CefRegistration>> gPinWatches;
+static void pinsChanged(const std::string &key);
+
+static NSArray<NSString *> *readPins(CefRefPtr<CefRequestContext> ctx) {
+  NSMutableArray *ids = [NSMutableArray array];
+  CefRefPtr<CefValue> v = ctx->GetPreference("extensions.pinned_extensions");
+  if (v && v->GetType() == VTYPE_LIST) {
+    CefRefPtr<CefListValue> l = v->GetList();
+    for (size_t i = 0; i < l->GetSize(); i++) {
+      NSString *s = str(l->GetString(i));
+      if ([gLoadedExts containsObject:s]) [ids addObject:s];
+    }
+  }
+  return ids;
+}
+
+class PinWatch : public CefPreferenceObserver {
+ public:
+  explicit PinWatch(std::string key) : key_(key) {}
+  void OnPreferenceChanged(const CefString &) override {
+    std::string key = key_;
+    dispatch_async(dispatch_get_main_queue(), ^{ pinsChanged(key); });
+  }
+
+ private:
+  std::string key_;
+  IMPLEMENT_REFCOUNTING(PinWatch);
+};
+
+class ProfileReady : public CefRequestContextHandler {
+ public:
+  explicit ProfileReady(std::string key) : key_(key) {}
+  void OnRequestContextInitialized(CefRefPtr<CefRequestContext> ctx) override {
+    quietChrome(ctx);
+    std::string key = key_;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      gReadyAt[key] = CACurrentMediaTime();
+      if (CefRefPtr<CefRequestContext> c = gProfiles[key]) {
+        gPins[key] = readPins(c);
+        gPinWatches.push_back(c->AddPreferenceObserver("extensions.pinned_extensions", new PinWatch(key)));
+      }
+      auto waiting = gWaiting[key];
+      gWaiting.erase(key);
+      for (auto then : waiting) then(gProfiles[key]);
+    });
+  }
+
+ private:
+  std::string key_;
+  IMPLEMENT_REFCOUNTING(ProfileReady);
+};
+
+// Calls then with a Group's profile once it's loaded, making it first if
+// it's new.
+static void whenReady(NSString *key, void (^then)(CefRefPtr<CefRequestContext>)) {
+  std::string k = key.UTF8String;
+  if (gReadyAt.count(k)) return then(gProfiles[k]);
+  gWaiting[k].push_back(then);
+  if (gProfiles.count(k)) return;
   CefRequestContextSettings s;
   if (key.length) {
     CefString(&s.cache_path) = profileDir(key).UTF8String;
     s.persist_session_cookies = true;  // kept across restarts, as a browser restoring its session does
   }
-  CefRefPtr<CefRequestContext> ctx = CefRequestContext::CreateContext(s, nullptr);
-  gProfiles[key.UTF8String] = ctx;
-  return ctx;
+  gProfiles[k] = CefRequestContext::CreateContext(s, new ProfileReady(k));
+}
+
+// The Group whose profile a browser is in ("": the fallback), from its path.
+static NSString *profileOf(CefRefPtr<CefBrowser> browser) {
+  NSString *dir = str(browser->GetHost()->GetRequestContext()->GetCachePath()).lastPathComponent;
+  return [dir hasPrefix:@"group-"] ? [dir substringFromIndex:6] : @"";
 }
 
 #pragma mark - DevTools protocol
@@ -310,6 +511,7 @@ static id jsonOf(const void *p, size_t n) {
 
 // The events worth keeping for agents: console output, errors, requests.
 static void startDevTools(Browser *b);
+static void wrapStore(Browser *b);
 
 static NSSet<NSString *> *forwardedEvents() {
   static NSSet *s = [NSSet setWithArray:@[
@@ -451,9 +653,9 @@ static void runMenuInViewer(id self, SEL _cmd, NSView *view, NSRect bounds, int 
   }
   // Pane-local, top-left origin (the web view fills the shadow window).
   NSRect r = [view convertRect:bounds toView:nil];
-  CGFloat h = view.window.contentView.bounds.size.height;
+  CGFloat h = pageSize(view.window).height;
   int seq = ++gSeq;
-  CGFloat cw = view.window.contentView.bounds.size.width ?: 1;
+  CGFloat cw = pageSize(view.window).width ?: 1;
   [gHost send:@{@"t" : @"menu", @"id" : b.bid, @"seq" : @(seq), @"items" : items, @"index" : @(index),
                  @"font" : @(menu.font.pointSize ?: 13), @"x" : @(r.origin.x), @"y" : @(h - NSMaxY(r)),
                  @"w" : @(r.size.width), @"h" : @(r.size.height), @"kind" : @"select",
@@ -593,7 +795,7 @@ static NSDraggingSession *dragInViewer(id self, SEL _cmd, NSArray<NSDraggingItem
     if (!png) break;
     NSRect r = [view convertRect:NSOffsetRect(c.frame, first.draggingFrame.origin.x, first.draggingFrame.origin.y)
                           toView:nil];
-    CGFloat h = view.window.contentView.bounds.size.height;
+    CGFloat h = pageSize(view.window).height;
     [msg addEntriesFromDictionary:@{@"png" : png, @"x" : @(r.origin.x), @"y" : @(h - NSMaxY(r)),
                                     @"w" : @(r.size.width), @"h" : @(r.size.height)}];
     break;
@@ -669,7 +871,9 @@ class Client : public CefClient,
                public CefDownloadHandler,
                public CefContextMenuHandler,
                public CefFindHandler,
-               public CefRequestHandler {
+               public CefRequestHandler,
+               public CefPermissionHandler,
+               public CefCommandHandler {
  public:
   explicit Client(Browser *b) : b_(b) {}
 
@@ -683,6 +887,8 @@ class Client : public CefClient,
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+  CefRefPtr<CefCommandHandler> GetCommandHandler() override { return this; }
 
   // Another app's link: Chromium can't load it, and opening it straight from
   // here would let any page launch apps. The app showing the page asks first
@@ -706,6 +912,45 @@ class Client : public CefClient,
     return true;
   }
 
+  // Permissions (camera, microphone, location, notifications): Chrome's own
+  // prompt, over the page, for the person at this Mac. Asked while someone
+  // else is using the page (a remote viewer, an agent), it's refused: the
+  // prompt would open here, where they can't answer it.
+  bool askedHere(Browser *b) { return b.viewer && b.localAt >= b.remoteAt && b.localAt >= b.agentAt; }
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString &, uint32_t,
+                                      CefRefPtr<CefMediaAccessCallback> callback) override {
+    Browser *b = b_;
+    if (b && askedHere(b)) return false;
+    callback->Cancel();
+    return true;
+  }
+  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString &, uint32_t,
+                              CefRefPtr<CefPermissionPromptCallback> callback) override {
+    Browser *b = b_;
+    if (b && askedHere(b)) return false;
+    callback->Continue(CEF_PERMISSION_RESULT_DISMISS);
+    return true;
+  }
+
+  // Chrome's commands (its menus and shortcuts) would open Chrome's windows
+  // and tabs, close the page's window, show its settings: Hammock has its own
+  // for each, so none run. The Extensions menu's links go to Hammock's own.
+  bool OnChromeCommand(CefRefPtr<CefBrowser>, int command_id, cef_window_open_disposition_t) override {
+    Browser *b = b_;
+    switch (command_id) {
+      case IDC_MANAGE_EXTENSIONS:
+      case IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS:
+        if (b) [gHost toViewer:b msg:@{@"t" : @"manageExtensions", @"id" : b.bid}];
+        break;
+      case IDC_EXTENSIONS_SUBMENU_VISIT_CHROME_WEB_STORE:
+      case IDC_FIND_EXTENSIONS:
+        [gHost broadcast:@{@"t" : @"open", @"url" : @"https://chromewebstore.google.com/category/extensions",
+                           @"group" : b.profile ?: @"", @"gesture" : @YES}];
+        break;
+    }
+    return true;
+  }
+
   // Find in page (⌘F): how many matches, and which is selected, to the Mac
   // showing the page.
   void OnFindResult(CefRefPtr<CefBrowser>, int, int count, const CefRect &, int active, bool final) override {
@@ -720,9 +965,6 @@ class Client : public CefClient,
     Browser *b = b_;
     if (!b) return;
     b->cef = browser;
-    NSView *v = (__bridge NSView *)browser->GetHost()->GetWindowHandle();
-    v.frame = b.window.contentView.bounds;
-    v.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     startDevTools(b);
     if (b.pendingURL) {
       browser->GetMainFrame()->LoadURL(b.pendingURL.UTF8String);
@@ -751,14 +993,6 @@ class Client : public CefClient,
     BOOL page = disposition == CEF_WOD_NEW_FOREGROUND_TAB && !b.pressAsksTab && now - b.pressAt < 1 &&
                 b.pressAt >= b.remoteAt;
     [gHost broadcast:@{@"t" : @"popup", @"id" : b.bid, @"url" : str(target_url), @"gesture" : @YES, @"page" : @(page)}];
-    return true;
-  }
-  // The default (performClose: on the browser's window) does nothing for a
-  // borderless window with no close button: tear the view down ourselves,
-  // which finishes the close (OnBeforeClose).
-  bool DoClose(CefRefPtr<CefBrowser> browser) override {
-    NSView *v = (__bridge NSView *)browser->GetHost()->GetWindowHandle();
-    dispatch_async(dispatch_get_main_queue(), ^{ [v removeFromSuperview]; });
     return true;
   }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
@@ -803,6 +1037,7 @@ class Client : public CefClient,
     b.back = canGoBack;
     b.fwd = canGoForward;
     [gHost sendState:b];
+    if (!isLoading) wrapStore(b);
   }
   void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode code, const CefString &text,
                    const CefString &failed) override {
@@ -976,7 +1211,7 @@ class Client : public CefClient,
     int seq = ++gSeq;
     gContexts[seq] = callback;
     gContextCmds[@(seq)] = cmds;
-    NSSize size = b.window.contentView.bounds.size;
+    NSSize size = pageSize(b.window);
     [gHost send:@{@"t" : @"context", @"id" : b.bid, @"seq" : @(seq), @"items" : items, @"kind" : @"context",
                    @"x" : @(params->GetXCoord()), @"y" : @(params->GetYCoord()),
                    @"fx" : @(params->GetXCoord() / (size.width ?: 1)), @"fy" : @(params->GetYCoord() / (size.height ?: 1))}
@@ -1045,10 +1280,50 @@ static int sendCDP(Browser *b, NSString *method, NSDictionary *params) {
 
 // From the moment a page exists, keep its console and network activity
 // flowing, so an agent that looks later sees what already happened.
+// The Chrome Web Store's "Add to Chrome": the store asks Chrome to install
+// (webstorePrivate), which would show Chrome's dialog and install into this
+// Group's profile only. Instead it's answered "cancelled", and Hammock is
+// asked: it shows its own dialog and installs for every Group (the daemon).
+static NSString *const kStoreOrigin = @"https://chromewebstore.google.com";
+static NSString *storeScript() {
+  return @"(() => {"
+          "  if (location.origin !== 'https://chromewebstore.google.com') return;"
+          // The binding is looked up when it's used: at the document's start
+          // it may not be there yet.
+          "  const begin = function (d, cb) {"
+          "    try { window.hmkInstallExtension(JSON.stringify({id: d.id || '', name: d.localizedName || '', icon: d.iconUrl || '', manifest: d.manifest || ''})); } catch (e) {}"
+          "    if (typeof cb === 'function') { cb('user_cancelled'); return; }"
+          "    return Promise.resolve('user_cancelled');"
+          "  };"
+          "  const wrap = () => {"
+          "    const w = window.chrome && chrome.webstorePrivate;"
+          "    if (!w || w.beginInstallWithManifest3 === begin) return;"
+          "    try { Object.defineProperty(w, 'beginInstallWithManifest3', {value: begin, configurable: true, writable: true}); }"
+          "    catch (e) { w.beginInstallWithManifest3 = begin; }"
+          "  };"
+          // Chrome adds webstorePrivate some time after the document starts
+          // (not by DOMContentLoaded): wrapped again before anything the
+          // person does could reach the store's Add to Chrome.
+          "  wrap();"
+          "  document.addEventListener('DOMContentLoaded', wrap);"
+          "  addEventListener('load', wrap);"
+          "  for (const t of ['pointerdown', 'mousedown', 'click', 'keydown']) addEventListener(t, wrap, true);"
+          "})();";
+}
+
+// A store page that started loading before startDevTools (one restored as
+// the host starts) has no script from it: given it once it's loaded.
+static void wrapStore(Browser *b) {
+  if (b->devtools && [b.url hasPrefix:[kStoreOrigin stringByAppendingString:@"/"]])
+    sendCDP(b, @"Runtime.evaluate", @{@"expression" : storeScript()});
+}
+
 static void startDevTools(Browser *b) {
   if (b->devtools || !b->cef) return;
   b->devtools = b->cef->GetHost()->AddDevToolsMessageObserver(new DevTools(b));
   for (NSString *m in @[ @"Runtime.enable", @"Log.enable", @"Network.enable", @"Page.enable" ]) sendCDP(b, m, nil);
+  sendCDP(b, @"Runtime.addBinding", @{@"name" : @"hmkInstallExtension"});
+  sendCDP(b, @"Page.addScriptToEvaluateOnNewDocument", @{@"source" : storeScript()});
   [gHost startCasting:b];  // for viewers that asked before the page existed
 }
 
@@ -1074,16 +1349,154 @@ class App : public CefApp, public CefBrowserProcessHandler {
     std::string disabled = cl->GetSwitchValue("disable-features").ToString();
     cl->AppendSwitchWithValue("disable-features",
                               disabled.empty() ? "MacAppCodeSignClone" : disabled + ",MacAppCodeSignClone");
+    if (process_type.empty()) {
+      if (!gExtensions.empty()) cl->AppendSwitchWithValue("load-extension", gExtensions);
+      // HMK_DEBUG_BROWSER_PORT (docs/debug-hooks.md): Chromium's own DevTools
+      // port on 127.0.0.1, to look at what extensions see. Never on otherwise:
+      // anything on this Mac could drive every page through it.
+      if (const char *port = getenv("HMK_DEBUG_BROWSER_PORT"); port && *port) {
+        cl->AppendSwitchWithValue("remote-debugging-port", port);
+        cl->AppendSwitchWithValue("remote-debugging-address", "127.0.0.1");
+      }
+    }
   }
 
   void OnContextInitialized() override {
     installMenuHook();
     installDragHook();
   }
+  CefRefPtr<CefClient> GetDefaultClient() override;  // Adopter
 
  private:
   IMPLEMENT_REFCOUNTING(App);
 };
+
+#pragma mark - Chrome-style browsers
+
+// The page's browser, with Chrome's toolbar above it in the window (out of
+// the pane: see Shadow window).
+class BrowserViewDelegate : public CefBrowserViewDelegate {
+ public:
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+  ChromeToolbarType GetChromeToolbarType(CefRefPtr<CefBrowserView>) override { return CEF_CTT_NORMAL; }
+  void OnWindowChanged(CefRefPtr<CefView> view, bool added) override {
+    if (!added) return;
+    if (CefRefPtr<CefView> toolbar = view->AsBrowserView()->GetChromeToolbar()) view->GetWindow()->AddChildViewAt(toolbar, 0);
+  }
+
+ private:
+  IMPLEMENT_REFCOUNTING(BrowserViewDelegate);
+};
+
+// The browser's own window, made a shadow window as soon as it exists.
+class ShadowWindowDelegate : public CefWindowDelegate {
+ public:
+  ShadowWindowDelegate(Browser *b, CefRefPtr<CefBrowserView> view) : b_(b), view_(view) {}
+  cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+  bool IsFrameless(CefRefPtr<CefWindow>) override { return true; }
+  CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return CefRect(0, 0, 1000, 700); }
+  void OnWindowCreated(CefRefPtr<CefWindow> window) override {
+    CefBoxLayoutSettings ls;
+    ls.horizontal = false;  // the toolbar (OnWindowChanged) above the page
+    CefRefPtr<CefBoxLayout> box = window->SetToBoxLayout(ls);
+    window->AddChildView(view_);
+    box->SetFlexForView(view_, 1);
+    id h = (__bridge id)window->GetWindowHandle();
+    NSWindow *w = [h isKindOfClass:NSWindow.class] ? h : ((NSView *)h).window;
+    if (Browser *b = b_) {
+      b.window = w;
+      b->win = window;
+    }
+    // Not from inside Views' own setup of the window (KVO's lock is held).
+    CefRefPtr<CefWindow> win = window;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      makeShadow(w);
+      // The browser is only made once its window shows. Shown this way, it
+      // doesn't activate this app: the window stays behind, invisible.
+      win->Show();
+      [w orderBack:nil];
+      if (Browser *b = b_) {
+        [gHost layoutPage:b];
+        if (b.focused) setKey(w, YES);
+        if (b.belowWid) [w orderWindow:NSWindowBelow relativeTo:b.belowWid];
+      }
+    });
+  }
+  void OnWindowDestroyed(CefRefPtr<CefWindow>) override {
+    view_ = nullptr;
+    if (Browser *b = b_) b->win = nullptr;
+  }
+  bool CanClose(CefRefPtr<CefWindow>) override { return true; }
+
+ private:
+  __weak Browser *b_;
+  CefRefPtr<CefBrowserView> view_;
+  IMPLEMENT_REFCOUNTING(ShadowWindowDelegate);
+};
+
+// A window Chrome opens itself (an extension opening a tab or window, its
+// first-run page): it would be a window of this background app, so it's
+// hidden at once, and what it shows opens in a Hammock browser tab, in its
+// profile's Group, instead.
+class Adopter : public CefClient, public CefLifeSpanHandler, public CefRequestHandler {
+ public:
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+    NSWindow *w = ((__bridge NSView *)browser->GetHost()->GetWindowHandle()).window;
+    if (w) {
+      objc_setAssociatedObject(w, &kShadow, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);  // not one of Chromium's dialogs
+      w.alphaValue = 0;
+      w.ignoresMouseEvents = YES;
+      [w orderOut:nil];
+    }
+    // Opened at an address: that's it. Opened blank, its first navigation is.
+    CefRefPtr<CefBrowser> br = browser;
+    dispatch_async(dispatch_get_main_queue(), ^{ adopt(br, br->GetMainFrame()->GetURL()); });
+  }
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool,
+                      bool) override {
+    if (!frame->IsMain()) return false;
+    adopt(browser, request->GetURL());
+    return true;
+  }
+
+ private:
+  void adopt(CefRefPtr<CefBrowser> browser, const CefString &u) {
+    NSString *url = str(u);
+    if (done_ || !url.length || [url isEqualToString:@"about:blank"]) return;
+    done_ = true;
+    NSString *group = profileOf(browser);
+    auto ready = gReadyAt.find(group.UTF8String);
+    BOOL fresh = ready != gReadyAt.end() && CACurrentMediaTime() - ready->second < 20;
+    // The page last in use in its Group, which the person was using the
+    // extension from (its popup, which takes the focus, or a page it added
+    // to): the app goes to the new tab, as to a link's.
+    Browser *from = nil;
+    CFTimeInterval latest = 0;
+    for (Browser *o in gHost.browsers.allValues) {
+      if ([o.profile isEqualToString:group] && o.focusedAt > latest) {
+        latest = o.focusedAt;
+        from = o;
+      }
+    }
+    if ([url hasPrefix:@"chrome://extensions"] && ![url containsString:@"options="]) {
+      // Chrome's Extensions page (its Extensions menu's Manage Extensions):
+      // Hammock's list, in Settings, as for the command.
+      if (from) [gHost toViewer:from msg:@{@"t" : @"manageExtensions", @"id" : from.bid}];
+    } else if (![url hasPrefix:@"chrome://newtab"] && ![url hasPrefix:@"chrome://new-tab-page"]) {
+      // (Chrome's new tab page has nothing to show here.)
+      [gHost broadcast:@{@"t" : @"open", @"url" : url, @"group" : group, @"fresh" : @(fresh),
+                         @"from" : fresh || !from ? @"" : from.bid}];
+    }
+    browser->GetHost()->CloseBrowser(true);
+  }
+  bool done_ = false;
+  IMPLEMENT_REFCOUNTING(Adopter);
+};
+
+CefRefPtr<CefClient> App::GetDefaultClient() { return new Adopter; }
 
 #pragma mark - Host implementation
 
@@ -1158,7 +1571,8 @@ static time_t mtimeOf(const char *path) {
     self.lonelySince = 0;
     NSMutableDictionary *groups = [NSMutableDictionary dictionary];
     for (Browser *b in self.browsers.allValues) groups[b.bid] = b.reopenURL ? b.reopenProfile : b.profile;
-    [self send:@{@"t" : @"hello", @"pid" : @(getpid()), @"ids" : self.browsers.allKeys, @"groups" : groups, @"built" : @(self.built)}
+    [self send:@{@"t" : @"hello", @"pid" : @(getpid()), @"ids" : self.browsers.allKeys, @"groups" : groups, @"built" : @(self.built),
+                 @"chrome" : @(MAKE_STRING(CHROME_VERSION_MAJOR) "." MAKE_STRING(CHROME_VERSION_MINOR) "." MAKE_STRING(CHROME_VERSION_BUILD) "." MAKE_STRING(CHROME_VERSION_PATCH))}
             to:conn];
     for (Browser *b in self.browsers.allValues) [self sendState:b to:conn];
   });
@@ -1262,6 +1676,7 @@ static time_t mtimeOf(const char *path) {
   NSMutableArray<NSWindow *> *up = [NSMutableArray array];
   for (NSWindow *w in NSApp.windows) {
     if (!widget || ![w isKindOfClass:widget]) continue;
+    if (isShadow(w)) continue;  // a page's own window, or one that's being adopted
     if (w.visible) [up addObject:w];
     else [self.placedDialogs removeObject:w];  // placed afresh if it opens again
   }
@@ -1285,11 +1700,15 @@ static time_t mtimeOf(const char *path) {
   pid_t front = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
   NSWindowLevel level = front == getpid() || front == self.dialogApp ? NSFloatingWindowLevel : NSNormalWindowLevel;
   for (NSWindow *w in up) {
-    if (b && ![self.placedDialogs containsObject:w]) {
+    // One anchored to the toolbar (an extension's popup, Chrome's Extensions
+    // menu, a permission prompt) is already where it belongs: by the top of
+    // the pane, which the toolbar sits just above.
+    BOOL anchored = w.parentWindow && isShadow(w.parentWindow);
+    if (b && !anchored && ![self.placedDialogs containsObject:w]) {
       // Over the top of the page, as Chrome shows it over the tab's.
       if (!self.placedDialogs) self.placedDialogs = [NSHashTable weakObjectsHashTable];
       [self.placedDialogs addObject:w];
-      NSRect page = b.window.frame, f = w.frame;
+      NSRect page = pageFrame(b.window), f = w.frame;
       f.origin.x = NSMidX(page) - f.size.width / 2;
       f.origin.y = NSMaxY(page) - f.size.height - MIN(80, MAX(0, (page.size.height - f.size.height) / 2));
       [w setFrameOrigin:f.origin];
@@ -1302,20 +1721,103 @@ static time_t mtimeOf(const char *path) {
 
 - (NSDictionary *)stateOf:(Browser *)b {
   return @{@"t" : @"state", @"id" : b.bid, @"url" : b.url ?: @"", @"title" : b.title ?: @"", @"icon" : b.icon ?: @"", @"loading" : @(b.loading),
-           @"back" : @(b.back), @"fwd" : @(b.fwd)};
+           @"back" : @(b.back), @"fwd" : @(b.fwd), @"pins" : gPins[(b.profile ?: @"").UTF8String] ?: @[]};
 }
 - (void)sendState:(Browser *)b { [self broadcast:[self stateOf:b]]; }
 - (void)sendState:(Browser *)b to:(Conn *)c { [self send:[self stateOf:b] to:c]; }
 
+// A profile's pins changed (its Extensions menu): its pages' toolbars say so.
+static void pinsChanged(const std::string &key) {
+  CefRefPtr<CefRequestContext> c = gProfiles[key];
+  if (!c) return;
+  NSArray *pins = readPins(c);
+  if ([pins isEqualToArray:gPins[key] ?: @[]]) return;
+  gPins[key] = pins;
+  for (Browser *b in gHost.browsers.allValues) {
+    if (strcmp((b.profile ?: @"").UTF8String, key.c_str()) == 0) [gHost sendState:b];
+  }
+}
+
+// A button of Chrome's toolbar, by its accessibility label (its own window's
+// accessibility tree, in this process: no permission needed). Chrome has no
+// command to open its Extensions menu, but its button can be pressed.
+static id toolbarButton(id el, NSSet<NSString *> *labels, int depth) {
+  if (depth > 40) return nil;
+  NSString *l = [el respondsToSelector:@selector(accessibilityLabel)] ? [el accessibilityLabel] : nil;
+  NSString *r = [el respondsToSelector:@selector(accessibilityRole)] ? [el accessibilityRole] : nil;
+  // Never into the page: asking a web page for its accessibility tree has
+  // Chromium build one for it (slow, and kept up while the page runs).
+  if ([r isEqualToString:@"AXWebArea"] || [el isKindOfClass:NSClassFromString(@"WebContentsViewCocoa")]) return nil;
+  if (l && [labels containsObject:l] && ([r isEqualToString:NSAccessibilityButtonRole] || [r isEqualToString:NSAccessibilityPopUpButtonRole]))
+    return el;
+  if (![el respondsToSelector:@selector(accessibilityChildren)]) return nil;
+  for (id c in [el accessibilityChildren]) {
+    if (id f = toolbarButton(c, labels, depth + 1)) return f;
+  }
+  return nil;
+}
+
+// The buttons of Chrome's toolbar, in its order, up to its Extensions button
+// (the last; YES once it's found). It stops there, before the page: the
+// views around a page build its accessibility tree when asked for children.
+static BOOL toolbarButtons(id el, NSMutableArray *out, NSSet<NSString *> *stopAt, int depth) {
+  if (depth > 40) return NO;
+  NSString *r = [el respondsToSelector:@selector(accessibilityRole)] ? [el accessibilityRole] : nil;
+  if ([r isEqualToString:@"AXWebArea"] || [el isKindOfClass:NSClassFromString(@"WebContentsViewCocoa")]) return NO;
+  if ([r isEqualToString:NSAccessibilityButtonRole] || [r isEqualToString:NSAccessibilityPopUpButtonRole]) {
+    [out addObject:el];
+    NSString *l = [el respondsToSelector:@selector(accessibilityLabel)] ? [el accessibilityLabel] : nil;
+    if (l && [stopAt containsObject:l]) return YES;
+  }
+  if (![el respondsToSelector:@selector(accessibilityChildren)]) return NO;
+  for (id c in [el accessibilityChildren]) {
+    if (toolbarButtons(c, out, stopAt, depth + 1)) return YES;
+  }
+  return NO;
+}
+
+// Every button's role and label, for the log when one isn't found.
+static void axButtons(id el, NSMutableArray *seen, int depth) {
+  if (depth > 40) return;
+  NSString *r = [el respondsToSelector:@selector(accessibilityRole)] ? [el accessibilityRole] : nil;
+  if ([r isEqualToString:@"AXWebArea"] || [el isKindOfClass:NSClassFromString(@"WebContentsViewCocoa")]) return;
+  if ([r isEqualToString:NSAccessibilityButtonRole] || [r isEqualToString:NSAccessibilityPopUpButtonRole])
+    [seen addObject:[NSString stringWithFormat:@"%@ '%@'", r, [el accessibilityLabel]]];
+  if (![el respondsToSelector:@selector(accessibilityChildren)]) return;
+  for (id c in [el accessibilityChildren]) axButtons(c, seen, depth + 1);
+}
+
+// The Extensions button's names, in Chrome's language here (its tooltip,
+// which it's labelled with, or its longer spoken names: its label
+// changes with what the extensions may do on the page).
+static NSSet<NSString *> *extensionsButtonNames() {
+  NSMutableSet *names = [NSMutableSet set];
+  CefRefPtr<CefResourceBundle> rb = CefResourceBundle::GetGlobal();
+  for (int sid : {IDS_TOOLTIP_EXTENSIONS_BUTTON, IDS_ACC_NAME_EXTENSIONS_BUTTON, IDS_ACC_NAME_EXTENSIONS_BUTTON_ALL_EXTENSIONS_BLOCKED,
+                  IDS_ACC_NAME_EXTENSIONS_BUTTON_ANY_EXTENSION_HAS_ACCESS}) {
+    if (rb) [names addObject:str(rb->GetLocalizedString(sid))];
+  }
+  [names removeObject:@""];
+  if (!names.count) [names addObject:@"Extensions"];
+  return names;
+}
+
 - (void)pollLayer:(Browser *)b {
-  if (!b.viewer) return;
+  if (!b.viewer || !b.window) return;
   CALayerHost *h = findLayerHost(b.window.contentView.layer);
   if (!h || !h.contextId) return;
   double scale = h.transform.m11 ? 1.0 / h.transform.m11 : b.window.backingScaleFactor;
-  if (h.contextId == b.lastCtx && scale == b.lastScale) return;
+  // The layer is the whole window's: the app shows it moved up by the
+  // toolbar's height, so the pane shows the page alone.
+  double top = toolbarHeight(b.window);
+  // The toolbar is laid out after the window is first sized (or changes
+  // height): size the window again, so the page fills the pane.
+  if (top != b.lastTop) [self layoutPage:b];
+  if (h.contextId == b.lastCtx && scale == b.lastScale && top == b.lastTop) return;
   b.lastCtx = h.contextId;
   b.lastScale = scale;
-  [self toViewer:b msg:@{@"t" : @"layer", @"id" : b.bid, @"ctx" : @(h.contextId), @"scale" : @(scale)}];
+  b.lastTop = top;
+  [self toViewer:b msg:@{@"t" : @"layer", @"id" : b.bid, @"ctx" : @(h.contextId), @"scale" : @(scale), @"top" : @(top)}];
 }
 
 - (NSView *)webView:(Browser *)b {
@@ -1341,26 +1843,17 @@ static time_t mtimeOf(const char *path) {
   b.bid = bid;
   b.url = url;
   b.profile = profile;
-  NSRect r = NSMakeRect(0, 0, 1000, 700);
-  ShadowWindow *w = [[ShadowWindow alloc] initWithContentRect:r styleMask:NSWindowStyleMaskBorderless
-                                                      backing:NSBackingStoreBuffered defer:NO];
-  w.releasedWhenClosed = NO;
-  w.alphaValue = 0;
-  w.ignoresMouseEvents = YES;
-  w.hasShadow = NO;
-  w.opaque = NO;
-  w.collectionBehavior = NSWindowCollectionBehaviorTransient | NSWindowCollectionBehaviorIgnoresCycle |
-                         NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorCanJoinAllSpaces;
-  w.contentView.wantsLayer = YES;
-  [w orderBack:nil];
-  b.window = w;
   self.browsers[bid] = b;
-
-  CefWindowInfo info;
-  info.SetAsChild((__bridge CefWindowHandle)w.contentView, CefRect(0, 0, (int)r.size.width, (int)r.size.height));
-  CefBrowserSettings bs;
-  CefBrowserHost::CreateBrowser(info, new Client(b), url.length ? url.UTF8String : "about:blank", bs, nullptr,
-                                profileContext(profile));
+  std::string u = url.length ? url.UTF8String : "about:blank";
+  whenReady(profile, ^(CefRefPtr<CefRequestContext> ctx) {
+    if (b.closing) {  // closed before its profile loaded
+      [self browserClosed:b];
+      return;
+    }
+    CefBrowserSettings bs;
+    CefRefPtr<CefBrowserView> view = CefBrowserView::CreateBrowserView(new Client(b), u, bs, nullptr, ctx, new BrowserViewDelegate);
+    CefWindow::CreateTopLevelWindow(new ShadowWindowDelegate(b, view));
+  });
 }
 
 - (void)closeBrowser:(Browser *)b {
@@ -1374,8 +1867,11 @@ static time_t mtimeOf(const char *path) {
   for (Session *s in [b.sessions copy]) [self stopSession:s];
   [gDragSources removeObjectForKey:b.bid];
   b->devtools = nullptr;
+  b->win = nullptr;
   b->cef = nullptr;
   if (self.browsers[b.bid] == b) [self.browsers removeObjectForKey:b.bid];
+  BOOL focused = b.focused;
+  if (b.window) setKey(b.window, NO);  // Views closes the window itself
   if (b.reopenURL && !self.quitting) {
     // Reopened in its new Group's profile, where the old one was: the same
     // viewer and place, so the pane shows it as soon as it draws.
@@ -1383,12 +1879,9 @@ static time_t mtimeOf(const char *path) {
     Browser *nb = self.browsers[b.bid];
     nb.viewer = b.viewer;
     nb.paneRect = b.paneRect;
-    nb.window.spoofKey = b.window.spoofKey;
-    [nb.window orderWindow:NSWindowAbove relativeTo:b.window.windowNumber];
-    [self layoutPage:nb];
+    nb.belowWid = b.belowWid;
+    nb.focused = focused;  // given to its window once it has one
   }
-  [b.window orderOut:nil];
-  [b.window close];
   // Not from inside Chromium's close callback.
   dispatch_async(dispatch_get_main_queue(), ^{ [self dropProfiles]; });
   if (self.quitting && !self.browsers.count) CefQuitMessageLoop();
@@ -1429,7 +1922,8 @@ static time_t mtimeOf(const char *path) {
 }
 
 - (void)unfocus:(Browser *)b {
-  b.window.spoofKey = NO;
+  b.focused = NO;
+  if (b.window) setKey(b.window, NO);
   if (b->cef) b->cef->GetHost()->SetFocus(false);
 }
 
@@ -1464,6 +1958,7 @@ static time_t mtimeOf(const char *path) {
   }
   if ([t isEqualToString:@"cdp"]) {
     Browser *b = self.browsers[m[@"id"] ?: @""];
+    if ([m[@"method"] isKindOfClass:NSString.class] && [m[@"method"] hasPrefix:@"Input."]) b.agentAt = CACurrentMediaTime();
     int mid = b && !b.closing ? sendCDP(b, m[@"method"], m[@"params"]) : 0;
     if (mid) gCDPCalls[@(mid)] = @[ c, m[@"seq"] ?: @0 ];
     else [self send:@{@"t" : @"cdpResult", @"seq" : m[@"seq"] ?: @0, @"ok" : @NO, @"result" : @{@"message" : @"the page isn't running"}} to:c];
@@ -1559,17 +2054,63 @@ static time_t mtimeOf(const char *path) {
     b.paneRect = NSMakeRect([m[@"x"] doubleValue], [m[@"y"] doubleValue], [m[@"w"] doubleValue], [m[@"h"] doubleValue]);
     [self layoutPage:b];
     NSInteger below = [m[@"wid"] integerValue];
-    if (below) [b.window orderWindow:NSWindowBelow relativeTo:below];
+    if (below) {
+      b.belowWid = below;
+      [b.window orderWindow:NSWindowBelow relativeTo:below];
+    }
     [self pollLayer:b];
   } else if ([t isEqualToString:@"focus"]) {
     BOOL on = [m[@"on"] boolValue];
     if (on) b.viewer = c;
-    b.window.spoofKey = on;
-    if (on) [b.window makeFirstResponder:[self webView:b]];
-    [NSNotificationCenter.defaultCenter
-        postNotificationName:on ? NSWindowDidBecomeKeyNotification : NSWindowDidResignKeyNotification
-                      object:b.window];
+    b.focused = on;
+    if (on) b.focusedAt = CACurrentMediaTime();
+    if (b.window) {
+      setKey(b.window, on);
+      if (on) [b.window makeFirstResponder:[self webView:b]];
+    }
     if (cef) cef->GetHost()->SetFocus(on);
+  } else if ([t isEqualToString:@"extensions"]) {
+    // Chrome's own Extensions menu, by the top of the pane (anchored to its
+    // button on the toolbar above the page). It only opens for the window
+    // in use, so the page counts as focused for it.
+    if (!b.window) return;
+    b.viewer = c;
+    if (!b.focused) {
+      b.focused = YES;
+      b.focusedAt = CACurrentMediaTime();
+      setKey(b.window, YES);
+    }
+    CFTimeInterval t0 = CACurrentMediaTime();
+    id button = toolbarButton(b.window, extensionsButtonNames(), 0);
+    if (CACurrentMediaTime() - t0 > 0.1) fprintf(stderr, "browser-host: finding the Extensions button took %.0f ms\n", (CACurrentMediaTime() - t0) * 1000);
+    if (!button) {
+      NSMutableArray *seen = [NSMutableArray array];
+      axButtons(b.window, seen, 0);
+      fprintf(stderr, "browser-host: no Extensions button (%s) on Chrome's toolbar, only %s\n",
+              [extensionsButtonNames().allObjects componentsJoinedByString:@"|"].UTF8String,
+              [seen componentsJoinedByString:@", "].UTF8String);
+    }
+    [button accessibilityPerformPress];
+  } else if ([t isEqualToString:@"action"]) {
+    // A pinned extension's button on the pane's toolbar: its button on
+    // Chrome's, so its popup opens there, by the top of the pane. Chrome's
+    // pinned buttons come just before its Extensions button, in its order.
+    NSArray *pins = gPins[(b.profile ?: @"").UTF8String] ?: @[];
+    NSUInteger i = [pins indexOfObject:m[@"ext"] ?: @""];
+    if (!b.window || i == NSNotFound) return;
+    b.viewer = c;
+    if (!b.focused) {
+      b.focused = YES;
+      b.focusedAt = CACurrentMediaTime();
+      setKey(b.window, YES);
+    }
+    NSMutableArray *buttons = [NSMutableArray array];
+    NSUInteger at = toolbarButtons(b.window, buttons, extensionsButtonNames(), 0) ? buttons.count - 1 : NSNotFound;
+    if (at == NSNotFound || at < pins.count) {
+      fprintf(stderr, "browser-host: no button on Chrome's toolbar for %s\n", [m[@"ext"] description].UTF8String);
+      return;
+    }
+    [buttons[at - pins.count + i] accessibilityPerformPress];
   } else if ([t isEqualToString:@"close"]) {
     [self closeBrowser:b];
   } else if ([t isEqualToString:@"nav"]) {
@@ -1648,15 +2189,29 @@ static time_t mtimeOf(const char *path) {
 // The Mac viewer is told where in the pane the page is.
 - (void)layoutPage:(Browser *)b {
   if (b.sizer && ![b.sessions containsObject:b.sizer]) b.sizer = nil;
+  if (!b.window) return;  // until its profile has loaded (create)
   NSRect pane = b.paneRect, f = pane;
-  if (NSIsEmptyRect(pane)) pane = f = b.window.frame;  // no Mac pane yet: stay where it is
+  if (NSIsEmptyRect(pane)) pane = f = pageFrame(b.window);  // no Mac pane yet: stay where it is
   Session *s = b.sizer;
   if (s) {
     NSSize sz = s.pageSize;
     f = NSMakeRect(round(NSMidX(pane) - sz.width / 2), NSMaxY(pane) - sz.height, sz.width, sz.height);
   }
-  if (!NSEqualRects(f, b.window.frame)) [b.window setFrame:f display:NO];
-  if (b.casting && !NSEqualSizes(b.window.contentView.bounds.size, b.castSize)) {
+  // The window is the page with Chrome's toolbar above it.
+  NSRect wf = f;
+  wf.size.height += toolbarHeight(b.window);
+  wf = NSMakeRect(round(wf.origin.x), round(wf.origin.y), round(wf.size.width), round(wf.size.height));
+  if (!NSEqualRects(wf, b.window.frame)) {
+    // Through Views, so Chrome knows where the window is: moved by AppKit
+    // alone, it keeps the old place, and opens extensions' popups and its
+    // menus there (top-left origin, from the main screen's top).
+    if (b->win) {
+      CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
+      b->win->SetBounds(CefRect((int)NSMinX(wf), (int)(top - NSMaxY(wf)), (int)wf.size.width, (int)wf.size.height));
+    }
+    if (!NSEqualRects(wf, b.window.frame)) [b.window setFrame:wf display:NO];
+  }
+  if (b.casting && !NSEqualSizes(pageSize(b.window), b.castSize)) {
     // Resized while watched: cast at the new size, once the resizing settles.
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(recast:) object:b];
     [self performSelector:@selector(recast:) withObject:b afterDelay:0.15];
@@ -1687,7 +2242,7 @@ static time_t mtimeOf(const char *path) {
   // As big as the biggest viewer wants (0: full size).
   int want = -1;
   for (Session *s in b.sessions) want = s.maxPixels <= 0 ? 0 : (want == 0 ? 0 : MAX(want, s.maxPixels));
-  NSSize pt = b.window.contentView.bounds.size;
+  NSSize pt = pageSize(b.window);
   if (b.casting && want == b.castPixels && NSEqualSizes(pt, b.castSize)) return;
   if (b.casting) sendCDP(b, @"Page.stopScreencast", nil);
   b.casting = NO;
@@ -2017,7 +2572,7 @@ static int cdpModifiers(id mods) {
     if ([m[@"type"] isEqualToString:@"up"]) b.swallowRemote = NO;
     return;
   }
-  NSSize size = b.window.contentView.bounds.size;
+  NSSize size = pageSize(b.window);
   double zoom = b->cef ? pow(1.2, b->cef->GetHost()->GetZoomLevel()) : 1;
   double x = [m[@"x"] doubleValue] * size.width / zoom, y = [m[@"y"] doubleValue] * size.height / zoom;
   int mods = cdpModifiers(m[@"mods"]);
@@ -2149,11 +2704,11 @@ static uint32_t cefModifiers(NSEventModifierFlags f) {
     if (type0 != NSEventTypeMouseMoved && type0 != NSEventTypeMouseEntered && type0 != NSEventTypeMouseExited) return;
   }
 
-  // The app sends pane-local points with a top-left origin; the web view
-  // fills the shadow window's content view.
-  ShadowWindow *win = b.window;
-  NSRect bounds = win.contentView.bounds;
-  NSPoint loc = NSMakePoint([m[@"x"] doubleValue], bounds.size.height - [m[@"y"] doubleValue]);
+  // The app sends pane-local points with a top-left origin; the page is the
+  // window's bottom part (Chrome's toolbar is above it).
+  NSWindow *win = b.window;
+  NSSize page = pageSize(win);
+  NSPoint loc = NSMakePoint([m[@"x"] doubleValue], page.height - [m[@"y"] doubleValue]);
   NSTimeInterval ts = NSProcessInfo.processInfo.systemUptime;
   NSInteger wn = win.windowNumber;
 
@@ -2360,12 +2915,24 @@ int main(int argc, char *argv[]) {
     CefString(&settings.framework_dir_path) =
         [bundle stringByAppendingPathComponent:@"Contents/Frameworks/Chromium Embedded Framework.framework"].UTF8String;
     settings.log_severity = LOGSEVERITY_WARNING;
-    // Every browser opens in its Group's profile (profileContext), under
+    // Every browser opens in its Group's profile (whenReady), under
     // this root; the global one, which none use, is kept in memory. (The
     // daemon deletes the Default profile all panes once shared.)
     gHost.profileRoot = profile;
     gHost.dropping = [NSMutableSet set];
     CefString(&settings.root_cache_path) = profile.UTF8String;
+    // Hammock's extensions (--extensions: a folder of unpacked ones, from the
+    // daemon), loaded into every profile. Chromium reads them at start only:
+    // the daemon restarts the host when they change.
+    NSString *exts = cl->HasSwitch("extensions") ? @(cl->GetSwitchValue("extensions").ToString().c_str()) : nil;
+    NSMutableArray *paths = [NSMutableArray array];
+    for (NSString *n in exts ? [NSFileManager.defaultManager contentsOfDirectoryAtPath:exts error:nil] : @[]) {
+      NSString *p = [exts stringByAppendingPathComponent:n];
+      if (![n hasPrefix:@"."] && [NSFileManager.defaultManager fileExistsAtPath:[p stringByAppendingPathComponent:@"manifest.json"]])
+        [paths addObject:p];
+    }
+    gExtensions = [paths componentsJoinedByString:@","].UTF8String;
+    gLoadedExts = [NSSet setWithArray:[paths valueForKey:@"lastPathComponent"]];  // each folder named for its ID
     if (!CefInitialize(args, settings, new App, nullptr)) return CefGetExitCode();
     [gHost listen];
     // Once a host this one replaced has had time to exit.
@@ -2413,6 +2980,20 @@ void DevTools::OnDevToolsEvent(CefRefPtr<CefBrowser>, const CefString &method, c
   if (b && [m isEqualToString:@"Page.screencastFrame"]) {
     [gHost screencastFrame:[NSData dataWithBytes:params length:size] of:b];
     return;  // ours (remote video), not the DevTools pane's
+  }
+  if (b && [m isEqualToString:@"Runtime.bindingCalled"]) {
+    NSDictionary *p = jsonOf(params, size);
+    if ([p isKindOfClass:NSDictionary.class] && [p[@"name"] isEqualToString:@"hmkInstallExtension"]) {
+      // Only from the store itself (any page can call the binding).
+      NSURL *u = [NSURL URLWithString:b.url ?: @""];
+      NSString *origin = u.host ? [NSString stringWithFormat:@"%@://%@", u.scheme, u.host] : @"";
+      NSData *d = [p[@"payload"] isKindOfClass:NSString.class] ? [p[@"payload"] dataUsingEncoding:NSUTF8StringEncoding] : nil;
+      NSDictionary *ask = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+      if ([origin isEqualToString:kStoreOrigin] && [ask isKindOfClass:NSDictionary.class] && [ask[@"id"] length])
+        [gHost toViewer:b msg:@{@"t" : @"extInstall", @"id" : b.bid, @"ext" : ask[@"id"], @"name" : ask[@"name"] ?: @"",
+                           @"icon" : ask[@"icon"] ?: @"", @"manifest" : ask[@"manifest"] ?: @""}];
+      return;
+    }
   }
   if (b.dtConn) {
     NSString *msg = [NSString stringWithFormat:@"{\"method\":\"%@\",\"params\":%@}", m, rawJSON(params, size)];

@@ -2659,5 +2659,19 @@ extension AppModel {
     public func listAudit(limit: Int = 200) async -> [Hammock_V1_AuditEvent] {
         await run { $0.listAudit = .with { $0.limit = Int32(limit) } }?.auditLog.events ?? []
     }
+
+    /// The extensions in every Group's browser panes: "list", "add" (ref: a
+    /// Chrome Web Store link or id, or a folder), "remove" (ref: its id) or
+    /// "check" (manifest: what it may do). Throws the daemon's reason.
+    public func browserExtensions(_ action: String, ref: String = "", manifest: String = "") async throws -> Hammock_V1_BrowserExtensions {
+        guard let conn else { throw DaemonError.notConnected }
+        return try await conn.call {
+            $0.browserExtensionCommand = .with {
+                $0.action = action
+                $0.ref = ref
+                $0.manifest = manifest
+            }
+        }.browserExtensions
+    }
 }
 

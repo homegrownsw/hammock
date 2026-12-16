@@ -51,7 +51,12 @@ var (
 
 // personOnly reports whether msg is only for a person, from this computer.
 func personOnly(msg *pb.ClientMessage) bool {
-	switch msg.Msg.(type) {
+	switch m := msg.Msg.(type) {
+	case *pb.ClientMessage_BrowserExtensionCommand:
+		// Which extensions there are, and what one may do, are nobody's
+		// secret; adding code to every page, or taking it away, is yours.
+		a := m.BrowserExtensionCommand.Action
+		return a != "list" && a != "check" && a != ""
 	case *pb.ClientMessage_RespondGrant, *pb.ClientMessage_SaveSchedule, *pb.ClientMessage_DeleteSchedule:
 		// A person's answer, and a schedule saved without asking (an agent's asks).
 		return true
