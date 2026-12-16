@@ -798,6 +798,7 @@ const locateJS = `async (ref, sel, text, smooth) => {
     x += f.left; y += f.top;
   }
   const name = (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  window.__hammockTarget = el; // for browser_upload
   return {X: x, Y: y, Tag: el.tagName.toLowerCase(), Name: name};
 }`
 

@@ -21,6 +21,7 @@ func TestActivityInWords(t *testing.T) {
 	for _, c := range []struct{ actor, action, target, detail, who, summary string }{
 		{"ios:iPhone", "input", "pn_1", "", "iPhone", "typed in Web ▸ api"},
 		{"agent:pn_1", "browser Runtime.evaluate", "pn_1", "", "Claude in Web ▸ api", "ran JavaScript in Web ▸ api"},
+		{"agent:pn_1", "browser DOM.setFileInputFiles", "pn_1", "/Users/me/cv.pdf, /Users/me/photo.png", "Claude in Web ▸ api", "attached cv.pdf, photo.png to the page in Web ▸ api"},
 		{"guest:us_1", "close-tab", "tb_1", "", "Duncan", "closed the tab Web ▸ api"},
 		{"user", "grant-allowed", "pn_1", "Claude in Web ▸ api wants to read Web ▸ api", "You", "allowed: read Web ▸ api"},
 		{"cli:hmk", "input", "pn_gone", "", "hmk (command line)", "typed in a pane that's closed"},

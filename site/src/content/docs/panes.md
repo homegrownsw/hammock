@@ -37,7 +37,7 @@ hmk show coverage/index.html     # a file, image, PDF or URL beside this pane; a
 
 Pane ▸ Back (⌘←), Forward (⌘→) and Reload Page (⌘R) navigate the focused page; a text field on the page keeps ⌘← and ⌘→. Pane ▸ Show DevTools (⌥⌘I) opens Chromium's DevTools beside the page, and Pane ▸ **Open in Default Browser** and **Copy Address** take the page elsewhere. Links a page opens in a new tab go to your default browser unless you set Settings ▸ General ▸ Links that open a new tab (`browser-new-tab = hammock`); links to other apps (`mailto:` and so on) ask first.
 
-**Agents** open pages with [`browser_open`](/hammock/docs/reference/mcp/#browser_open), read them with [`browser_snapshot`](/hammock/docs/reference/mcp/#browser_snapshot), act on them, and use [`show_output`](/hammock/docs/reference/mcp/#show_output) to show you a report.
+**Agents** open pages with [`browser_open`](/hammock/docs/reference/mcp/#browser_open), read them with [`browser_snapshot`](/hammock/docs/reference/mcp/#browser_snapshot), act on them, attach files the agent can read to a page's uploads with [`browser_upload`](/hammock/docs/reference/mcp/#browser_upload) (each file listed in [Settings ▸ Activity](/hammock/docs/remote/#activity)), and use [`show_output`](/hammock/docs/reference/mcp/#show_output) to show you a report.
 
 ## Simulator
 

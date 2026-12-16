@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -182,7 +183,14 @@ func (d *Daemon) describeAudit(actor, action, target, detail string) (who, summa
 		summary = "left " + d.groupLabel(target)
 
 	default:
-		if op, ok := strings.CutPrefix(action, "browser "); ok {
+		if op, ok := strings.CutPrefix(action, "browser "); ok && op == "DOM.setFileInputFiles" && detail != "" {
+			// The files by name; their paths are the detail.
+			var names []string
+			for _, p := range strings.Split(detail, ", ") {
+				names = append(names, filepath.Base(p))
+			}
+			summary = "attached " + strings.Join(names, ", ") + " to the page in " + pane()
+		} else if ok {
 			summary = browserWhat(op) + " " + pane()
 		} else if op, ok := strings.CutPrefix(action, "simulator "); ok {
 			summary = simulatorWhat(op) + " " + pane()

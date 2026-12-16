@@ -155,7 +155,7 @@ const snapshotJS = `() => {
     if (t === 'input') {
       const ty = (el.type || 'text').toLowerCase();
       if (ty === 'hidden') return null;
-      if (['button', 'submit', 'reset', 'image'].includes(ty)) return 'button';
+      if (['button', 'submit', 'reset', 'image', 'file'].includes(ty)) return 'button';
       if (ty === 'checkbox' || ty === 'radio') return ty;
       if (ty === 'range') return 'slider';
       if (ty === 'search') return 'searchbox';
@@ -211,6 +211,10 @@ const snapshotJS = `() => {
             /(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp(-month|-year)?)(\s|$)/i.test(el.getAttribute('autocomplete') || ''));
           if (v) line += secret ? ' value="•••" (hidden)' : ' value="' + clean(String(v)).slice(0, 200) + '"';
           if (el.tagName === 'SELECT') line += ' options: ' + [...el.options].slice(0, 30).map(o => clean(o.text)).join(' | ');
+        }
+        if (el.tagName === 'INPUT' && (el.type || '').toLowerCase() === 'file') {
+          line += ' (file upload: browser_upload' + (el.multiple ? ', several files' : '') + ')';
+          if (el.files && el.files.length) line += ' chosen: ' + [...el.files].map(f => f.name).join(', ');
         }
         if (el.checked || el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-selected') === 'true') line += ' (checked)';
         if (el.disabled || el.getAttribute('aria-disabled') === 'true') line += ' (disabled)';

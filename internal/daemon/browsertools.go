@@ -382,8 +382,17 @@ func (d *Daemon) browserCall(c *conn, reqID uint64, m *pb.BrowserCall) error {
 	}
 	// Replies are deferred, so the read loop doesn't audit this: do it here.
 	if c.isAgent() && browserCallMutates(m.Method) {
+		detail := ""
+		if m.Method == "DOM.setFileInputFiles" {
+			// Which files an agent gave a page: the person can see what it sent.
+			var f struct {
+				Files []string `json:"files"`
+			}
+			_ = json.Unmarshal(params, &f)
+			detail = strings.Join(f.Files, ", ")
+		}
 		d.mu.Lock()
-		d.audit(c.auditActor(), "browser "+m.Method, p.id, "")
+		d.audit(c.auditActor(), "browser "+m.Method, p.id, detail)
 		d.mu.Unlock()
 	}
 	go func() {

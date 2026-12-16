@@ -179,6 +179,7 @@ func (s *mcpServer) registerKind(server *mcp.Server, kind string) {
 	switch kind {
 	case "browser":
 		s.registerBrowser(server)
+		s.registerUpload(server)
 		s.registerShowOutput(server)
 	case "simulator":
 		s.registerSimulator(server)
