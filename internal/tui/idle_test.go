@@ -48,6 +48,14 @@ func TestIdleTicksOnlyWhenDue(t *testing.T) {
 	}
 	p = inputParser{}
 
+	// A working agent: woken for its glyph's next beat, not every frame.
+	a.started = now
+	a.panes["w"] = &pb.Pane{Id: "w", Agent: &pb.Agent{Harness: "claude", State: pb.AgentState_AGENT_STATE_WORKING}}
+	if d := a.nextTick(&p, now.Add(frameTime)); d != (glyphBeat-1)*frameTime {
+		t.Fatalf("working agent, a frame into its beat: %v, want %v", d, (glyphBeat-1)*frameTime)
+	}
+	delete(a.panes, "w")
+
 	// A browser pane on screen: woken for its next picture.
 	a.panes["b"] = &pb.Pane{Id: "b", Kind: pb.PaneKind_PANE_KIND_BROWSER}
 	a.paneRects["b"] = rect{0, 0, 40, 20}

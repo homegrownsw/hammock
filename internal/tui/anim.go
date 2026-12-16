@@ -95,7 +95,7 @@ func (ss *springs) step() bool {
 			moving = true
 		}
 	}
-	ss.used = map[string]bool{}
+	clear(ss.used)
 	return moving
 }
 

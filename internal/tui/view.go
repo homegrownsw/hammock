@@ -128,6 +128,7 @@ func (a *App) render() {
 		// Pictures go to the terminal before the cells that show them.
 		_, _ = a.out.Write(a.pics.pending.Bytes())
 		a.pics.pending.Reset()
+		s.Touched()
 	}
 	s.Flush(a.out)
 	a.updatePointer()

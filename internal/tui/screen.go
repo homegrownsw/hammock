@@ -41,7 +41,16 @@ type Screen struct {
 	cursorY int
 	showCur bool
 	full    bool
+
+	buf     bytes.Buffer // what Flush writes, kept for the next
+	flushed bool         // something has been written, and lastCur is where it left the cursor
+	lastCur [3]int       // the cursor as the last write left it: x, y, shown
+	touched bool         // something else was written to the terminal since (Touched)
 }
+
+// Touched says something else was just written to the terminal (pictures),
+// so the next Flush writes even with no cell changed, putting the cursor back.
+func (s *Screen) Touched() { s.touched = true }
 
 // NewScreen returns a w×h screen that will fully redraw on first Flush.
 func NewScreen(w, h int) *Screen {
@@ -139,11 +148,16 @@ func (s *Screen) Fill(x, y, w, h int, c Cell) {
 // Cursor positions the hardware cursor (hidden when show is false).
 func (s *Screen) Cursor(x, y int, show bool) { s.cursorX, s.cursorY, s.showCur = x, y, show }
 
-// Flush writes the changes since the last Flush to w.
+// Flush writes the changes since the last Flush to w: nothing at all when no
+// cell changed and the cursor stays as it was.
 func (s *Screen) Flush(w io.Writer) error {
-	var b bytes.Buffer
+	b := &s.buf
+	b.Reset()
 	b.WriteString("\x1b[?25l\x1b[?2026h") // hide cursor, begin synchronized update
+	changed := s.touched
+	s.touched = false
 	if s.full || len(s.prev) != len(s.cells) {
+		changed = true
 		b.WriteString("\x1b[0m\x1b[2J")
 		s.prev = make([]Cell, len(s.cells))
 		for i := range s.prev {
@@ -161,11 +175,12 @@ func (s *Screen) Flush(w io.Writer) error {
 			if c == s.prev[i] || c.Cont {
 				continue
 			}
+			changed = true
 			if x != lastX || y != lastY {
-				fmt.Fprintf(&b, "\x1b[%d;%dH", y+1, x+1)
+				fmt.Fprintf(b, "\x1b[%d;%dH", y+1, x+1)
 			}
 			if !curValid || !c.sameStyle(cur) {
-				writeSGR(&b, c)
+				writeSGR(b, c)
 				cur, curValid = c, true
 			}
 			ch := c.Ch
@@ -180,9 +195,17 @@ func (s *Screen) Flush(w io.Writer) error {
 		}
 	}
 	copy(s.prev, s.cells)
+	cursor := [3]int{}
+	if s.showCur {
+		cursor = [3]int{s.cursorX, s.cursorY, 1}
+	}
+	if !changed && s.flushed && cursor == s.lastCur {
+		return nil // the terminal shows this already
+	}
+	s.flushed, s.lastCur = true, cursor
 	b.WriteString("\x1b[0m\x1b[?2026l")
 	if s.showCur {
-		fmt.Fprintf(&b, "\x1b[%d;%dH\x1b[?25h", s.cursorY+1, s.cursorX+1)
+		fmt.Fprintf(b, "\x1b[%d;%dH\x1b[?25h", s.cursorY+1, s.cursorX+1)
 	}
 	_, err := w.Write(b.Bytes())
 	return err

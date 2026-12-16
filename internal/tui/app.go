@@ -82,7 +82,9 @@ type App struct {
 	prefs      prefs
 	cfg        *config
 	anim       *springs
-	frame      int
+	frame      int       // frames since started, by the clock: what the glyphs turn by
+	started    time.Time // when the loop began
+	glyphDrawn int       // the glyph beat (frame/glyphBeat) last drawn
 	deviceAt   time.Time // when a Device pane's minutes were last due a redraw
 	zones      []zone
 	prevZones  []zone
@@ -198,6 +200,7 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 	}
 	// It ticks at frame rate while there's anything to draw, and otherwise
 	// only when the next periodic duty is due (nextTick).
+	a.started = time.Now()
 	tick := time.NewTicker(frameTime)
 	defer tick.Stop()
 	period := frameTime
@@ -234,8 +237,10 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 			}
 		case <-tick.C:
 			ticked = true
-			a.frame++
 			now := time.Now()
+			// By the clock, not the ticks: while only a working agent's
+			// glyph moves, it ticks once a glyph beat, not every frame.
+			a.frame = int(now.Sub(a.started) / frameTime)
 			// Not while a read waits in stdin (a slow frame let the tick
 			// win the select): it may be the rest of what's held.
 			if len(stdin) == 0 {
@@ -257,8 +262,9 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 			}
 			moving := a.anim.step()
 			// Spinners and the working arc keep a slow beat; springs run at frame rate.
-			if moving || a.dirty || (a.hasLiveGlyphs() && a.frame%6 == 0) || a.toastVisible() {
+			if moving || a.dirty || (a.hasLiveGlyphs() && a.frame/glyphBeat != a.glyphDrawn) || a.toastVisible() {
 				a.dirty = false
+				a.glyphDrawn = a.frame / glyphBeat
 				a.render()
 			}
 		}
@@ -283,17 +289,19 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 const (
 	frameTime    = time.Second / fps
 	deviceRedraw = 15 * time.Second
+	glyphBeat    = 6 // how many frames apart a working agent's glyph is drawn
 )
 
 // nextTick is how long the loop may wait before its next tick: a frame while
-// something draws (a spring moving, the screen to redraw, a working agent's
-// glyph, a toast), else until the soonest periodic duty is due (a held input
-// sequence, a settled editor selection, a live pane's next picture, a Device
-// pane's minutes, the config file's check), never less than a frame.
-// Everything else that needs a tick (a daemon event, a key, an action from
-// another goroutine) wakes the loop, which then ticks within a frame.
+// something draws (a spring moving, the screen to redraw, a toast), else
+// until the soonest periodic duty is due (a working agent's next glyph beat,
+// a held input sequence, a settled editor selection, a live pane's next
+// picture, a Device pane's minutes, the config file's check), never less
+// than a frame. Everything else that needs a tick (a daemon event, a key, an
+// action from another goroutine) wakes the loop, which then ticks within a
+// frame.
 func (a *App) nextTick(p *inputParser, now time.Time) time.Duration {
-	if a.dirty || a.anim.moving() || a.hasLiveGlyphs() || a.toastVisible() {
+	if a.dirty || a.anim.moving() || a.toastVisible() {
 		return frameTime
 	}
 	next := a.cfg.checked.Add(configPoll)
@@ -301,6 +309,10 @@ func (a *App) nextTick(p *inputParser, now time.Time) time.Duration {
 		if t.Before(next) {
 			next = t
 		}
+	}
+	if a.hasLiveGlyphs() {
+		beat := glyphBeat * frameTime
+		soon(now.Add(beat - now.Sub(a.started)%beat))
 	}
 	if at, ok := p.staleAt(); ok {
 		soon(at)

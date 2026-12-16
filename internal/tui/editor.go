@@ -1353,7 +1353,6 @@ func (a *App) drawEditor(p *pb.Pane, body rect, focused bool) (cx, cy int, show 
 	v.top = min(v.top, d.lineCount()-1)
 	selFrom, selTo := d.selRange()
 	headLine := d.lineOf(d.head)
-	marks := gitMarkColours(v.marks, th)
 	curLineBG := mix(th.bg, th.fg, 0.035)
 	selBG := mix(th.bg, th.accent, 0.38)
 	v.shown = v.shown[:0]
@@ -1373,7 +1372,7 @@ func (a *App) drawEditor(p *pb.Pane, body rect, focused bool) (cx, cy int, show 
 				s.Fill(body.x+gutter, sy, textW, 1, Cell{BG: bg, HasBG: true})
 			}
 			// The gutter: the git mark, then the number on a line's first row.
-			if m, ok := marks[line+1]; ok {
+			if m, ok := gitMarkAt(v.marks, line+1, th); ok {
 				s.Set(body.x, sy, Cell{Ch: m.ch, FG: m.col, HasFG: true})
 			}
 			if numW > 0 && ri == 0 {
@@ -1439,29 +1438,37 @@ type markGlyph struct {
 	col RGB
 }
 
-// gitMarkColours is where the gutter shows lines changed since git's HEAD:
-// a bar for added (green) and modified (blue) lines, a low mark where
-// lines were removed (red).
-func gitMarkColours(marks []*pb.GitMark, th theme) map[int]markGlyph {
-	out := map[int]markGlyph{}
+// gitMarkAt is what the gutter shows for line (from 1) changed since git's
+// HEAD: a bar for an added (green) or modified (blue) line, the last mark
+// covering it winning, else a low mark where lines were removed (red).
+// Looked up for the lines drawn only, not laid out for the whole file.
+func gitMarkAt(marks []*pb.GitMark, line int, th theme) (markGlyph, bool) {
+	var bar markGlyph
+	hasBar, removed := false, false
 	for _, m := range marks {
+		from, to := int(m.From), int(m.To)
 		switch m.Kind {
 		case pb.GitMark_KIND_ADDED, pb.GitMark_KIND_MODIFIED:
-			col := th.green
-			if m.Kind == pb.GitMark_KIND_MODIFIED {
-				col = th.accent
-			}
-			for l := m.From; l <= m.To && l-m.From < 100000; l++ {
-				out[int(l)] = markGlyph{"▎", col}
+			if line >= from && line <= to && line-from < 100000 {
+				col := th.green
+				if m.Kind == pb.GitMark_KIND_MODIFIED {
+					col = th.accent
+				}
+				bar, hasBar = markGlyph{"▎", col}, true
 			}
 		case pb.GitMark_KIND_DELETED:
-			l := max(int(m.From), 1)
-			if _, ok := out[l]; !ok {
-				out[l] = markGlyph{"▁", th.red}
+			if max(from, 1) == line {
+				removed = true
 			}
 		}
 	}
-	return out
+	switch {
+	case hasBar:
+		return bar, true
+	case removed:
+		return markGlyph{"▁", th.red}, true
+	}
+	return markGlyph{}, false
 }
 
 // drawConflictBar offers what to do about the file changing on disk under

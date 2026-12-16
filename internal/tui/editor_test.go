@@ -123,6 +123,32 @@ func TestDrawEditor(t *testing.T) {
 	}
 }
 
+// A line's git mark: a changed line's bar (the last covering it) over a
+// removal's mark at the same line.
+func TestGitMarkAt(t *testing.T) {
+	th := newTheme(RGB{30, 30, 30}, RGB{230, 230, 230})
+	marks := []*pb.GitMark{
+		{Kind: pb.GitMark_KIND_DELETED, From: 3},
+		{Kind: pb.GitMark_KIND_ADDED, From: 2, To: 4},
+		{Kind: pb.GitMark_KIND_MODIFIED, From: 4, To: 5},
+		{Kind: pb.GitMark_KIND_DELETED, From: 0},
+	}
+	for _, c := range []struct {
+		line int
+		want markGlyph
+		ok   bool
+	}{
+		{1, markGlyph{"▁", th.red}, true}, // removed before the first line
+		{3, markGlyph{"▎", th.green}, true},
+		{4, markGlyph{"▎", th.accent}, true},
+		{6, markGlyph{}, false},
+	} {
+		if g, ok := gitMarkAt(marks, c.line, th); g != c.want || ok != c.ok {
+			t.Errorf("line %d: %+v %v, want %+v %v", c.line, g, ok, c.want, c.ok)
+		}
+	}
+}
+
 // The external editor writes the file while someone else has changed the
 // buffer: their change stays, the file's is pushed over it.
 func TestExternalApply(t *testing.T) {
