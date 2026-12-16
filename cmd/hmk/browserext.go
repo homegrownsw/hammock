@@ -9,7 +9,7 @@ import (
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
-const browserExtensionUsage = "usage: hmk browser extension [ls] | add LINK|ID|FOLDER | rm ID"
+const browserExtensionUsage = "usage: hmk browser extension [ls] | add LINK|ID|FOLDER | rm ID | on|off ID"
 
 // hmk browser extension: the extensions in every Group's browser panes.
 func browserExtensions(call func(*pb.ClientMessage) (*pb.ServerMessage, error), args []string) error {
@@ -20,7 +20,7 @@ func browserExtensions(call func(*pb.ClientMessage) (*pb.ServerMessage, error), 
 	switch action {
 	case "ls", "list":
 		action = "list"
-	case "add", "rm", "remove":
+	case "add", "rm", "remove", "on", "off":
 		if len(args) != 2 {
 			return fmt.Errorf("%s", browserExtensionUsage)
 		}
@@ -56,7 +56,11 @@ func browserExtensions(call func(*pb.ClientMessage) (*pb.ServerMessage, error), 
 		if e.Source == "folder" {
 			from = e.Origin
 		}
-		fmt.Printf("%s  %s %s  (%s)\n", e.Id, e.Name, e.Version, from)
+		off := ""
+		if e.Off {
+			off = "  off"
+		}
+		fmt.Printf("%s  %s %s  (%s)%s\n", e.Id, e.Name, e.Version, from, off)
 	}
 	return nil
 }

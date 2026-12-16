@@ -205,6 +205,10 @@ struct BrowserSettings: View {
             }
             Spacer()
             Button("Remove") { remove(e) }
+            Toggle("On", isOn: Binding(get: { !e.off }, set: { setOn(e, $0) }))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .help(e.off ? "Turn \(e.name) on" : "Turn \(e.name) off")
         }
     }
 
@@ -236,6 +240,12 @@ struct BrowserSettings: View {
 
     private func remove(_ e: Hammock_V1_BrowserExtension) {
         run { _ = try await model.browserExtensions("remove", ref: e.id) }
+    }
+
+    /// Off: it stays installed, and every Group's pages go without it.
+    private func setOn(_ e: Hammock_V1_BrowserExtension, _ on: Bool) {
+        if let i = extensions.firstIndex(where: { $0.id == e.id }) { extensions[i].off = !on }
+        run { _ = try await model.browserExtensions(on ? "on" : "off", ref: e.id) }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

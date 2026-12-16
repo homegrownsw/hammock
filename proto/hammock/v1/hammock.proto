@@ -2090,9 +2090,10 @@ message ProfileWritten {
 }
 
 // action: "list"; "add" (ref: a Chrome Web Store link or id, or an unpacked
-// extension's folder on this Mac); "remove" (ref: its id); or "check"
+// extension's folder on this Mac); "remove" (ref: its id); "on" or "off"
+// (ref: its id: turned off, it stays installed but isn't loaded); or "check"
 // (manifest: an extension's manifest.json, for the app's install dialog,
-// which shows what it may do). Adding or removing one restarts browser
+// which shows what it may do). Adding, removing or turning one on or off restarts browser
 // panes' host: each page reloads.
 message BrowserExtensionCommand {
   string action = 1;
@@ -2100,7 +2101,7 @@ message BrowserExtensionCommand {
   string manifest = 3;
 }
 message BrowserExtensions {
-  repeated BrowserExtension extensions = 1;  // list, add, remove: every one installed
+  repeated BrowserExtension extensions = 1;  // list, add, remove, on, off: every one installed
   BrowserExtension added = 2;                // add
   repeated string warnings = 3;              // check: what it may do, in Chrome's words
 }
@@ -2111,6 +2112,7 @@ message BrowserExtension {
   string source = 4;     // "webstore" or "folder"
   string origin = 5;     // folder: the folder it was added from
   string icon_path = 6;  // its icon, on this Mac ("" for none)
+  bool off = 7;          // turned off: installed, not loaded
 }
 
 // The server as the menu bar shows it.

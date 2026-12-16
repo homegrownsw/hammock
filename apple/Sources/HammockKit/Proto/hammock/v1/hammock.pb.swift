@@ -8000,9 +8000,10 @@ public nonisolated struct Hammock_V1_ProfileWritten: Sendable {
 }
 
 /// action: "list"; "add" (ref: a Chrome Web Store link or id, or an unpacked
-/// extension's folder on this Mac); "remove" (ref: its id); or "check"
+/// extension's folder on this Mac); "remove" (ref: its id); "on" or "off"
+/// (ref: its id: turned off, it stays installed but isn't loaded); or "check"
 /// (manifest: an extension's manifest.json, for the app's install dialog,
-/// which shows what it may do). Adding or removing one restarts browser
+/// which shows what it may do). Adding, removing or turning one on or off restarts browser
 /// panes' host: each page reloads.
 public nonisolated struct Hammock_V1_BrowserExtensionCommand: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -8025,7 +8026,7 @@ public nonisolated struct Hammock_V1_BrowserExtensions: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// list, add, remove: every one installed
+  /// list, add, remove, on, off: every one installed
   public var extensions: [Hammock_V1_BrowserExtension] = []
 
   /// add
@@ -8067,6 +8068,9 @@ public nonisolated struct Hammock_V1_BrowserExtension: Sendable {
 
   /// its icon, on this Mac ("" for none)
   public var iconPath: String = String()
+
+  /// turned off: installed, not loaded
+  public var off: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -27478,7 +27482,7 @@ nonisolated extension Hammock_V1_BrowserExtensions: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hammock_V1_BrowserExtension: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BrowserExtension"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}version\0\u{1}source\0\u{1}origin\0\u{3}icon_path\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}version\0\u{1}source\0\u{1}origin\0\u{3}icon_path\0\u{1}off\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -27492,6 +27496,7 @@ nonisolated extension Hammock_V1_BrowserExtension: SwiftProtobuf.Message, SwiftP
       case 4: try { try decoder.decodeSingularStringField(value: &self.source) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.origin) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.iconPath) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.off) }()
       default: break
       }
     }
@@ -27516,6 +27521,9 @@ nonisolated extension Hammock_V1_BrowserExtension: SwiftProtobuf.Message, SwiftP
     if !self.iconPath.isEmpty {
       try visitor.visitSingularStringField(value: self.iconPath, fieldNumber: 6)
     }
+    if self.off != false {
+      try visitor.visitSingularBoolField(value: self.off, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -27526,6 +27534,7 @@ nonisolated extension Hammock_V1_BrowserExtension: SwiftProtobuf.Message, SwiftP
     if lhs.source != rhs.source {return false}
     if lhs.origin != rhs.origin {return false}
     if lhs.iconPath != rhs.iconPath {return false}
+    if lhs.off != rhs.off {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

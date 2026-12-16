@@ -122,9 +122,10 @@ Usage:
   hmk floats TAB                           minimise every floating pane in a tab, or restore them
   hmk browser URL [--group GROUP] [--split PANE [--down]]
                                             open a web page in a browser tab (or split)
-  hmk browser extension [ls] | add LINK|ID|FOLDER | rm ID
+  hmk browser extension [ls] | add LINK|ID|FOLDER | rm ID | on|off ID
                                             the extensions in every Group's browser panes: add one from the
-                                            Chrome Web Store (its link or id) or an unpacked folder
+                                            Chrome Web Store (its link or id) or an unpacked folder; off keeps
+                                            one installed but unloaded
   hmk nav PANE URL|back|forward|reload|stop  drive a browser pane
   hmk devtools PANE [--down]               show a browser pane's DevTools in a pane beside it
   hmk sim [DEVICE] [--group G] [--split PANE]  open a simulator, or an Android emulator (avd:NAME), in a tab (or split)

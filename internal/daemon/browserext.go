@@ -106,7 +106,7 @@ func extensionsReply(exts []browserext.Extension, added *browserext.Extension, w
 }
 
 func extensionProto(e browserext.Extension) *pb.BrowserExtension {
-	return &pb.BrowserExtension{Id: e.ID, Name: e.Name, Version: e.Version, Source: e.Source, Origin: e.Origin, IconPath: e.Icon}
+	return &pb.BrowserExtension{Id: e.ID, Name: e.Name, Version: e.Version, Source: e.Source, Origin: e.Origin, IconPath: e.Icon, Off: e.Off}
 }
 
 // browserExtensionCommand: BrowserExtensionCommand (hmk browser extension,
@@ -140,8 +140,23 @@ func (d *Daemon) browserExtensionCommand(ctx context.Context, m *pb.BrowserExten
 		h.restart()
 		exts, err := h.exts.List()
 		return extensionsReply(exts, nil, nil), err
+	case "on", "off":
+		id := strings.TrimSpace(m.Ref)
+		e, err := h.exts.Get(id)
+		if err != nil {
+			return nil, fmt.Errorf("no browser extension %q", id)
+		}
+		if off := m.Action == "off"; e.Off != off {
+			if err := h.exts.SetOff(id, off); err != nil {
+				return nil, err
+			}
+			d.log.Info("turned a browser extension "+m.Action, "id", id)
+			h.restart()
+		}
+		exts, err := h.exts.List()
+		return extensionsReply(exts, nil, nil), err
 	}
-	return nil, fmt.Errorf("unknown action %q (list, add, remove)", m.Action)
+	return nil, fmt.Errorf("unknown action %q (list, add, remove, on, off)", m.Action)
 }
 
 // addExtension installs from a Chrome Web Store link or id, or an unpacked

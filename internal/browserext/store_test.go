@@ -403,3 +403,45 @@ func TestOptionsURL(t *testing.T) {
 		}
 	}
 }
+
+// An extension turned off stays installed but isn't loaded, through an update
+// (a re-add of its folder), until it's turned on again or removed.
+func TestSetOff(t *testing.T) {
+	root := t.TempDir()
+	s := NewStore(filepath.Join(root, "store"))
+	src := filepath.Join(root, "ext")
+	writeFiles(t, src, map[string]string{"manifest.json": `{"name": "Ext", "version": "1", "manifest_version": 3}`})
+	ext, err := s.AddFolder(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOff(ext.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddFolder(src); err != nil {
+		t.Fatal(err)
+	}
+	exts, _ := s.List()
+	if got, _ := s.Get(ext.ID); len(exts) != 1 || !exts[0].Off || !got.Off || len(s.LoadPaths()) != 0 {
+		t.Fatalf("off: List %+v, Get %+v, LoadPaths %v", exts, got, s.LoadPaths())
+	}
+	if err := s.SetOff(ext.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if paths := s.LoadPaths(); len(paths) != 1 || paths[0] != ext.Dir {
+		t.Fatalf("on again: LoadPaths %v", paths)
+	}
+	s.SetOff(ext.ID, true)
+	if err := s.Remove(ext.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddFolder(src); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Get(ext.ID); got.Off {
+		t.Error("added again after removing it, it's still off")
+	}
+	if err := s.SetOff("abcdefghijklmnopabcdefghijklmnop", true); err == nil {
+		t.Error("turned off an extension that isn't installed")
+	}
+}

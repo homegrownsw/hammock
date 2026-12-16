@@ -13,7 +13,7 @@ func extCmd(action, ref, manifest string) *pb.ClientMessage {
 }
 
 // hmk browser extension: one added from a folder is listed, until it's
-// removed; anything else to add is refused.
+// removed, and can be turned off and on; anything else to add is refused.
 func TestBrowserExtensionCommand(t *testing.T) {
 	dir := shortDir(t)
 	d := startDaemon(t, dir)
@@ -38,6 +38,12 @@ func TestBrowserExtensionCommand(t *testing.T) {
 	}
 	if l := call(t, c, extCmd("list", "", "")).GetBrowserExtensions(); len(l.Extensions) != 1 || l.Extensions[0].Version != "1.2" {
 		t.Fatalf("list: %v", l)
+	}
+	if l := call(t, c, extCmd("off", id, "")).GetBrowserExtensions(); len(l.Extensions) != 1 || !l.Extensions[0].Off {
+		t.Fatalf("off: %v", l)
+	}
+	if l := call(t, c, extCmd("on", id, "")).GetBrowserExtensions(); len(l.Extensions) != 1 || l.Extensions[0].Off {
+		t.Fatalf("on: %v", l)
 	}
 	if l := call(t, c, extCmd("remove", id, "")).GetBrowserExtensions(); l == nil || len(l.Extensions) != 0 {
 		t.Fatalf("remove: %v", l)
@@ -75,10 +81,10 @@ func TestFirstWelcome(t *testing.T) {
 	}
 }
 
-// Listing extensions, or what one may do, is anyone's; adding or removing one
-// is the person's alone.
+// Listing extensions, or what one may do, is anyone's; adding, removing or
+// turning one on or off is the person's alone.
 func TestBrowserExtensionPersonOnly(t *testing.T) {
-	for action, want := range map[string]bool{"": false, "list": false, "check": false, "add": true, "remove": true} {
+	for action, want := range map[string]bool{"": false, "list": false, "check": false, "add": true, "remove": true, "on": true, "off": true} {
 		if got := personOnly(extCmd(action, "", "")); got != want {
 			t.Errorf("%q: personOnly %v, want %v", action, got, want)
 		}

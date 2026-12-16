@@ -19128,9 +19128,10 @@ func (x *ProfileWritten) GetRuntimeSys() uint64 {
 }
 
 // action: "list"; "add" (ref: a Chrome Web Store link or id, or an unpacked
-// extension's folder on this Mac); "remove" (ref: its id); or "check"
+// extension's folder on this Mac); "remove" (ref: its id); "on" or "off"
+// (ref: its id: turned off, it stays installed but isn't loaded); or "check"
 // (manifest: an extension's manifest.json, for the app's install dialog,
-// which shows what it may do). Adding or removing one restarts browser
+// which shows what it may do). Adding, removing or turning one on or off restarts browser
 // panes' host: each page reloads.
 type BrowserExtensionCommand struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -19194,7 +19195,7 @@ func (x *BrowserExtensionCommand) GetManifest() string {
 
 type BrowserExtensions struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Extensions    []*BrowserExtension    `protobuf:"bytes,1,rep,name=extensions,proto3" json:"extensions,omitempty"` // list, add, remove: every one installed
+	Extensions    []*BrowserExtension    `protobuf:"bytes,1,rep,name=extensions,proto3" json:"extensions,omitempty"` // list, add, remove, on, off: every one installed
 	Added         *BrowserExtension      `protobuf:"bytes,2,opt,name=added,proto3" json:"added,omitempty"`           // add
 	Warnings      []string               `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`     // check: what it may do, in Chrome's words
 	unknownFields protoimpl.UnknownFields
@@ -19260,6 +19261,7 @@ type BrowserExtension struct {
 	Source        string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`                     // "webstore" or "folder"
 	Origin        string                 `protobuf:"bytes,5,opt,name=origin,proto3" json:"origin,omitempty"`                     // folder: the folder it was added from
 	IconPath      string                 `protobuf:"bytes,6,opt,name=icon_path,json=iconPath,proto3" json:"icon_path,omitempty"` // its icon, on this Mac ("" for none)
+	Off           bool                   `protobuf:"varint,7,opt,name=off,proto3" json:"off,omitempty"`                          // turned off: installed, not loaded
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -19334,6 +19336,13 @@ func (x *BrowserExtension) GetIconPath() string {
 		return x.IconPath
 	}
 	return ""
+}
+
+func (x *BrowserExtension) GetOff() bool {
+	if x != nil {
+		return x.Off
+	}
+	return false
 }
 
 // The server as the menu bar shows it.
@@ -34167,14 +34176,15 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"extensions\x18\x01 \x03(\v2\x1c.hammock.v1.BrowserExtensionR\n" +
 	"extensions\x122\n" +
 	"\x05added\x18\x02 \x01(\v2\x1c.hammock.v1.BrowserExtensionR\x05added\x12\x1a\n" +
-	"\bwarnings\x18\x03 \x03(\tR\bwarnings\"\x9d\x01\n" +
+	"\bwarnings\x18\x03 \x03(\tR\bwarnings\"\xaf\x01\n" +
 	"\x10BrowserExtension\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\tR\aversion\x12\x16\n" +
 	"\x06source\x18\x04 \x01(\tR\x06source\x12\x16\n" +
 	"\x06origin\x18\x05 \x01(\tR\x06origin\x12\x1b\n" +
-	"\ticon_path\x18\x06 \x01(\tR\biconPath\"\x0e\n" +
+	"\ticon_path\x18\x06 \x01(\tR\biconPath\x12\x10\n" +
+	"\x03off\x18\a \x01(\bR\x03off\"\x0e\n" +
 	"\fServerStatus\"\x88\x05\n" +
 	"\x11ServerStatusReply\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12&\n" +

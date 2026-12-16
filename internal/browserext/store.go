@@ -35,6 +35,10 @@ const (
 
 const metaFile = ".hammock.json"
 
+// offFile lists the ids of the extensions turned off, apart from their folders so an update or a re-add
+// keeps the choice.
+const offFile = ".off.json"
+
 // Extension is one installed extension.
 type Extension struct {
 	ID      string // Chrome extension id (32 letters a–p)
@@ -44,6 +48,7 @@ type Extension struct {
 	Origin  string // for "folder": the folder it was copied from
 	Dir     string // its unpacked folder in the store
 	Icon    string // its largest PNG icon, "" if none
+	Off     bool   // turned off: kept, but not loaded
 }
 
 type extMeta struct {
@@ -86,6 +91,10 @@ func (s *Store) list() ([]Extension, error) {
 		}
 		out = append(out, ext)
 	}
+	off := s.offIDs()
+	for i := range out {
+		out[i].Off = off[out[i].ID]
+	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name)
 		if a != b {
@@ -111,17 +120,68 @@ func (s *Store) get(id string) (Extension, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return Extension{}, fmt.Errorf("extension %s: %w", id, os.ErrNotExist)
 	}
+	ext.Off = s.offIDs()[id]
 	return ext, err
 }
 
-// LoadPaths are the folders to pass to Chromium's --load-extension.
+// LoadPaths are the folders to pass to Chromium's --load-extension: those turned on.
 func (s *Store) LoadPaths() []string {
 	exts, _ := s.List()
 	paths := make([]string, 0, len(exts))
 	for _, e := range exts {
-		paths = append(paths, e.Dir)
+		if !e.Off {
+			paths = append(paths, e.Dir)
+		}
 	}
 	return paths
+}
+
+// SetOff turns an installed extension off (kept, not loaded) or on again.
+func (s *Store) SetOff(id string, off bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.get(id); err != nil {
+		return err
+	}
+	return s.setOff(id, off)
+}
+
+func (s *Store) offIDs() map[string]bool {
+	var ids []string
+	if raw, err := os.ReadFile(filepath.Join(s.Dir, offFile)); err == nil {
+		_ = json.Unmarshal(raw, &ids)
+	}
+	m := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		m[id] = true
+	}
+	return m
+}
+
+func (s *Store) setOff(id string, off bool) error {
+	m := s.offIDs()
+	if m[id] == off {
+		return nil
+	}
+	if off {
+		m[id] = true
+	} else {
+		delete(m, id)
+	}
+	ids := make([]string, 0, len(m))
+	for k := range m {
+		ids = append(ids, k)
+	}
+	sort.Strings(ids)
+	out, _ := json.Marshal(ids)
+	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+		return err
+	}
+	tmp := filepath.Join(s.Dir, offFile+".tmp-"+randSuffix())
+	if err := os.WriteFile(tmp, out, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(s.Dir, offFile))
 }
 
 func loadExtension(dir string) (Extension, error) {
@@ -245,6 +305,7 @@ func (s *Store) Remove(id string) error {
 		return err
 	}
 	os.RemoveAll(filepath.Join(s.Dir, ".staged", id))
+	_ = s.setOff(id, false)
 	// Out of the way first, so a removal that stops halfway doesn't leave a broken extension to load.
 	aside := filepath.Join(s.Dir, ".rm-"+id+"-"+randSuffix())
 	if err := os.Rename(filepath.Join(s.Dir, id), aside); err != nil {
