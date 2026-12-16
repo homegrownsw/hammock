@@ -190,10 +190,12 @@ mac-app: build apple-deps browser simulator screen key
     ./scripts/build-mac-app.sh
 
 # Update the Hammock you're running to this checkout's build: build it
-# (mac-app, swapped in beside the running one), quit the running app and
-# its daemon (panes keep running), and open the new one. The main checkout
-# only (a worktree's app is its β: just beta).
-prod: mac-app
+# (swapped in beside the running one), quit the running app and its daemon
+# (panes keep running), and open the new one. With a Developer ID identity
+# in the keychain it's signed with that and lives in /Applications, as a
+# release does; otherwise in dist/ (scripts/update-prod.sh). The main
+# checkout only (a worktree's app is its β: just beta).
+prod: build apple-deps browser simulator screen key
     ./scripts/update-prod.sh
 
 # share's first step: a locked screen, or an agent's sandbox hiding the keychain, fails before the build
