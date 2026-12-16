@@ -2887,6 +2887,26 @@ static uint32_t cefModifiers(NSEventModifierFlags f) {
 - (void)activate {
   if (!gShowingQuietly) [super activate];
 }
+// Pages' shadow windows aren't windows anyone sees (the page is drawn in
+// Hammock's), so Accessibility doesn't list them, or name one as the app's
+// main or focused window: window switchers and Dock
+// previews would show each as a blank window of Hammock.
+static NSArray *withoutShadows(NSArray *a) {
+  return [a filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *) {
+              return ![o isKindOfClass:NSWindow.class] || !isShadow(o);
+            }]];
+}
+- (NSArray *)accessibilityWindows { return withoutShadows([super accessibilityWindows]); }
+- (NSArray *)accessibilityChildren { return withoutShadows([super accessibilityChildren]); }
+// Nor as its main or focused window: the page that's focused says it's key.
+- (id)accessibilityMainWindow {
+  id w = [super accessibilityMainWindow];
+  return [w isKindOfClass:NSWindow.class] && isShadow(w) ? nil : w;
+}
+- (id)accessibilityFocusedWindow {
+  id w = [super accessibilityFocusedWindow];
+  return [w isKindOfClass:NSWindow.class] && isShadow(w) ? nil : w;
+}
 @end
 
 #pragma mark - Leftover code-sign clones
