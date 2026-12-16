@@ -2131,11 +2131,23 @@ struct Composer: View {
                 textView
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
-                            Text(suggestion ?? "Message \(session.agentName)…")
-                                .lineLimit(1).truncationMode(.tail)
-                                .font(shellCommand ? fonts.code() : fonts.body())
-                                .foregroundStyle(.tertiary)
-                                .allowsHitTesting(false)
+                            HStack(spacing: 8) {
+                                Text(suggestion ?? "Message \(session.agentName)…")
+                                    .lineLimit(1).truncationMode(.tail)
+                                    .font(shellCommand ? fonts.code() : fonts.body())
+                                    .foregroundStyle(.tertiary)
+                                    .allowsHitTesting(false)
+                                #if os(iOS)
+                                // No Tab to take it on a touch screen.
+                                if let s = suggestion {
+                                    Spacer(minLength: 0)
+                                    Button("Use") { replaceText(s) }
+                                        .font(fonts.body().weight(.semibold))
+                                        .buttonStyle(.borderless)
+                                        .accessibilityLabel("Use suggestion: \(s)")
+                                }
+                                #endif
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

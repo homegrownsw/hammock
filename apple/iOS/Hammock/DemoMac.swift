@@ -301,6 +301,9 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
 
     // MARK: Agents
 
+    /// What idle demo agents suggest next (their empty input box's placeholder).
+    static let suggestions = ["p_brief": "Add tomorrow's first meeting to the briefing"]
+
     /// The demo agents' commands, for "/" completion.
     static let commands = ["/clear", "/compact", "/context", "/model", "/review", "/code-review", "/review-pr", "/simplify", "/security-review"]
 
@@ -323,6 +326,8 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
                 }
                 if let p = prompts[paneID] { $0.prompt = p }
                 if let w = working[paneID] { $0.working = true; $0.status = w }
+                // An idle agent's suggested prompt, as Claude Code's empty box shows it.
+                if working[paneID] == nil, prompts[paneID] == nil, let s = Self.suggestions[paneID] { $0.suggestion = s }
                 #if DEBUG
                 if replace, Self.longChat, paneID == "p_polish" { $0.hasMore_p = true }
                 #endif

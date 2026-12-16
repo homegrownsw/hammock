@@ -553,7 +553,8 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
                 }
                 val textStyle = (if (shellCommand) codeTextStyle(1f) else MaterialTheme.typography.bodyLarge).copy(color = MaterialTheme.colorScheme.onSurface)
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 8.dp)) {
-                    if (text.isEmpty()) Text(suggestion ?: "Message ${session.agentName}…", style = textStyle, color = c.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (text.isEmpty()) Text(suggestion ?: "Message ${session.agentName}…", style = textStyle, color = c.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = if (suggestion != null) Modifier.padding(end = 56.dp) else Modifier)
                     CompositionLocalProvider(LocalClipboardManager provides linkClipboard) {
                     BasicTextField(
                         value, {
@@ -587,6 +588,9 @@ internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: A
                         },
                     )
                     }
+                    // No Tab to take the suggestion on a touch screen: Use does. Text-sized, so the box doesn't grow.
+                    if (suggestion != null) Text("Use", style = textStyle.copy(fontWeight = FontWeight.SemiBold), color = c.accent,
+                        modifier = Modifier.align(Alignment.TopEnd).clickable(onClickLabel = "Use suggestion") { setText(suggestion) }.padding(horizontal = 8.dp))
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box {
