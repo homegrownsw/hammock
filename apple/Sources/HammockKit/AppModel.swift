@@ -2113,6 +2113,16 @@ extension AppModel {
         tab.floating.filter { !$0.fromLayout }
     }
 
+    /// A tab's floats in the order a phone lists them (its pane strip,
+    /// Exposé): each where `previous` (pane ids, the order shown last) has
+    /// it, new ones after, front first. Not their stacking order: showing a
+    /// pane on the phone focuses it, which brings it to the front on the Mac.
+    public static func listedFloats(of tab: WorkspaceTab, after previous: [String]) -> [FloatingPane] {
+        let front = Array(tab.floating.reversed())
+        let kept = previous.compactMap { id in front.first { $0.paneID == id } }
+        return kept + front.filter { f in !previous.contains(f.paneID) }
+    }
+
     /// Docks a floating pane beside target (direction, before).
     public func dock(_ paneID: String, beside target: String, direction: SplitDirection, before: Bool) {
         arrange(paneID, .dock) { $0.targetPaneID = target; $0.direction = direction; $0.before = before }

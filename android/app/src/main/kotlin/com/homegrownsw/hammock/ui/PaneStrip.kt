@@ -65,9 +65,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -100,14 +103,30 @@ import hammock.v1.Hammock.Tab
 // pills along the bottom to switch between them, after a button that opens
 // Exposé, the tab laid out as on the computer with each pane live.
 
-/** The order the strip goes through a tab's panes: its splits' in reading order, then its floats, front first. */
-fun stripPaneIDs(tab: Tab): List<String> = tab.layout.paneIDs() + tab.floatingList.reversed().map { it.paneId }
+/** The order the strip goes through a tab's panes: its splits' in reading order, then its floats (listedFloats). */
+fun stripPaneIDs(tab: Tab): List<String> = tab.layout.paneIDs() + listedFloats(tab).map { it.paneId }
+
+/**
+ * A tab's floats in the order the strip and Exposé list them: each where it was last time ([previous], pane ids), new
+ * ones after, front first. Not their stacking order: showing a pane here focuses it, which brings it to the front on the
+ * computer.
+ */
+fun listedFloats(floats: List<Hammock.FloatingPane>, previous: List<String>): List<Hammock.FloatingPane> {
+    val front = floats.reversed()
+    return previous.mapNotNull { id -> front.firstOrNull { it.paneId == id } } + front.filter { it.paneId !in previous }
+}
+
+private val listedOrder = HashMap<String, List<String>>()
+
+/** A tab's floats in the order this phone listed them last, so they keep their places in the strip. */
+fun listedFloats(tab: Tab): List<Hammock.FloatingPane> =
+    listedFloats(tab.floatingList, listedOrder[tab.id].orEmpty()).also { f -> listedOrder[tab.id] = f.map { it.paneId } }
 
 /** The tab's panes as pills, the current one marked, after the Exposé button (its icon the tab's layout). Floats after a divider. */
 @Composable
 fun PaneStrip(model: AppModel, w: Workspace, tab: Tab, current: String, nav: Nav, select: (String) -> Unit, expose: () -> Unit) {
     val tiled = tab.layout.paneIDs().filter { w.panes[it] != null }
-    val floats = tab.floatingList.reversed().filter { w.panes[it.paneId] != null }
+    val floats = listedFloats(tab).filter { w.panes[it.paneId] != null }
     val list = rememberLazyListState()
     val all = tiled + floats.map { it.paneId }
     LaunchedEffect(current) {
@@ -122,7 +141,7 @@ fun PaneStrip(model: AppModel, w: Workspace, tab: Tab, current: String, nav: Nav
                     Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .clickable(onClick = expose).semantics { contentDescription = "Show All Panes" },
                     contentAlignment = Alignment.Center,
-                ) { LayoutGlyph(tab.layout, current, Modifier.size(20.dp)) }
+                ) { LayoutGlyph(tab.layout, tab.floatingList, current, Modifier.size(20.dp)) }
                 VerticalDivider(Modifier.height(26.dp).padding(horizontal = 8.dp))
                 LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 12.dp)) {
                     items(tiled, key = { it }) { id -> StripPill(model, w, id, id == current, null, nav, select) }
@@ -224,16 +243,41 @@ fun Layout.rects(rect: Rect, gap: Float): List<Pair<String, Rect>> = when (nodeC
     else -> emptyList()
 }
 
-/** The tab's split layout in miniature (Exposé's button): a box per pane, the current one filled. */
+/**
+ * The tab in miniature (Exposé's button), as the computer shows it: a box per split pane, its floats over them, and its
+ * minimised panes as chips along the bottom, the current one filled.
+ */
 @Composable
-fun LayoutGlyph(layout: Layout, current: String, modifier: Modifier = Modifier) {
+fun LayoutGlyph(layout: Layout, floating: List<Hammock.FloatingPane>, current: String, modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.onSurface
-    Canvas(modifier) {
+    // Offscreen, so a float's clearing stops at the glyph, not the button under it.
+    Canvas(modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
         val line = 1.5.dp.toPx()
-        for ((id, r) in layout.rects(Rect(line / 2, line / 2, size.width - line / 2, size.height - line / 2), 3.dp.toPx())) {
+        val shelf = floating.filter { it.minimised }
+        val area = Rect(line / 2, line / 2, size.width - line / 2, size.height - line / 2 - if (shelf.isEmpty()) 0f else 5.dp.toPx())
+        fun box(r: Rect, id: String, over: Boolean = false) {
             val radius = CornerRadius(minOf(3.dp.toPx(), r.width / 3, r.height / 3))
+            // A float clears what's under it, and a gap round it.
+            if (over) r.inflate(line).let { drawRoundRect(ink, it.topLeft, it.size, CornerRadius(3.dp.toPx()), blendMode = BlendMode.Clear) }
             if (id == current) drawRoundRect(ink, r.topLeft, r.size, radius)
             drawRoundRect(ink, r.topLeft, r.size, radius, style = Stroke(line))
+        }
+        for ((id, r) in layout.rects(area, 3.dp.toPx())) box(r, id)
+        val least = 5.dp.toPx()
+        for (f in floating) {
+            if (f.minimised) continue
+            val r = if (f.zoomed) area else Rect(
+                Offset(area.left + f.frame.x * area.width, area.top + f.frame.y * area.height),
+                Size(maxOf(least, f.frame.w * area.width), maxOf(least, f.frame.h * area.height)),
+            )
+            box(r, f.paneId, over = true)
+        }
+        val gap = 2.dp.toPx(); val h = 2.5.dp.toPx()
+        val chip = maxOf(1.5.dp.toPx(), minOf(5.dp.toPx(), (size.width - gap * (shelf.size - 1)) / maxOf(shelf.size, 1)))
+        for ((i, f) in shelf.withIndex()) {
+            val x = i * (chip + gap)
+            if (x + chip > size.width + 0.5f) break
+            drawRoundRect(ink.copy(alpha = if (f.paneId == current) 1f else 0.5f), Offset(x, size.height - h), Size(chip, h), CornerRadius(h / 2))
         }
     }
 }
@@ -294,7 +338,7 @@ fun ExposeScreen(model: AppModel, w: Workspace, tab: Tab, current: String, nav: 
                     Text(if (tab.floatingList.all { it.fromLayout }) "Minimised" else "Floating",
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(tab.floatingList.reversed(), key = { it.paneId }) { f ->
+                        items(listedFloats(tab), key = { it.paneId }) { f ->
                             ExposeTile(model, w, f.paneId, f.paneId == current, f, nav, pick, Modifier.width(170.dp).height(110.dp))
                         }
                     }

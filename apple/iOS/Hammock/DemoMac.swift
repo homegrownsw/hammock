@@ -618,7 +618,7 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
             tab("t_triage", "g_hammock", "Triage new issues", pane: "p_triage"),
             tab("t_polish", "g_hammock", "Agent view polish", pane: "p_polish"),
             // Several panes, as on a Mac: the agent beside its tests and its
-            // diff, and the docs' server floating over them.
+            // diff, the docs' server floating over them and its page minimised.
             {
                 var t = tab("t_site", "g_hammock", "Docs site", pane: "p_site")
                 t.layout = .with {
@@ -635,7 +635,10 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
                         ]
                     }
                 }
-                t.floating = [.with { $0.paneID = "p_docs" }, .with { $0.paneID = "p_page" }]
+                t.floating = [
+                    .with { $0.paneID = "p_docs"; $0.frame = .with { $0.x = 0.08; $0.y = 0.5; $0.w = 0.4; $0.h = 0.4 } },
+                    .with { $0.paneID = "p_page"; $0.frame = .with { $0.x = 0.5; $0.y = 0.1; $0.w = 0.42; $0.h = 0.45 }; $0.minimised = true },
+                ]
                 return t
             }(),
             tab("t_shell", "g_hammock", "zsh", pane: "p_shell"),

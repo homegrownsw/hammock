@@ -11,6 +11,7 @@ import hammock.v1.Hammock.DiffInfo
 import hammock.v1.Hammock.EditorInfo
 import hammock.v1.Hammock.EventTrigger
 import hammock.v1.Hammock.FloatingPane
+import hammock.v1.Hammock.Frame
 import hammock.v1.Hammock.GitHubTrigger
 import hammock.v1.Hammock.Group
 import hammock.v1.Hammock.HammockKeyApprover
@@ -87,7 +88,7 @@ internal object DemoContent {
             tab("t_triage", "g_hammock", "Triage new issues", "p_triage").build(),
             tab("t_polish", "g_hammock", "Agent view polish", "p_polish").build(),
             // Several panes, as on a Mac: the agent beside its tests and its
-            // diff, and the docs' server floating over them.
+            // diff, the docs' server floating over them and its page minimised.
             tab("t_site", "g_hammock", "Docs site", "p_site").setLayout(
                 Layout.newBuilder().setSplit(Split.newBuilder().setDirection(Split.Direction.DIRECTION_HORIZONTAL)
                     .addAllWeights(listOf(0.55f, 0.45f))
@@ -96,8 +97,8 @@ internal object DemoContent {
                         .addAllWeights(listOf(0.5f, 0.5f))
                         .addChildren(Layout.newBuilder().setPaneId("p_tests"))
                         .addChildren(Layout.newBuilder().setPaneId("p_diff"))))))
-                .addFloating(FloatingPane.newBuilder().setPaneId("p_docs"))
-                .addFloating(FloatingPane.newBuilder().setPaneId("p_page")).build(),
+                .addFloating(FloatingPane.newBuilder().setPaneId("p_docs").setFrame(Frame.newBuilder().setX(0.08f).setY(0.5f).setW(0.4f).setH(0.4f)))
+                .addFloating(FloatingPane.newBuilder().setPaneId("p_page").setFrame(Frame.newBuilder().setX(0.5f).setY(0.1f).setW(0.42f).setH(0.45f)).setMinimised(true)).build(),
             tab("t_shell", "g_hammock", "zsh", "p_shell").build(),
             tab("t_backup", "g_hammock", "Back up dotfiles", "p_backup").build(),
             tab("t_notes", "g_release", "Weekly release notes", "p_notes").build(),

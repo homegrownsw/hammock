@@ -85,10 +85,24 @@ struct InlinePaneControls<Content: View>: View {
 }
 
 /// The order the strip and swiping go through a tab's panes: its splits'
-/// in reading order, then its floats, front first.
+/// in reading order, then its floats (listedFloats).
 @MainActor
 func stripPaneIDs(_ tab: WorkspaceTab) -> [String] {
-    AppModel.paneIDs(tab.layout) + tab.floating.reversed().map(\.paneID)
+    AppModel.paneIDs(tab.layout) + listedFloats(tab).map(\.paneID)
+}
+
+/// A tab's floats in the order this phone listed them last
+/// (AppModel.listedFloats), so they keep their places in the strip.
+@MainActor
+func listedFloats(_ tab: WorkspaceTab) -> [FloatingPane] {
+    let floats = AppModel.listedFloats(of: tab, after: ListedFloats.order[tab.id] ?? [])
+    ListedFloats.order[tab.id] = floats.map(\.paneID)
+    return floats
+}
+
+@MainActor
+private enum ListedFloats {
+    static var order: [String: [String]] = [:]
 }
 
 /// The pane each tab last showed on this phone, to open it there again.
@@ -206,10 +220,10 @@ struct PaneStrip: View {
 
     var body: some View {
         let tiled = AppModel.paneIDs(tab.layout)
-        let floats = Array(tab.floating.reversed())
+        let floats = listedFloats(tab)
         HStack(spacing: 8) {
             Button(action: expose) {
-                LayoutGlyph(layout: tab.layout, current: current)
+                LayoutGlyph(layout: tab.layout, floating: tab.floating, current: current)
                     .frame(width: 20, height: 20)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(Color(.tertiarySystemFill)))
@@ -379,21 +393,45 @@ struct GradedFont: ViewModifier, Animatable {
     }
 }
 
-/// The tab's split layout in miniature (Exposé's button): a box per pane,
-/// the current one filled.
+/// The tab in miniature (Exposé's button), as the Mac shows it: a box per
+/// split pane, its floats over them, and its minimised panes as chips
+/// along the bottom, the current one filled.
 struct LayoutGlyph: View {
     let layout: PaneLayout
+    var floating: [FloatingPane] = []
     let current: String
 
     var body: some View {
         Canvas { ctx, size in
-            let line: CGFloat = 1.5
-            for (id, r) in layout.rects(in: CGRect(origin: .zero, size: size).insetBy(dx: line / 2, dy: line / 2), gap: 3) {
+            let line: CGFloat = 1.5, ink = GraphicsContext.Shading.color(.primary)
+            let shelf = floating.filter(\.minimised)
+            var area = CGRect(origin: .zero, size: size).insetBy(dx: line / 2, dy: line / 2)
+            if !shelf.isEmpty { area.size.height -= 5 }
+            func box(_ r: CGRect, _ id: String, over: Bool = false) {
                 let path = Path(roundedRect: r, cornerRadius: min(3, r.width / 3, r.height / 3))
-                if id == current { ctx.fill(path, with: .color(.primary)) }
-                ctx.stroke(path, with: .color(.primary), lineWidth: line)
+                // A float clears what's under it, and a gap round it.
+                if over {
+                    var under = ctx
+                    under.blendMode = .clear
+                    under.fill(Path(roundedRect: r.insetBy(dx: -line, dy: -line), cornerRadius: 3), with: ink)
+                }
+                if id == current { ctx.fill(path, with: ink) }
+                ctx.stroke(path, with: ink, lineWidth: line)
+            }
+            for (id, r) in layout.rects(in: area, gap: 3) { box(r, id) }
+            for f in floating where !f.minimised {
+                let r = f.zoomed ? area : CGRect(x: area.minX + CGFloat(f.frame.x) * area.width, y: area.minY + CGFloat(f.frame.y) * area.height,
+                                                 width: max(5, CGFloat(f.frame.w) * area.width), height: max(5, CGFloat(f.frame.h) * area.height))
+                box(r, f.paneID, over: true)
+            }
+            let gap: CGFloat = 2, chip = min(5, (size.width - gap * CGFloat(shelf.count - 1)) / CGFloat(max(shelf.count, 1)))
+            for (i, f) in shelf.enumerated() {
+                let r = CGRect(x: CGFloat(i) * (chip + gap), y: size.height - 2.5, width: max(chip, 1.5), height: 2.5)
+                guard r.maxX <= size.width + 0.5 else { break }
+                ctx.fill(Path(roundedRect: r, cornerRadius: 1.25), with: .color(.primary.opacity(f.paneID == current ? 1 : 0.5)))
             }
         }
+        .compositingGroup() // a float's clearing stops at the glyph, not the button under it
         .accessibilityHidden(true)
     }
 }
@@ -552,7 +590,7 @@ struct ExposeScreen: View {
                         Text(AppModel.floats(of: tab).isEmpty ? "Minimised" : "Floating").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
-                                ForEach(Array(tab.floating.reversed()), id: \.paneID) { f in
+                                ForEach(listedFloats(tab), id: \.paneID) { f in
                                     tile(f.paneID, floating: f)
                                         .frame(width: 170, height: 110)
                                 }
