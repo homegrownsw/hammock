@@ -545,17 +545,63 @@ struct WinterLights: View {
     /// Leaves a gap over the workspace window's title (TitleArea).
     var titleGap = true
     private var config: AppConfig { .shared }
+    /// Some of its window can be seen: out of sight, the lights stand still.
+    @State private var windowShown = true
 
     var body: some View {
         let pattern = Winter.reduceMotion ? "steady" : config.winterLightsPattern
         let colors = (LightColors(rawValue: config.winterLightsColors) ?? .complementary).colors
         let title = preview || !titleGap ? [] : TitleArea.shared.spans
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: pattern == "steady")) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: pattern == "steady" || !windowShown)) { tl in
             LightString(frame: .init(t: tl.date.timeIntervalSinceReferenceDate, pattern: pattern, title: title, preview: preview),
                         colors: colors, hdr: config.winterLightsHDR)
         }
+        .background(WindowVisibility { windowShown = $0 })
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Says whether any of the window it's in can be seen (its occlusion
+/// state), as that changes: for animations to stop while it can't.
+struct WindowVisibility: NSViewRepresentable {
+    let changed: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ v: Probe, context: Context) { v.changed = changed }
+
+    final class Probe: NSView {
+        var changed: ((Bool) -> Void)?
+        private var observer: NSObjectProtocol?
+        private var shown = true
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            guard let w = window else { return }
+            observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            }
+            update()
+        }
+
+        private func update() {
+            let now = window?.occlusionState.contains(.visible) ?? true
+            guard now != shown else { return }
+            shown = now
+            // Not within SwiftUI's update that put it in the window.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.shown == now else { return }
+                self.changed?(now)
+            }
+        }
+
+        deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
     }
 }
 
