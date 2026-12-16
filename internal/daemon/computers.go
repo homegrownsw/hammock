@@ -104,6 +104,7 @@ type computerSet struct {
 	pending      map[string]*pb.PendingUnlink
 	intros       map[string]*intro // introductions offered here, by the user id introduced
 	introducedAt time.Time         // when the linked computers were last introduced to each other
+	introWake    chan struct{}     // has runIntros look now (cap 1): introductions came
 	attempts     map[string]*linkAttempt
 	askedAt      map[string]time.Time   // when each key and address last asked to link here
 	expectUntil  time.Time              // a person here is linking (Link a Computer open, hmk link --accept): off Tailscale, computers may ask until then
@@ -152,6 +153,7 @@ func (d *Daemon) loadComputers() {
 	d.comp.suspects = map[string]*pb.Refusal{}
 	d.comp.pending = map[string]*pb.PendingUnlink{}
 	d.comp.intros = map[string]*intro{}
+	d.comp.introWake = make(chan struct{}, 1)
 	d.comp.attempts = map[string]*linkAttempt{}
 	d.comp.askedAt = map[string]time.Time{}
 	d.comp.asks = map[string][]time.Time{}

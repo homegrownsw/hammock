@@ -301,6 +301,12 @@ func (d *Daemon) takeIntroductions(c *conn, m *pb.IntroduceComputers) error {
 		in.chains[c.peer] = localChain(r.Chain)
 		in.next, in.tries = time.Time{}, 0 // offered again: try at once
 	}
+	if len(d.comp.intros) > 0 {
+		select {
+		case d.comp.introWake <- struct{}{}:
+		default:
+		}
+	}
 	return nil
 }
 
@@ -308,53 +314,74 @@ func (d *Daemon) takeIntroductions(c *conn, m *pb.IntroduceComputers) error {
 // the smaller user id (or the one that links out only) dials the other, and both check, then, that they're
 // still linked with a computer that introduced them. It also offers the
 // introductions again now and then, so one that failed is tried again.
+//
+// While introductions wait it looks every second; with none, it sleeps
+// until the next offer is due, or one comes (takeIntroductions).
 func (d *Daemon) runIntros() {
-	t := time.NewTicker(time.Second)
+	d.mu.Lock()
+	wake := d.comp.introWake
+	d.mu.Unlock()
+	t := time.NewTimer(time.Second)
 	defer t.Stop()
 	for {
 		select {
 		case <-d.done:
 			return
 		case <-t.C:
+		case <-wake:
+			t.Stop()
 		}
 		d.mu.Lock()
-		if time.Since(d.comp.introducedAt) >= reintroduceEvery {
-			d.introduceAll()
-		}
-		for uid, in := range d.comp.intros {
-			for v := range in.vias {
-				if d.badChain(in.chains[v]) {
-					delete(in.vias, v) // (its chain has a computer since unlinked in it)
-				}
-			}
-			vias := d.liveVias(in)
-			if len(vias) == 0 || d.comp.denied[uid] || d.isLinked(uid) || d.heldForCode(uid) {
-				delete(d.comp.intros, uid)
-				continue
-			}
-			// (One that links out only can't be dialled: it dials, whichever id is smaller.)
-			if (d.id.me.UserId < uid || d.outOnly()) && !in.dialing && !time.Now().Before(in.next) {
-				// Each on its own: one that's off doesn't hold up the rest.
-				in.dialing = true
-				chains := map[string][]*pb.IntroHop{}
-				for _, v := range vias {
-					chains[v] = in.chains[v]
-				}
-				go func(uid string, vias []string, in *intro, rec *pb.Computer) {
-					err := d.introLink(uid, vias, chains, rec)
-					d.mu.Lock()
-					defer d.mu.Unlock()
-					in.dialing = false
-					if err != nil && d.comp.intros[uid] == in {
-						in.tries++
-						in.next = time.Now().Add(min(time.Second<<min(in.tries, 9), 5*time.Minute))
-						d.log.Debug("introduced link", "to", uid, "err", err)
-					}
-				}(uid, vias, in, proto.CloneOf(in.rec))
-			}
-		}
+		next := d.introsLocked()
 		d.mu.Unlock()
+		t.Reset(next)
 	}
+}
+
+// introsLocked is one look of runIntros, returning how long until the
+// next. Callers hold d.mu.
+func (d *Daemon) introsLocked() time.Duration {
+	if time.Since(d.comp.introducedAt) >= reintroduceEvery {
+		d.introduceAll()
+	}
+	for uid, in := range d.comp.intros {
+		for v := range in.vias {
+			if d.badChain(in.chains[v]) {
+				delete(in.vias, v) // (its chain has a computer since unlinked in it)
+			}
+		}
+		vias := d.liveVias(in)
+		if len(vias) == 0 || d.comp.denied[uid] || d.isLinked(uid) || d.heldForCode(uid) {
+			delete(d.comp.intros, uid)
+			continue
+		}
+		// (One that links out only can't be dialled: it dials, whichever id is smaller.)
+		if (d.id.me.UserId < uid || d.outOnly()) && !in.dialing && !time.Now().Before(in.next) {
+			// Each on its own: one that's off doesn't hold up the rest.
+			in.dialing = true
+			chains := map[string][]*pb.IntroHop{}
+			for _, v := range vias {
+				chains[v] = in.chains[v]
+			}
+			go func(uid string, vias []string, in *intro, rec *pb.Computer) {
+				err := d.introLink(uid, vias, chains, rec)
+				d.mu.Lock()
+				defer d.mu.Unlock()
+				in.dialing = false
+				if err != nil && d.comp.intros[uid] == in {
+					in.tries++
+					in.next = time.Now().Add(min(time.Second<<min(in.tries, 9), 5*time.Minute))
+					d.log.Debug("introduced link", "to", uid, "err", err)
+				}
+			}(uid, vias, in, proto.CloneOf(in.rec))
+		}
+	}
+	if len(d.comp.intros) > 0 {
+		return time.Second
+	}
+	// (A link made meanwhile introduces them all again, putting this later:
+	// waking at the earlier time only looks again.)
+	return max(time.Until(d.comp.introducedAt.Add(reintroduceEvery)), time.Second)
 }
 
 // introLink dials an introduced computer (with the certificate its

@@ -189,6 +189,38 @@ func TestEditorDiskChanges(t *testing.T) {
 	}
 }
 
+// The files are watched while an editor has one open: with its last
+// closed the watch stops, and the next editor starts it again.
+func TestEditorWatchFollowsItsBuffers(t *testing.T) {
+	dir := shortDir(t)
+	folder := t.TempDir()
+	file := filepath.Join(folder, "a.go")
+	os.WriteFile(file, []byte("package a\n"), 0o644)
+	d := startDaemon(t, dir)
+	c := dial(t, dir)
+	watching := func() bool {
+		d.editors.runMu.Lock()
+		defer d.editors.runMu.Unlock()
+		return d.editors.running
+	}
+	_, paneID := newEditorTab(t, d, c, folder, file)
+	if !watching() {
+		t.Fatal("not watching an open file")
+	}
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_ClosePane{ClosePane: &pb.ClosePane{PaneId: paneID}}})
+	waitFor(t, "the watch to stop", func() bool { return !watching() })
+
+	_, paneID = newEditorTab(t, d, c, folder, file)
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_AttachPane{AttachPane: &pb.AttachPane{PaneId: paneID}}})
+	editorSnapshot(t, c, paneID)
+	time.Sleep(20 * time.Millisecond)
+	os.WriteFile(file, []byte("package a\n\nfunc F() {}\n"), 0o644)
+	waitEvent(t, c, func(ev *pb.ServerMessage) bool {
+		u := ev.GetEditorUpdate()
+		return u != nil && len(u.Updates) == 1 && u.Updates[0].ClientId == "disk"
+	})
+}
+
 func TestEditorReadOnly(t *testing.T) {
 	dir := shortDir(t)
 	folder := t.TempDir()

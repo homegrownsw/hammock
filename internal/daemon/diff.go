@@ -27,8 +27,10 @@ type diffHub struct {
 	d    *Daemon
 	mu   sync.Mutex
 	st   map[string]*diffState // by pane
-	once sync.Once
 	stop chan struct{}
+
+	runMu   sync.Mutex // (taken under mu, never the other way)
+	running bool       // run is watching
 
 	// Reviews (review.go), by id, and what each is of (reviewKey; worked
 	// out as panes find theirs).
@@ -68,7 +70,16 @@ func newDiffHub(d *Daemon) *diffHub {
 	return h
 }
 
-func (h *diffHub) start() { h.once.Do(func() { go h.run() }) }
+// start has run watch the diffs and reviews, unless it is already. Callers
+// may hold h.mu.
+func (h *diffHub) start() {
+	h.runMu.Lock()
+	defer h.runMu.Unlock()
+	if !h.running {
+		h.running = true
+		go h.run()
+	}
+}
 
 func (h *diffHub) close() {
 	h.mu.Lock()
@@ -489,6 +500,16 @@ func (h *diffHub) run() {
 			return
 		case <-tick.C:
 		}
+		h.mu.Lock()
+		if len(h.st) == 0 && len(h.reviews) == 0 {
+			// Nothing to watch or prune: start begins it again.
+			h.runMu.Lock()
+			h.running = false
+			h.runMu.Unlock()
+			h.mu.Unlock()
+			return
+		}
+		h.mu.Unlock()
 		h.flushQueued()
 		if time.Since(lastPrune) > time.Hour {
 			lastPrune = time.Now()

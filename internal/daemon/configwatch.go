@@ -3,7 +3,6 @@ package daemon
 import (
 	"crypto/sha256"
 	"encoding/json"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -200,13 +199,19 @@ func (w *configWatch) ours(c configCheck, now []string) bool {
 // configWatchEvery is how often the config file is looked at.
 var configWatchEvery = 2 * time.Second
 
-// watchConfig checks the security settings whenever the config file
-// changes, until the daemon stops.
+// watchConfig looks at the config file every configWatchEvery until the
+// daemon stops, for what follows it: the security settings, this Mac's
+// theme (theme.go) and the default agent (defaultagent.go). Each reads the
+// file only when its stamp says it changed.
 func (d *Daemon) watchConfig() {
 	t := time.NewTicker(configWatchEvery)
 	defer t.Stop()
+	var theme themeReader
+	var agent defaultAgentReader
 	for {
 		d.checkConfig()
+		d.checkTheme(&theme)
+		d.checkDefaultAgent(&agent)
 		select {
 		case <-d.done:
 			return
@@ -220,7 +225,7 @@ func (d *Daemon) watchConfig() {
 // ConfigWritten, sent just after it writes, isn't beaten to it.
 func (d *Daemon) checkConfig() {
 	w := &d.cfgw
-	b, _ := os.ReadFile(hammockconfig.Path())
+	b, _ := hammockconfig.Data() // (read again only once its stamp changes, ctime included)
 	digest := sha256.Sum256(b)
 	w.mu.Lock()
 	first := w.seen == nil

@@ -142,8 +142,33 @@ func justSwitched(a *pb.Agent) bool {
 	return a.State == pb.AgentState_AGENT_STATE_STARTING && time.Since(time.UnixMilli(a.StateSinceUnixMs)) < 15*time.Second
 }
 
-// detectAgents runs heuristics over all panes. Callers hold d.mu.
-func (d *Daemon) detectAgents() {
+// foundAgent is the agent findAgent found under a pane's process, read
+// before detectAgents (off d.mu: it reads the process table).
+type foundAgent struct {
+	pid     int
+	harness string
+}
+
+// findAgents runs findAgent for each of panes that detectAgents will ask
+// about (no hook lately, nothing reported). Not under d.mu.
+func findAgents(panes []*pane) map[*pane]foundAgent {
+	out := map[*pane]foundAgent{}
+	for _, p := range panes {
+		p.mu.Lock()
+		pid, exited, hookAt, reported := p.pid, p.info.Exited, p.hookAt, p.info.Agent.GetReported()
+		p.mu.Unlock()
+		if exited || pid == 0 || reported || time.Since(hookAt) < hookFreshness {
+			continue
+		}
+		out[p] = foundAgent{pid, findAgent(pid)}
+	}
+	return out
+}
+
+// detectAgents runs heuristics over all panes, with what findAgents found
+// for them (a pane it didn't look at, or whose process has changed since,
+// is looked at now). Callers hold d.mu.
+func (d *Daemon) detectAgents(found map[*pane]foundAgent) {
 	for _, p := range d.panes {
 		p.mu.Lock()
 		pid, exited, hookAt, reported := p.pid, p.info.Exited, p.hookAt, p.info.Agent.GetReported()
@@ -164,7 +189,11 @@ func (d *Daemon) detectAgents() {
 			d.screenAsks(p, screen)
 			continue
 		}
-		harness := findAgent(pid)
+		f, ok := found[p]
+		if !ok || f.pid != pid {
+			f.harness = findAgent(pid)
+		}
+		harness := f.harness
 		u := &pb.StateUpdate{}
 		changed := false
 

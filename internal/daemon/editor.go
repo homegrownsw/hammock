@@ -85,8 +85,10 @@ type editorHub struct {
 	mu   sync.Mutex
 	bufs map[string]*editorBuf // by key
 	pane map[string]string     // pane id → buffer key
-	once sync.Once
 	stop chan struct{}
+
+	runMu   sync.Mutex // (taken under mu, never the other way)
+	running bool       // run is watching the buffers
 
 	lmu   sync.Mutex
 	lists map[string]*fileListing // folder → its files, briefly cached
@@ -96,23 +98,36 @@ func newEditorHub(d *Daemon) *editorHub {
 	return &editorHub{d: d, bufs: map[string]*editorBuf{}, pane: map[string]string{}, stop: make(chan struct{}), lists: map[string]*fileListing{}}
 }
 
+// start has run watch the buffers, unless it is already. Callers may hold
+// h.mu.
 func (h *editorHub) start() {
-	h.once.Do(func() { go h.run() })
+	h.runMu.Lock()
+	defer h.runMu.Unlock()
+	if !h.running {
+		h.running = true
+		go h.run()
+	}
 }
 
-// run watches the files and keeps git marks and unsaved buffers current.
+// run watches the files and keeps git marks and unsaved buffers current,
+// until there are none (start begins it again with the next).
 func (h *editorHub) run() {
 	tick := time.NewTicker(700 * time.Millisecond)
 	defer tick.Stop()
-	n := 0
 	for {
 		select {
 		case <-h.stop:
 			return
 		case <-tick.C:
 		}
-		n++
 		h.mu.Lock()
+		if len(h.bufs) == 0 {
+			h.runMu.Lock()
+			h.running = false
+			h.runMu.Unlock()
+			h.mu.Unlock()
+			return
+		}
 		bufs := make([]*editorBuf, 0, len(h.bufs))
 		for _, b := range h.bufs {
 			bufs = append(bufs, b)

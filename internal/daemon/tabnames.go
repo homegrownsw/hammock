@@ -33,11 +33,11 @@ func (d *Daemon) refreshTabNames() {
 		}
 		var panes []*pb.Pane
 		if p := d.panes[t.FocusedPaneId]; p != nil {
-			panes = append(panes, p.snapshotInfo())
+			panes = append(panes, p.nameInfo())
 		}
 		for _, id := range tabPanes(t) {
 			if p := d.panes[id]; p != nil && id != t.FocusedPaneId {
-				panes = append(panes, p.snapshotInfo())
+				panes = append(panes, p.nameInfo())
 			}
 		}
 		name, key := tabAutoName(panes)
@@ -49,6 +49,19 @@ func (d *Daemon) refreshTabNames() {
 		d.persist(d.store.PutTab(t))
 		d.publish(&pb.StateUpdate{Tabs: []*pb.Tab{proto.CloneOf(t)}})
 	}
+}
+
+// nameInfo is what of p's info tabAutoName reads (its kind, title, folder
+// and agent), not all of it, which refreshTabNames would copy for every
+// pane of every unnamed tab every couple of seconds.
+func (p *pane) nameInfo() *pb.Pane {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := &pb.Pane{Kind: p.info.Kind, Title: p.info.Title, Cwd: p.info.Cwd}
+	if a := p.info.Agent; a != nil {
+		out.Agent = &pb.Agent{State: a.State, Harness: a.Harness, SessionId: a.SessionId}
+	}
+	return out
 }
 
 // tabAutoName is a name for what a tab's panes (the focused one first) are

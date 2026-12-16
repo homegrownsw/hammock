@@ -75,7 +75,7 @@ func agentOf(d *Daemon, paneID string) (*pb.Pane, bool) {
 func detect(d *Daemon) {
 	for range goneTicks {
 		d.mu.Lock()
-		d.detectAgents()
+		d.detectAgents(nil)
 		d.mu.Unlock()
 	}
 }

@@ -612,11 +612,9 @@ func (d *Daemon) Serve() error {
 	go d.watchBranches()
 	go d.watchGroupIcons()
 	go d.watchUsage()
-	go d.watchTheme()
 	go d.watchLive()
-	go d.watchConfig()
+	go d.watchConfig() // and the theme and default agent
 	go d.watchAgentKinds()
-	go d.watchDefaultAgent()
 	go d.runSchedules()
 	go d.watchGitHub()
 	go d.watchFiles()
@@ -1377,6 +1375,7 @@ func (d *Daemon) pollCwds() {
 				changed = append(changed, p)
 			}
 		}
+		found := findAgents(panes)
 		d.mu.Lock()
 		if d.stopped {
 			d.mu.Unlock()
@@ -1389,7 +1388,7 @@ func (d *Daemon) pollCwds() {
 			d.pollStatus(p)
 			d.refreshPrompt(p)
 		}
-		d.detectAgents()
+		d.detectAgents(found)
 		d.resumeLimitedAgents()
 		d.restartDueAgents()
 		d.keepAwake()

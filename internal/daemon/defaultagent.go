@@ -9,7 +9,6 @@ package daemon
 
 import (
 	"errors"
-	"time"
 
 	"github.com/homegrownsw/hammock/internal/agents"
 	"github.com/homegrownsw/hammock/internal/hammockconfig"
@@ -63,29 +62,27 @@ func (d *Daemon) resolveHarness(m *pb.StartAgent) error {
 	return nil
 }
 
-// watchDefaultAgent reads default-agent when the config file changes,
-// until the daemon stops, telling clients and linked computers (in this
-// computer's record) when it does.
-func (d *Daemon) watchDefaultAgent() {
-	t := time.NewTicker(themeEvery)
-	defer t.Stop()
-	var last fileStamp
-	first := true
-	for {
-		if s := stamp(hammockconfig.Path()); first || s != last {
-			first, last = false, s
-			id := readDefaultAgent()
-			d.mu.Lock()
-			if id != d.defaultAgentSet {
-				d.defaultAgentSet = id
-				d.publishComputers()
-			}
-			d.mu.Unlock()
-		}
-		select {
-		case <-d.done:
-			return
-		case <-t.C:
-		}
+// defaultAgentReader is the config file's stamp when default-agent was
+// last read.
+type defaultAgentReader struct {
+	last fileStamp
+	read bool
+}
+
+// checkDefaultAgent reads default-agent if the config file changed
+// (watchConfig asks), telling clients and linked computers (in this
+// computer's record) when it did.
+func (d *Daemon) checkDefaultAgent(r *defaultAgentReader) {
+	s := stamp(hammockconfig.Path())
+	if r.read && s == r.last {
+		return
+	}
+	r.read, r.last = true, s
+	id := readDefaultAgent()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if id != d.defaultAgentSet {
+		d.defaultAgentSet = id
+		d.publishComputers()
 	}
 }

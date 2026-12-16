@@ -12,41 +12,29 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/homegrownsw/hammock/internal/hammockconfig"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 	"google.golang.org/protobuf/proto"
 )
 
-// themeEvery is how often the config file is looked at for a change (the Mac
-// app's own poll is 1.5 s; a phone following a few seconds later is fine).
-const themeEvery = 3 * time.Second
-
 // maxThemeFile caps a terminal theme file sent to the phone (Ghostty's are
 // about 1 KB).
 const maxThemeFile = 64 << 10
 
-// watchTheme reads the theme every so often until the daemon stops,
-// telling clients when it changes.
-func (d *Daemon) watchTheme() {
-	t := time.NewTicker(themeEvery)
-	defer t.Stop()
-	var r themeReader
-	for {
-		if th, changed := r.read(); changed {
-			d.mu.Lock()
-			if !proto.Equal(th, d.theme) {
-				d.theme = th
-				d.publish(&pb.StateUpdate{Theme: proto.CloneOf(th)})
-			}
-			d.mu.Unlock()
-		}
-		select {
-		case <-d.done:
-			return
-		case <-t.C:
-		}
+// checkTheme reads the theme if a file it comes from changed (watchConfig
+// asks every few seconds: the Mac app's own poll is 1.5 s, and a phone
+// following a few seconds later is fine), telling clients when it did.
+func (d *Daemon) checkTheme(r *themeReader) {
+	th, changed := r.read()
+	if !changed {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !proto.Equal(th, d.theme) {
+		d.theme = th
+		d.publish(&pb.StateUpdate{Theme: proto.CloneOf(th)})
 	}
 }
 

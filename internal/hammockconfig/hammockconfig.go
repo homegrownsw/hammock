@@ -130,6 +130,13 @@ var cached struct {
 	values map[string]string // data's keys (parseValues)
 }
 
+// Data is the config file's contents, read again only when its stamp (size,
+// times, inode) says it changed. Callers mustn't change it.
+func Data() ([]byte, error) {
+	data, _, err := load()
+	return data, err
+}
+
 // Value is key's value (the first one set, as the Mac app reads it), and
 // whether it's set.
 func Value(key string) (string, bool) {
