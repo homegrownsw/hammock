@@ -663,12 +663,17 @@ final class TerminalNSView: NSView {
     /// layer's contents. nil for a pane CoreGraphics draws (the layers have
     /// that already).
     func snapshotImage(scale: CGFloat) -> CGImage? {
-        guard let metal, bounds.width >= 1, bounds.height >= 1,
-              let texture = metal.readableTexture(width: Int((bounds.width * scale).rounded()), height: Int((bounds.height * scale).rounded())),
-              let cb = renderMetal(into: texture, scale: scale) else { return nil }
+        guard let metal, bounds.width >= 1, bounds.height >= 1 else { return nil }
+        let w = Int((bounds.width * scale).rounded()), h = Int((bounds.height * scale).rounded())
+        // The last one again while the size holds (a tab's preview reads
+        // one back several times a second): it's copied out before returning.
+        if readback?.width != w || readback?.height != h { readback = metal.readableTexture(width: w, height: h) }
+        guard let texture = readback, let cb = renderMetal(into: texture, scale: scale) else { return nil }
         cb.waitUntilCompleted()
         return TerminalMetalRenderer.image(of: texture)
     }
+
+    private var readback: MTLTexture?
 
     /// For a debug snapshot: the pane's Metal frame as its layer's own
     /// contents, and the Metal layer hidden, so a render of the window's

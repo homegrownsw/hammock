@@ -152,9 +152,11 @@ public final class TerminalMetalRenderer {
     /// Wait for its command buffer first.
     public static func image(of texture: MTLTexture) -> CGImage? {
         let w = texture.width, h = texture.height
-        var bytes = [UInt8](repeating: 0, count: w * h * 4)
-        texture.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        // Read straight into the buffer the image keeps: one copy, not three.
+        guard let data = CFDataCreateMutable(nil, w * h * 4) else { return nil }
+        CFDataSetLength(data, w * h * 4)
+        texture.getBytes(CFDataGetMutableBytePtr(data), bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        guard let provider = CGDataProvider(data: data) else { return nil }
         return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
