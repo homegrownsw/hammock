@@ -50,7 +50,7 @@ const (
 type conn struct {
 	d      *Daemon
 	t      transport
-	out    chan *pb.ServerMessage
+	out    chan outMsg
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -155,7 +155,7 @@ func (d *Daemon) serveFrames(nc net.Conn, r *bufio.Reader, lp localPeer) {
 
 func (d *Daemon) serveConnWith(t transport, setup func(*conn)) {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &conn{d: d, t: t, out: make(chan *pb.ServerMessage, sendQueue), ctx: ctx, cancel: cancel, attached: map[string]*pane{}}
+	c := &conn{d: d, t: t, out: make(chan outMsg, sendQueue), ctx: ctx, cancel: cancel, attached: map[string]*pane{}}
 	if setup != nil {
 		setup(c)
 	}
@@ -176,16 +176,49 @@ func (c *conn) send(msg *pb.ServerMessage) {
 	// Output queued before msg mustn't grow past it: a snapshot or a
 	// change sent now would arrive before output that came after it.
 	clear(c.queued)
-	c.enqueue(msg)
+	c.enqueue(outMsg{msg, nil})
 }
 
-// enqueue puts msg on out, or drops c if it's full. Callers hold sendMu.
-func (c *conn) enqueue(msg *pb.ServerMessage) {
-	if o := msg.GetPaneOutput(); o != nil {
+// sendShared is send for a message sent to many connections at once
+// (publish): enc is its encoding, made once by the first to write it.
+func (c *conn) sendShared(msg *pb.ServerMessage, enc *sharedEnc) {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	clear(c.queued) // (as send)
+	c.enqueue(outMsg{msg, enc})
+}
+
+// outMsg is a message on a conn's queue (nil: hang up once the rest is
+// written), with its shared encoding if it has one.
+type outMsg struct {
+	*pb.ServerMessage
+	enc *sharedEnc
+}
+
+// sharedEnc is a message's encoding, made once for every conn it's sent to.
+type sharedEnc struct {
+	once sync.Once
+	b    []byte
+	err  error
+}
+
+// marshal is msg's encoding: enc's if it has one (made now if it isn't
+// yet), else its own.
+func (m outMsg) marshal() ([]byte, error) {
+	if m.enc == nil {
+		return proto.Marshal(m.ServerMessage)
+	}
+	m.enc.once.Do(func() { m.enc.b, m.enc.err = proto.Marshal(m.ServerMessage) })
+	return m.enc.b, m.enc.err
+}
+
+// enqueue puts m on out, or drops c if it's full. Callers hold sendMu.
+func (c *conn) enqueue(m outMsg) {
+	if o := m.GetPaneOutput(); o != nil {
 		c.queuedBytes.Add(int64(len(o.Data)))
 	}
 	select {
-	case c.out <- msg:
+	case c.out <- m:
 	default:
 		c.drop("fell behind: its send queue is full")
 	}
@@ -244,7 +277,7 @@ func (c *conn) sendOutput(p *pane, offset uint64, data []byte) {
 		c.queued = map[string]*queuedOutput{}
 	}
 	c.queued[p.id] = &queuedOutput{out: out}
-	c.enqueue(&pb.ServerMessage{Msg: &pb.ServerMessage_PaneOutput{PaneOutput: out}})
+	c.enqueue(outMsg{&pb.ServerMessage{Msg: &pb.ServerMessage_PaneOutput{PaneOutput: out}}, nil})
 }
 
 // taken stops output joining msg, which the write loop is about to write,
@@ -294,13 +327,14 @@ func (c *conn) writeLoop() {
 		case <-c.ctx.Done():
 			c.t.Close()
 			return
-		case msg := <-c.out:
+		case m := <-c.out:
+			msg := m.ServerMessage
 			if msg == nil {
 				c.cancel() // hung up (everything before it written)
 				return
 			}
 			c.taken(msg)
-			b, err := proto.Marshal(msg)
+			b, err := m.marshal()
 			if err != nil {
 				// A string that isn't UTF-8, most likely: sent with it
 				// mended rather than not at all (a client waiting on its

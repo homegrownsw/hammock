@@ -147,7 +147,7 @@ func TestHolderThatNeverAnswers(t *testing.T) {
 func TestSlowClientResyncsInsteadOfDropping(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &conn{out: make(chan *pb.ServerMessage, sendQueue), ctx: ctx, cancel: cancel}
+	c := &conn{out: make(chan outMsg, sendQueue), ctx: ctx, cancel: cancel}
 	p := &pane{id: "pn_test", info: &pb.Pane{Cols: 20, Rows: 5}, attached: map[*conn]struct{}{c: {}}}
 	p.mirror = vt.New(20, 5)
 	defer p.mirror.Close()
@@ -212,14 +212,27 @@ func testOutput(p *pane) func(s string) {
 	}
 }
 
+// A state update published to many clients is encoded once, for all of
+// them, as it would be for each.
+func TestSharedMessageEncodedOnce(t *testing.T) {
+	msg := &pb.ServerMessage{Msg: &pb.ServerMessage_State{State: &pb.StateUpdate{Version: 3, DeletedPaneIds: []string{"pn_a"}}}}
+	enc := &sharedEnc{}
+	a, errA := outMsg{msg, enc}.marshal()
+	b, errB := outMsg{msg, enc}.marshal()
+	want, _ := proto.Marshal(msg)
+	if errA != nil || errB != nil || string(a) != string(want) || &a[0] != &b[0] {
+		t.Fatalf("encodings %x (%v), %x (%v); want %x, once", a, errA, b, errB, want)
+	}
+}
+
 // take is the write loop's side of the queue: the next message, as it's
 // about to be written.
 func take(t *testing.T, c *conn) *pb.ServerMessage {
 	t.Helper()
 	select {
-	case msg := <-c.out:
-		c.taken(msg)
-		return msg
+	case m := <-c.out:
+		c.taken(m.ServerMessage)
+		return m.ServerMessage
 	default:
 		t.Fatal("nothing queued")
 		return nil
@@ -231,7 +244,7 @@ func take(t *testing.T, c *conn) *pb.ServerMessage {
 func TestOutputMergesWhileQueued(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &conn{out: make(chan *pb.ServerMessage, sendQueue), ctx: ctx, cancel: cancel}
+	c := &conn{out: make(chan outMsg, sendQueue), ctx: ctx, cancel: cancel}
 	a := &pane{id: "pn_a", attached: map[*conn]struct{}{c: {}}}
 	b := &pane{id: "pn_b", attached: map[*conn]struct{}{c: {}}}
 	outA, outB := testOutput(a), testOutput(b)
@@ -291,7 +304,7 @@ func TestOutputMergesWhileQueued(t *testing.T) {
 func TestSlowClientLagsOnQueuedBytes(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &conn{out: make(chan *pb.ServerMessage, sendQueue), ctx: ctx, cancel: cancel}
+	c := &conn{out: make(chan outMsg, sendQueue), ctx: ctx, cancel: cancel}
 	p := &pane{id: "pn_test", attached: map[*conn]struct{}{c: {}}}
 	output := testOutput(p)
 	chunk := strings.Repeat("x", 64<<10)
@@ -348,7 +361,7 @@ func TestWriteLoopSendsMergedOutputWhole(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	tr := &recordingTransport{closed: make(chan struct{})}
-	c := &conn{t: tr, out: make(chan *pb.ServerMessage, sendQueue), ctx: ctx, cancel: cancel}
+	c := &conn{t: tr, out: make(chan outMsg, sendQueue), ctx: ctx, cancel: cancel}
 	p := &pane{id: "pn_test", attached: map[*conn]struct{}{c: {}}}
 	go c.writeLoop()
 	output := testOutput(p)

@@ -193,7 +193,7 @@ func TestFailedSignInAuditBudget(t *testing.T) {
 // daemon tracks it.
 func fakePeerConn(d *Daemon, uid string, key []byte) *conn {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &conn{d: d, remote: true, authed: true, peer: uid, peerKey: key, kind: "peer", ctx: ctx, cancel: cancel, out: make(chan *pb.ServerMessage, 64)}
+	c := &conn{d: d, remote: true, authed: true, peer: uid, peerKey: key, kind: "peer", ctx: ctx, cancel: cancel, out: make(chan outMsg, 64)}
 	d.conns[c] = struct{}{}
 	return c
 }
@@ -445,7 +445,7 @@ func TestHostClipboardMenuAndClients(t *testing.T) {
 // their titles (in the Mac's language).
 func TestHostMarksCopyingMenuItems(t *testing.T) {
 	d := startDaemon(t, shortDir(t))
-	c := &conn{d: d, out: make(chan *pb.ServerMessage, 4)}
+	c := &conn{d: d, out: make(chan outMsg, 4)}
 	d.browsers.noteInput("pn_web", c)
 	d.browsers.menu(hostMsg{T: "context", ID: "pn_web", Seq: 7, Items: []hostMenuItem{{Title: "Retour", Cmd: 100}, {Title: "Copier", Cmd: 113}, {Title: "Copier l’adresse du lien", Cmd: 26501}}})
 	bm := (<-c.out).GetBrowserMenu()
@@ -480,7 +480,7 @@ func TestCleanIconsInvitesAndDeviceNames(t *testing.T) {
 
 	tok, _ := proto.Marshal(&pb.InviteToken{HostName: "Host\x1b]0;x\x07⁦", GroupName: "G‮roup\n", Addresses: []string{"127.0.0.1:1"},
 		CertSha256: "bb", HostUserId: "us_b", Secret: []byte{1}})
-	if _, err := d.joinShared(&conn{d: d, out: make(chan *pb.ServerMessage, 4)}, 0, "hammock://join/"+base64.RawURLEncoding.EncodeToString(tok)); err != errDeferred {
+	if _, err := d.joinShared(&conn{d: d, out: make(chan outMsg, 4)}, 0, "hammock://join/"+base64.RawURLEncoding.EncodeToString(tok)); err != errDeferred {
 		t.Fatal(err)
 	}
 	d.mu.Lock()

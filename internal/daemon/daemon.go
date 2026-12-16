@@ -716,6 +716,7 @@ func (d *Daemon) publish(u *pb.StateUpdate) {
 	d.version++
 	u.Version = d.version
 	msg := &pb.ServerMessage{Msg: &pb.ServerMessage_State{State: u}}
+	enc := &sharedEnc{} // encoded once, by the first conn to write it
 	for c := range d.conns {
 		switch {
 		case !c.subscribed:
@@ -733,7 +734,7 @@ func (d *Daemon) publish(u *pb.StateUpdate) {
 				}
 			}
 		default:
-			c.send(msg)
+			c.sendShared(msg, enc)
 		}
 	}
 }

@@ -620,7 +620,7 @@ func TestLinkRefusesOtherTailscaleUsers(t *testing.T) {
 		t.Fatalf("asking: %v", err)
 	}
 	// Asked directly (an asking side that doesn't check): refused there too.
-	c := &conn{d: b.d, peer: a.uid, remote: true, srcIP: "100.64.0.9", out: make(chan *pb.ServerMessage, 4), cancel: func() {}}
+	c := &conn{d: b.d, peer: a.uid, remote: true, srcIP: "100.64.0.9", out: make(chan outMsg, 4), cancel: func() {}}
 	a.d.mu.Lock()
 	self := a.d.comp.self
 	a.d.mu.Unlock()
@@ -744,7 +744,7 @@ func TestEndedLinkAnswersAsker(t *testing.T) {
 	a := startComputer(t)
 	a.d.mu.Lock()
 	defer a.d.mu.Unlock()
-	c := &conn{d: a.d, peer: "us_asker", out: make(chan *pb.ServerMessage, 4), cancel: func() {}}
+	c := &conn{d: a.d, peer: "us_asker", out: make(chan outMsg, 4), cancel: func() {}}
 	a.d.comp.attempts["lk_x"] = &linkAttempt{c: c, peer: "us_asker", revealID: 5, confirmID: 6, confirmed: true, req: &pb.LinkRequest{Id: "lk_x", Code: "111 222"}}
 	a.d.resolveLink("lk_x", "nobody checked the code in time")
 	got := map[uint64]string{}
@@ -767,7 +767,7 @@ func TestLinkAskerGoneDuringCheck(t *testing.T) {
 		return tsSource{host: "x", login: "you@example.com", mine: true}, nil
 	})
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &conn{d: b.d, peer: a.uid, remote: true, srcIP: "100.64.0.9", out: make(chan *pb.ServerMessage, 4), ctx: ctx, cancel: cancel}
+	c := &conn{d: b.d, peer: a.uid, remote: true, srcIP: "100.64.0.9", out: make(chan outMsg, 4), ctx: ctx, cancel: cancel}
 	b.d.mu.Lock()
 	b.d.conns[c] = struct{}{}
 	b.d.mu.Unlock()

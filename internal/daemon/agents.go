@@ -331,6 +331,7 @@ func (h *agentHub) handle(ev HookEvent) {
 	}
 
 	p.mu.Lock()
+	before := proto.CloneOf(p.info.Agent) // (all of the pane's info a hook changes)
 	p.hookAt = time.Now()
 	// A Monitor's events wake an idle agent for a turn each (its
 	// UserPromptSubmit's prompt is the <task-notification>), every few
@@ -471,10 +472,15 @@ func (h *agentHub) handle(ev HookEvent) {
 		// (A progress turn leaves an earlier finish waiting for you.)
 		h.d.clearAttentionForPane(p.id, u)
 	}
-	info := p.snapshotInfo()
-	h.d.persist(h.d.store.PutPane(info))
-	u.Panes = append(u.Panes, info)
-	h.d.publish(u)
+	// Most hooks say what the last did (a tool's PostToolUse after its
+	// PreToolUse): the pane is saved and sent only if it changed.
+	if info := p.snapshotInfo(); !proto.Equal(info.Agent, before) {
+		h.d.persist(h.d.store.PutPane(info))
+		u.Panes = append(u.Panes, info)
+	}
+	if proto.Size(u) > 0 {
+		h.d.publish(u)
+	}
 	if event == "Stop" || event == "agent-turn-complete" {
 		h.d.scheduleTurnDone(p)
 	}
