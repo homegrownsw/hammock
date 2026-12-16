@@ -23,9 +23,26 @@ public struct AvatarView: View {
 
     private var color: Color { Color(hue: person.hue, saturation: 0.55, brightness: 0.78) }
 
+    /// Pictures decoded once, by their bytes: a row showing one is drawn
+    /// again with every change to the panes.
+    nonisolated(unsafe) private static let decoded: NSCache<NSData, PlatformImage> = {
+        let c = NSCache<NSData, PlatformImage>()
+        c.countLimit = 64
+        return c
+    }()
+
+    private static func image(_ data: Data) -> PlatformImage? {
+        guard !data.isEmpty else { return nil }
+        let key = data as NSData
+        if let img = decoded.object(forKey: key) { return img }
+        guard let img = PlatformImage(data: data) else { return nil }
+        decoded.setObject(img, forKey: key)
+        return img
+    }
+
     public var body: some View {
         ZStack {
-            if let image = PlatformImage(data: person.avatar) {
+            if let image = Self.image(person.avatar) {
                 #if canImport(AppKit)
                 Image(nsImage: image).resizable().scaledToFill()
                 #else
