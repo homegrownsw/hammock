@@ -1411,6 +1411,9 @@ class BrowserViewDelegate : public CefBrowserViewDelegate {
 };
 
 // The browser's own window, made a shadow window as soon as it exists.
+// Set while a page's window is shown, which mustn't activate this app.
+static BOOL gShowingQuietly;
+
 class ShadowWindowDelegate : public CefWindowDelegate {
  public:
   ShadowWindowDelegate(Browser *b, CefRefPtr<CefBrowserView> view) : b_(b), view_(view) {}
@@ -1434,8 +1437,11 @@ class ShadowWindowDelegate : public CefWindowDelegate {
     dispatch_async(dispatch_get_main_queue(), ^{
       makeShadow(w);
       // The browser is only made once its window shows. Shown this way, it
-      // doesn't activate this app: the window stays behind, invisible.
+      // doesn't activate this app (HostApplication ignores Chromium's
+      // asking to): the window stays behind, invisible.
+      gShowingQuietly = YES;
       win->Show();
+      gShowingQuietly = NO;
       [w orderBack:nil];
       if (Browser *b = b_) {
         [gHost layoutPage:b];
@@ -2872,6 +2878,14 @@ static uint32_t cefModifiers(NSEventModifierFlags f) {
 - (void)sendEvent:(NSEvent *)event {
   CefScopedSendingEvent scoper;
   [super sendEvent:event];
+}
+// Not while a page's window is being shown (gShowingQuietly): Chromium
+// activates the app showing one, which takes the Hammock window's focus.
+- (void)activateIgnoringOtherApps:(BOOL)flag {
+  if (!gShowingQuietly) [super activateIgnoringOtherApps:flag];
+}
+- (void)activate {
+  if (!gShowingQuietly) [super activate];
 }
 @end
 

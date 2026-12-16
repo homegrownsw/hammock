@@ -1092,6 +1092,11 @@ struct BrowserPaneView: View {
             // A new, empty browser tab starts in its address bar.
             if pageURL.isEmpty, isFocused { DispatchQueue.main.async { addressFocused = true } }
         }
+        // As does a blank page once it's focused (a new tab is shown, then
+        // focused): there's nothing else on it to type into.
+        .onChange(of: isFocused) { _, f in
+            if f, pageURL.isEmpty, remote == nil { DispatchQueue.main.async { addressFocused = true } }
+        }
         .onChange(of: pageURL) { _, u in if !addressFocused { address = u } }
         .onChange(of: addressFocused) { _, f in
             if f { model.focus(paneID) } else {
