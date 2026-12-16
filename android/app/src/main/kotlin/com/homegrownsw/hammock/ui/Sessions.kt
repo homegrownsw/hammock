@@ -47,6 +47,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,12 +103,18 @@ import com.homegrownsw.hammock.client.shownState
 import com.homegrownsw.hammock.client.waitingOnLimit
 import hammock.v1.Hammock
 import hammock.v1.Hammock.AgentState
+import hammock.v1.Hammock.Group
 import hammock.v1.Hammock.Pane
 import hammock.v1.Hammock.Tab
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 
-/** A tab with an agent, as its most pressing agent pane. */
+/**
+ * A tab with an agent, as its most pressing agent pane. Immutable (its
+ * messages are): a row made again from a new workspace is equal to the
+ * last while its tab and pane are, and isn't drawn again.
+ */
+@Immutable
 data class SessionRow(val tab: Tab, val pane: Pane)
 
 /** Most pressing first: needs you, working (then at rest with subagents running), finished and not yet looked at, then at rest. */
@@ -171,8 +179,8 @@ fun SessionsScreen(session: Session, model: AppModel, nav: Nav) {
     var finding by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf<Pane?>(null) }
-    val rows = SessionRows.of(w)
-    val ready = readyRuns(w, now)
+    val rows = remember(w) { SessionRows.of(w) }
+    val ready = remember(w, now) { readyRuns(w, now) }
     val waiting = w.attention.filter { it.state == AgentState.AGENT_STATE_NEEDS_INPUT || it.state == AgentState.AGENT_STATE_ERRORED }
     val readyPanes = ready.map { it.second.paneId }.toSet()
     val others = rows.needsYou.filter { r -> waiting.none { it.paneId == r.pane.id } }
@@ -186,6 +194,10 @@ fun SessionsScreen(session: Session, model: AppModel, nav: Nav) {
         if (closer.warning(listOf(p)) != null || (w.tabs[p.tabId]?.let { w.panes(it).size } ?: 1) > 1) closing = p else close(p)
     }
     fun canClose(p: Pane) = link == Link.Connected && w.groupOfPane(p.id)?.let { it.canDrive && !it.offline } ?: false
+    // One lambda for every row, for good: each row stays as it was while its own session does.
+    val latestRequestClose by rememberUpdatedState<(Pane) -> Unit>(::requestClose)
+    val closeRow = remember { { p: Pane -> latestRequestClose(p) } }
+    fun labels(r: SessionRow) = SessionLabels.of(w, r.tab)
 
     CockpitScaffold(session, model, actions = {
         IconButton(onClick = { finding = true }, enabled = link == Link.Connected) { Icon(Icons.Default.History, "Find a Session") }
@@ -225,7 +237,7 @@ fun SessionsScreen(session: Session, model: AppModel, nav: Nav) {
                         }
                     }
                 }
-                cardItems(others, key = { "need:" + it.tab.id }) { r -> SessionLink(model, w, r, nav, ::canClose, ::requestClose, now) }
+                cardItems(others, key = { "need:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now) }
             }
             if (ready.isNotEmpty()) {
                 section("Ready for You")
@@ -234,12 +246,12 @@ fun SessionsScreen(session: Session, model: AppModel, nav: Nav) {
             val working = rows.working.filter { it.pane.id !in readyPanes }
             if (working.isNotEmpty()) {
                 section("Working")
-                cardItems(working, key = { "work:" + it.tab.id }) { r -> SessionLink(model, w, r, nav, ::canClose, ::requestClose, now) }
+                cardItems(working, key = { "work:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now) }
             }
             val finished = rows.finished.filter { it.pane.id !in readyPanes }
             if (finished.isNotEmpty()) {
                 section("Finished")
-                cardItems(finished, key = { "done:" + it.tab.id }) { r -> SessionLink(model, w, r, nav, ::canClose, ::requestClose, now) }
+                cardItems(finished, key = { "done:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now) }
             }
             val recentAll = rows.recent.filter { it.pane.id !in readyPanes }
             if (recentAll.isNotEmpty()) {
@@ -251,7 +263,7 @@ fun SessionsScreen(session: Session, model: AppModel, nav: Nav) {
                 val more = fresh.isNotEmpty() && fresh.size < recentAll.size
                 val n = shown.size + if (more) 1 else 0
                 shown.forEachIndexed { i, r ->
-                    item(key = "recent:" + r.tab.id) { CardRow(i, n, modifier = Modifier.animateItem()) { SessionLink(model, w, r, nav, ::canClose, ::requestClose, now) } }
+                    item(key = "recent:" + r.tab.id) { CardRow(i, n, modifier = Modifier.animateItem()) { SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now) } }
                 }
                 if (more) {
                     item(key = "more") {
@@ -343,18 +355,41 @@ fun Swipeable(enabled: Boolean, onSwipe: () -> Unit, action: SwipeAction? = null
     }
 }
 
+/** What a session's row says of its tab: its title, and its Group's picture and name. */
+@Immutable
+data class SessionLabels(val title: String, val group: Group?, val groupTitle: String) {
+    companion object {
+        fun of(w: Workspace, tab: Tab): SessionLabels {
+            val g = w.groupOf(tab)
+            return SessionLabels(w.title(tab), g, g?.let { w.title(it) }.orEmpty())
+        }
+    }
+}
+
+/**
+ * A session's row. Given only what it shows (not the workspace, which changes
+ * with every pane's state), so it's drawn again only when its own session
+ * changes; its touch-and-hold menu reads the workspace itself.
+ */
 @Composable
 private fun SessionLink(
-    model: AppModel, w: Workspace, r: SessionRow, nav: Nav,
-    canClose: (Pane) -> Boolean, close: (Pane) -> Unit, now: Long,
+    model: AppModel, r: SessionRow, labels: SessionLabels, nav: Nav,
+    canClose: Boolean, close: (Pane) -> Unit, now: Long,
 ) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        Swipeable(enabled = canClose(r.pane), onSwipe = { close(r.pane) }) {
-            SessionRowView(w, r, now, selected = nav.stack.lastOrNull() == "pane:" + r.pane.id, onLongClick = { menu = true }) { nav.open("pane:" + r.pane.id) }
+        Swipeable(enabled = canClose, onSwipe = { close(r.pane) }) {
+            SessionRowView(labels, r, now, selected = nav.stack.lastOrNull() == "pane:" + r.pane.id, onLongClick = { menu = true }) { nav.open("pane:" + r.pane.id) }
         }
-        SessionHoldMenu(model, w, r.pane.id, nav, menu) { menu = false }
+        SessionHoldMenu(model, r.pane.id, nav, menu) { menu = false }
     }
+}
+
+/** [SessionHoldMenu] reading the workspace in a scope of its own, so the row around it isn't drawn again when it changes. */
+@Composable
+private fun SessionHoldMenu(model: AppModel, paneID: String, nav: Nav, open: Boolean, dismiss: () -> Unit) {
+    val w by model.workspace.collectAsStateWithLifecycle()
+    SessionHoldMenu(model, w, paneID, nav, open, dismiss)
 }
 
 /** An answer to an agent's permission prompt, from a session's touch-and-hold menu. */
@@ -410,7 +445,7 @@ private fun SessionHoldMenu(model: AppModel, w: Workspace, paneID: String, nav: 
  */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-fun SessionRowView(w: Workspace, r: SessionRow, now: Long, selected: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun SessionRowView(labels: SessionLabels, r: SessionRow, now: Long, selected: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val a = r.pane.agent
     val idleSeen = a.shownState == AgentState.AGENT_STATE_IDLE && a.seen
     Row(
@@ -426,7 +461,7 @@ fun SessionRowView(w: Workspace, r: SessionRow, now: Long, selected: Boolean = f
             size = 22.dp, modifier = Modifier.align(Alignment.Top).padding(top = 1.dp).staleWhenLinkDown(), waiting = a.waitingOnLimit)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(w.title(r.tab), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(labels.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 Text(elapsedString(a.stateSinceUnixMs, now), style = MaterialTheme.typography.bodyMedium,
@@ -440,10 +475,10 @@ fun SessionRowView(w: Workspace, r: SessionRow, now: Long, selected: Boolean = f
             r.pane.limitResumeLabel()?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            w.groupOf(r.tab)?.let { g ->
+            labels.group?.let { g ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     GroupIcon(g, 14)
-                    Text(w.title(g), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Text(labels.groupTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
         }
