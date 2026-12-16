@@ -7,8 +7,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homegrownsw.hammock.client.part
 import com.homegrownsw.hammock.ui.HammockMaterialTheme
 import com.homegrownsw.hammock.ui.HammockTheme
 import com.homegrownsw.hammock.ui.Root
@@ -33,8 +35,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val model by session.model.collectAsStateWithLifecycle()
             val themePref = rememberPref(Prefs.THEME, HammockTheme.SAME_AS_COMPUTER)
             val appearance = rememberPref(Prefs.APPEARANCE, "system")
-            val ws = model?.workspace?.collectAsStateWithLifecycle()
-            val theme = HammockTheme.resolve(themePref.value, ws?.value?.hostTheme, HammockTheme.wallpaper(androidx.compose.ui.platform.LocalContext.current))
+            // Only the computer's theme: the workspace changes with every pane's state.
+            val hostTheme = model?.let { m -> remember(m) { m.workspace.part(m.scope) { it.hostTheme } }.collectAsStateWithLifecycle().value }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+            // Read again when the configuration changes (the wallpaper's colours come with one).
+            val wallpaper = remember(context, configuration) { HammockTheme.wallpaper(context) }
+            val theme = HammockTheme.resolve(themePref.value, hostTheme, wallpaper)
             HammockMaterialTheme(theme, appearance.value) {
                 AppLock {
                     Root(session, opening) { opening = null }

@@ -68,13 +68,8 @@ import com.homegrownsw.hammock.media.ScreenShareBar
 import com.homegrownsw.hammock.media.ScreenViewer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
+import com.homegrownsw.hammock.client.part
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The four tabs, as on the iPhone. */
@@ -171,10 +166,6 @@ private fun UpdatePrompt() {
         },
     )
 }
-
-/** A part of a state, as a state of its own: it changes only when that part does. */
-private fun <T, R> StateFlow<T>.part(scope: CoroutineScope, of: (T) -> R): StateFlow<R> =
-    map(of).distinctUntilChanged().stateIn(scope, SharingStarted.WhileSubscribed(), of(value))
 
 @Composable
 private fun Workspace(session: Session, model: AppModel, opening: OpenRequest?, opened: () -> Unit) {

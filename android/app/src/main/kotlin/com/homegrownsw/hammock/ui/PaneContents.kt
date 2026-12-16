@@ -62,6 +62,7 @@ import com.homegrownsw.hammock.agentview.AttachmentSize
 import com.homegrownsw.hammock.agentview.GrantPromptOverlay
 import com.homegrownsw.hammock.client.AppModel
 import com.homegrownsw.hammock.client.Link
+import com.homegrownsw.hammock.client.part
 import com.homegrownsw.hammock.rememberBoolPref
 import com.homegrownsw.hammock.rememberPref
 import hammock.v1.Hammock.Pane
@@ -160,7 +161,6 @@ fun TerminalContent(model: AppModel, pane: Pane, drive: Boolean, onSession: (Ter
     val font = rememberTerminalFont()
     var fontSize by rememberPref(Prefs.TERMINAL_FONT_SIZE, DefaultSizes.TERMINAL.toString())
     val link by model.link.collectAsStateWithLifecycle()
-    val w by model.workspace.collectAsStateWithLifecycle()
     // Its program ended: the bar saying so takes the key bar's place (no keyboard: nothing to type to).
     val ended = drive && pane.canRunAgain
     Column {
@@ -185,6 +185,8 @@ fun TerminalContent(model: AppModel, pane: Pane, drive: Boolean, onSession: (Ter
             GrantPromptOverlay(model, pane.id, drive, MaterialTheme.colorScheme.primary, Modifier.fillMaxSize())
         }
         AnimatedVisibility(ended, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            // The workspace read only while it shows: it changes with every pane's state.
+            val w by model.workspace.collectAsStateWithLifecycle()
             ExitedPaneBar(model, w, pane, connected = link == Link.Connected)
         }
     }
@@ -224,9 +226,9 @@ private fun ExitedPaneBar(model: AppModel, w: Workspace, pane: Pane, connected: 
 /** The terminal's colours: the computer's theme files when it sends them, else Hammock's own, light or dark as the app is. */
 @Composable
 fun rememberTerminalTheme(model: AppModel): TerminalTheme {
-    val w by model.workspace.collectAsStateWithLifecycle()
+    // Only the computer's theme: the workspace changes with every pane's state.
+    val host by remember(model) { model.workspace.part(model.scope) { it.hostTheme } }.collectAsStateWithLifecycle()
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val host = w.hostTheme
     return remember(host, dark) {
         val base = if (dark) TerminalTheme.Dark else TerminalTheme.Light
         val file = if (dark) host?.darkTerminalFile else host?.lightTerminalFile

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homegrownsw.hammock.client.AppCover
 import com.homegrownsw.hammock.client.Link
+import com.homegrownsw.hammock.client.part
 import hammock.v1.Hammock.AgentBlock
 import hammock.v1.Hammock.AgentPrompt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -132,8 +133,10 @@ private fun Conversation(
     }
     val state by session.state.collectAsStateWithLifecycle()
     // Hammock asking you on the agent's behalf (it waits on the answer): in place of the message box.
-    val workspace by session.model.workspace.collectAsStateWithLifecycle()
-    val grants = workspace.grants.filter { it.requesterPaneId == session.paneID }
+    // Only this pane's: the workspace changes with every pane's state.
+    val grants by remember(session) {
+        session.model.workspace.part(session.model.scope) { w -> w.grants.filter { it.requesterPaneId == session.paneID } }
+    }.collectAsStateWithLifecycle()
     val link by session.model.link.collectAsStateWithLifecycle()
 
     // A subagent or background shell being looked at instead (read only).
