@@ -69,6 +69,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.homegrownsw.hammock.panes.PageBridge
 import hammock.v1.Hammock.AgentBlock
 import hammock.v1.Hammock.AgentPrompt
@@ -111,6 +114,21 @@ internal fun WebConversation(session: AgentSession, state: AgentViewState, modif
         }
     }
     DisposableEffect(bridge) { onDispose { bridge.page.destroy() } }
+    // The app out of sight: the page parked, as the Mac and the iPhone park one
+    // (its animations and clocks wait), and the WebView paused; both brought
+    // back up to date as it shows again.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, bridge) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> { bridge.page.call("setFront", false); bridge.page.webView.onPause() }
+                Lifecycle.Event.ON_START -> { bridge.page.webView.onResume(); bridge.page.call("setFront", true) }
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     val config = remember(colors, fonts, density.fontScale, typography, cs, session.agentName) {
         AgentWebBridge.config(colors, fonts, density.fontScale, typography, cs, session.agentName)
