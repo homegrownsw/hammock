@@ -170,7 +170,7 @@ func TestAnswerSteps(t *testing.T) {
 	for _, s := range steps {
 		keys = append(keys, string(s.Keys))
 	}
-	if strings.Join(keys, " ") != "3 \x1b[C" {
+	if strings.Join(keys, " ") != "3 \x1b[C \x1b[13u" {
 		t.Errorf("multi keys %q", keys)
 	}
 	// A prompt that changed since the client saw it is refused.
@@ -224,6 +224,41 @@ func TestMultiSelectSteps(t *testing.T) {
 	steps, _ = AnswerSteps(cur, &pb.AgentAnswer{OptionsSeen: cur.Options, Option: 5}, false, true)
 	if keys(steps) != "5" {
 		t.Errorf("chat: %q", keys(steps))
+	}
+}
+
+// Newer Claude Code's one multi-select question has no tab bar: → moves the
+// selection to the Submit row under its options, and Enter there submits.
+func TestOneMultiSelectSteps(t *testing.T) {
+	read := func(f string) Screen {
+		b, err := os.ReadFile("testdata/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ReadScreen(string(b))
+	}
+	sc, submit := read("cc-multi-one.txt"), read("cc-multi-one-submit.txt")
+	cur := Prompt(sc, nil)
+	if !cur.MultiSelect || cur.Tabs != "" || cur.Other != 4 || cur.Selected != 1 || sc.OnSubmit {
+		t.Fatalf("prompt %+v", cur)
+	}
+	keys := func(steps []Step) string {
+		var k []string
+		for _, s := range steps {
+			k = append(k, strings.NewReplacer("\x1b[A", "↑", "\x1b[B", "↓", "\x1b[C", "→", "\x1b[13u", "⏎").Replace(string(s.Keys)))
+		}
+		return strings.Join(k, " ")
+	}
+	steps, err := AnswerSteps(cur, &pb.AgentAnswer{OptionsSeen: cur.Options, PromptId: cur.PromptId, Toggles: []int32{2}}, false, true)
+	if err != nil || keys(steps) != "2 → ⏎" || !steps[0].Ready(sc) {
+		t.Fatalf("ticks: %q, %v", keys(steps), err)
+	}
+	if last := steps[len(steps)-1]; last.Ready(sc) || !last.Ready(submit) {
+		t.Error("Enter typed before the selection reached Submit")
+	}
+	steps, err = AnswerSteps(cur, &pb.AgentAnswer{OptionsSeen: cur.Options, PromptId: cur.PromptId, Toggles: []int32{2}, Text: "Mango"}, false, true)
+	if err != nil || keys(steps) != "2 ↓ ↓ ↓ Mango ↑ → ⏎" {
+		t.Errorf("typed: %q, %v", keys(steps), err)
 	}
 }
 
@@ -1002,6 +1037,12 @@ func TestClaudeCodeScreens(t *testing.T) {
 		!slices.Equal(sc.Checked, []bool{false, true, false, false}) || sc.Descriptions[3] != "" ||
 		sc.Tabs != "←  ☒ Seasons  ☐ Layout  ☐ Colour  ✔ Submit  →" {
 		t.Errorf("multi-select: %+v", sc)
+	}
+	// One multi-select question: the selected Submit row under its options
+	// is the form's, not the last option's description.
+	if sc := read("multi-one-submit"); !sc.Multi || !sc.OnSubmit || sc.Selected != 0 || sc.Tabs != "" ||
+		!slices.Equal(sc.Checked, []bool{false, true, false, false}) || sc.Descriptions[3] != "" {
+		t.Errorf("one multi-select, on Submit: %+v", sc)
 	}
 	if sc := read("colour"); !slices.Equal(sc.Options, []string{"Red", "Green", "Type something else"}) ||
 		sc.Descriptions[0] != "Bold and warm" || sc.Title != "Pick a colour" {

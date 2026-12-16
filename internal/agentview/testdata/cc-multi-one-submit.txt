@@ -1,0 +1,39 @@
+
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   ~/Developer/app
+
+
+❯ This is a UI test. Make exactly one AskUserQuestion call with one question, word for word, and do nothing else: header "Fruits", question "Which fruits do
+  you like?", multiSelect true, options "Apple" (description "Crisp and sweet"), "Banana" (description "Soft and easy"), "Cherry" (description "Small stone
+  fruit").
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Fruits
+
+  Which fruits do you like?
+    1. [ ] Apple
+           Crisp and sweet
+    2. [✔] Banana
+           Soft and easy
+    3. [ ] Cherry
+           Small stone fruit
+    4. [ ] Type something else
+  ❯    Submit
+
+  ↑/↓ to navigate · enter to confirm · esc to cancel

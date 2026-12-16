@@ -53,9 +53,13 @@ type Screen struct {
 	Selected     int    // 1-based
 	Title        string // the paragraph above the menu
 	Tabs         string // the question tool's tab bar (several questions)
-	Arrows       bool   // options aren't numbered: picked with ↑↓ and Enter
-	Working      bool   // the agent is busy ("esc to interrupt")
-	Status       string // the spinner line
+	// A multi-select question's selection is on the Submit (or Next) row
+	// under its options, where newer Claude Code's → moves it: Enter there
+	// submits.
+	OnSubmit bool
+	Arrows   bool   // options aren't numbered: picked with ↑↓ and Enter
+	Working  bool   // the agent is busy ("esc to interrupt")
+	Status   string // the spinner line
 	// A question with previews (see previewBeside): picked with a number
 	// and Enter, and notes can go with it ("n", the text, Enter).
 	Previews     bool
@@ -301,8 +305,14 @@ func ReadScreen(text string) Screen {
 				break
 			}
 			// (A multi-select question's "Submit" line under its options, or
-			// newer Claude Code's "Next", is the form's, not a description.)
-			if t != "" && t != "Submit" && t != "Next" && !strings.HasPrefix(t, "─") && !strings.HasPrefix(t, "╌") {
+			// newer Claude Code's "Next", is the form's, not a description;
+			// ❯ on it when selected.)
+			if row := strings.TrimSpace(strings.TrimPrefix(t, "❯")); row == "Submit" || row == "Next" {
+				if start < 0 && strings.HasPrefix(t, "❯") {
+					sc.OnSubmit = true
+				}
+				desc = nil
+			} else if t != "" && !strings.HasPrefix(t, "─") && !strings.HasPrefix(t, "╌") {
 				desc = append([]string{t}, desc...)
 			} else {
 				desc = nil

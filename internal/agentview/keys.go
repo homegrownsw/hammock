@@ -103,7 +103,7 @@ func AnswerSteps(cur *pb.AgentPrompt, a *pb.AgentAnswer, arrows, kitty bool) ([]
 	valid := func(o int32) bool { return o >= 1 && int(o) <= n }
 	switch {
 	case cur.MultiSelect && (a.Option == 0 || a.Text != "" && a.Option == cur.Other):
-		return multiSteps(cur, a, showing)
+		return multiSteps(cur, a, showing, kitty)
 	case !valid(a.Option):
 		return nil, fmt.Errorf("no option %d", a.Option)
 	case a.Notes != "" && !cur.Notes:
@@ -174,10 +174,11 @@ func AnswerSteps(cur *pb.AgentPrompt, a *pb.AgentAnswer, arrows, kitty bool) ([]
 
 // multiSteps answers a multi-select question: a number toggles its box
 // (leaving the selection where it is), so the chosen options are toggled
-// to match, then → moves on. Typed text goes in the "other" option, which
+// to match, then → moves on (and in one question without a tab bar, onto
+// its Submit row, where Enter submits). Typed text goes in the "other" option, which
 // takes it only while selected: ↑ or ↓ to it, the text (which ticks it),
 // then ↑ out of its field, as → in it only moves the cursor.
-func multiSteps(cur *pb.AgentPrompt, a *pb.AgentAnswer, showing func(Screen) bool) ([]Step, error) {
+func multiSteps(cur *pb.AgentPrompt, a *pb.AgentAnswer, showing func(Screen) bool, kitty bool) ([]Step, error) {
 	n := len(a.OptionsSeen)
 	other := int(cur.Other)
 	text := oneLine(a.Text)
@@ -220,6 +221,12 @@ func multiSteps(cur *pb.AgentPrompt, a *pb.AgentAnswer, showing func(Screen) boo
 			Step{Ready: func(sc Screen) bool { return sc.Selected == other-1 }, Keys: keyRight, What: "next"})
 	} else {
 		steps = append(steps, Step{Keys: keyRight, What: "next"})
+	}
+	if cur.Tabs == "" {
+		// Newer Claude Code's one question has no tab bar: → only moves the
+		// selection to the Submit row under the options, and Enter there
+		// submits. (Not the typed text's option: it shows the text now.)
+		steps = append(steps, Step{Ready: func(sc Screen) bool { return sc.OnSubmit }, Keys: Enter(kitty), What: "submit"})
 	}
 	if steps[0].Ready == nil {
 		steps[0].Ready = showing

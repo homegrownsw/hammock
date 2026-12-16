@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that the agent view still reads the Claude Code installed here: its questions (one, several,
-# multi-select, the Submit step), permission prompt, plan approval and folder-trust dialog.
+# multi-select, one multi-select question, the Submit step), permission prompt, plan approval and folder-trust dialog.
 #   scripts/claude-screens [OUT]   capture each from a real session into OUT (default: a new temporary
 #                                  folder), then check them with internal/agentview's TestClaudeCodeScreens
 # Exit 0: all read as expected. 1: some don't (the test says which; OUT keeps the screens, named as
@@ -89,6 +89,15 @@ send --key right # skip it
 wait_for 'Submit answers'
 save submit-unanswered
 send 1
+wait_for "$idle"
+# One multi-select question: no tab bar, and → moves to its Submit row, where Enter submits.
+send 'This is a UI test. Make exactly one AskUserQuestion call with one question, word for word, and do nothing else: header "Fruits", question "Which fruits do you like?", multiSelect true, options "Apple" (description "Crisp and sweet"), "Banana" (description "Soft and easy"), "Cherry" (description "Small stone fruit").' --enter
+wait_for 'Which fruits do you like\?'
+save multi-one
+send 2 --key right
+wait_for '❯ +Submit$'
+save multi-one-submit
+send --key enter
 wait_for "$idle"
 send 'Run this exact Bash command and nothing else: touch probe-file.txt' --enter
 wait_for 'Do you want to proceed\?'
