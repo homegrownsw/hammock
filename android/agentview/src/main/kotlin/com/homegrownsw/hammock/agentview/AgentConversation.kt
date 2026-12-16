@@ -218,7 +218,7 @@ private fun Conversation(
                             .widthIn(max = 884.dp).align(Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        SessionExtras(state)
+                        SessionExtras(state.links, state.tasks)
                         when {
                             !canDrive -> Surface(shape = CircleShape, tonalElevation = 3.dp, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -232,7 +232,7 @@ private fun Conversation(
                             }
                             state.prompt.kind != AgentPrompt.Kind.KIND_NONE && state.prompt.kind != AgentPrompt.Kind.UNRECOGNIZED ->
                                 PromptCard(session, state, maxHeight = maxOf(300.dp, height * 0.7f), onOpenTerminal = onOpenTerminal, active = active)
-                            else -> Composer(session, state, imageSize, active)
+                            else -> Composer(session, state.composer, imageSize, active)
                         }
                     }
                 }

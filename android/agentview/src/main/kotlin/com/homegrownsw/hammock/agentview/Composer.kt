@@ -155,7 +155,7 @@ private object History {
 }
 
 /** Your messages in the conversation, oldest first, and "!" commands as you typed them. */
-private fun sentMessages(state: AgentViewState): List<String> = state.blocks.mapNotNull { b ->
+private fun sentMessages(state: ComposerState): List<String> = state.blocks.mapNotNull { b ->
     when {
         b.kind == hammock.v1.Hammock.AgentBlock.Kind.KIND_USER -> b.text
         b.sentByYou() -> "!" + b.input
@@ -176,7 +176,7 @@ private const val MAX_ATTACHMENTS = 8
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Composer(session: AgentSession, state: AgentViewState, imageSize: AttachmentSize, active: Boolean = true) {
+internal fun Composer(session: AgentSession, state: ComposerState, imageSize: AttachmentSize, active: Boolean = true) {
     val c = LocalAgentColors.current
     val context = LocalContext.current
     // Pasted links keep their addresses (PasteLinks).

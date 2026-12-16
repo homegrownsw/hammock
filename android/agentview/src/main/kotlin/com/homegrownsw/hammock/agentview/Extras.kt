@@ -88,14 +88,17 @@ import hammock.v1.Hammock.AgentShell
 import hammock.v1.Hammock.AgentSubagent
 import hammock.v1.Hammock.AgentTask
 
-/** What floats above the composer: the session's pull requests and artifacts, and its task list while any is left to do. */
+/**
+ * What floats above the composer: the session's pull requests and artifacts, and its task list while any is left to do.
+ * Given its lists rather than the state, which changes with each status line: they're kept until they change.
+ */
 @Composable
-internal fun SessionExtras(state: AgentViewState) {
-    val open = state.tasks.any { it.status != AgentTask.Status.STATUS_COMPLETED }
-    if (state.links.isEmpty() && !open) return
+internal fun SessionExtras(links: List<AgentLink>, tasks: List<AgentTask>) {
+    val open = tasks.any { it.status != AgentTask.Status.STATUS_COMPLETED }
+    if (links.isEmpty() && !open) return
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.links.isNotEmpty()) LinkChips(state.links)
-        if (open) TaskListCard(state.tasks)
+        if (links.isNotEmpty()) LinkChips(links)
+        if (open) TaskListCard(tasks)
     }
 }
 
@@ -327,7 +330,7 @@ private fun ModelChoiceText(label: String, blurb: String) {
 }
 
 @Composable
-internal fun AgentStatusBar(session: AgentSession, state: AgentViewState, canDrive: Boolean) {
+internal fun AgentStatusBar(session: AgentSession, state: ComposerState, canDrive: Boolean) {
     val c = LocalAgentColors.current
     var menu by remember { mutableStateOf(false) }
     val style = MaterialTheme.typography.labelMedium

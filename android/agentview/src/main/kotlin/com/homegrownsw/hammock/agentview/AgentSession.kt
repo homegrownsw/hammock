@@ -75,6 +75,35 @@ data class AgentViewState(
     val answerError: String? = null,
     /** Why the last message from the composer didn't go (shown by the composer, with Retry): cleared by sending again, or editing it. */
     val sendError: String? = null,
+) {
+    /** What the message box and its status bar use of it (Composer). */
+    val composer: ComposerState get() = ComposerState(
+        blocks, heard, prompt, working, draft, suggestion, sharedDraft, commands, startCommands, model, effort, contextTokens, contextWindow, sendError,
+    )
+}
+
+/**
+ * The part of an [AgentViewState] the message box and its status bar show:
+ * not the status line, which changes several times a second while the agent
+ * works, so they're left alone meanwhile. Read a new field of the state there
+ * through this.
+ */
+@Immutable
+data class ComposerState(
+    val blocks: List<AgentBlock>,
+    val heard: Boolean,
+    val prompt: AgentPrompt,
+    val working: Boolean,
+    val draft: String,
+    val suggestion: String,
+    val sharedDraft: SharedDraft,
+    val commands: List<String>,
+    val startCommands: Set<String>,
+    val model: String,
+    val effort: String,
+    val contextTokens: Long,
+    val contextWindow: Long,
+    val sendError: String?,
 )
 
 /**
