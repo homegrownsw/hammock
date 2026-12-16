@@ -1,4 +1,5 @@
 import HammockKit
+import ImageIO
 import SwiftUI
 
 /// The phone's main screen: Sessions (your agents by what's happening),
@@ -1574,14 +1575,16 @@ struct FilePreviewSheet: View {
     let model: AppModel
     let preview: FilePreview
     @State private var data: Data?
+    /// The file as a picture, if it is one: decoded once, no wider than the screen.
+    @State private var image: UIImage?
     @State private var failed = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Group {
-                if let data, let img = UIImage(data: data) {
-                    ScrollView { Image(uiImage: img).resizable().scaledToFit().padding() }
+                if let image {
+                    ScrollView { Image(uiImage: image).resizable().scaledToFit().padding() }
                 } else if let data {
                     ScrollView([.vertical, .horizontal]) {
                         Text(String(decoding: data.prefix(400_000), as: UTF8.self))
@@ -1603,10 +1606,36 @@ struct FilePreviewSheet: View {
         }
         .task {
             let s = model.acquireAgent(preview.paneID)
-            data = await s.file("file:" + preview.path)
-            failed = data == nil
+            let d = await s.file("file:" + preview.path)
             model.releaseAgent(preview.paneID)
+            if let d {
+                let screen = UIApplication.shared.activeScreen?.nativeBounds.size ?? .zero
+                let width = Int(max(screen.width, screen.height))
+                image = await Task.detached(priority: .userInitiated) { Self.picture(d, width: width) }.value
+            }
+            data = d
+            failed = d == nil
         }
+    }
+
+    /// `d` as a picture, if it's one: no more than `width` pixels across
+    /// (the widest the screen shows it, fitted to its width), else as it
+    /// is. A 5K screenshot decoded whole is some 60 MB. 0: not shrunk.
+    nonisolated static func picture(_ d: Data, width: Int) -> UIImage? {
+        guard width > 0, let src = CGImageSourceCreateWithData(d as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              var w = props[kCGImagePropertyPixelWidth] as? Int, var h = props[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0 else { return UIImage(data: d) }
+        // Turned a quarter (its EXIF orientation): its width is its height.
+        if let o = props[kCGImagePropertyOrientation] as? UInt32, (5...8).contains(o) { swap(&w, &h) }
+        guard w > width else { return UIImage(data: d) }
+        let longest = Int((Double(max(w, h)) * Double(width) / Double(w)).rounded(.up))
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: longest,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ] as CFDictionary) else { return UIImage(data: d) }
+        return UIImage(cgImage: cg)
     }
 }
 
