@@ -1085,8 +1085,8 @@ struct TabScreen: View {
     /// the previous) coming in beside; let go past a third of the way, or
     /// flicked, it settles there, else it goes back. Drags that start at
     /// the left edge (the system's Back) or where a pane takes its own
-    /// (a simulator's screen, a browser's page), or go mostly up and down,
-    /// are left to them.
+    /// (a simulator's screen, a browser's page, a wide table that scrolls
+    /// sideways), or go mostly up and down, are left to them.
     private func swipe(_ ids: [String], from id: String, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { v in
@@ -1095,6 +1095,7 @@ struct TabScreen: View {
                     guard abs(dx) > 8 || abs(dy) > 8 else { return }
                     sideways = abs(dx) > abs(dy) * 1.2 && v.startLocation.x > 24
                         && !ownDrags.contains { $0.contains(v.startLocation) }
+                        && !scrollsSideways(at: v.startLocation)
                     if sideways == true {
                         tapped = nil
                         // The keyboard belongs to the pane it was typing into.

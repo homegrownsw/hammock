@@ -29,6 +29,24 @@ struct PaneSwipeExclusion: PreferenceKey {
     static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
 }
 
+/// Whether what's under a point (in the window) scrolls sideways itself: a
+/// wide table or code block in the agent view (WebKit makes each element
+/// that scrolls a UIScrollView of its own), so a swipe there is its, not a
+/// switch to the next pane.
+@MainActor
+func scrollsSideways(at point: CGPoint) -> Bool {
+    let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    var view = window?.hitTest(point, with: nil)
+    while let v = view {
+        if let s = v as? UIScrollView, s.isScrollEnabled,
+           s.contentSize.width + s.adjustedContentInset.left + s.adjustedContentInset.right > s.bounds.width + 1 {
+            return true
+        }
+        view = v.superview
+    }
+    return false
+}
+
 /// A pane with nothing to show yet (a simulator's or a browser's first
 /// picture still coming): a tap on its pill waits a moment for it, so it
 /// slides in showing something rather than filling in where it lands.
