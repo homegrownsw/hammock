@@ -102,8 +102,9 @@ struct ConversationView: View {
     private func load() async {
         do {
             if case let .conversation(c) = try await PhoneLink.shared.ask(.conversation(host: session.host, pane: session.paneID, limit: limit)) {
-                conversation = c
-                problem = nil
+                // Asked again every few seconds: the view's redrawn only for a change.
+                if c != conversation { conversation = c }
+                if problem != nil { problem = nil }
             }
         } catch {
             problem = error.localizedDescription

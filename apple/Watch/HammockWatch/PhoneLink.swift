@@ -85,9 +85,13 @@ final class PhoneLink: NSObject {
     }
 
     private func keep(_ s: WatchSnapshot) {
+        var before = snapshot
+        before?.at = s.at
         snapshot = s
+        // Kept with its time, which `received` goes by, even when nothing else changed.
         if let data = try? WatchWire.encode(s) { UserDefaults(suiteName: Self.group)?.set(data, forKey: WatchWire.snapshotKey) }
-        WidgetCenter.shared.reloadAllTimelines()
+        // The complications draw nothing of its time: they're drawn again only for a change.
+        if before != s { WidgetCenter.shared.reloadAllTimelines() }
     }
 
     /// The list as last kept (the complications read it too).
