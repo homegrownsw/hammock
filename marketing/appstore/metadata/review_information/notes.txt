@@ -7,6 +7,8 @@ Since it needs a Mac running Hammock, the app has a demo for review: tap "See a 
 - Actions that would change the Mac (starting an agent, opening a tab) say they need a real one.
 "Pair Your Mac", at the bottom of the screen, leaves the demo.
 
+The Apple Watch app shows what the iPhone shows, demo included: with the demo open on the paired iPhone, open Hammock on the watch to see the agents that need you, answer the waiting one's permission prompt or question, and check usage (the gauge at the top).
+
 A video of pairing with a real Mac and then using the app: https://homegrownsw.com/hammock/demo.mp4
 
 Permissions: Camera, only to scan the pairing code. Local Network, to reach the Mac. Face ID, an optional app lock. Notifications are sent by the person's own Mac through a push relay, encrypted so that only the iPhone can read them.
