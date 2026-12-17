@@ -99,7 +99,7 @@ hmk window open tab TAB
 
 ## Finding text
 
-Edit ▸ **Find…** (⌘F) finds in the focused pane, whatever it holds. In a terminal it searches the scrollback too, from the newest match up: Return or ⌘G goes to the next, further back, and ⇧Return or ⇧⌘G the previous. In the agent view, a match inside a closed tool call or run of tools opens it; in a diff, the cursor goes to the match's line, unfolding unchanged lines to show it. Esc closes the bar. Browser and editor panes find in their page or file, and a files pane filters its tree.
+Edit ▸ **Find…** (⌘F) finds in the focused pane, whatever it holds. In a terminal and the agent view it goes from the newest match up, the terminal's scrollback included: Return or ⌘G goes to the next, further back, and ⇧Return or ⇧⌘G the previous. In the agent view, a match inside a closed tool call or run of tools opens it; in a diff, the cursor goes to the match's line, unfolding unchanged lines to show it. Esc closes the bar. Browser and editor panes find in their page or file, and a files pane filters its tree.
 
 ## The command palette
 

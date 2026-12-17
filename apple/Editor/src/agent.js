@@ -1390,7 +1390,11 @@ function openFor(row) {
   return redraw(row.el)
 }
 
-/** Looks for q: step 0 as it changes (the first match from the top of the view), 1 the next, -1 the previous. */
+/**
+ * Looks for q, newest to oldest as a terminal's find does: step 0 as it
+ * changes (the newest match from the bottom of the view), 1 the next
+ * (older, up the conversation), -1 the previous (newer).
+ */
 function find(q, step) {
   q = fold(q)
   const fresh = q !== finder.q
@@ -1399,16 +1403,17 @@ function find(q, step) {
   const rows = findRows(), total = rows.reduce((n, r) => n + r.n, 0)
   let index = fresh ? -1 : findIndex(rows, finder.at)
   if (index < 0) {
-    // The first match in the first row reaching into view, else the last.
-    index = total - 1
-    let base = 0
-    for (const row of rows) {
-      if (row.el.getBoundingClientRect().bottom > insetTop) { index = base; break }
-      base += row.n
+    // The last match in the last row reaching into view, else the first.
+    index = 0
+    let base = total
+    const bottom = se.clientHeight - insetBottom
+    for (let i = rows.length - 1; i >= 0; i--) {
+      base -= rows[i].n
+      if (rows[i].el.getBoundingClientRect().top < bottom) { index = base + rows[i].n - 1; break }
     }
-    if (step < 0) index = (index - 1 + total) % total
+    if (step < 0) index = (index + 1) % total
   } else if (step) {
-    index = (index + step + total) % total
+    index = (index - step + total) % total
   }
   const hit = total ? findAt(rows, index) : null
   finder.at = hit ? { key: hit.row.key, k: hit.k } : null
@@ -1447,7 +1452,8 @@ function showFound(rows, total, hit, go) {
   const all = []
   for (const el of [...rowsEl.children, ...tailEl.children]) for (const m of rangesIn(el, finder.q, FIND_SKIP)) all.push(m.range)
   paint(all, current)
-  post({ type: "found", count: total, current: hit ? findIndex(rows, finder.at) + 1 : 0 })
+  // Counted from 1 at the newest, as a terminal's find counts.
+  post({ type: "found", count: total, current: hit ? total - findIndex(rows, finder.at) : 0 })
 }
 
 /** The conversation changed: counted and marked again, the current match kept. */

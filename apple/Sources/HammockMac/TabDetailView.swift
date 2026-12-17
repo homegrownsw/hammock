@@ -541,7 +541,7 @@ struct PaneView: View {
                                 .environment(\.agentFind, find)
                                 .simultaneousGesture(TapGesture().onEnded { model.focus(paneID) })
                                 .focusesWhenTarget(isFocused, paneID: paneID, model: model)
-                                .paneFindBar(find, paneID: paneID)
+                                .paneFindBar(find, paneID: paneID, nextIsUp: true)
                         } else {
                             TerminalView(paneID: paneID, model: model, isFocused: isFocused, find: find)
                                 .paneFindBar(find, paneID: paneID, floating: true, nextIsUp: true)
