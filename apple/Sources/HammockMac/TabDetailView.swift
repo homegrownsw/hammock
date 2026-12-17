@@ -94,7 +94,7 @@ struct TabDetailView: View {
                             Text("Shared by \(model.hostLabel(of: group))")
                             Text(group.canDrive ? "You can drive" : "You can view")
                             Divider()
-                            Button("Leave Group", role: .destructive) { Task { await model.leave(group.id) } }
+                            Button("Leave Group", role: .destructive) { CloseGuard.leave(model, group: group) }
                         } label: { Label("Shared Group", systemImage: "person.2.fill") }
                         .help("Shared with you")
                     } else if let group = model.group(of: tab), SharingUI.canShare(group) {

@@ -403,7 +403,7 @@ struct CommandPalette: View {
             if g.isOnLinkedComputer ? !g.offline : !g.isRemote {
                 action("delete-group", "Close “\(name)”", "xmark.square", .red, "group delete remove") { CloseGuard.confirm(model, group: g) { Task { await model.deleteGroup(g.id) } } }
             } else if g.isRemote && !g.isOnLinkedComputer {
-                action("leave-group", "Leave “\(name)”", "rectangle.portrait.and.arrow.right", .red, "shared group exit") { Task { await model.leave(g.id) } }
+                action("leave-group", "Leave “\(name)”", "rectangle.portrait.and.arrow.right", .red, "shared group exit") { CloseGuard.leave(model, group: g) }
             }
         }
         // Your other computers (linked): show one, make things there, link another.

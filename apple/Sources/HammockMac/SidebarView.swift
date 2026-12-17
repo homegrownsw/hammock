@@ -362,7 +362,7 @@ struct SidebarView: View {
                             .disabled(!group.canAddTabs)
                     }
                     moveButtons(group)
-                    Button("Leave Group", role: .destructive) { Task { await model.leave(group.id) } }
+                    Button("Leave Group", role: .destructive) { CloseGuard.leave(model, group: group) }
                 } else {
                     Button("Configure Group…") { TabSheets.shared.configuring = group }
                     if SharingUI.canShare(group) {

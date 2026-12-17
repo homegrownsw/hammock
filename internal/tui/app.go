@@ -880,13 +880,16 @@ func (a *App) moveGroup(id string, index int) {
 	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_MoveGroup{MoveGroup: &pb.MoveGroup{GroupId: id, Index: int32(index)}}}, nil)
 }
 
-// leaveGroup leaves a Group someone else shares with you.
+// leaveGroup leaves a Group someone else shares with you, after asking.
 func (a *App) leaveGroup(id string) {
 	name := "the Group"
 	if g := a.group(id); g != nil {
 		name = "“" + truncate(a.groupTitle(g), 40) + "”"
 	}
-	a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_LeaveShared{LeaveShared: &pb.LeaveShared{GroupId: id}}}, func(*pb.ServerMessage) { a.flash("Left " + name) })
+	a.openDialog(&dialog{title: "Leave " + name + "?", okLabel: "Leave Group", confirm: true,
+		lines: []string{"To come back, join it again from its invite link."}, submit: func([]string) {
+			a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_LeaveShared{LeaveShared: &pb.LeaveShared{GroupId: id}}}, func(*pb.ServerMessage) { a.flash("Left " + name) })
+		}})
 }
 
 // ownGroup: a Group you can close (yours, or on a linked computer that's

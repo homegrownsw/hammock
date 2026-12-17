@@ -43,15 +43,19 @@ final class ScheduleUI {
 
     /// Cancel (or Esc): stops editing, asking first if anything's changed.
     func cancelEdit() {
-        guard let draft = editing else { return }
-        if draft.changed {
-            let alert = NSAlert()
-            alert.messageText = draft.isNew ? "Discard this new automation?" : "Discard your changes to “\(draft.original.name)”?"
-            alert.addButton(withTitle: "Discard").hasDestructiveAction = true
-            alert.addButton(withTitle: "Keep Editing")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-        }
+        guard editing != nil, mayDiscardEdit() else { return }
         editing = nil
+    }
+
+    /// Whether what's being edited may go: true unless it's changed and you
+    /// choose Keep Editing. Cancel, Esc and closing the window all ask it.
+    private func mayDiscardEdit() -> Bool {
+        guard let draft = editing, draft.changed else { return true }
+        let alert = NSAlert()
+        alert.messageText = draft.isNew ? "Discard this new automation?" : "Discard your changes to “\(draft.original.name)”?"
+        alert.addButton(withTitle: "Discard").hasDestructiveAction = true
+        alert.addButton(withTitle: "Keep Editing")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// The selected automation, while the window's in front.
@@ -212,7 +216,7 @@ final class ScheduleUI {
         w.setContentSize(NSSize(width: 1040, height: 740))
         w.center()
         w.setFrameAutosaveName("HammockAutomations")
-        let closer = WindowCloser { [weak self] in
+        let closer = WindowCloser(shouldClose: { [weak self] in self?.mayDiscardEdit() ?? true }) { [weak self] in
             guard let self else { return }
             // Whatever was being edited goes with it.
             self.editing = nil
@@ -240,8 +244,13 @@ final class ScheduleUI {
     }
 
     private final class WindowCloser: NSObject, NSWindowDelegate {
+        let shouldClose: () -> Bool
         let onClose: () -> Void
-        init(_ onClose: @escaping () -> Void) { self.onClose = onClose }
+        init(shouldClose: @escaping () -> Bool, _ onClose: @escaping () -> Void) {
+            self.shouldClose = shouldClose
+            self.onClose = onClose
+        }
+        func windowShouldClose(_ sender: NSWindow) -> Bool { shouldClose() }
         func windowWillClose(_ notification: Notification) { onClose() }
     }
 }

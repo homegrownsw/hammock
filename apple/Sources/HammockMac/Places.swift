@@ -60,7 +60,8 @@ struct Place: Hashable, Identifiable, Sendable {
 /// The Places sheet: the places automations can watch, each on a map to
 /// drop its pin on and size its circle. Opened from a place trigger's or
 /// condition's token (New Place…, Edit Places…); done, picked hands back
-/// the place chosen (a new one, or the one shown).
+/// the place chosen (a new one, or the one shown). Deleting one takes
+/// effect on Save, as edits do; Cancel keeps them all.
 struct PlacesSheet: View {
     /// A new place to start on (New Place…), else the one to show.
     var startNew = false
@@ -163,12 +164,12 @@ struct PlacesSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(picked == nil ? "Save" : "Use Place") { save() }
+                Button(picked == nil || onlyDeleting ? "Save" : "Use Place") { save() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(!canSave)
             }
-            if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
+            if let problem = nameProblem ?? problem { Text(problem).font(.caption).foregroundStyle(.red) }
         }
         .padding(16)
     }
@@ -181,11 +182,29 @@ struct PlacesSheet: View {
 
     private var trimmedName: String { draft.name.trimmingCharacters(in: .whitespaces) }
 
-    private var canSave: Bool {
+    /// Why the name can't be saved, if it's one that can't.
+    private var nameProblem: String? {
         let n = trimmedName
-        guard !n.isEmpty, n.count <= Place.maxName, !n.contains("@"), hasPin else { return false }
+        if n.count > Place.maxName { return "A place’s name can be at most \(Place.maxName) characters" }
+        if n.contains("@") { return "A place’s name can’t contain “@”" }
         // Another place's name is taken.
-        return !places.contains { $0.name.caseInsensitiveCompare(n) == .orderedSame && (isNew || $0.name != selected) }
+        if let other = places.first(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame && (isNew || $0.name != selected) }) {
+            return "There’s already a place called “\(other.name)”"
+        }
+        return nil
+    }
+
+    private var canSave: Bool {
+        (!trimmedName.isEmpty && hasPin && nameProblem == nil) || onlyDeleting
+    }
+
+    /// Nothing to save but deletions: the last place is gone, and the new
+    /// one shown in its place hasn't been named.
+    private var onlyDeleting: Bool { isNew && trimmedName.isEmpty && !removed(keeping: places).isEmpty }
+
+    /// The places in the config file that saving `kept` would remove.
+    private func removed(keeping kept: [Place]) -> Set<String> {
+        Set(AppConfig.shared.places.map(\.name)).subtracting(kept.map(\.name))
     }
 
     // MARK: Actions
@@ -215,22 +234,43 @@ struct PlacesSheet: View {
     private func deleteSelected() {
         guard let name = selected else { return }
         places.removeAll { $0.name == name }
-        AppConfig.shared.setPlaces(places)
         if let first = places.first { select(first.name) } else { newPlace() }
     }
 
     private func save() {
         var p = draft
         p.name = trimmedName
-        if isNew {
-            places.append(p)
-        } else if let i = places.firstIndex(where: { $0.name == selected }) {
-            places[i] = p
+        var kept = places
+        if onlyDeleting {
+            // Nothing new to add.
+        } else if isNew {
+            kept.append(p)
+        } else if let i = kept.firstIndex(where: { $0.name == selected }) {
+            kept[i] = p
         }
-        AppConfig.shared.setPlaces(places)
+        guard confirmRemoving(removed(keeping: kept)) else { return }
+        AppConfig.shared.setPlaces(kept)
         MacWatcher.shared.requestLocation()
-        picked?(p.name)
+        if !onlyDeleting { picked?(p.name) }
         dismiss()
+    }
+
+    /// Before saving without places this Mac's automations use: asks,
+    /// naming them. True to go ahead.
+    private func confirmRemoving(_ gone: Set<String>) -> Bool {
+        guard !gone.isEmpty, let model = AppModelRegistry.shared else { return true }
+        let using = model.sortedSchedules.filter { model.computer(of: $0) == nil && !$0.places(among: gone).isEmpty }
+        guard !using.isEmpty else { return true }
+        let names = using.map { "“\($0.name)”" }
+        let places = gone.sorted().filter { name in using.contains { !$0.places(among: [name]).isEmpty } }
+        let alert = NSAlert()
+        // (A renamed place goes by its old name too.)
+        alert.messageText = places.count == 1 ? "Remove “\(places[0])”?" : "Remove \(places.count) places?"
+        alert.informativeText = ListFormatter.localizedString(byJoining: names) + (using.count == 1 ? " uses " : " use ")
+            + (places.count == 1 ? "it." : "them.")
+        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func useCurrentLocation() async {

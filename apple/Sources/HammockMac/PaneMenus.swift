@@ -1324,6 +1324,21 @@ enum CloseGuard {
         confirm(model, panes: ids, title: "Close “\(model.title(of: group))”?", button: "Close Group",
                 always: tabs > 1 ? "Its \(tabs) tabs will be closed." : nil, then: then)
     }
+
+    /// Leave Group (a Group shared with you), after asking: the sidebar's
+    /// Group menu, the toolbar's Shared Group menu and the palette. Its panes
+    /// run on the host's Mac; coming back takes an invite link again.
+    static func leave(_ model: AppModel, group: WorkspaceGroup) {
+        let alert = NSAlert()
+        alert.messageText = "Leave “\(model.title(of: group))”?"
+        alert.informativeText = "To come back, join it again from its invite link."
+        alert.addButton(withTitle: "Leave Group")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons[0].hasDestructiveAction = true
+        alert.showWithReturnOnFirst(on: WorkspaceWindow.current) { r in
+            if r == .alertFirstButtonReturn { Task { await model.leave(group.id) } }
+        }
+    }
 }
 
 extension NSAlert {

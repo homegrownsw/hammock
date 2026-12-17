@@ -204,17 +204,20 @@ struct TabStrip: View {
             .padding(.horizontal, 26)
             .foregroundStyle(selected ? .primary : .secondary)
             HStack {
-                // Close on the leading edge, on hover, as in Finder.
-                Button { CloseGuard.confirm(model, tab: tab) { Task { await model.closeTab(tab.id) } } } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .frame(width: 16, height: 16)
-                        .background(Circle().fill(Color.primary.opacity(0.08)))
+                // Close on the leading edge, on hover, as in Finder. Built
+                // only while it shows, so an unseen button can't take a
+                // click; it overlays the title, so nothing moves.
+                if hover, AppConfig.shared.tabCloseButton {
+                    Button { CloseGuard.confirm(model, tab: tab) { Task { await model.closeTab(tab.id) } } } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .frame(width: 16, height: 16)
+                            .background(Circle().fill(Color.primary.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .tooltip("Close Tab", label: "Close Tab")
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .opacity(hover && AppConfig.shared.tabCloseButton ? 1 : 0)
-                .tooltip("Close Tab", label: "Close Tab")
                 Spacer()
             }
             .padding(.leading, 4)

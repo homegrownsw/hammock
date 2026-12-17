@@ -333,6 +333,18 @@ extension Schedule {
         }
     }
 
+    /// The Mac's Places among `names` it watches for (an arrive or leave
+    /// trigger) or needs (an Only If).
+    public func places(among names: Set<String>) -> Set<String> {
+        var used = Set<String>()
+        for e in events {
+            guard case .mac(let m)? = e.kind, m.event == .placeArrive || m.event == .placeLeave, names.contains(m.name) else { continue }
+            used.insert(m.name)
+        }
+        for c in onlyIf where c.kind == .place && names.contains(c.place) { used.insert(c.place) }
+        return used
+    }
+
     /// Its next run is skipped (Skip Next Run).
     public var skipping: Bool { nextRunUnixMs > 0 && skipUntilUnixMs > nextRunUnixMs }
     /// It will run again on its own.
