@@ -865,9 +865,12 @@ struct CommandPalette: View {
                 Prefs.shared.set(CollapsedAgentsPrefs.pref, !agentsCollapsed)
             }
         }
-        action("bigger", "Bigger Text", "textformat.size.larger", .gray, "font size zoom in terminal", keys: Keys.bigger) { TerminalFont.zoom(by: 1) }
-        action("smaller", "Smaller Text", "textformat.size.smaller", .gray, "font size zoom out terminal", keys: Keys.smaller) { TerminalFont.zoom(by: -1) }
-        action("actual-size", "Actual Size Text", "textformat.size", .gray, "font size zoom reset terminal", keys: Keys.actualSize) { TerminalFont.zoom(by: 0) }
+        let textZoom = PaneTextZoom.of(focused, model: model)
+        if textZoom != .none {
+            action("bigger", "Bigger Text", "textformat.size.larger", .gray, "font size zoom in terminal agent editor", keys: Keys.bigger) { textZoom.zoom(by: 1) }
+            action("smaller", "Smaller Text", "textformat.size.smaller", .gray, "font size zoom out terminal agent editor", keys: Keys.smaller) { textZoom.zoom(by: -1) }
+            action("actual-size", "Actual Size Text", "textformat.size", .gray, "font size zoom reset terminal agent editor", keys: Keys.actualSize) { textZoom.zoom(by: 0) }
+        }
         action("join", "Join Shared Group…", "person.2.badge.plus", .blue, "invite link multiplayer", keys: Keys.joinSharedGroup) {
             let s = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { SharingUI.shared.joinLink = s.hasPrefix("hammock://join/") ? s : "" }

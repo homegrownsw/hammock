@@ -64,7 +64,7 @@ public struct DiffConfig: Equatable {
                                        view: Hammock_V1_DiffView, canDrive: Bool, target: DiffAgent? = nil,
                                        agents: [DiffAgent] = [], canSend: Bool = true, accent: Color? = nil) -> DiffConfig {
         let p = Prefs.shared
-        let size = p.string(.editorFontSize).isEmpty ? fontSize : p.double(.editorFontSize)
+        let size = PaneTextSize.editorSize(terminal: fontSize)
         let family = p.string(.editorFontFamily).isEmpty ? fontFamily : p.string(.editorFontFamily)
         let style = view.style.isEmpty ? p.string(.diffStyle) : view.style
         let ws = view.whitespace.isEmpty ? p.string(.diffWhitespace) : view.whitespace

@@ -101,7 +101,7 @@ extension AppConfig {
         #   editor-tab-width = 4                   (a tab's width; a file's .editorconfig beats it)
         #   editor-indent = spaces | tabs          (what Tab inserts; a file's .editorconfig beats it)
         #   editor-font-family = NAME              (editor and diff panes; unset: the terminal's font)
-        #   editor-font-size = 13                  (unset: the terminal's font size)
+        #   editor-font-size = 13                  (editor, diff, files and log panes; unset: the terminal's font size)
         #   editor-vim = false                     (Vim keys)
         #   editor-tui-external = false            (open editor panes in $VISUAL or $EDITOR; edits from your other devices show there only when it reloads the file; hmk tui only)
         #

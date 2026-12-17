@@ -275,10 +275,11 @@ private struct LogRow: View {
     let expanded: Bool
     let session: LogSession
 
+    @Environment(\.logFontSize) private var chosenSize
     #if os(iOS)
-    private let size: CGFloat = 12
+    private var size: CGFloat { chosenSize ?? 12 }
     #else
-    private let size: CGFloat = 11.5
+    private var size: CGFloat { chosenSize ?? 11.5 }
     #endif
 
     private static let timeFormat: DateFormatter = {
@@ -398,4 +399,10 @@ extension LogLevel {
         default: .clear
         }
     }
+}
+
+extension EnvironmentValues {
+    /// A log's entries' text size, when the app sets one (the Mac's follows
+    /// the editor's, PaneTextSize).
+    @Entry public var logFontSize: CGFloat?
 }

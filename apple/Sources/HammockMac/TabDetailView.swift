@@ -532,6 +532,7 @@ struct PaneView: View {
                     Group {
                         if isLog, !LogUI.shared.showsRaw(paneID) {
                             LogConsoleView(model: model, paneID: paneID)
+                                .environment(\.logFontSize, PaneTextSize.editorSize(terminal: PaneTextZoom.terminalSize) - PaneTextSize.logInset)
                                 .background(Color(nsColor: .textBackgroundColor))
                                 .simultaneousGesture(TapGesture().onEnded { model.focus(paneID) })
                                 .focusesWhenTarget(isFocused, paneID: paneID, model: model)

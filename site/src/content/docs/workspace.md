@@ -64,6 +64,7 @@ At the bottom of Groups, **Needs You** lists agents waiting on you, and **Finish
 - Move between panes with ⌘] and ⌘[, and drag the line between them to resize; double-click it to make both sides the same size.
 - **Rotate Split** (⌥⇧⌘D) turns the split the focused pane is in from side by side to stacked, or back.
 - **Zoom Pane** (⇧⌘↩) fills the tab with the focused pane, and puts it back.
+- View ▸ **Bigger** (⌘+), **Smaller** (⌘−) and **Actual Size** (⌘0) change the text size of every pane of the focused pane's kind: terminals; agent views; or editors, diffs, files and logs, which share Settings ▸ Editor's size. In a browser pane they zoom the page.
 - **Rename Pane…**, in the Pane menu or a pane's right-click menu, names a pane in place of its title, there and on the shelf. A tab with only that pane takes its name too.
 - **Copy Path** and **Reveal in Finder**, in the same menus, use the pane's path: a terminal's folder, an editor's file, a files pane's selection (or its folder), a diff's repository.
 

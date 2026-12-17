@@ -939,7 +939,7 @@ struct EditorSettingsSection: View {
                     get: { !prefs.string(.editorFontSize).isEmpty },
                     set: { prefs.set(.editorFontSize, $0 ? Pref.format(AppConfig.shared.fontSize ?? 13) : "") }))
                 if !prefs.string(.editorFontSize).isEmpty {
-                    Stepper("\(Int(prefs.double(.editorFontSize))) pt", value: prefs.doubleBinding(.editorFontSize), in: 6...36, step: 1)
+                    Stepper("\(Int(prefs.double(.editorFontSize))) pt", value: prefs.doubleBinding(.editorFontSize), in: PaneTextSize.editorRange, step: 1)
                 }
             }
             .settingAnchor("editor.fontsize")

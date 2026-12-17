@@ -250,7 +250,7 @@ struct FilesPaneView: View {
     private var config: FilesConfig {
         let dark = colorScheme == .dark
         let c = AppConfig.shared
-        return FilesConfig(theme: c.theme(isDark: dark), dark: dark, fontSize: 13, canDrive: canDrive, accent: .themeAccent,
+        return FilesConfig(theme: c.theme(isDark: dark), dark: dark, fontSize: PaneTextSize.editorSize(terminal: PaneTextZoom.terminalSize), canDrive: canDrive, accent: .themeAccent,
                            home: FilesUI.isLocal(model, paneID) ? NSHomeDirectory() : "")
     }
 

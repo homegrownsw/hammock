@@ -127,6 +127,15 @@ public final class Prefs {
         #endif
     }
 
+    /// Back to its default.
+    public func reset(_ p: Pref) {
+        #if os(macOS)
+        write?([(p.key, nil)])
+        #else
+        UserDefaults.standard.removeObject(forKey: p.defaultsKey)
+        #endif
+    }
+
     public func set(_ p: Pref, _ value: Bool) { set(p, value ? "true" : "false") }
     public func set(_ p: Pref, _ value: Double) { set(p, Pref.format(value)) }
 

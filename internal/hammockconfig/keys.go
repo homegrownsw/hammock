@@ -218,7 +218,7 @@ var Keys = []Key{
 	{Name: "editor-font-family", Group: "Editor panes", Value: "NAME",
 		Doc: "editor and diff panes; unset: the terminal's font"},
 	{Name: "editor-font-size", Group: "Editor panes", Value: "13",
-		Doc: "unset: the terminal's font size"},
+		Doc: "editor, diff, files and log panes; unset: the terminal's font size"},
 	{Name: "editor-vim", Group: "Editor panes", Value: "false", Default: "false",
 		Doc: "Vim keys"},
 	{Name: "editor-tui-external", Group: "Editor panes", Value: "false", Default: "false",

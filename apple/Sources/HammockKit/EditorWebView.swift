@@ -32,7 +32,7 @@ public struct EditorConfig: Equatable {
     /// From the shared settings (Prefs), with the platform's theme and font.
     @MainActor public static func from(theme: TerminalTheme, dark: Bool, fontFamily: String, fontSize: Double, readOnly: Bool) -> EditorConfig {
         let p = Prefs.shared
-        let size = p.string(.editorFontSize).isEmpty ? fontSize : p.double(.editorFontSize)
+        let size = PaneTextSize.editorSize(terminal: fontSize)
         let family = p.string(.editorFontFamily).isEmpty ? fontFamily : p.string(.editorFontFamily)
         return EditorConfig(theme: theme, dark: dark, fontFamily: family, fontSize: size, wrap: p.bool(.editorWrap),
                             lineNumbers: p.bool(.editorLineNumbers), tabWidth: Int(p.double(.editorTabWidth)),
@@ -64,7 +64,7 @@ extension Pref {
     public static let editorIndent = Pref("editor-indent", defaults: "editorIndent", .string, "spaces")
     /// Editor and diff panes' font; "" follows the terminal's.
     public static let editorFontFamily = Pref("editor-font-family", defaults: "editorFontFamily", .string, "")
-    /// "" follows the terminal's font size.
+    /// Editor, diff, files and log panes' text size (PaneTextSize); "" follows the terminal's font size.
     public static let editorFontSize = Pref("editor-font-size", defaults: "editorFontSize", .string, "")
     public static let editorVim = Pref("editor-vim", defaults: "editorVim", false)
 

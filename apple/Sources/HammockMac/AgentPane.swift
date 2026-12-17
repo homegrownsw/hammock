@@ -297,7 +297,7 @@ struct AgentViewSettings: View {
                 FontPicker(label: "Font", selection: prefs.stringBinding(.agentFont), none: "System",
                            noneFont: .menuFont(ofSize: 0), families: families)
                 .settingAnchor("agentview.font")
-                Stepper("Size: \(Int(fontSize))", value: prefs.doubleBinding(.agentFontSize), in: 9...28)
+                Stepper("Size: \(Int(fontSize))", value: prefs.doubleBinding(.agentFontSize), in: PaneTextSize.agentRange)
                 Stepper("Line spacing: \(Int(lineSpacing))", value: prefs.doubleBinding(.agentLineSpacing), in: 0...12)
             }
             Section("Code") {
@@ -305,7 +305,7 @@ struct AgentViewSettings: View {
                            noneFont: .monospacedSystemFont(ofSize: NSFont.menuFont(ofSize: 0).pointSize, weight: .regular),
                            families: families)
                 .settingAnchor("agentview.codefont")
-                Stepper("Size: \(Int(codeFontSize))", value: prefs.doubleBinding(.agentCodeFontSize), in: 8...26)
+                Stepper("Size: \(Int(codeFontSize))", value: prefs.doubleBinding(.agentCodeFontSize), in: PaneTextSize.agentCodeRange)
                 Picker("Wrap long lines", selection: prefs.stringBinding(.agentCodeWrap)) {
                     Text("In Markdown, text and tools").tag("prose")
                     Text("In every block").tag("always")

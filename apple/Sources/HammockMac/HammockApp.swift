@@ -418,9 +418,14 @@ struct HammockApp: App {
                         SettingsOpener.show()
                     }
                 }
-                Button("Bigger") { TerminalFont.zoom(by: 1) }.keyboardShortcut(Keys.bigger)
-                Button("Smaller") { TerminalFont.zoom(by: -1) }.keyboardShortcut(Keys.smaller)
-                Button("Actual Size") { TerminalFont.zoom(by: 0) }.keyboardShortcut(Keys.actualSize)
+                // The focused pane's kind's text size (PaneTextZoom).
+                let textZoom = PaneTextZoom.of(focused, model: model)
+                Group {
+                    Button("Bigger") { textZoom.zoom(by: 1) }.keyboardShortcut(Keys.bigger)
+                    Button("Smaller") { textZoom.zoom(by: -1) }.keyboardShortcut(Keys.smaller)
+                    Button("Actual Size") { textZoom.zoom(by: 0) }.keyboardShortcut(Keys.actualSize)
+                }
+                .disabled(textZoom == .none)
             }
             CommandGroup(before: .windowArrangement) {
                 // Real devices an agent is using now: show, or end (DevicesInUse).

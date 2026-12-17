@@ -493,7 +493,7 @@ enum SettingsIndex {
             e(.editor, "Editor panes", "Indent with spaces or tabs", "editor.indent", "tabs editorconfig", keys: ["editor-indent"]),
             e(.editor, "Editor panes", "Tab width", "editor.tabwidth", "indent size spaces editorconfig", keys: ["editor-tab-width"]),
             e(.editor, "Editor panes", "Editor font", "editor.font", "typeface family diff ligatures", keys: ["editor-font-family"]),
-            e(.editor, "Editor panes", "Editor font size", "editor.fontsize", "text", keys: ["editor-font-size"]),
+            e(.editor, "Editor panes", "Editor font size", "editor.fontsize", "text size zoom bigger smaller diff files log", keys: ["editor-font-size"]),
             e(.editor, "Editor panes", "Vim keys", "editor.vim", "vi modal", keys: ["editor-vim"]),
             e(.editor, "Diff panes", "Open files in", "diff.editor", "diff editor e key external vim nvim helix vscode code cursor zed sublime $EDITOR command", keys: ["diff-editor"]),
             e(.editor, "Diff panes", "Split or unified layout", "diff.style", "diff review changes side by side one column", keys: ["diff-style"]),
