@@ -549,8 +549,15 @@ private struct ShelfChip: View {
             HStack(spacing: 6) {
                 icon.frame(width: 14)
                 Text(name).lineLimit(1).truncationMode(.middle)
-                if let p = pane, p.hasAgent, p.agent.state == .needsInput {
+                if let p = pane, exitedShown(p) {
+                    // How its program ended: a crashed dev server stands out.
+                    Image(systemName: p.exitFailed ? "xmark.circle.fill" : "checkmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.exitFailed ? Color.red : .secondary)
+                        .accessibilityLabel(p.exitedDescription)
+                } else if let p = pane, p.hasAgent, p.agent.state == .needsInput {
                     Circle().fill(Color.orange).frame(width: 6, height: 6)
+                        .accessibilityLabel("Needs input")
                 }
             }
             .font(.callout)
@@ -563,7 +570,7 @@ private struct ShelfChip: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .tooltip("Restore \(name)")
+        .tooltip(tooltip, label: accessibilityName)
         .contextMenu {
             Button("Restore") { FloatMotion.shared.restore(model, paneID) }
             if model.floating(paneID)?.fromLayout == true {
@@ -579,17 +586,49 @@ private struct ShelfChip: View {
         }
     }
 
+    /// Its program ended (a terminal's or a log's), shown with a badge; not
+    /// an agent put to sleep, which wakes where it was.
+    private func exitedShown(_ p: Pane) -> Bool { p.exited && !p.asleep }
+
+    /// Its state in words, after its name: how it ended, or its agent's.
+    private var stateLabel: String? {
+        guard let p = pane else { return nil }
+        if exitedShown(p) { return p.exitedDescription }
+        if p.hasAgent, p.agent.state != .unspecified { return p.agentStatusLabel }
+        return nil
+    }
+
+    private var tooltip: String {
+        stateLabel.map { "Restore \(name) · \($0)" } ?? "Restore \(name)"
+    }
+
+    /// What VoiceOver calls it: "Minimised pane npm run dev, Exited with status 1".
+    private var accessibilityName: String {
+        ["Minimised pane \(name)", stateLabel].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// Its kind's symbol (PaneKindSymbol, as its header's menu shows), or a
+    /// running agent's state.
     @ViewBuilder private var icon: some View {
-        switch pane?.kind {
-        case .browser: Image(systemName: "globe")
-        case .simulator: Image(systemName: "iphone")
-        case .editor: Image(systemName: "doc.text")
+        if let p = pane, p.hasAgent, p.agent.state != .unspecified, !exitedShown(p) {
+            StatusIcon(state: p.agent.shownState, size: 12, asleep: p.asleep, progress: p.agentProgress, waiting: p.agent.waitingOnLimit)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: symbol).accessibilityHidden(true)
+        }
+    }
+
+    private var symbol: String {
+        guard let p = pane else { return PaneKindSymbol.terminal }
+        switch p.kind {
+        case .browser: return PaneKindSymbol.browser
+        case .simulator: return p.devicePhysical ? PaneKindSymbol.device : PaneKindSymbol.simulator
+        case .editor: return PaneKindSymbol.editor
+        case .diff: return PaneKindSymbol.diff
+        case .files: return PaneKindSymbol.files
         default:
-            if let p = pane, p.hasAgent, p.agent.state != .unspecified {
-                StatusIcon(state: p.agent.shownState, size: 12, asleep: p.asleep, progress: p.agentProgress, waiting: p.agent.waitingOnLimit)
-            } else {
-                Image(systemName: "apple.terminal")
-            }
+            if p.isLog { return PaneKindSymbol.log }
+            return p.hasAgent ? PaneKindSymbol.agent : PaneKindSymbol.terminal
         }
     }
 }

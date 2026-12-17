@@ -85,6 +85,18 @@ extension Hammock_V1_Pane {
         startError.isEmpty ? "Exited \(exitStatus)" : "Couldn't start"
     }
 
+    /// Its program ended badly: a non-zero status, a signal (-1), or it
+    /// never started. A clean exit (0) isn't a failure.
+    public var exitFailed: Bool { exited && (exitStatus != 0 || !startError.isEmpty) }
+
+    /// How its program ended, in a sentence, for a minimised pane's tooltip
+    /// and VoiceOver: "Exited with status 1". A signal ends it -1.
+    public var exitedDescription: String {
+        if !startError.isEmpty { return "Couldn't start" }
+        if exitStatus == -1 { return interrupted ? "Stopped" : "Ended by a signal" }
+        return "Exited with status \(exitStatus)"
+    }
+
     /// The button that starts it again: Resume for an agent's session.
     @MainActor public var runAgainTitle: String { resumesWhenRunAgain ? "Resume" : "Run Again" }
 

@@ -30,6 +30,19 @@ final class RunAgainTests: XCTestCase {
         XCTAssertEqual(ended { $0.startError = "no such file" }.exitedStatusLabel, "Couldn't start")
     }
 
+    func testItSaysWhetherItFailed() {
+        XCTAssertTrue(ended().exitFailed)
+        XCTAssertEqual(ended().exitedDescription, "Exited with status 1")
+        XCTAssertFalse(ended { $0.exitStatus = 0 }.exitFailed)
+        XCTAssertEqual(ended { $0.exitStatus = 0 }.exitedDescription, "Exited with status 0")
+        XCTAssertTrue(ended { $0.exitStatus = -1 }.exitFailed)
+        XCTAssertEqual(ended { $0.exitStatus = -1 }.exitedDescription, "Ended by a signal")
+        XCTAssertEqual(ended { $0.exitStatus = -1; $0.interrupted = true }.exitedDescription, "Stopped")
+        XCTAssertTrue(ended { $0.exitStatus = 0; $0.startError = "no such file" }.exitFailed)
+        XCTAssertEqual(ended { $0.startError = "no such file" }.exitedDescription, "Couldn't start")
+        XCTAssertFalse(ended { $0.exited = false; $0.exitStatus = 0 }.exitFailed)
+    }
+
     func testAnAgentWithASessionResumes() {
         XCTAssertEqual(ended().runAgainTitle, "Run Again")
         let agent = ended { $0.agent = .with { $0.harness = "claude"; $0.sessionID = "s" } }
