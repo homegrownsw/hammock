@@ -117,11 +117,54 @@ func (a *App) canReveal(g *pb.Group) bool {
 	return runtime.GOOS == "darwin" && os.Getenv("SSH_CONNECTION") == "" && g != nil && g.HostUserId == ""
 }
 
-// revealInFinder shows path in the Finder, selected.
-func (a *App) revealInFinder(path string) {
-	if err := exec.Command("open", "-R", path).Start(); err != nil {
+// revealInFinder shows paths in the Finder, selected.
+func (a *App) revealInFinder(paths ...string) {
+	if err := exec.Command("open", append([]string{"-R"}, paths...)...).Start(); err != nil {
 		a.flash("Couldn't show it in Finder: " + err.Error())
 	}
+}
+
+// panePaths is what Copy Path and Reveal in Finder use, as in the apps
+// (Pane.paths): an editor's file, a files pane's selection (or its folder),
+// a diff's repository, a terminal's current folder. None for the rest (a
+// browser, a simulator, a log).
+func panePaths(p *pb.Pane) []string {
+	var all []string
+	switch p.GetKind() {
+	case pb.PaneKind_PANE_KIND_EDITOR:
+		all = []string{p.GetEditor().GetPath()}
+	case pb.PaneKind_PANE_KIND_FILES:
+		if all = p.GetFiles().GetSelected(); len(all) == 0 {
+			all = []string{p.GetFiles().GetRoot()}
+		}
+	case pb.PaneKind_PANE_KIND_DIFF:
+		all = []string{p.GetDiff().GetRepo()}
+	case pb.PaneKind_PANE_KIND_TERMINAL, pb.PaneKind_PANE_KIND_UNSPECIFIED:
+		if p.GetLog() == nil {
+			all = []string{p.GetCwd()}
+		}
+	}
+	var out []string
+	for _, s := range all {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// pathItems are a pane's Copy Path and Reveal in Finder, for its menu and
+// the palette.
+func (a *App) pathItems(id string) []menuItem {
+	paths := panePaths(a.panes[id])
+	if len(paths) == 0 {
+		return nil
+	}
+	items := []menuItem{{label: "Copy Path", run: func() { a.copyText(strings.Join(paths, "\n")) }}}
+	if a.canReveal(a.paneGroup(id)) {
+		items = append(items, menuItem{label: "Reveal in Finder", run: func() { a.revealInFinder(paths...) }})
+	}
+	return items
 }
 
 // groupFolder is where a Group works: its folder, else its last focused

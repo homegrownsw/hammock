@@ -24,7 +24,7 @@ Hammock decides what an agent may do from the pane it runs in, whether it uses M
 - **Mark review threads addressed, not resolved.** Resolving them is yours.
 - **Leave the rest to you.** Pairing, sharing, linking computers and remote access aren't available to agents, and an agent can't answer a permission request.
 
-To use a browser or simulator pane yourself, click **Take Over** on its agent badge: agents can look at it, but not act on it, until you hand it back. `hmk audit` shows what agents have done recently.
+To use a browser or simulator pane yourself, click **Take Over** on its agent badge (or Pane ▸ **Take Over from Agents**): agents can look at it, but not act on it, until you hand it back. `hmk audit` shows what agents have done recently.
 
 :::caution
 This is a guardrail, not a sandbox. It stops an agent wandering into panes you didn't give it, but an agent can still run anything you can from its own shell. For a real boundary, use your agent's own sandbox.

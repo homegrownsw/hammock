@@ -458,17 +458,27 @@ struct PaneMenuItems: View {
             Toggle("Pin Notes", isOn: Binding(get: { PinMode.shared.isOn(paneID) }, set: { PinMode.shared.set(paneID, $0) }))
                 .keyboardShortcut(Keys.pinNotes)
             if !model.pins(paneID).isEmpty {
-                Button("Send Notes") { model.sendPins(paneID) }
-                Button("Clear Notes") { model.clearPins(paneID) }
+                Button("Send Notes") { model.sendPins(paneID) }.keyboardShortcut(Keys.sendNotes)
+                Button("Clear Notes") { model.clearPins(paneID) }.keyboardShortcut(Keys.clearNotes)
             }
         }
         // Agents acting here (AgentPresenceOverlay's badge has the same).
-        if let p = model.panes[paneID], p.kind == .browser || p.kind == .simulator, model.group(ofPane: paneID)?.isRemote != true {
-            if p.agentHeld {
-                Button("Hand Back to Agents") { model.holdPane(paneID, false) }
-            } else {
-                Button("Take Over from Agents") { model.holdPane(paneID, true) }
-            }
+        if PaneActions.canHold(model, paneID) {
+            Button(PaneActions.holdTitle(model, paneID)) { PaneActions.toggleHold(model, paneID) }
+                .keyboardShortcut(Keys.holdPane)
+        }
+        if PaneActions.canCopyPath(model, paneID) {
+            Button("Copy Path") { PaneActions.copyPath(model, paneID) }.keyboardShortcut(Keys.copyPath)
+        }
+        if PaneActions.canReveal(model, paneID) {
+            Button("Reveal in Finder") { PaneActions.reveal(model, paneID) }.keyboardShortcut(Keys.revealInFinder)
+        }
+        if PaneActions.canInterrupt(model, paneID) {
+            Button("Interrupt Agent") { PaneActions.interrupt(model, paneID) }.keyboardShortcut(Keys.interruptAgent)
+        }
+        if PaneActions.otherAgent(model, paneID) != nil {
+            Button(PaneActions.continueInOtherAgentTitle(model, paneID)) { PaneActions.continueInOtherAgent(model, paneID) }
+                .keyboardShortcut(Keys.continueInOtherAgent)
         }
         if let p = model.panes[paneID], p.limitResumeLabel() != nil {
             CancelLimitResumeButton(model: model, pane: p)
@@ -748,13 +758,10 @@ struct PaneKindMenu<Label: View>: View {
                     if model.group(ofPane: paneID)?.canDrive != false {
                         Button("Rename…") { EditorUI.shared.rename(model, paneID) }.keyboardShortcut(Keys.editorRename)
                     }
-                    if EditorUI.shared.canReveal(model, paneID) {
-                        Button("Reveal in Finder") { EditorUI.shared.revealInFinder(model, paneID) }.keyboardShortcut(Keys.editorRevealInFinder)
+                    if PaneActions.canReveal(model, paneID) {
+                        Button("Reveal in Finder") { PaneActions.reveal(model, paneID) }.keyboardShortcut(Keys.revealInFinder)
                     }
-                    Button("Copy Path") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(pane.editor.path, forType: .string)
-                    }
+                    Button("Copy Path") { PaneActions.copyPath(model, paneID) }.keyboardShortcut(Keys.copyPath)
                 }
             }
             if let pane, pane.isEditor {
@@ -763,15 +770,19 @@ struct PaneKindMenu<Label: View>: View {
             if let pane, pane.hasAgent {
                 Section(pane.agent.harness.isEmpty ? pane.displayName : AgentCatalog.shortName(of: pane.agent.harness)) {
                     if AgentCatalog.canSwitch(pane.agent.harness) {
+                        let other = PaneActions.otherAgent(model, paneID)
                         ForEach(AgentCatalog.switchable, id: \.id) { k in
                             Button("Continue in \(AgentCatalog.shortName(of: k.id))") { model.switchAgent(paneID, to: k.id) }
+                                .keyboardShortcut(k.id == other ? Keys.continueInOtherAgent : nil)
                                 .disabled(pane.agent.harness == k.id)
                         }
                     }
                     if pane.sessionURL != nil {
                         Button("Copy Session Link") { SessionLink.copy(model, pane) }
                     }
-                    Button("Interrupt (Esc)") { model.send(paneID, Data([0x1B])) }
+                    Button("Interrupt Agent") { PaneActions.interrupt(model, paneID) }
+                        .keyboardShortcut(Keys.interruptAgent)
+                        .disabled(!PaneActions.canInterrupt(model, paneID))
                     if pane.asleep || pane.canSleep {
                         SleepAgentButton(model: model, pane: pane)
                     }

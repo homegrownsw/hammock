@@ -874,9 +874,6 @@ func (a *App) editorItems(id string) []menuItem {
 		menuItem{label: "Go to Line…", hint: "⌃G", run: func() { a.editorGoToLine(id) }},
 		menuItem{label: "Reload from Disk", disabled: ed.GetPath() == "", run: func() { a.editorReload(id, false) }},
 		menuItem{label: "Rename…", disabled: ed.GetPath() == "" || !canDrive(a.paneGroup(id)), run: func() { a.editorRename(id) }})
-	if ed.GetPath() != "" && a.canReveal(a.paneGroup(id)) {
-		items = append(items, menuItem{label: "Reveal in Finder", run: func() { a.revealInFinder(ed.GetPath()) }})
-	}
 	if ed.GetConflict() {
 		items = append(items,
 			menuItem{label: "Keep Mine", hint: "⌥K", run: func() { a.editorCommand(id, pb.EditorCommand_ACTION_KEEP_MINE) }},

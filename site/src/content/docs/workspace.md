@@ -65,6 +65,7 @@ At the bottom of Groups, **Needs You** lists agents waiting on you, and **Finish
 - **Rotate Split** (⌥⇧⌘D) turns the split the focused pane is in from side by side to stacked, or back.
 - **Zoom Pane** (⇧⌘↩) fills the tab with the focused pane, and puts it back.
 - **Rename Pane…**, in the Pane menu or a pane's right-click menu, names a pane in place of its title, there and on the shelf. A tab with only that pane takes its name too.
+- **Copy Path** and **Reveal in Finder**, in the same menus, use the pane's path: a terminal's folder, an editor's file, a files pane's selection (or its folder), a diff's repository.
 
 ```sh
 hmk split PANE --down -- npm run dev

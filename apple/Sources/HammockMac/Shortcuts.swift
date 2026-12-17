@@ -109,6 +109,10 @@ enum Keys {
     static var restartAgent: KeyboardShortcut? { shortcut("restart_agent") }
     static var runAgain: KeyboardShortcut? { shortcut("run_again") }
     static var cancelLimitResume: KeyboardShortcut? { shortcut("cancel_limit_resume") }
+    static var interruptAgent: KeyboardShortcut? { shortcut("interrupt_agent") }
+    static var continueInOtherAgent: KeyboardShortcut? { shortcut("continue_in_other_agent") }
+    static var copyPath: KeyboardShortcut? { shortcut("copy_path") }
+    static var revealInFinder: KeyboardShortcut? { shortcut("reveal_in_finder") }
     static var splitBrowserRight: KeyboardShortcut? { shortcut("split_browser_right") }
     static var splitBrowserDown: KeyboardShortcut? { shortcut("split_browser_down") }
     static var devTools: KeyboardShortcut? { shortcut("dev_tools") }
@@ -124,6 +128,9 @@ enum Keys {
     static var splitEditorDown: KeyboardShortcut? { shortcut("split_editor_down") }
     static var showSimulatorLog: KeyboardShortcut? { shortcut("show_simulator_log") }
     static var pinNotes: KeyboardShortcut? { shortcut("pin_notes") }
+    static var sendNotes: KeyboardShortcut? { shortcut("send_notes") }
+    static var clearNotes: KeyboardShortcut? { shortcut("clear_notes") }
+    static var holdPane: KeyboardShortcut? { shortcut("hold_pane") }
     static var zoomPane: KeyboardShortcut? { shortcut("zoom_pane") }
     static var rotateSplit: KeyboardShortcut? { shortcut("rotate_split") }
     static var movePaneToNewTab: KeyboardShortcut? { shortcut("move_pane_to_new_tab") }
@@ -144,6 +151,7 @@ enum Keys {
     static var browserBack: KeyboardShortcut? { shortcut("browser_back") }
     static var browserForward: KeyboardShortcut? { shortcut("browser_forward") }
     static var browserReload: KeyboardShortcut? { shortcut("browser_reload") }
+    static var browserFocusAddress: KeyboardShortcut? { shortcut("browser_focus_address") }
 
     // Simulator (only with one focused: ⌘← and ⌘→ are the terminal's otherwise)
     static var simHome: KeyboardShortcut? { shortcut("sim_home") }
@@ -171,7 +179,6 @@ enum Keys {
     static var editorTogglePreview: KeyboardShortcut? { shortcut("editor_toggle_preview") }
     static var editorToggleSplitPreview: KeyboardShortcut? { shortcut("editor_toggle_split_preview") }
     static var editorRename: KeyboardShortcut? { shortcut("editor_rename") }
-    static var editorRevealInFinder: KeyboardShortcut? { shortcut("editor_reveal_in_finder") }
     static var editorWrap: KeyboardShortcut? { shortcut("editor_wrap") }
 
     // Diff (only with one focused)

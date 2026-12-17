@@ -116,6 +116,13 @@ final class KeybindTests: XCTestCase {
         XCTAssertEqual(set["new_tab"], KeyChord("t", cs))
     }
 
+    func testARenamedActionsOldIDStillApplies() {
+        let (set, problems) = KeybindSet.parse(["ctrl+opt+cmd+f=editor_reveal_in_finder"])
+        XCTAssertEqual(problems, [])
+        XCTAssertEqual(set["reveal_in_finder"], KeyChord("f", [.control, .option, .command]))
+        XCTAssertEqual(set.configValues, ["ctrl+opt+cmd+f=reveal_in_finder"])
+    }
+
     func testConfigValuesRoundTrip() {
         var set = KeybindSet.defaults
         XCTAssertEqual(set.configValues, [])
@@ -178,8 +185,8 @@ final class KeybindTests: XCTestCase {
 
     func testSearchUsesKeywordsAndSynonyms() {
         XCTAssertEqual(top("maximize"), "zoom_pane")
-        // Pin Notes works on simulator panes too.
-        XCTAssertTrue(ids("iphone").allSatisfy { Keybinds.byID[$0]!.group == "Simulator" || $0.contains("simulator") || ["pair_device", "pin_notes"].contains($0) })
+        // Design notes and taking over from agents work on simulator panes too.
+        XCTAssertTrue(ids("iphone").allSatisfy { Keybinds.byID[$0]!.group == "Simulator" || $0.contains("simulator") || ["pair_device", "pin_notes", "send_notes", "clear_notes", "hold_pane"].contains($0) })
         XCTAssertTrue(ids("search").contains("find_in_page"))
         XCTAssertTrue(ids("claude").contains("new_agent_tab"))
     }
@@ -234,7 +241,10 @@ final class PaneScopedKeybindTests: XCTestCase {
         XCTAssertEqual(set.conflicts(KeyChord("s"), excluding: "editor_save"), [])
         XCTAssertEqual(set.action(for: KeyChord("left"), in: "Browser"), "browser_back")
         XCTAssertEqual(set.action(for: KeyChord("left"), in: "Simulator"), "sim_rotate_left")
-        XCTAssertNil(set.action(for: KeyChord("l"), in: "Browser"))
+        // ⌘L: the address bar, Go to Line or Lock, for whichever is focused.
+        XCTAssertEqual(set.action(for: KeyChord("l"), in: "Browser"), "browser_focus_address")
+        XCTAssertEqual(set.action(for: KeyChord("l"), in: "Editor"), "editor_go_to_line")
+        XCTAssertNil(set.action(for: KeyChord("k"), in: "Browser"))
     }
 
     // Rebinding moves the key: the old one no longer goes back, the new one

@@ -193,6 +193,7 @@ Usage:
   hmk worktree remove [DIR] [--force]      remove a git worktree (by default this folder's) the repository's
                                             own way, and close the tabs in it (--force: with uncommitted changes)
   hmk switch PANE AGENT                    continue a pane's agent session in another agent
+  hmk interrupt PANE                       stop what a pane's agent is doing (Esc, its own key for it)
   hmk sleep [PANE]                         put a pane's idle agent to sleep, by default this pane's:
                                             its process ends, freeing its memory, until it's woken (the
                                             apps' Wake button, typing in it, or hmk wake); agent-sleep in
@@ -1028,6 +1029,20 @@ func runCommand(args []string) error {
 			printlnSafe(rep)
 		}
 		return nil
+
+	case "interrupt":
+		if len(args) < 2 {
+			return fmt.Errorf("usage: hmk interrupt PANE")
+		}
+		pid, err := w.resolve(args[1], "pane")
+		if err != nil {
+			return err
+		}
+		if a := w.panes[pid].GetAgent(); a.GetHarness() == "" {
+			return fmt.Errorf("no agent in pane %s", args[1])
+		}
+		_, err = call(&pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: pid, Data: []byte{0x1b}}}})
+		return err
 
 	case "sleep", "wake":
 		pid := paneEnv("PANE_ID")

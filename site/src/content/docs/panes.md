@@ -35,7 +35,7 @@ hmk browser http://localhost:3000 --split "$HMK_PANE_ID"
 hmk show coverage/index.html     # a file, image, PDF or URL beside this pane; again reloads it
 ```
 
-As you type in the address bar, pages this Group's browser panes have visited appear under it, and the first one that starts with what you typed fills in: press Return to go there, or keep typing. ↑ and ↓ pick a suggestion.
+⌘L (Pane ▸ **Open Location…**) goes to the address bar. As you type in it, pages this Group's browser panes have visited appear under it, and the first one that starts with what you typed fills in: press Return to go there, or keep typing. ↑ and ↓ pick a suggestion.
 
 Pane ▸ **Clear Browsing Data…** clears the Group's history, cookies and site data, or cached files (`hmk browser clear-data`); clearing cookies signs you out of websites in that Group.
 
@@ -88,7 +88,7 @@ An **Android** phone, tablet or TV needs adb (Android Studio's, or `brew install
 
 ## Design notes
 
-To show an agent what you mean on a page or a simulator's screen, pin notes on it. Pane ▸ **Pin Notes** (⇧⌘P), or the pin button in a browser's address bar or a simulator's header, turns pinning on: click to drop a numbered pin and write what should change there. On a page, the element under the pointer is outlined as you move. Click a pin to change its note or delete it, and right-click a page for **Add Note Here**. Esc stops pinning; the pins stay until you send or clear them.
+To show an agent what you mean on a page or a simulator's screen, pin notes on it. Pane ▸ **Pin Notes** (⇧⌘P), or the pin button in a browser's address bar or a simulator's header, turns pinning on: click to drop a numbered pin and write what should change there. On a page, the element under the pointer is outlined as you move. Click a pin to change its note or delete it, and right-click a page for **Add Note Here**. Esc stops pinning; the pins stay until you send or clear them (Pane ▸ **Send Notes** and **Clear Notes**).
 
 **Send to** in the bar along the bottom sends every pin to one agent as a single message: a screenshot with the pins drawn on it, and each note with what's under its pin (a page's element, with its selector, HTML and styles, or an app's accessibility element). If the screen changed between pins, the agent gets a screenshot of each. The notes go to the agent that opened the pane, else the Group's most recently active one; pick another from the button's menu. While the agent is waiting on you, they're held until it isn't.
 

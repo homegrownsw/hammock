@@ -324,9 +324,6 @@ struct HammockApp: App {
                             .disabled(model.group(ofPane: id)?.canDrive == false)
                         Button("Rename…") { EditorUI.shared.rename(model, id) }.keyboardShortcut(Keys.editorRename)
                             .disabled(model.group(ofPane: id)?.canDrive == false)
-                        if EditorUI.shared.canReveal(model, id) {
-                            Button("Reveal in Finder") { EditorUI.shared.revealInFinder(model, id) }.keyboardShortcut(Keys.editorRevealInFinder)
-                        }
                     }
                 }
                 Button("Reopen Closed Tab or Pane") { Task { await model.reopenClosed() } }.keyboardShortcut(Keys.reopenClosed)
@@ -498,6 +495,13 @@ struct HammockApp: App {
                     .disabled(!(focusedPane?.canSleep ?? false))
                 RunAgainButton(model: model, pane: focusedPane)
                 CancelLimitResumeButton(model: model, pane: focusedPane)
+                // Esc to its agent, as its own key to stop.
+                Button("Interrupt Agent") { PaneActions.interrupt(model, focused) }
+                    .keyboardShortcut(Keys.interruptAgent)
+                    .disabled(!PaneActions.canInterrupt(model, focused))
+                Button(PaneActions.continueInOtherAgentTitle(model, focused)) { PaneActions.continueInOtherAgent(model, focused) }
+                    .keyboardShortcut(Keys.continueInOtherAgent)
+                    .disabled(PaneActions.otherAgent(model, focused) == nil)
                 if HammockTool.browser.on {
                     Button("Split Right with Browser") {
                         if let id = focused { Task { await model.splitBrowser(id, direction: .horizontal) } }
@@ -519,6 +523,9 @@ struct HammockApp: App {
                         .disabled(!keys)
                     Button("Reload Page") { BrowserCommand.reload.runFromMenu() }
                         .keyboardShortcut(keys ? Keys.browserReload : nil)
+                        .disabled(!keys)
+                    Button("Open Location…") { BrowserCommand.focusAddress.post() }
+                        .keyboardShortcut(keys ? Keys.browserFocusAddress : nil)
                         .disabled(!keys)
                 }
                 Button("Show DevTools") { if let id = focused { Task { await model.showDevTools(id) } } }
@@ -556,6 +563,13 @@ struct HammockApp: App {
                     .keyboardShortcut(Keys.revealInFiles)
                     .disabled(FilesUI.revealPath(model, focused) == nil)
                 }
+                // Whatever path the focused pane has (Pane.paths).
+                Button("Copy Path") { PaneActions.copyPath(model, focused) }
+                    .keyboardShortcut(Keys.copyPath)
+                    .disabled(!PaneActions.canCopyPath(model, focused))
+                Button("Reveal in Finder") { PaneActions.reveal(model, focused) }
+                    .keyboardShortcut(Keys.revealInFinder)
+                    .disabled(!PaneActions.canReveal(model, focused))
                 if HammockTool.editor.on {
                     // Ask which file (or a new one); ⌥: a new, empty one straight away.
                     Button("Split Right with Editor…") { if let id = focused { EditorUI.shared.showQuickOpen(model, splitPane: id, direction: .horizontal) } }
@@ -572,6 +586,15 @@ struct HammockApp: App {
                                                   set: { on in if let id = focused { PinMode.shared.set(id, on) } }))
                     .keyboardShortcut(Keys.pinNotes)
                     .disabled(!(focused.map { model.canPin($0) } ?? false))
+                Button("Send Notes") { if let id = focused { model.sendPins(id) } }
+                    .keyboardShortcut(Keys.sendNotes)
+                    .disabled(!PaneActions.hasNotes(model, focused))
+                Button("Clear Notes") { if let id = focused { model.clearPins(id) } }
+                    .keyboardShortcut(Keys.clearNotes)
+                    .disabled(!PaneActions.hasNotes(model, focused))
+                Button(PaneActions.holdTitle(model, focused)) { PaneActions.toggleHold(model, focused) }
+                    .keyboardShortcut(Keys.holdPane)
+                    .disabled(!PaneActions.canHold(model, focused))
                 if HammockTool.log.on {
                     Button("Show Simulator Log") { if let id = focused { LogUI.shared.showSimulatorLog(model, id) } }
                         .keyboardShortcut(Keys.showSimulatorLog)

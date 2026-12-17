@@ -66,6 +66,21 @@ extension Hammock_V1_Pane {
             && (agent.state == .idle || agent.state == .errored) && !agent.runningCommand
     }
 
+    /// What Copy Path and Reveal in Finder use: an editor's file, a files
+    /// pane's selection (or its folder), a diff's repository, a terminal's
+    /// current folder. Empty for the rest (a browser, a simulator, a log).
+    public var paths: [String] {
+        let all: [String]
+        switch kind {
+        case .editor: all = [editor.path]
+        case .files: all = files.selected.isEmpty ? [files.root] : files.selected
+        case .diff: all = [diff.repo]
+        case .terminal, .unspecified: all = isLog ? [] : [cwd]
+        default: all = []
+        }
+        return all.filter { !$0.isEmpty }
+    }
+
     /// Its program ended (a failed command, an agent that quit) and can
     /// start again in the same pane (RestartPane): a terminal's, not a
     /// log's, nor a scheduled run's (its task runs again instead).

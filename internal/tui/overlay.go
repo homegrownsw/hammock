@@ -486,7 +486,7 @@ func (a *App) paneMenu(id string, x, y int) {
 				menuItem{label: "Restart Agent", run: func() { a.restartAgent(id) }})
 		}
 		items = append(items,
-			menuItem{label: "Interrupt (Esc)", run: func() { a.sendTo(id, []byte{0x1b}) }},
+			menuItem{label: "Interrupt Agent", run: func() { a.sendTo(id, []byte{0x1b}) }},
 			menuItem{sep: true})
 	}
 	if canRunAgain(p) {
@@ -504,6 +504,9 @@ func (a *App) paneMenu(id string, x, y int) {
 	}
 	if isEditor(p) {
 		items = append(append(items, a.editorItems(id)...), menuItem{sep: true})
+	}
+	if path := a.pathItems(id); len(path) > 0 {
+		items = append(append(items, path...), menuItem{sep: true})
 	}
 	items = append(items,
 		menuItem{label: "Split Right", hint: "⌃B %", run: func() { a.split(id, pb.Split_DIRECTION_HORIZONTAL, "") }},
@@ -784,6 +787,20 @@ func (a *App) paletteItems() []paletteItem {
 		} else if canSleep(p) {
 			act("sleep-agent", "Put Agent to Sleep", "", "sleep suspend idle memory ram free agent claude", func() { a.sleepPane(f, false) })
 			act("restart-agent", "Restart Agent", "", "reload relaunch resume mcp server settings agent claude codex", func() { a.restartAgent(f) })
+		}
+		if p := a.panes[f]; p.GetAgent().GetHarness() != "" && !p.GetExited() && !p.GetAsleep() {
+			act("interrupt-agent", "Interrupt Agent", "", "stop escape esc cancel halt abort turn agent claude codex", func() { a.sendTo(f, []byte{0x1b}) })
+			if cur := agents.Get(p.Agent.Harness); cur != nil && cur.CanSwitch() {
+				for _, ag := range agents.All {
+					if ag.CanSwitch() && ag.ID != p.Agent.Harness {
+						target := ag.ID
+						act("continue-in:"+target, "Continue in "+ag.Short, "", "switch move convert session conversation agent "+target, func() { a.switchAgent(f, target) })
+					}
+				}
+			}
+		}
+		for _, it := range a.pathItems(f) {
+			act(strings.ToLower(strings.ReplaceAll(it.label, " ", "-")), it.label, "", "file folder directory cwd repository location clipboard finder", it.run)
 		}
 		if u := a.panes[f].GetAgent().GetSessionUrl(); u != "" {
 			act("copy-session-link", "Copy Session Link", "", "claude code remote control web url share agent conversation", func() { a.copyText(u) })

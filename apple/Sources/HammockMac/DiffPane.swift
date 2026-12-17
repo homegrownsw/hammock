@@ -56,6 +56,7 @@ enum DiffUI {
         .init(id: "toggle_wrap", title: "Wrap Long Lines", symbol: "text.word.spacing", page: "wrap"),
         .init(id: "hide_viewed", title: "Hide Viewed Files", symbol: "eye.slash", page: "hideViewed"),
         .init(id: "toggle_files", title: "Show or Hide Files", symbol: "sidebar.left", page: "files"),
+        .init(id: "refresh", title: "Refresh", symbol: "arrow.clockwise", page: "refresh"),
         .init(id: "keyboard_shortcuts", title: "Diff Keyboard Shortcuts", symbol: "keyboard", page: "help"),
     ]
 
@@ -263,12 +264,10 @@ final class DiffWK: WKWebView {
             menu.addItem(ClosureItem(c.title, key: "diff_" + c.id) { s.command(c.page) })
         }
         menu.addItem(.separator())
-        menu.addItem(ClosureItem("Refresh", key: nil) { s.load(refresh: true) })
-        if let p = model.panes[paneID], p.isDiff, !p.diff.repo.isEmpty {
-            menu.addItem(ClosureItem("Copy Repository Path", key: nil) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(p.diff.repo, forType: .string)
-            })
+        menu.addItem(ClosureItem("Refresh", key: "diff_refresh") { s.load(refresh: true) })
+        if PaneActions.canCopyPath(model, paneID) {
+            let id = paneID
+            menu.addItem(ClosureItem("Copy Repository Path", key: "copy_path") { PaneActions.copyPath(model, id) })
         }
     }
 }

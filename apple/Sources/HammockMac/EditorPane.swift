@@ -715,12 +715,9 @@ final class EditorWK: WKWebView {
             menu.addItem(.separator())
         }
         if !ed.path.isEmpty {
-            menu.addItem(ClosureItem("Copy Path", key: nil) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(ed.path, forType: .string)
-            })
+            menu.addItem(ClosureItem("Copy Path", key: "copy_path") { PaneActions.copyPath(model, self.paneID) })
             if ui.canReveal(model, paneID) {
-                menu.addItem(ClosureItem("Reveal in Finder", key: "editor_reveal_in_finder") { ui.revealInFinder(model, self.paneID) })
+                menu.addItem(ClosureItem("Reveal in Finder", key: "reveal_in_finder") { ui.revealInFinder(model, self.paneID) })
                 menu.addItem(ClosureItem("Open in Default App", key: nil) { NSWorkspace.shared.open(URL(fileURLWithPath: ed.path)) })
             }
             if HammockTool.files.on {

@@ -544,7 +544,6 @@ final class BrowserPaneNSView: NSView, NSTextInputClient {
         let action = Keys.action(for: e)
         if flags == .command {
             switch key {
-            case "l": onCommand?(.focusAddress); return true
             case "[" where action == nil: onCommand?(.back); return true
             case "]" where action == nil: onCommand?(.forward); return true
             default: break
@@ -895,12 +894,13 @@ private final class MenuPick: NSObject {
 enum BrowserCommand: String { case focusAddress, reload, back, forward, find, findNext, findPrevious, devTools, extensions, clearData }
 
 extension BrowserCommand {
-    /// Back, Forward or Reload for its action (`Keybinds`, group Browser).
+    /// Back, Forward, Reload or Open Location for its action (`Keybinds`, group Browser).
     init?(action: String) {
         switch action {
         case "browser_back": self = .back
         case "browser_forward": self = .forward
         case "browser_reload": self = .reload
+        case "browser_focus_address": self = .focusAddress
         default: return nil
         }
     }

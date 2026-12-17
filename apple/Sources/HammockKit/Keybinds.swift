@@ -324,6 +324,14 @@ public enum Keybinds {
             .init("restart_agent", "Restart Agent", "Pane", nil, "reload relaunch resume mcp server settings claude codex agent"),
             .init("run_again", "Run Again", "Pane", nil, "restart rerun resume exited ended failed command program agent"),
             .init("cancel_limit_resume", "Don't Continue When Limit Resets", "Pane", nil, "usage limit reset rate continue resume cancel claude codex agent"),
+            // No default: Esc is the terminal's own, and an agent's pane has it already.
+            .init("interrupt_agent", "Interrupt Agent", "Pane", nil, "stop escape esc cancel halt abort turn claude codex agent"),
+            // Claude Code's session in Codex, any other's in Claude Code (AgentCatalog.other).
+            .init("continue_in_other_agent", "Continue in Other Agent", "Pane", nil, "switch move convert session conversation claude codex agent"),
+            // What the focused pane has: a terminal's folder, an editor's file,
+            // a files pane's selection, a diff's repository (Pane.paths).
+            .init("copy_path", "Copy Path", "Pane", nil, "file folder directory cwd repository location clipboard"),
+            .init("reveal_in_finder", "Reveal in Finder", "Pane", nil, "show file folder directory cwd repository finder open"),
             .init("split_browser_right", "Split Right with Browser", "Pane", c("b", co), "web divide"),
             .init("split_browser_down", "Split Down with Browser", "Pane", c("b", cos), "web divide"),
             .init("dev_tools", "Show DevTools", "Pane", c("i", co), "inspector developer browser console"),
@@ -341,6 +349,10 @@ public enum Keybinds {
             // ⇧⌘P, P for pin: free in macOS and here (⌘P is Quick Open). A
             // browser's or simulator's: drop numbered notes for an agent.
             .init("pin_notes", "Pin Notes", "Pane", c("p", cs), "design notes annotate comment feedback mark point element screenshot agent browser simulator page screen"),
+            .init("send_notes", "Send Notes", "Pane", nil, "design notes pins agent message screenshot browser simulator"),
+            .init("clear_notes", "Clear Notes", "Pane", nil, "design notes pins remove delete discard browser simulator"),
+            // A browser's or simulator's: agents can look but not act until it's handed back.
+            .init("hold_pane", "Take Over or Hand Back to Agents", "Pane", nil, "hand back agents control hold pause stop browser simulator device"),
             .init("zoom_pane", "Zoom Pane", "Pane", c("return", cs), "maximise maximize fullscreen focus unzoom"),
             // ⌥⇧⌘D: beside the splits' ⌘D and ⇧⌘D, and free in macOS (⌥⌘D is the Dock's).
             .init("rotate_split", "Rotate Split", "Pane", c("d", cos), "turn flip orientation direction horizontal vertical side by side stacked layout"),
@@ -363,6 +375,8 @@ public enum Keybinds {
             .init("browser_back", "Back", "Browser", c("left"), "web page history previous return go"),
             .init("browser_forward", "Forward", "Browser", c("right"), "web page history next go"),
             .init("browser_reload", "Reload Page", "Browser", c("r"), "web page refresh load again"),
+            // As in Safari and Chrome (⌘L is the editor's Go to Line, and the simulator's Lock, with theirs focused).
+            .init("browser_focus_address", "Open Location…", "Browser", c("l"), "address bar url location type go web page"),
             // Simulator (only with one focused: ⌘← and ⌘→ are the terminal's otherwise)
             .init("sim_home", "Home", "Simulator", c("h", cs), "ios iphone button"),
             .init("sim_lock", "Lock", "Simulator", c("l"), "ios iphone sleep power button"),
@@ -398,7 +412,6 @@ public enum Keybinds {
             .init("editor_toggle_preview", "Show Preview", "Editor", c("v", cs), "markdown rendered read view source"),
             .init("editor_toggle_split_preview", "Show Preview Beside Source", "Editor", nil, "markdown rendered side by side split view"),
             .init("editor_rename", "Rename…", "Editor", nil, "file name move"),
-            .init("editor_reveal_in_finder", "Reveal in Finder", "Editor", nil, "show file folder finder"),
             // Diff (only with one focused). No defaults: the page's own keys
             // (j, k, n, Space, q…, listed by its ? button) do these already.
             .init("diff_finish_review", "Finish Review…", "Diff", nil, "submit approve request changes verdict done send agent"),
@@ -417,11 +430,18 @@ public enum Keybinds {
             .init("diff_toggle_wrap", "Wrap Long Lines", "Diff", nil, "soft wrap"),
             .init("diff_hide_viewed", "Hide Viewed Files", "Diff", nil, "reviewed seen filter"),
             .init("diff_toggle_files", "Show or Hide Files", "Diff", nil, "file list tree sidebar"),
+            .init("diff_refresh", "Refresh", "Diff", nil, "reload git again update changes"),
             .init("diff_keyboard_shortcuts", "Diff Keyboard Shortcuts", "Diff", nil, "keys help cheat sheet"),
         ]
     }()
 
     public static let byID: [String: KeybindAction] = Dictionary(uniqueKeysWithValues: actions.map { ($0.id, $0) })
+
+    /// Actions renamed since, by their old ids: a config file's `keybind`
+    /// lines with the old one still apply (and are written with the new).
+    public static let renamed: [String: String] = [
+        "editor_reveal_in_finder": "reveal_in_finder",
+    ]
 
     /// Shortcuts macOS or every Mac app keeps, which a binding would shadow
     /// or never receive: why, for a warning.
@@ -490,7 +510,8 @@ public struct KeybindSet: Equatable, Sendable {
                 continue
             }
             let trigger = v[..<eq].trimmingCharacters(in: .whitespaces)
-            let action = v[v.index(after: eq)...].trimmingCharacters(in: .whitespaces).lowercased()
+            let written = v[v.index(after: eq)...].trimmingCharacters(in: .whitespaces).lowercased()
+            let action = Keybinds.renamed[written] ?? written
             if trigger.lowercased() == "none" {
                 guard Keybinds.byID[action] != nil else { problems.append(KeybindProblem(line: v, reason: "no action called \(action)")); continue }
                 set.chords[action] = nil

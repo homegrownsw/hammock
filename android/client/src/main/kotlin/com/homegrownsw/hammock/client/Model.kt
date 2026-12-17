@@ -74,6 +74,18 @@ val Pane.agentProgress: Int? get() =
 
 val Pane.sessionURL: String? get() = if (hasAgent() && agent.sessionUrl.startsWith("https://")) agent.sessionUrl else null
 
+/**
+ * What Copy Path uses, as on the Mac and the iPhone: an editor's file, a files pane's selection (or its
+ * folder), a diff's repository, a terminal's current folder. Empty for the rest (a browser, a simulator, a log).
+ */
+val Pane.paths: List<String> get() = when {
+    kind == PaneKind.PANE_KIND_EDITOR -> listOf(editor.path)
+    kind == PaneKind.PANE_KIND_FILES -> files.selectedList.ifEmpty { listOf(files.root) }
+    isDiff -> listOf(diff.repo)
+    isTerminal && !isLog -> listOf(cwd)
+    else -> emptyList()
+}.filter { it.isNotEmpty() }
+
 val Pane.canSleep: Boolean get() = isTerminal && hasAgent() && !exited && !asleep &&
     (agent.state == AgentState.AGENT_STATE_IDLE || agent.state == AgentState.AGENT_STATE_ERRORED) && !agent.runningCommand
 

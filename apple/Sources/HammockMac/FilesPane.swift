@@ -134,6 +134,8 @@ enum FilesUI {
         let canDrive = model.group(ofPane: pane)?.canDrive != false
         let oneDir = one != nil && dirs.first == true
         let add = { (title: String, run: @escaping () -> Void) in menu.addItem(ClosureItem(title, key: nil, run: run)) }
+        // The Pane menu's Copy Path and Reveal in Finder, with their shortcuts.
+        let addKeyed = { (title: String, key: String, run: @escaping () -> Void) in menu.addItem(ClosureItem(title, key: key, run: run)) }
         if !paths.isEmpty {
             let files = zip(paths, dirs + Array(repeating: false, count: max(0, paths.count - dirs.count))).filter { !$0.1 }.map(\.0)
             if !files.isEmpty {
@@ -163,7 +165,7 @@ enum FilesUI {
                 }
             }
             if local {
-                add("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) }) }
+                addKeyed("Reveal in Finder", "reveal_in_finder") { NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) }) }
             }
             if canDrive {
                 menu.addItem(.separator())
@@ -177,7 +179,7 @@ enum FilesUI {
                 menu.addItem(trash)
             }
             menu.addItem(.separator())
-            add(paths.count == 1 ? "Copy Path" : "Copy Paths") { copy(paths.joined(separator: "\n")) }
+            addKeyed(paths.count == 1 ? "Copy Path" : "Copy Paths", "copy_path") { copy(paths.joined(separator: "\n")) }
             add(paths.count == 1 ? "Copy Relative Path" : "Copy Relative Paths") {
                 copy(paths.map { relative($0, to: info.repo.isEmpty ? info.root : info.repo) }.joined(separator: "\n"))
             }

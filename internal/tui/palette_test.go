@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,6 +165,57 @@ func TestCycleGroup(t *testing.T) {
 		a.cycleGroup(step.d)
 		if a.selGroup != step.want {
 			t.Fatalf("cycleGroup(%d): %q, want %q", step.d, a.selGroup, step.want)
+		}
+	}
+}
+
+// An agent's pane offers Interrupt and Continue in the other agent; any pane
+// with a path, Copy Path (Reveal in Finder only on this Mac, not over SSH).
+func TestPaletteAgentAndPathCommands(t *testing.T) {
+	a, add := paletteApp()
+	add("t1", &pb.Pane{Kind: pb.PaneKind_PANE_KIND_TERMINAL, Cwd: "/Users/me/app", Agent: &pb.Agent{Harness: "claude", State: pb.AgentState_AGENT_STATE_WORKING}})
+	a.selTab, a.focus = "t1", "t1-p"
+	ids := map[string]bool{}
+	for _, it := range a.paletteItems() {
+		ids[strings.TrimPrefix(it.id, "action:")] = true
+	}
+	for _, id := range []string{"interrupt-agent", "continue-in:codex", "copy-path"} {
+		if !ids[id] {
+			t.Errorf("no %s for a working agent's pane", id)
+		}
+	}
+	if ids["continue-in:claude"] {
+		t.Error("offered to continue in the agent it's already in")
+	}
+
+	a.panes["t1-p"] = &pb.Pane{Id: "t1-p", Kind: pb.PaneKind_PANE_KIND_BROWSER}
+	ids = map[string]bool{}
+	for _, it := range a.paletteItems() {
+		ids[strings.TrimPrefix(it.id, "action:")] = true
+	}
+	for _, id := range []string{"interrupt-agent", "copy-path", "reveal-in-finder"} {
+		if ids[id] {
+			t.Errorf("%s offered for a browser", id)
+		}
+	}
+}
+
+func TestPanePaths(t *testing.T) {
+	for _, c := range []struct {
+		p    *pb.Pane
+		want []string
+	}{
+		{&pb.Pane{Kind: pb.PaneKind_PANE_KIND_TERMINAL, Cwd: "/Users/me/app"}, []string{"/Users/me/app"}},
+		{&pb.Pane{Kind: pb.PaneKind_PANE_KIND_TERMINAL, Cwd: "/Users/me", Log: &pb.LogSource{}}, nil},
+		{&pb.Pane{Kind: pb.PaneKind_PANE_KIND_EDITOR, Cwd: "/Users/me", Editor: &pb.EditorInfo{Path: "/Users/me/a.go"}}, []string{"/Users/me/a.go"}},
+		{&pb.Pane{Kind: pb.PaneKind_PANE_KIND_EDITOR}, nil},
+		{&pb.Pane{Kind: pb.PaneKind_PANE_KIND_DIFF, Diff: &pb.DiffInfo{Repo: "/Users/me/app"}}, []string{"/Users/me/app"}},
+		{&pb.Pane{Kind: pb.PaneKind_PANE_KIND_FILES, Files: &pb.FilesInfo{Root: "/Users/me/app"}}, []string{"/Users/me/app"}},
+		{&pb.Pane{Kind: pb.PaneKind_PANE_KIND_FILES, Files: &pb.FilesInfo{Root: "/Users/me/app", Selected: []string{"/Users/me/app/a"}}}, []string{"/Users/me/app/a"}},
+		{&pb.Pane{Kind: pb.PaneKind_PANE_KIND_BROWSER, Cwd: "/Users/me"}, nil},
+	} {
+		if got := panePaths(c.p); !slices.Equal(got, c.want) {
+			t.Errorf("panePaths(%v) = %v, want %v", c.p, got, c.want)
 		}
 	}
 }

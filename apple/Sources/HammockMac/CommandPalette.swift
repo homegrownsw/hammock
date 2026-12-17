@@ -500,6 +500,10 @@ struct CommandPalette: View {
                 action("browser-forward", "Forward", "chevron.right", .blue, "web page history next browser go", keys: Keys.browserForward) { model.navigate(f, "forward") }
             }
             action("browser-reload", "Reload Page", "arrow.clockwise", .blue, "web page refresh load again browser", keys: Keys.browserReload) { model.navigate(f, "reload") }
+            action("browser-focus-address", "Open Location…", "link", .blue, "address bar url location type go web page browser", keys: Keys.browserFocusAddress) {
+                // Once the palette has closed and the pane has the keys again.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { BrowserCommand.focusAddress.post() }
+            }
         }
         if let f = focused, model.panes[f]?.kind == .browser, model.group(ofPane: f)?.isRemote != true {
             action("find-in-page", "Find in Page…", "magnifyingglass", .blue, "search text page browser", keys: Keys.findInPage) {
@@ -528,7 +532,24 @@ struct CommandPalette: View {
                 PinMode.shared.set(f, !on)
             }
             if !model.pins(f).isEmpty {
-                action("send-notes", "Send Notes", "paperplane", .pink, "design notes pins agent message screenshot") { model.sendPins(f) }
+                action("send-notes", "Send Notes", "paperplane", .pink, "design notes pins agent message screenshot", keys: Keys.sendNotes) { model.sendPins(f) }
+                action("clear-notes", "Clear Notes", "xmark.circle", .pink, "design notes pins remove delete discard", keys: Keys.clearNotes) { model.clearPins(f) }
+            }
+        }
+        if let f = focused, PaneActions.canHold(model, f) {
+            action("hold-pane", PaneActions.holdTitle(model, f), "hand.raised", .pink,
+                   "hand back agents control hold pause stop browser simulator device", keys: Keys.holdPane) {
+                PaneActions.toggleHold(model, f)
+            }
+        }
+        if PaneActions.canCopyPath(model, focused) {
+            action("copy-path", "Copy Path", "doc.on.doc", .cyan, "file folder directory cwd repository location clipboard", keys: Keys.copyPath) {
+                PaneActions.copyPath(model, focused)
+            }
+        }
+        if PaneActions.canReveal(model, focused) {
+            action("reveal-in-finder", "Reveal in Finder", "folder", .cyan, "show file folder directory cwd repository finder open", keys: Keys.revealInFinder) {
+                PaneActions.reveal(model, focused)
             }
         }
         if BrowserPage.url(model, focused) != nil {
@@ -589,6 +610,20 @@ struct CommandPalette: View {
                 action("run-again", p.resumesWhenRunAgain ? "Resume Agent" : "Run Again", p.resumesWhenRunAgain ? "play.fill" : "arrow.clockwise", .green,
                        "restart rerun resume exited ended failed command program agent", keys: Keys.runAgain) {
                     model.restartPane(focused)
+                }
+            }
+            if PaneActions.canInterrupt(model, focused) {
+                action("interrupt-agent", "Interrupt Agent", "stop.circle", .orange, "stop escape esc cancel halt abort turn claude codex agent", keys: Keys.interruptAgent) {
+                    PaneActions.interrupt(model, focused)
+                }
+            }
+            if let p = model.panes[focused], p.hasAgent, AgentCatalog.canSwitch(p.agent.harness) {
+                let other = PaneActions.otherAgent(model, focused)
+                for k in AgentCatalog.switchable where k.id != p.agent.harness {
+                    action("continue-in:" + k.id, "Continue in \(AgentCatalog.shortName(of: k.id))", "arrow.triangle.swap", .orange,
+                           "switch move convert session conversation agent \(k.id)", keys: k.id == other ? Keys.continueInOtherAgent : nil) {
+                        model.switchAgent(focused, to: k.id)
+                    }
                 }
             }
             if let p = model.panes[focused], p.limitResumeLabel() != nil {
@@ -685,9 +720,6 @@ struct CommandPalette: View {
                         action("editor-rename", "Rename File…", "pencil", .indigo, "file name move", keys: Keys.editorRename) {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ui.rename(model, focused) }
                         }
-                    }
-                    if ui.canReveal(model, focused) {
-                        action("editor-reveal", "Reveal in Finder", "folder", .indigo, "show file folder finder", keys: Keys.editorRevealInFinder) { ui.revealInFinder(model, focused) }
                     }
                 }
             }

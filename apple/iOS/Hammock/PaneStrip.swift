@@ -484,6 +484,10 @@ struct PaneMenu: View {
         if model.hasScreen(paneID) {
             out.append(.button("Copy Screen", systemImage: "doc.on.doc") { if let text = model.screenText(paneID) { UIPasteboard.general.string = text } })
         }
+        // Its folder, file or repository (Pane.paths), as the Mac's Copy Path.
+        if let paths = pane?.paths, !paths.isEmpty {
+            out.append(.button("Copy Path", systemImage: "folder") { UIPasteboard.general.string = paths.joined(separator: "\n") })
+        }
         // Design notes: a browser's page or a simulator's screen.
         if model.canPin(paneID) {
             let on = PinMode.shared.isOn(paneID)

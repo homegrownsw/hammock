@@ -79,6 +79,7 @@ import com.homegrownsw.hammock.client.canAddTabs
 import com.homegrownsw.hammock.client.canDrive
 import com.homegrownsw.hammock.client.canSleep
 import com.homegrownsw.hammock.client.displayName
+import com.homegrownsw.hammock.client.paths
 import com.homegrownsw.hammock.client.isDevice
 import com.homegrownsw.hammock.client.isDiff
 import com.homegrownsw.hammock.client.isLog
@@ -398,8 +399,16 @@ fun PaneMenuItems(
             ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Session link", url))
         })
     }
+    // Its folder, file or repository, as the Mac's Copy Path.
+    val paths = pane.paths
+    if (paths.isNotEmpty()) {
+        DropdownMenuItem(text = { Text("Copy Path") }, leadingIcon = { Icon(Icons.Outlined.Folder, null) }, onClick = {
+            close()
+            ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Path", paths.joinToString("\n")))
+        })
+    }
     val tab = w.tabs[pane.tabId]
-    if (pane.hasAgent() || pane.sessionURL != null) HorizontalDivider()
+    if (pane.hasAgent() || pane.sessionURL != null || paths.isNotEmpty()) HorizontalDivider()
     if (floatActions != null) floatActions()
     else if (drive && tab != null && tab.allPaneIDs().size > 1) {
         DropdownMenuItem(text = { Text("Move to New Tab") }, leadingIcon = { Icon(Icons.Outlined.AddBox, null) }, onClick = {

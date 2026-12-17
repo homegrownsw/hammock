@@ -87,7 +87,11 @@ To pick up an older session:
 
 ## Continue in another agent
 
-Right-click a Claude Code pane and choose **Continue in Codex** (or a Codex one, **Continue in Claude**): Hammock converts the conversation and starts the other agent with it, in the same pane. From the command line, `hmk switch PANE codex`.
+In a Claude Code pane, choose Pane ▸ **Continue in Codex** (or in a Codex one, **Continue in Claude**), also in its right-click menu: Hammock converts the conversation and starts the other agent with it, in the same pane. From the command line, `hmk switch PANE codex`.
+
+## Interrupt
+
+Pane ▸ **Interrupt Agent** sends the agent Esc, its own key to stop what it's doing, from its agent view too. From the command line, `hmk interrupt PANE`.
 
 ## Sleep and wake
 
