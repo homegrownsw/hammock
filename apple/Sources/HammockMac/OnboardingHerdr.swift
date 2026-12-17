@@ -55,7 +55,21 @@ enum HerdrImport {
     }
 }
 
+/// File ▸ Import from herdr…: onboarding's herdr step, as a sheet over the
+/// main window (HammockApp), offered while herdr has a saved workspace.
+@MainActor @Observable
+final class HerdrImportUI {
+    static let shared = HerdrImportUI()
+    var showing = false
+
+    func show() { showing = true }
+}
+
+/// Picks herdr's workspaces and imports them: onboarding's herdr step, or
+/// (inSheet) File ▸ Import from herdr….
 struct HerdrStep: View {
+    var inSheet = false
+    @Environment(\.dismiss) private var dismiss
     @State private var plan: HerdrPlan?
     @State private var loadError: String?
     @State private var selected: Set<String> = []
@@ -67,8 +81,16 @@ struct HerdrStep: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                StepHeading(title: "Bring your workspace from herdr",
-                            subtitle: "Each herdr workspace becomes a Group, with its tabs, splits and folders, and its agents pick their conversations up where they left off.")
+                if inSheet {
+                    Text("Import from herdr").font(.title2.bold())
+                    Text("Each workspace you pick becomes a Group, with its tabs, splits and folders, and its agents resume.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 4)
+                } else {
+                    StepHeading(title: "Bring your workspace from herdr",
+                                subtitle: "Each herdr workspace becomes a Group, with its tabs, splits and folders, and its agents pick their conversations up where they left off.")
+                }
                 if let plan {
                     if plan.running { runningBanner.padding(.top, 16) }
                     if plan.groups.isEmpty {
@@ -95,24 +117,44 @@ struct HerdrStep: View {
                     .padding(.top, 40)
                 }
             }
-            .padding(.horizontal, 88)
-            .padding(.top, 4)
+            .padding(.horizontal, inSheet ? 24 : 88)
+            .padding(.top, inSheet ? 22 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            StepFooter {
-                if importing { ProgressView().controlSize(.small) }
-                Button(primaryTitle) { Task { await runImport() } }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(importing || (plan == nil && loadError == nil))
+            if inSheet {
+                HStack(spacing: 10) {
+                    Spacer()
+                    if importing { ProgressView().controlSize(.small) }
+                    if plan?.groups.isEmpty != true {
+                        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    }
+                    if plan != nil {
+                        Button(primaryTitle) { Task { await runImport() } }
+                            .buttonStyle(.borderedProminent)
+                            .themeTint()
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(importing || (plan?.groups.isEmpty == false && chosen.isEmpty))
+                    }
+                }
+                .padding(20)
+            } else {
+                StepFooter {
+                    if importing { ProgressView().controlSize(.small) }
+                    Button(primaryTitle) { Task { await runImport() } }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(importing || (plan == nil && loadError == nil))
+                }
             }
         }
+        .frame(width: inSheet ? 720 : nil, height: inSheet ? 560 : nil)
         .task { if plan == nil { await load() } }
     }
 
     private var primaryTitle: String {
         switch chosen.count {
+        case 0 where inSheet: plan?.groups.isEmpty == false ? "Import" : "Done"
         case 0: plan?.groups.isEmpty == false ? "Skip" : "Continue"
         case 1: "Import 1 Group"
         case let n: "Import \(n) Groups"
@@ -221,9 +263,9 @@ struct HerdrStep: View {
                 importError = r.output
                 return
             }
-            Onboarding.shared.imported = ids.count
+            Onboarding.shared.imported += ids.count
         }
-        Onboarding.shared.next()
+        if inSheet { dismiss() } else { Onboarding.shared.next() }
     }
 
     private static let decoder: JSONDecoder = {

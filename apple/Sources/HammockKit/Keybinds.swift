@@ -261,6 +261,7 @@ public enum Keybinds {
             .init("link_computer", "Link a Computer…", "File", c("l", cc), "pair mac another machine linux tailscale local network vpn"),
             .init("pair_device", "Pair a Device…", "File", nil, "iphone android phone ipad link"),
             .init("join_shared_group", "Join Shared Group…", "File", nil, "invite share link"),
+            .init("import_herdr", "Import from herdr…", "File", nil, "herdr bring workspace move switch migrate"),
             .init("rename_tab", "Rename Tab…", "File", c("r", cs), "name title label"),
             // No defaults: no Mac convention for these, and the arrows' are taken.
             .init("move_tab_up", "Move Tab Up", "File", nil, "reorder order earlier left before sidebar tab bar"),

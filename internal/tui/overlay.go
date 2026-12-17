@@ -696,6 +696,9 @@ func (a *App) paletteItems() []paletteItem {
 	act("new-diff-tab", "New Diff Tab…", "", "diff git review compare branch commit range uncommitted choose", func() { a.openPaletteList(a.diffChoices("")) })
 	act("new-group", "New Group", "⌃B S", "create", a.newGroup)
 	act("new-group-in-directory", "New Group in Directory…", "", "create folder project open path", a.openNewGroupInFolder)
+	if herdrFound() {
+		act("import-herdr", "Import from herdr…", "", "herdr bring workspace move switch migrate", func() { a.openPaletteList(a.herdrChoices()) })
+	}
 	if g := a.group(a.currentGroup()); g != nil {
 		if a.focusedGroup() != nil {
 			act("group-unfocus", "Turn Off Focus", "⌃B g", "focus show all every group unfocus exit leave", func() { a.setGroupFocus("") })

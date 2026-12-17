@@ -193,8 +193,6 @@ struct DaemonStep: View {
         } catch {
             self.error = "Couldn't install hammock: \(error.localizedDescription)"
         }
-        Onboarding.shared.daemonOn = daemonOn
-        Onboarding.shared.cliPath = cliPath
         applied = true
         if error == nil && !(wantDaemon && needsApproval) && pathHint == nil {
             Onboarding.shared.next()
@@ -417,7 +415,6 @@ struct AccessStep: View {
             while !Task.isCancelled {
                 let now = FullDiskAccess.isGranted
                 if now != granted { withAnimation(.smooth) { granted = now } }
-                if Onboarding.shared.diskAccess != now { Onboarding.shared.diskAccess = now }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -879,6 +876,11 @@ struct FinishStep: View {
     @State private var flow = Onboarding.shared
     @State private var shown = false
     @State private var claude = false
+    /// What is (and isn't) set up, read again while the finish shows, so
+    /// turning something on in Settings ticks it off here.
+    @State private var state = SetupState.now()
+    /// Agents found without Hammock's hooks (`hmk hooks install --dry-run`).
+    @State private var unhooked = false
 
     var body: some View {
         ZStack {
@@ -892,7 +894,7 @@ struct FinishStep: View {
                     Text("Kick back, it's Hammock time.")
                         .font(.system(size: 40, weight: .bold))
                         .kerning(-0.6)
-                    Text(done.isEmpty ? "What would you like to do first?" : "You're all set. What would you like to do first?")
+                    Text(done.isEmpty || !later.isEmpty ? "What would you like to do first?" : "You're all set. What would you like to do first?")
                         .font(.system(size: 16))
                         .foregroundStyle(.secondary)
                         .padding(.top, 8)
@@ -910,6 +912,28 @@ struct FinishStep: View {
                             }
                         }
                         .padding(.top, 14)
+                    }
+                    if !later.isEmpty {
+                        HStack(spacing: 8) {
+                            Text("Set up later").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                            ForEach(later) { item in
+                                Button(action: item.action) {
+                                    HStack(spacing: 5) {
+                                        Text(item.title)
+                                        Image(systemName: "chevron.forward").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                                    }
+                                    .font(.system(size: 12))
+                                    .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 4)
+                                    .background(.background.opacity(0.5), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                                    .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .help(item.help)
+                                .accessibilityHint(item.help)
+                            }
+                        }
+                        .padding(.top, done.isEmpty ? 14 : 8)
                     }
                 }
 
@@ -996,16 +1020,75 @@ struct FinishStep: View {
             claude = flow.claudeFound || Self.hasClaude()
             withAnimation(.spring(duration: 0.6, bounce: 0.4)) { shown = true }
         }
+        .task {
+            while !Task.isCancelled {
+                let now = SetupState.now()
+                if now != state { withAnimation(.smooth) { state = now } }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        .task { await checkHooks() }
+        // Back from Settings ▸ Agents (or a terminal) with the hooks installed.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
+            if let w = n.object as? NSWindow, w === WorkspaceWindow.window { Task { await checkHooks() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await checkHooks() } }
+    }
+
+    /// What can be checked straight away.
+    private struct SetupState: Equatable {
+        var daemon = false, diskAccess = false, cli = false, herdr = false
+
+        @MainActor static func now() -> SetupState {
+            SetupState(daemon: DaemonService.isEnabled, diskAccess: FullDiskAccess.isGranted,
+                       cli: CommandLineTool.installedPath != nil, herdr: HerdrImport.found)
+        }
+    }
+
+    private func checkHooks() async {
+        guard flow.connected.isEmpty else { return }
+        let r = await HammockCLI.run(["hooks", "install", "--dry-run", "--json"])
+        guard r.ok, let p = try? JSONDecoder().decode(HooksPlan.self, from: r.stdout) else { return }
+        let now = p.harnesses.contains { $0.found && !$0.upToDate }
+        if now != unhooked { withAnimation(.smooth) { unhooked = now } }
     }
 
     private var done: [String] {
         var out: [String] = []
-        if flow.daemonOn { out.append("Running in the background") }
-        if flow.diskAccess { out.append("Full Disk Access on") }
-        if flow.cliPath != nil { out.append("\(CommandLineTool.linkName) command installed") }
+        if state.daemon { out.append("Running in the background") }
+        if state.diskAccess { out.append("Full Disk Access on") }
+        if state.cli { out.append("\(CommandLineTool.linkName) command installed") }
         if !flow.connected.isEmpty { out.append(flow.connected.joined(separator: " and ") + " connected") }
         if flow.imported > 0 { out.append(flow.imported == 1 ? "1 Group from herdr" : "\(flow.imported) Groups from herdr") }
         return out
+    }
+
+    private struct Later: Identifiable {
+        let id: String
+        let title: String
+        let help: String
+        let action: () -> Void
+    }
+
+    /// What wasn't set up, each opening where it's set up.
+    private var later: [Later] {
+        func settings(_ title: String, _ anchor: String) -> Later? {
+            guard let entry = SettingsIndex.entries.first(where: { $0.anchor == anchor }) else { return nil }
+            return Later(id: anchor, title: title, help: "Opens Settings ▸ \(entry.tab.title)") {
+                SettingsNav.shared.reveal(entry)
+                SettingsOpener.show()
+            }
+        }
+        var out: [Later?] = []
+        // Outside Applications the server can't be a login item yet (AppMover).
+        if !state.daemon && !AppMover.provisional { out.append(settings("Run in the background", "general.login")) }
+        if !state.diskAccess { out.append(settings("Full Disk Access", "general.fulldiskaccess")) }
+        if !state.cli && !AppMover.provisional { out.append(settings("Install the \(CommandLineTool.linkName) command", "general.cli")) }
+        if flow.connected.isEmpty && unhooked { out.append(settings("Connect your agents", "agents.hooks")) }
+        if state.herdr && flow.imported == 0 {
+            out.append(Later(id: "herdr", title: "Import from herdr", help: "Picks herdr's workspaces to bring as Groups") { HerdrImportUI.shared.show() })
+        }
+        return out.compactMap { $0 }
     }
 
     private func launchCard(icon: AnyView, iconBackground: Color, title: String, text: String, action: @escaping () -> Void) -> some View {

@@ -334,6 +334,13 @@ enum DebugSnapshot {
                 render(PairingSheet(model: model, sample: code, paired: phone).themeTint(), size: NSSize(width: 560, height: 420), to: "\(prefix)-pairing")
             }
         }
+        // HMK_DEBUG_HERDR_IMPORT=1: File ▸ Import from herdr…'s sheet opened.
+        if env["HMK_DEBUG_HERDR_IMPORT"] != nil {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                HerdrImportUI.shared.show()
+            }
+        }
         // HMK_DEBUG_OPEN_DIFF=1: the Open a Diff sheet beside the focused
         // pane; with HMK_DEBUG_SNAPSHOT also rendered on its own to
         // <prefix>-open-diff-<light|dark>.png.

@@ -141,6 +141,9 @@ struct HammockApp: App {
                 .sheet(item: Binding(get: { EditorUI.shared.saveAsPane.map(SheetID.init) }, set: { EditorUI.shared.saveAsPane = $0?.id })) {
                     EditorSaveAsSheet(model: model, paneID: $0.id)
                 }
+                .sheet(isPresented: Binding(get: { HerdrImportUI.shared.showing }, set: { HerdrImportUI.shared.showing = $0 })) {
+                    HerdrStep(inSheet: true)
+                }
                 .onOpenURL { url in
                     // A folder dropped on the Dock icon, or opened with the
                     // app (CFBundleDocumentTypes): its Group.
@@ -232,6 +235,10 @@ struct HammockApp: App {
                 Button("Pair a Device…") { SharingUI.shared.pairing = true }.keyboardShortcut(Keys.pairDevice)
                 Button("Join Shared Group…") { SharingUI.shared.joinLink = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("hammock://join/") == true ? NSPasteboard.general.string(forType: .string)!.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
                     .keyboardShortcut(Keys.joinSharedGroup)
+                // While herdr has a saved workspace to bring.
+                if HerdrImport.found {
+                    Button("Import from herdr…") { HerdrImportUI.shared.show() }.keyboardShortcut(Keys.importHerdr)
+                }
                 Divider()
                 Button("Rename Tab…") { if let tab = shownTab { TabSheets.shared.rename(tab) } }
                     .keyboardShortcut(Keys.renameTab)

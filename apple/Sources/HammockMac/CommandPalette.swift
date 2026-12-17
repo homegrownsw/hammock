@@ -844,6 +844,11 @@ struct CommandPalette: View {
             let s = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { SharingUI.shared.joinLink = s.hasPrefix("hammock://join/") ? s : "" }
         }
+        if HerdrImport.found {
+            action("import-herdr", "Import from herdr…", "square.and.arrow.down", .teal, "herdr bring workspace move switch migrate", keys: Keys.importHerdr) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { HerdrImportUI.shared.show() }
+            }
+        }
         action("close-window", "Close Window", "xmark.square", .red, "close", keys: Keys.closeWindow) { WorkspaceWindow.current?.performClose(nil) }
         action("welcome", "Welcome to Hammock…", "hand.wave", .orange, "onboarding help tour introduction", keys: Keys.welcome) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { Onboarding.shared.show() }

@@ -5,7 +5,8 @@ import SwiftUI
 /// First-run setup, shown in place of the workspace in the main window:
 /// Welcome → Look & feel → Keep it running → Full Disk Access → Agents →
 /// (herdr, when it has a saved workspace) → Finish. Every step can be
-/// skipped ("Set up later" jumps to the finish).
+/// skipped ("Set up later" jumps to the finish, which lists what wasn't set
+/// up, and whose Back returns to the step skipped from).
 /// It shows while `onboarding.completed` is unset, and again from Help ▸
 /// Welcome to Hammock…. Quit on the Full Disk Access step (macOS asks to
 /// Quit & Reopen once it's granted), it opens on that step again.
@@ -30,11 +31,10 @@ final class Onboarding {
 
     var isShowing: Bool
     var step: Step = .welcome
+    /// The step "Set up later" jumped to the finish from: Back returns there.
+    private var skippedFrom: Step?
 
-    // What got set up, for the finish screen.
-    var daemonOn = false
-    var diskAccess = false
-    var cliPath: String?
+    // What got set up, for the finish screen (which reads the rest itself).
     var connected: [String] = []
     /// Where claude was found (from the agents step), so the finish can offer it.
     var claudeFound = false
@@ -55,9 +55,6 @@ final class Onboarding {
             step = forced
         } else if resume {
             step = .access
-            // What the steps before set up, for the finish screen.
-            daemonOn = DaemonService.isEnabled
-            cliPath = CommandLineTool.installedPath
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
@@ -71,6 +68,7 @@ final class Onboarding {
 
     func show() {
         step = .welcome
+        skippedFrom = nil
         withAnimation(.smooth) { isShowing = true }
     }
 
@@ -81,11 +79,23 @@ final class Onboarding {
     var index: Int { steps.firstIndex(of: step) ?? 0 }
 
     func next() {
+        skippedFrom = nil
         if index + 1 < steps.count { go(steps[index + 1]) }
     }
 
+    /// "Set up later": straight to the finish, remembering where from.
+    func skipToFinish() {
+        skippedFrom = step
+        go(.finish)
+    }
+
     func back() {
-        if index > 0 { go(steps[index - 1]) }
+        if step == .finish, let from = skippedFrom {
+            skippedFrom = nil
+            go(from)
+        } else if index > 0 {
+            go(steps[index - 1])
+        }
     }
 
     func finish() {
@@ -214,7 +224,7 @@ struct StepFooter<Primary: View>: View {
     var body: some View {
         HStack(spacing: 10) {
             if showLater {
-                Button("Set up later") { Onboarding.shared.go(.finish) }
+                Button("Set up later") { Onboarding.shared.skipToFinish() }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
             }

@@ -56,6 +56,7 @@ enum Keys {
     static var linkComputer: KeyboardShortcut? { shortcut("link_computer") }
     static var pairDevice: KeyboardShortcut? { shortcut("pair_device") }
     static var joinSharedGroup: KeyboardShortcut? { shortcut("join_shared_group") }
+    static var importHerdr: KeyboardShortcut? { shortcut("import_herdr") }
     static var palette: KeyboardShortcut? { shortcut("command_palette") }
     static var findSession: KeyboardShortcut? { shortcut("find_session") }
     static var findSessionInGroup: KeyboardShortcut? { shortcut("find_session_in_group") }
