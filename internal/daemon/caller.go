@@ -775,6 +775,8 @@ func (c *conn) agentCheck(msg *pb.ClientMessage) (err error) {
 		return nil
 	case *pb.ClientMessage_RunSchedule, *pb.ClientMessage_SetSchedulePaused, *pb.ClientMessage_SkipScheduleRun:
 		return nil
+	case *pb.ClientMessage_PreviewSchedule:
+		return nil // changes nothing
 	case *pb.ClientMessage_ShowOutput:
 		if t := m.ShowOutput.IntoPaneId; t != "" {
 			if err := control(page(t), "browse"); err != nil {

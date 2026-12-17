@@ -20,8 +20,8 @@ struct ScheduleWhenBox: View {
     var body: some View {
         RowBox {
             switch draft.s.timing {
-            case .repeat: TimesRow(draft: draft)
-            case .once: OnceRow(draft: draft)
+            case .repeat: TimesRow(draft: draft, preview: AnyView(ScheduleTimesPreview(model: model, draft: draft)))
+            case .once: OnceRow(draft: draft, preview: AnyView(ScheduleTimesPreview(model: model, draft: draft)))
             default: EmptyView()
             }
             ForEach(rows, id: \.[0]) { row in
@@ -244,9 +244,11 @@ extension EventTrigger {
 /// The days and time it runs: "[Weekdays] at [17:30]", or a cron line.
 private struct TimesRow: View {
     @Bindable var draft: ScheduleDraft
+    /// Its next runs, or what's wrong with its cron line (ScheduleTimesPreview).
+    let preview: AnyView
 
     var body: some View {
-        WhenRow(symbol: "clock", removeLabel: "Remove the schedule", remove: { draft.s.timing = .events }) {
+        WhenRow(symbol: "clock", removeLabel: "Remove the schedule", remove: { draft.s.timing = .events }, footer: preview) {
             Picker("Days", selection: days) {
                 Text("Every day").tag("every")
                 Text("Weekdays").tag("weekdays")
@@ -320,9 +322,10 @@ private struct TimesRow: View {
 /// A one-off: "Once, on [date and time]".
 private struct OnceRow: View {
     @Bindable var draft: ScheduleDraft
+    let preview: AnyView
 
     var body: some View {
-        WhenRow(symbol: "calendar", removeLabel: "Remove the date", remove: { draft.s.timing = .events }) {
+        WhenRow(symbol: "calendar", removeLabel: "Remove the date", remove: { draft.s.timing = .events }, footer: preview) {
             Text("Once, on")
             DatePicker("Date", selection: $draft.once, displayedComponents: [.date, .hourAndMinute])
                 .labelsHidden()

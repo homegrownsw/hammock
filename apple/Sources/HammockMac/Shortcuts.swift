@@ -51,6 +51,7 @@ enum Keys {
     static var newScheduledTask: KeyboardShortcut? { shortcut("new_scheduled_task") }
     static var runScheduledTask: KeyboardShortcut? { shortcut("run_scheduled_task") }
     static var saveAutomation: KeyboardShortcut? { shortcut("save_automation") }
+    static var saveRunAutomation: KeyboardShortcut? { shortcut("save_run_automation") }
     static var newGroup: KeyboardShortcut? { shortcut("new_group") }
     static var newGroupInDirectory: KeyboardShortcut? { shortcut("new_group_in_directory") }
     static var linkComputer: KeyboardShortcut? { shortcut("link_computer") }

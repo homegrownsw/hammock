@@ -209,7 +209,7 @@ public enum Keybinds {
     /// has the keys: they can share a shortcut with the panes' (⌘R runs the
     /// Automations window's selected one, or reloads a browser; ⌘S saves the
     /// one being edited there, or an editor's file).
-    public static let sheetScoped: Set<String> = ["run_scheduled_task", "save_automation"]
+    public static let sheetScoped: Set<String> = ["run_scheduled_task", "save_automation", "save_run_automation"]
 
     /// Whether two actions can't both be reached at once, so may share a shortcut.
     public static func apart(_ a: String, _ b: String) -> Bool {
@@ -255,6 +255,8 @@ public enum Keybinds {
             // Only in the Automations window, editing one (Keybinds.sheetScoped: it
             // shares ⌘S with an editor's Save).
             .init("save_automation", "Save Automation", "File", c("s"), "automation schedule scheduled task write"),
+            // Saves it, then starts a run, staying in the Automations window.
+            .init("save_run_automation", "Save and Run Automation", "File", c("s", co), "automation schedule scheduled task write start now try test"),
             .init("new_group", "New Group", "File", c("n"), "create workspace project"),
             .init("new_group_in_directory", "New Group in Directory…", "File", c("n", cs), "create folder project open path cwd workspace"),
             .init("new_group_on_computer", "New Group on Computer 1…9", "File", c(KeyChord.digits, cco), "create linked computer mac remote"),

@@ -112,6 +112,16 @@ extension AppModel {
         return saved
     }
 
+    /// When a draft would next run, worked out by the daemon of the computer
+    /// it runs on, as it runs them; or why its times won't do (a bad cron
+    /// line), in words to show beside them. Throws only when it can't ask.
+    public func previewSchedule(_ s: Schedule, count: Int = 3) async throws -> (runs: [Date], error: String) {
+        let p = try await scheduleCall { m in
+            m.previewSchedule = .with { $0.schedule = s; $0.count = Int32(count) }
+        }.schedulePreview
+        return (p.runUnixMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }, p.error)
+    }
+
     public func deleteSchedule(_ id: String) async throws {
         _ = try await scheduleCall { $0.deleteSchedule = .with { $0.scheduleID = id } }
         schedules[id] = nil
@@ -494,6 +504,26 @@ extension Schedule {
         let sameYear = cal.component(.year, from: d) == cal.component(.year, from: now)
         let day = d.formatted(sameYear ? .dateTime.weekday(.abbreviated).day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
         return "\(day) at \(time)"
+    }
+
+    /// Coming runs, short, for the editor's preview: "Today 17:00, Thu 08:30,
+    /// Mon 10 Nov 08:30" (a weekday alone within the coming week).
+    public static func comingText(_ dates: [Date], now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+        dates.map { d in
+            var time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar)
+            time.timeZone = calendar.timeZone
+            let t = d.formatted(time)
+            let today = calendar.startOfDay(for: now)
+            let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: d)).day ?? 0
+            if days == 0 { return "Today \(t)" }
+            if days == 1 { return "Tomorrow \(t)" }
+            var day = Date.FormatStyle(locale: locale, calendar: calendar)
+            day.timeZone = calendar.timeZone
+            if days < 7 { return "\(d.formatted(day.weekday(.abbreviated))) \(t)" }
+            let sameYear = calendar.component(.year, from: d) == calendar.component(.year, from: now)
+            let style = sameYear ? day.weekday(.abbreviated).day().month(.abbreviated) : day.day().month(.abbreviated).year()
+            return "\(d.formatted(style)) \(t)"
+        }.joined(separator: ", ")
     }
 
     /// "4 hours", "90 minutes", "1 hour".

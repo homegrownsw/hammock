@@ -13,9 +13,9 @@ Claude Code by default, or any agent with a tick in the Schedules column of [Sup
 
 ## Making one in the app
 
-Choose File ▸ New Automation… (⌥⇧⌘N), or right-click a tab in the sidebar and choose **Automate This…** (on an agent's tab, **Automate ▸ New Automation…**) to start from what it's doing. It opens in the Automations window, where you edit it in place, then **Save** (⌘S) or **Cancel**. Under its name are the **Group** where its tabs open, what it runs, where each run goes ([a new tab, or a session it continues](#continuing-a-session)), and the **folder** it runs in. Then:
+Choose File ▸ New Automation… (⌥⇧⌘N), or right-click a tab in the sidebar and choose **Automate This…** (on an agent's tab, **Automate ▸ New Automation…**) to start from what it's doing. It opens in the Automations window, where you edit it in place, then **Save** (⌘S), **Save and Run** (⌥⌘S: it saves, starts a run, and its page shows the run, with **Open Tab**), or **Cancel**. Under its name are the **Group** where its tabs open, what it runs, where each run goes ([a new tab, or a session it continues](#continuing-a-session)), and the **folder** it runs in. Then:
 
-- **When:** its times and triggers. **Add Trigger** adds one: **Schedule…** (days and a time, or a cron line) and **Once…** (a date and time) are under Time and Place. Triggers alike but for what they watch (repositories, calendars, apps, drives, displays, Wi-Fi networks, places) share a row: click the token (**16 repositories**) to add or remove one. **At most once every** sets the [cooldown](#triggers).
+- **When:** its times and triggers. **Add Trigger** adds one: **Schedule…** (days and a time, or a cron line) and **Once…** (a date and time) are under Time and Place; under them, **Next:** lists its next few runs. Triggers alike but for what they watch (repositories, calendars, apps, drives, displays, Wi-Fi networks, places) share a row: click the token (**16 repositories**) to add or remove one. **At most once every** sets the [cooldown](#triggers).
 - **Only If:** [conditions](#only-if) a run must meet.
 - **Prompt** (or **Command**): what it runs. **Insert Event** marks where what happened goes.
 

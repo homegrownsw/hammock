@@ -19,6 +19,9 @@ struct ScheduleDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                if let r = ScheduleUI.shared.editorRun, r.scheduleID == schedule.id {
+                    EditorRunBanner(model: model, schedule: schedule, run: r)
+                }
                 if !schedule.error.isEmpty {
                     Label(schedule.error, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
@@ -426,6 +429,58 @@ struct TriggerStatusLine: View {
         if case .mac(let m) = trigger.kind, m.appWatched { parts.append("Works while Hammock is open") }
         if let s = trigger.statusText(now: now) { parts.append(parts.isEmpty ? s : s.prefix(1).lowercased() + s.dropFirst()) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// Save and Run's run, under the page's title: starting, started (with the
+/// way to its tab), waiting, or why it didn't.
+struct EditorRunBanner: View {
+    let model: AppModel
+    let schedule: Schedule
+    let run: ScheduleUI.EditorRun
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if run.starting {
+                ProgressView().controlSize(.small)
+                Text("Starting a run…")
+            } else if !run.error.isEmpty {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text("Saved, but it didn’t run: \(run.error)").textSelection(.enabled)
+            } else if run.tabID.isEmpty {
+                Image(systemName: "clock").foregroundStyle(.secondary)
+                Text("Saved. Its run is waiting to start.")
+            } else {
+                Image(systemName: "play.circle.fill").foregroundStyle(Color.themeAccent)
+                Text("Saved and running")
+            }
+            Spacer(minLength: 8)
+            if !run.tabID.isEmpty {
+                Button("Open Tab") { openTab() }
+                    .buttonStyle(ThemeLinkStyle())
+                    .disabled(model.tabs[run.tabID] == nil)
+            }
+            Button { ScheduleUI.shared.editorRun = nil } label: {
+                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help("Dismiss")
+            .accessibilityLabel("Dismiss")
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    /// Its tab, in the workspace window.
+    private func openTab() {
+        if let r = schedule.runs.first(where: { $0.tabID == run.tabID }) {
+            ScheduleActions.open(model, r, of: schedule)
+        } else {
+            model.selectedTabID = run.tabID
+            ScheduleUI.shared.showWorkspace()
+        }
     }
 }
 

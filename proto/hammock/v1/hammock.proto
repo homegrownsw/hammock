@@ -769,6 +769,11 @@ message ClientMessage {
     // Clears a Group's browsing data: its history, cookies and site data,
     // cached files. People only (agents are refused; hmk asks you first).
     ClearBrowsingData clear_browsing_data = 188;
+    // When a draft schedule would run next, worked out as the daemon
+    // runs it (or why its times are wrong: a bad cron line). Changes
+    // nothing; anyone of yours may ask, agents and phones too. Replies
+    // SchedulePreview.
+    PreviewSchedule preview_schedule = 189;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -1112,6 +1117,7 @@ message ServerMessage {
     ProfileWritten profile_written = 95;            // reply to WriteProfile
     BrowserExtensions browser_extensions = 96;      // reply to BrowserExtensionCommand
     BrowserHistory browser_history = 97;            // reply to BrowserHistoryQuery
+    SchedulePreview schedule_preview = 98;          // reply to PreviewSchedule
   }
 }
 
@@ -3554,6 +3560,14 @@ message TriggerReply {
 message SetSchedulePaused { string schedule_id = 1; bool paused = 2; }
 // Skips the next run (skip = false: undoes that).
 message SkipScheduleRun { string schedule_id = 1; bool skip = 2; }
+// schedule: a draft (only its timing, times, cron, weekdays and
+// minute_of_day are read; computer_id sends it to that computer, whose
+// time zone it runs in). count: how many runs (1–10; 0: 3).
+message PreviewSchedule { Schedule schedule = 1; int32 count = 2; }
+// run_unix_ms: its next runs, soonest first (none: it runs only on its
+// triggers, or a one-off's time has passed). error: why its times won't
+// do, in words to show beside them.
+message SchedulePreview { repeated int64 run_unix_ms = 1; string error = 2; }
 message ScheduleReply { Schedule schedule = 1; }
 
 message ShowOutput {

@@ -139,7 +139,7 @@ func agentReachable(msg *pb.ClientMessage) bool {
 		*pb.ClientMessage_CreatePane, *pb.ClientMessage_CreateTab, *pb.ClientMessage_CreateGroup,
 		*pb.ClientMessage_MoveGroup, *pb.ClientMessage_StartAgent, *pb.ClientMessage_ListFolders,
 		*pb.ClientMessage_CloseGroup, *pb.ClientMessage_SaveSchedule, *pb.ClientMessage_DeleteSchedule,
-		*pb.ClientMessage_RunSchedule, *pb.ClientMessage_SetSchedulePaused, *pb.ClientMessage_SkipScheduleRun,
+		*pb.ClientMessage_RunSchedule, *pb.ClientMessage_SetSchedulePaused, *pb.ClientMessage_SkipScheduleRun, *pb.ClientMessage_PreviewSchedule,
 		*pb.ClientMessage_ShowOutput, *pb.ClientMessage_Input, *pb.ClientMessage_SignalPane,
 		*pb.ClientMessage_Resize, *pb.ClientMessage_AgentAnswer, *pb.ClientMessage_AgentSend,
 		*pb.ClientMessage_SwitchAgent, *pb.ClientMessage_SleepPane, *pb.ClientMessage_RestartPane, *pb.ClientMessage_RestartAgent, *pb.ClientMessage_BreakOutPane, *pb.ClientMessage_ClosePane,

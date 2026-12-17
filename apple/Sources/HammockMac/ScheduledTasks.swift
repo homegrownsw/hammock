@@ -23,6 +23,16 @@ final class ScheduleUI {
     var editing: ScheduleDraft?
     /// What the list is filtered by.
     var search = ""
+    /// Save and Run's run: its automation's page shows it, with its tab.
+    var editorRun: EditorRun?
+
+    struct EditorRun: Equatable {
+        let scheduleID: String
+        var starting = true
+        /// Its tab ("" while starting, or waiting to go into a session).
+        var tabID = ""
+        var error = ""
+    }
 
     @ObservationIgnored private(set) var window: NSWindow?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -36,6 +46,7 @@ final class ScheduleUI {
 
     func edit(_ s: Schedule) {
         selected = s.id
+        editorRun = nil
         guard let model = AppModelRegistry.shared else { return }
         editing = ScheduleDraft(model: model, original: s)
         openWindow()
@@ -89,6 +100,16 @@ final class ScheduleUI {
     func runSelected(_ model: AppModel) {
         guard let s = selectedSchedule(model) else { return }
         ScheduleActions.runNow(model, s)
+    }
+
+    /// Save and Run: starts a run of s, just saved, staying in this window.
+    func runFromEditor(_ model: AppModel, _ s: Schedule) {
+        editorRun = EditorRun(scheduleID: s.id)
+        Task {
+            var r = EditorRun(scheduleID: s.id, starting: false)
+            do { r.tabID = try await model.runScheduleNow(s.id, reveal: false) } catch { r.error = error.localizedDescription }
+            if editorRun?.scheduleID == s.id { editorRun = r }
+        }
     }
 
     /// A new automation on this computer: in groupID (else the Group you're
@@ -315,10 +336,16 @@ struct AutomationsView: View {
                     .keyboardShortcut(.cancelAction)
             }
             ToolbarItem(placement: .confirmationAction) {
+                Button { draft.save(model, andRun: true) } label: { Text(draft.isNew ? "Create and Run" : "Save and Run") }
+                    .keyboardShortcut(Keys.saveRunAutomation)
+                    .disabled(draft.saving)
+                    .help(draft.missing ?? Keys.hint(draft.isNew ? "Create it and run it now" : "Save your changes and run it now", "save_run_automation"))
+            }
+            ToolbarItem(placement: .confirmationAction) {
                 Button { draft.save(model) } label: { Text(draft.isNew ? "Create" : "Save").frame(minWidth: 56) }
                     .keyboardShortcut(Keys.saveAutomation)
                     .buttonStyle(.borderedProminent)
-                    .disabled(draft.saving || !draft.canSave)
+                    .disabled(draft.saving)
                     .help(draft.missing ?? Keys.hint(draft.isNew ? "Create it" : "Save your changes", "save_automation"))
             }
         } else {

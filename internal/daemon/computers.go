@@ -1843,6 +1843,12 @@ func (d *Daemon) ownerCheck(c *conn, msg *pb.ClientMessage) (ignore bool, err er
 	case *pb.ClientMessage_DeleteSchedule, *pb.ClientMessage_RunSchedule, *pb.ClientMessage_SetSchedulePaused, *pb.ClientMessage_SkipScheduleRun,
 		*pb.ClientMessage_ScheduleWebhook:
 		return false, nil // one here (checked above)
+	case *pb.ClientMessage_PreviewSchedule:
+		// You, editing one that runs here from another of yours.
+		if s := m.PreviewSchedule.Schedule; s != nil {
+			return false, here(&s.ComputerId)
+		}
+		return false, nil
 	case *pb.ClientMessage_SlackCommand:
 		// You, setting Slack up here from another of yours, or that one
 		// taking it from here (HAND_OVER and RELEASE: only over a link;
@@ -1934,6 +1940,8 @@ func msgComputer(msg *pb.ClientMessage) string {
 		}
 	case *pb.ClientMessage_ListSessions:
 		return m.ListSessions.ComputerId
+	case *pb.ClientMessage_PreviewSchedule:
+		return m.PreviewSchedule.GetSchedule().GetComputerId() // its times, in that computer's zone
 	case *pb.ClientMessage_SlackCommand:
 		return m.SlackCommand.ComputerId
 	case *pb.ClientMessage_ReadSession:

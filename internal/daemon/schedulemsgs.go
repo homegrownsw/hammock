@@ -8,6 +8,7 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -330,4 +331,47 @@ func (d *Daemon) showOutputMsg(c *conn, m *pb.ShowOutput) (*pb.ServerMessage, er
 		return nil, err
 	}
 	return created(id), nil
+}
+
+// previewSchedule is PreviewSchedule: when a draft schedule would next run,
+// as scheduleNext works it out, so the editors' preview can't disagree with
+// what runs; or why its times won't do, as saving it would say.
+func previewSchedule(m *pb.PreviewSchedule) *pb.ServerMessage {
+	reply := &pb.SchedulePreview{}
+	out := &pb.ServerMessage{Msg: &pb.ServerMessage_SchedulePreview{SchedulePreview: reply}}
+	s := m.GetSchedule()
+	if s == nil {
+		reply.Error = "no schedule"
+		return out
+	}
+	if s.Timing == pb.Schedule_TIMING_REPEAT && strings.TrimSpace(s.Cron) == "" {
+		if s.MinuteOfDay < 0 || s.MinuteOfDay >= 24*60 {
+			reply.Error = "the time of day must be between 00:00 and 23:59"
+			return out
+		}
+		for _, w := range s.Weekdays {
+			if w < 0 || w > 6 {
+				reply.Error = fmt.Sprintf("weekday %d: 0 is Sunday, 6 Saturday", w)
+				return out
+			}
+		}
+	}
+	spec, err := scheduleSpec(s)
+	if err != nil {
+		reply.Error = err.Error()
+		return out
+	}
+	n := int(m.Count)
+	if n <= 0 {
+		n = 3
+	}
+	n = min(n, 10)
+	t := schedTime()
+	for range n {
+		if t = spec.next(t); t.IsZero() {
+			break
+		}
+		reply.RunUnixMs = append(reply.RunUnixMs, t.UnixMilli())
+	}
+	return out
 }

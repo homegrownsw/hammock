@@ -22,6 +22,21 @@ final class ScheduleDraft: Identifiable {
     var cronMode: Bool
     var saving = false
     var error: String?
+    /// The fields you've been in, and whether you've tried to save: only
+    /// then does a field say what it still needs (not on a fresh form).
+    var touched: Set<Field> = []
+    var triedToSave = false
+    /// Its next runs and what's wrong with its times, as the daemon of its
+    /// computer works them out (ScheduleTimesPreview), for the times they're of.
+    var preview: TimesPreview?
+
+    enum Field: Hashable { case prompt, folder, session, cron }
+
+    struct TimesPreview: Equatable {
+        let of: Schedule
+        let runs: [Date]
+        let error: String
+    }
     /// The automation's own Group, closed since (kept: runs bring it back).
     @ObservationIgnored let closedGroupID: String?
 
@@ -49,14 +64,33 @@ final class ScheduleDraft: Identifiable {
         customDays = !set.isEmpty && set.count < 7 && set != [1, 2, 3, 4, 5] && set != [0, 6]
     }
 
+    /// What a field still needs before it can be saved (nil: nothing).
+    func problem(_ f: Field) -> String? {
+        switch f {
+        case .prompt:
+            guard s.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return s.kind == "command" ? "Write the command it runs" : "Write the prompt it runs"
+        case .folder:
+            return s.cwd.trimmingCharacters(in: .whitespaces).isEmpty ? "Choose its folder" : nil
+        case .session:
+            return s.continuesSession && s.session == .picked && s.sessionID.isEmpty ? "Choose the session it continues" : nil
+        case .cron:
+            guard s.timing == .repeat, cronMode else { return nil }
+            if s.cron.trimmingCharacters(in: .whitespaces).isEmpty { return "Write its cron line" }
+            return timesError
+        }
+    }
+
+    /// What a field says it needs: once you've been in it or tried to save.
+    func shown(_ f: Field) -> String? {
+        triedToSave || touched.contains(f) ? problem(f) : nil
+    }
+
     /// What's still needed before it can be saved (nil: nothing).
     var missing: String? {
-        if s.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return s.kind == "command" ? "Write the command it runs" : "Write the prompt it runs"
+        for f in [Field.prompt, .folder, .session, .cron] {
+            if let m = problem(f) { return m }
         }
-        if s.cwd.trimmingCharacters(in: .whitespaces).isEmpty { return "Choose its folder" }
-        if s.continuesSession, s.session == .picked, s.sessionID.isEmpty { return "Choose the session it continues" }
-        if s.timing == .repeat, cronMode, s.cron.trimmingCharacters(in: .whitespaces).isEmpty { return "Write its cron line" }
         if s.timing == .events, s.events.isEmpty { return "Add a trigger" }
         if let m = s.events.lazy.map(\.missing).first(where: { !$0.isEmpty }) { return m }
         if let m = s.onlyIf.lazy.map(\.missing).first(where: { !$0.isEmpty }) { return m }
@@ -64,6 +98,38 @@ final class ScheduleDraft: Identifiable {
     }
 
     var canSave: Bool { missing == nil }
+
+    /// Its times as save sends them (the daemon's preview reads only these).
+    var times: Schedule {
+        var t = Schedule()
+        t.computerID = s.computerID
+        t.timing = s.timing
+        switch s.timing {
+        case .once: t.onceUnixMs = Int64(once.timeIntervalSince1970 * 1000)
+        case .repeat:
+            if cronMode { t.cron = s.cron.trimmingCharacters(in: .whitespaces) } else {
+                t.weekdays = s.weekdays
+                t.minuteOfDay = s.minuteOfDay
+            }
+        default: break
+        }
+        return t
+    }
+
+    /// It has times to preview: a schedule (with its cron line, in Cron) or a date.
+    var timesPreviewable: Bool {
+        switch s.timing {
+        case .events: false
+        case .repeat: !cronMode || !s.cron.trimmingCharacters(in: .whitespaces).isEmpty
+        default: true
+        }
+    }
+
+    /// The daemon's word on its times now (not ones since changed).
+    var currentPreview: TimesPreview? { preview?.of == times ? preview : nil }
+
+    /// Why its times won't do, as saving would say (a bad cron line).
+    var timesError: String? { currentPreview.flatMap { $0.error.isEmpty ? nil : $0.error } }
 
     /// A one-off's date and time: the next hour, until one's picked.
     var once: Date {
@@ -74,8 +140,15 @@ final class ScheduleDraft: Identifiable {
         set { s.onceUnixMs = Int64(newValue.timeIntervalSince1970 * 1000) }
     }
 
-    func save(_ model: AppModel) {
-        guard canSave, !saving else { return }
+    /// Saves it, back to its page; then (andRun) starts a run, which its
+    /// page shows, with the way to its tab. With something still needed,
+    /// each field says what.
+    func save(_ model: AppModel, andRun: Bool = false) {
+        guard !saving else { return }
+        guard canSave else {
+            triedToSave = true
+            return
+        }
         var s = self.s
         if s.timing == .once, s.onceUnixMs == 0 { s.onceUnixMs = Int64(once.timeIntervalSince1970 * 1000) }
         for i in s.events.indices { s.events[i].error = "" }
@@ -102,6 +175,7 @@ final class ScheduleDraft: Identifiable {
                 let ui = ScheduleUI.shared
                 ui.selected = saved.id
                 if ui.editing === self { ui.editing = nil }
+                if andRun { ui.runFromEditor(model, saved) }
                 if saved.events.contains(where: { if case .calendar = $0.kind { true } else { false } }) {
                     CalendarFeed.shared.refresh(force: true)
                 }
@@ -132,6 +206,7 @@ struct ScheduleEditor: View {
     @State private var options = false
     @State private var folderShown = false
     @FocusState private var nameFocused: Bool
+    @FocusState private var promptFocused: Bool
 
     /// On another computer of yours: its folders and Groups.
     private var computer: Computer? { model.computer(of: draft.original) }
@@ -159,30 +234,53 @@ struct ScheduleEditor: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                title
-                section("When") {
-                    ScheduleWhenBox(model: model, draft: draft, computerID: computerID)
-                }
-                section("Only If") {
-                    ScheduleOnlyIfBox(conditions: $draft.s.onlyIf, computerID: computerID, model: model)
-                }
-                section(isCommand ? "Command" : "Prompt") { prompt }
-                optionsSection
-                if let error = draft.error {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                        .font(.callout)
-                        .textSelection(.enabled)
-                }
+        VStack(spacing: 0) {
+            // Why the daemon wouldn't save it: above the form, wherever it's scrolled to.
+            if let error = draft.error {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .font(.callout)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 10)
+                    .background(.red.opacity(0.08))
+                    .overlay(alignment: .bottom) { Divider() }
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 22)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    title
+                    section("When") {
+                        ScheduleWhenBox(model: model, draft: draft, computerID: computerID)
+                        if draft.triedToSave, draft.s.timing == .events, draft.s.events.isEmpty {
+                            FieldProblem(text: "Add a trigger").padding(.leading, 12)
+                        }
+                    }
+                    section("Only If") {
+                        ScheduleOnlyIfBox(conditions: $draft.s.onlyIf, computerID: computerID, model: model)
+                    }
+                    section(isCommand ? "Command" : "Prompt") {
+                        prompt
+                        if let m = draft.shown(.prompt) { FieldProblem(text: m) }
+                    }
+                    optionsSection
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+        .animation(.snappy(duration: 0.2), value: draft.error)
         .neutralPopUps()
         .onAppear { if draft.isNew { nameFocused = true } }
+        // A field says what it needs once you've been in it.
+        .onChange(of: draft.s.prompt) { draft.touched.insert(.prompt) }
+        .onChange(of: promptFocused) { was, now in if was, !now { draft.touched.insert(.prompt) } }
+        .onChange(of: draft.s.cwd) { draft.touched.insert(.folder) }
+        .onChange(of: folderShown) { _, shown in if !shown { draft.touched.insert(.folder) } }
+        .onChange(of: draft.s.session) { draft.touched.insert(.session) }
+        .onChange(of: draft.s.cron) { draft.touched.insert(.cron) }
     }
 
     private func section(_ label: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -260,6 +358,7 @@ struct ScheduleEditor: View {
             if draft.s.continuesSession, !draft.s.sessionWarning.isEmpty {
                 SessionWarning(text: draft.s.sessionWarning)
             }
+            if let m = draft.shown(.folder) ?? draft.shown(.session) { FieldProblem(text: m) }
         }
     }
 
@@ -318,6 +417,7 @@ struct ScheduleEditor: View {
                             .allowsHitTesting(false)
                     }
                 }
+                .focused($promptFocused)
                 .accessibilityLabel(isCommand ? "Command" : "Prompt")
             if !draft.s.events.isEmpty {
                 Divider().opacity(0.6)
@@ -531,5 +631,65 @@ struct ChipStyle: ButtonStyle {
             .background(on ? AnyShapeStyle(Color.themeAccent) : AnyShapeStyle(.quaternary), in: Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Capsule())
+    }
+}
+
+/// What a field still needs, beside it (as a trigger's and a condition's say).
+struct FieldProblem: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.orange)
+    }
+}
+
+/// Under When's times: its next few runs, as the daemon of the computer it runs on
+/// works them out (so they can't disagree with what runs), asked again as
+/// its times change; and a cron line's mistake, once you've typed in it.
+struct ScheduleTimesPreview: View {
+    let model: AppModel
+    @Bindable var draft: ScheduleDraft
+
+    var body: some View {
+        let times = draft.times
+        // The last word until the next comes (dimmed), so it doesn't flicker as you type.
+        let p = draft.timesPreviewable ? draft.preview : nil
+        let stale = p != nil && p?.of != times
+        VStack(alignment: .leading, spacing: 2) {
+            if let m = draft.shown(.cron), draft.timesError == nil {
+                FieldProblem(text: m) // (no cron line yet)
+            } else if let p, !p.error.isEmpty {
+                if draft.triedToSave || draft.touched.contains(.cron) { FieldProblem(text: p.error).opacity(stale ? 0.6 : 1) }
+            } else if let p, let line = Self.line(p.runs, timing: p.of.timing) {
+                Text(line)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .opacity(stale ? 0.6 : 1)
+                    .textSelection(.enabled)
+            }
+        }
+        .task(id: times) {
+            guard draft.timesPreviewable else {
+                draft.preview = nil
+                return
+            }
+            // As you type: once you've paused.
+            if draft.preview != nil { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            // An older daemon (or none): no preview, and save says what's wrong.
+            guard let r = try? await model.previewSchedule(times) else { return }
+            guard !Task.isCancelled else { return }
+            draft.preview = .init(of: times, runs: r.runs, error: r.error)
+        }
+    }
+
+    /// "Next: Today 17:00, Thu 08:30, Fri 08:30"; a one-off past its time, or
+    /// times that never come round, say so.
+    static func line(_ runs: [Date], timing: Schedule.Timing, now: Date = Date()) -> String? {
+        switch timing {
+        case .events: return nil
+        case .once: return runs.isEmpty ? "That time has passed" : nil
+        default: return runs.isEmpty ? "These times never come round" : "Next: " + Schedule.comingText(runs, now: now)
+        }
     }
 }

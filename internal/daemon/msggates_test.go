@@ -31,6 +31,7 @@ var gateExempt = map[string][]string{
 		"SetColors", "SetComputerTint", "SetGroupFolder", "SetGroupIcon", "SetGroupIconImage", "SetProfile",
 		"SetRemoteAccess", "SetRemoteNetworks", "SetSchedulePaused", "ShowOutput", "ShowPairing", "ShutdownDaemon",
 		"SkipScheduleRun", "SshAgentCall", "SshSetup", "StopSharing", "UnlinkComputer",
+		"PreviewSchedule",              // your own daemon answers it, never a host
 		"PeerRecord", "SshAgentAnswer", // a linked computer's (ownerCheck), never a guest's
 		"QuickReplyCommand",
 		"WriteProfile",                             // this computer's daemon
@@ -51,6 +52,7 @@ var gateExempt = map[string][]string{
 		"SetMember", "SetProfile", "SetRemoteAccess", "SetRemoteNetworks", "ShowPairing", "ShutdownDaemon",
 		"SshAgentCall", "SshAgentAnswer", "SshSetup", "Subscribe", "UnlinkComputer", "UnlinkRequest", "PeerRecord",
 		"QuickReplyCommand",                        // this computer's config
+		"PreviewSchedule",                          // nothing hosted (its computer: msgComputer)
 		"WriteProfile",                             // this computer's daemon
 		"BrowserExtensionCommand",                  // this Mac's browser
 		"BrowserHistoryQuery", "ClearBrowsingData", // this computer's Groups (a shared Group's address bar suggests nothing)

@@ -1103,6 +1103,9 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		defer d.mu.Unlock()
 		return d.scheduleWebhook(c, m.ScheduleWebhook)
 
+	case *pb.ClientMessage_PreviewSchedule:
+		return previewSchedule(m.PreviewSchedule), nil
+
 	case *pb.ClientMessage_SlackCommand:
 		return d.slackCommand(c, m.SlackCommand) // (slack.go; who may: the gates)
 
