@@ -75,4 +75,4 @@ Turn off browser, simulator, editor, diff or log panes you don't use in Settings
 
 ## The Settings window
 
-Open Settings with ⌘,. Its search finds any setting and jumps to it.
+Open Settings with ⌘,. Its search finds any setting, by name or by its config key, and jumps to it.

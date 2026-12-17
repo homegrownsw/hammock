@@ -404,6 +404,10 @@ struct SettingsEntry: Identifiable, Hashable {
     let anchor: String?
     /// Other words it's found by.
     var keywords = ""
+    /// The config file keys it edits (keys.go), found by name too.
+    var keys: [String] = []
+    /// The key a search found it by, when its words didn't.
+    var matchedKey: String?
     /// A shortcut: Keyboard searches for this.
     var keyboardQuery: String?
 
@@ -411,25 +415,27 @@ struct SettingsEntry: Identifiable, Hashable {
 }
 
 /// Every setting search finds, by pane and section. A setting added to a
-/// pane gets a line here, and its row a matching settingAnchor.
+/// pane gets a line here, with the config keys it edits, and its row a
+/// matching settingAnchor. TestSettingsIndexNamesEveryKey (keys_test.go)
+/// checks every key in keys.go is here or listed as not in Settings.
 enum SettingsIndex {
     static let entries: [SettingsEntry] = {
-        func e(_ tab: SettingsTab, _ section: String, _ label: String, _ anchor: String?, _ keywords: String = "") -> SettingsEntry {
-            SettingsEntry(tab: tab, section: section, label: label, anchor: anchor, keywords: keywords)
+        func e(_ tab: SettingsTab, _ section: String, _ label: String, _ anchor: String?, _ keywords: String = "", keys: [String] = []) -> SettingsEntry {
+            SettingsEntry(tab: tab, section: section, label: label, anchor: anchor, keywords: keywords, keys: keys)
         }
         return [
             e(.general, "Server", "Start the server at login", "general.login", "daemon background start launch"),
-            e(.general, "Menu Bar", "Show Hammock in the menu bar", "general.menubar", "status item icon"),
-            e(.general, "Menu Bar", "Show agents that need you", "general.menubaragents", "badge count status item finished waiting attention"),
-            e(.general, "Groups", "Keep a Group when its last tab closes", "general.keepgroups", "empty close"),
+            e(.general, "Menu Bar", "Show Hammock in the menu bar", "general.menubar", "status item icon", keys: ["menu-bar"]),
+            e(.general, "Menu Bar", "Show agents that need you", "general.menubaragents", "badge count status item finished waiting attention", keys: ["menu-bar-agents"]),
+            e(.general, "Groups", "Keep a Group when its last tab closes", "general.keepgroups", "empty close", keys: ["keep-empty-groups"]),
             e(.general, "Command-line tool", "Install the hmk command", "general.cli", "cli terminal path shell"),
             e(.general, "Privacy", "Full Disk Access for programs in panes", "general.fulldiskaccess", "privacy permission files 1password op tcc security"),
-            e(.general, "Links", "Clicked links open in", "general.linkopen", "url click command ⌘ browser safari chrome pane tab hammock web link-open"),
+            e(.general, "Links", "Clicked links open in", "general.linkopen", "url click command ⌘ browser safari chrome pane tab hammock web", keys: ["link-open"]),
             e(.browser, "Extensions", "Extensions", "browser.extensions", "chrome web store add-ons plugins 1password password manager install remove"),
             e(.browser, "Extensions", "Add Unpacked…", "browser.unpacked", "extension folder developer load unpacked manifest"),
-            e(.browser, "New Tabs", "Links that open a new tab", "browser.newtab", "browser new tab window popup external default safari chrome browser-new-tab"),
-            e(.general, "Links to other apps", "Links to other apps", "general.links", "browser url scheme open obsidian zoom"),
-            e(.general, "Simulators", "Shut down simulators when their last pane closes", "general.simulators", "ios xcode iphone done"),
+            e(.browser, "New Tabs", "Links that open a new tab", "browser.newtab", "browser new tab window popup external default safari chrome", keys: ["browser-new-tab"]),
+            e(.general, "Links to other apps", "Links to other apps", "general.links", "browser url scheme open obsidian zoom", keys: ["browser-open-schemes"]),
+            e(.general, "Simulators", "Shut down simulators when their last pane closes", "general.simulators", "ios xcode iphone done", keys: ["simulator-shutdown"]),
             e(.about, "Updates", "Check for updates daily", "about.updates", "sparkle version upgrade"),
             e(.about, "Updates", "Check for updates now", "about.checknow", "sparkle version upgrade new release"),
             e(.about, "Quitting", "Quit and stop the server", "about.quit", "daemon shut down exit"),
@@ -437,106 +443,108 @@ enum SettingsIndex {
             e(.about, "Acknowledgements", "Third-party software and its licences", "about.acknowledgements", "acknowledgements licences licenses open source credits notices copyright chromium"),
             e(.general, "Server", "Server status and state folder", "general.daemon", "daemon host connected"),
 
-            e(.appearance, "Theme", "Appearance", "appearance.mode", "dark light mode automatic"),
-            e(.appearance, "Theme", "Theme", "appearance.theme", "colours colors palette"),
-            e(.appearance, "Window", "Sidebar glassy or opaque", "appearance.sidebar", "translucent transparency opacity"),
-            e(.appearance, "Tabs", "Tab layout", "appearance.layout", "vertical horizontal tab bar sidebar"),
-            e(.appearance, "Tabs", "Group headings", "appearance.headings", "prominent subtle"),
-            e(.appearance, "Tabs", "Group icons", "appearance.groupicons"),
-            e(.appearance, "Tabs", "Agent and program status", "appearance.tabstatus", "icon end of row osc 7501 progress"),
-            e(.appearance, "Tabs", "Show finished agents", "appearance.finished", "done needs you"),
-            e(.appearance, "Tabs", "Show active agents in collapsed Groups", "appearance.collapsed"),
-            e(.appearance, "Tabs", "Groups and Sessions switch", "appearance.sessions", "sidebar footer agents list mode hide"),
-            e(.appearance, "Tabs", "Close button on hover", "appearance.closebutton", "tab close x"),
-            e(.appearance, "Tabs", "Preview on hover", "appearance.tabpreview", "tab preview thumbnail peek popover card"),
-            e(.appearance, "Tabs", "Program icons", "appearance.programicons", "vim git colorful plain"),
-            e(.appearance, "Panes", "Pane spacing", "appearance.spacing", "compact spacious gap"),
-            e(.appearance, "Panes", "Dim inactive panes", "appearance.dim", "fade focus"),
-            e(.appearance, "Panes", "Border around the active pane", "appearance.border", "focus outline show"),
-            e(.appearance, "Panes", "Pane animations", "appearance.paneanimations", "motion animate transitions instant zoom split close reduce"),
-            e(.winter, "Winter", "Winter Fun", "winter.fun", "christmas holiday snow lights festive turn on"),
-            e(.winter, "Snow", "Snow", "winter.snow", "christmas holiday falling flakes"),
-            e(.winter, "Snow", "Amount", "winter.amount", "snow heavy light blizzard"),
-            e(.winter, "Snow", "Where", "winter.where", "snow everywhere window panes sidebar"),
-            e(.winter, "Snow", "Snow on tabs", "winter.caps", "caps settle melt"),
-            e(.winter, "Lights", "Lights", "winter.lights", "christmas fairy string bulbs holiday"),
-            e(.winter, "Lights", "Colours", "winter.colors", "colors classic warm icy theme bulbs"),
-            e(.winter, "Lights", "Pattern", "winter.pattern", "twinkle chase flash steady blink"),
-            e(.winter, "Lights", "HDR", "winter.hdr", "hdr bright brightness xdr extended dynamic range glow"),
+            e(.appearance, "Theme", "Appearance", "appearance.mode", "dark light mode automatic", keys: ["appearance"]),
+            e(.appearance, "Theme", "Theme", "appearance.theme", "colours colors palette", keys: ["app-theme", "theme", "window-theme", "agent-color", "active-pane-border-color"]),
+            e(.appearance, "Window", "Sidebar glassy or opaque", "appearance.sidebar", "translucent transparency opacity", keys: ["sidebar-opacity"]),
+            e(.appearance, "Tabs", "Tab layout", "appearance.layout", "vertical horizontal tab bar sidebar", keys: ["sidebar-layout"]),
+            e(.appearance, "Tabs", "Group headings", "appearance.headings", "prominent subtle", keys: ["group-headings"]),
+            e(.appearance, "Tabs", "Group icons", "appearance.groupicons", keys: ["group-icons"]),
+            e(.appearance, "Tabs", "Agent and program status", "appearance.tabstatus", "icon end of row osc 7501 progress", keys: ["tab-status"]),
+            e(.appearance, "Tabs", "Show finished agents", "appearance.finished", "done needs you", keys: ["sidebar-finished"]),
+            e(.appearance, "Tabs", "Show active agents in collapsed Groups", "appearance.collapsed", keys: ["collapsed-group-agents"]),
+            e(.appearance, "Tabs", "Groups and Sessions switch", "appearance.sessions", "sidebar footer agents list mode hide", keys: ["sidebar-sessions"]),
+            e(.appearance, "Tabs", "Close button on hover", "appearance.closebutton", "tab close x", keys: ["tab-close-button"]),
+            e(.appearance, "Tabs", "Preview on hover", "appearance.tabpreview", "tab preview thumbnail peek popover card", keys: ["tab-preview"]),
+            e(.appearance, "Tabs", "Program icons", "appearance.programicons", "vim git colorful plain", keys: ["program-icons"]),
+            e(.appearance, "Panes", "Pane spacing", "appearance.spacing", "compact spacious gap", keys: ["pane-spacing"]),
+            e(.appearance, "Panes", "Dim inactive panes", "appearance.dim", "fade focus", keys: ["dim-inactive-panes"]),
+            e(.appearance, "Panes", "Border around the active pane", "appearance.border", "focus outline show", keys: ["active-pane-border"]),
+            e(.appearance, "Panes", "Pane animations", "appearance.paneanimations", "motion animate transitions instant zoom split close reduce", keys: ["pane-animations"]),
+            e(.winter, "Winter", "Winter Fun", "winter.fun", "christmas holiday snow lights festive turn on", keys: ["winter-fun"]),
+            e(.winter, "Snow", "Snow", "winter.snow", "christmas holiday falling flakes", keys: ["winter-snow"]),
+            e(.winter, "Snow", "Amount", "winter.amount", "snow heavy light blizzard", keys: ["winter-snow-amount"]),
+            e(.winter, "Snow", "Where", "winter.where", "snow everywhere window panes sidebar", keys: ["winter-snow-where"]),
+            e(.winter, "Snow", "Snow on tabs", "winter.caps", "caps settle melt", keys: ["winter-snow-caps"]),
+            e(.winter, "Lights", "Lights", "winter.lights", "christmas fairy string bulbs holiday", keys: ["winter-lights"]),
+            e(.winter, "Lights", "Colours", "winter.colors", "colors classic warm icy theme bulbs", keys: ["winter-lights-colors"]),
+            e(.winter, "Lights", "Pattern", "winter.pattern", "twinkle chase flash steady blink", keys: ["winter-lights-pattern"]),
+            e(.winter, "Lights", "HDR", "winter.hdr", "hdr bright brightness xdr extended dynamic range glow", keys: ["winter-lights-hdr"]),
             e(.winter, "Winter", "Hide Winter Permanently", "winter.hide", "hide winter off disable remove never christmas"),
-            e(.appearance, "Cursor", "Cursor shape", "appearance.cursor", "block bar underline caret"),
-            e(.appearance, "Cursor", "Cursor blink", "appearance.blink", "caret"),
+            e(.appearance, "Cursor", "Cursor shape", "appearance.cursor", "block bar underline caret", keys: ["cursor-style"]),
+            e(.appearance, "Cursor", "Cursor blink", "appearance.blink", "caret", keys: ["cursor-style-blink"]),
             e(.appearance, "Config", "Edit config file", "appearance.config", "themes folder ghostty"),
 
-            e(.terminal, "Font", "Font", "terminal.font", "typeface family"),
-            e(.terminal, "Font", "Font size", "terminal.size", "zoom text"),
-            e(.terminal, "Font", "Line spacing", "terminal.linespacing", "cell height"),
-            e(.terminal, "Font", "Thicken text", "terminal.thicken", "bold"),
-            e(.terminal, "Text", "Copy text when selected", "terminal.copy", "clipboard selection"),
-            e(.terminal, "Text", "Ask before pasting text that could run commands", "terminal.paste", "clipboard paste protection"),
+            e(.terminal, "Font", "Font", "terminal.font", "typeface family", keys: ["font-family"]),
+            e(.terminal, "Font", "Font size", "terminal.size", "zoom text", keys: ["font-size"]),
+            e(.terminal, "Font", "Line spacing", "terminal.linespacing", "cell height", keys: ["adjust-cell-height"]),
+            e(.terminal, "Font", "Thicken text", "terminal.thicken", "bold", keys: ["font-thicken"]),
+            e(.terminal, "Text", "Copy text when selected", "terminal.copy", "clipboard selection", keys: ["copy-on-select"]),
+            e(.terminal, "Text", "Ask before pasting text that could run commands", "terminal.paste", "clipboard paste protection", keys: ["clipboard-paste-protection"]),
 
             e(.tools, "Tools", "Tools", nil, "features turn off disable hide mcp agents"),
-        ] + HammockTool.allCases.map { e(.tools, "Tools", $0.title, "tools.\($0.rawValue)", $0.keywords) } + [
+        ] + HammockTool.allCases.map { e(.tools, "Tools", $0.title, "tools.\($0.rawValue)", $0.keywords, keys: [$0.pref.key]) } + [
             e(.tools, "Agents", "Show what agents do in browsers and simulators", "tools.agentpresence",
-              "cursor pointer glow badge take over taps clicks mcp presence"),
+              "cursor pointer glow badge take over taps clicks mcp presence", keys: ["agent-presence"]),
             e(.tools, "Automations", "Working hours", "tools.workinghours",
-              "free time calendar meetings work day office hours automation trigger"),
-            e(.editor, "Editor panes", "Wrap long lines", "editor.wrap", "word wrap"),
-            e(.editor, "Editor panes", "Line numbers", "editor.linenumbers", "gutter"),
-            e(.editor, "Editor panes", "Indent with spaces or tabs", "editor.indent", "tabs editorconfig"),
-            e(.editor, "Editor panes", "Tab width", "editor.tabwidth", "indent size spaces editorconfig"),
-            e(.editor, "Editor panes", "Editor font", "editor.font", "typeface family diff ligatures"),
-            e(.editor, "Editor panes", "Editor font size", "editor.fontsize", "text"),
-            e(.editor, "Editor panes", "Vim keys", "editor.vim", "vi modal"),
-            e(.editor, "Diff panes", "Open files in", "diff.editor", "diff editor e key external vim nvim helix vscode code cursor zed sublime $EDITOR command"),
-            e(.editor, "Diff panes", "Split or unified layout", "diff.style", "diff review changes side by side one column"),
-            e(.editor, "Diff panes", "Ignore whitespace", "diff.whitespace", "diff review changes spaces indentation -w"),
-            e(.editor, "Diff panes", "Wrap long lines", "diff.wrap", "diff review changes word wrap"),
-            e(.editor, "Diff panes", "⌘Return in a comment", "diff.commentAction", "diff review comment send agent add shortcut command return enter keyboard primary"),
+              "free time calendar meetings work day office hours automation trigger", keys: ["working-hours"]),
+            e(.editor, "Editor panes", "Wrap long lines", "editor.wrap", "word wrap", keys: ["editor-wrap"]),
+            e(.editor, "Editor panes", "Line numbers", "editor.linenumbers", "gutter", keys: ["editor-line-numbers"]),
+            e(.editor, "Editor panes", "Indent with spaces or tabs", "editor.indent", "tabs editorconfig", keys: ["editor-indent"]),
+            e(.editor, "Editor panes", "Tab width", "editor.tabwidth", "indent size spaces editorconfig", keys: ["editor-tab-width"]),
+            e(.editor, "Editor panes", "Editor font", "editor.font", "typeface family diff ligatures", keys: ["editor-font-family"]),
+            e(.editor, "Editor panes", "Editor font size", "editor.fontsize", "text", keys: ["editor-font-size"]),
+            e(.editor, "Editor panes", "Vim keys", "editor.vim", "vi modal", keys: ["editor-vim"]),
+            e(.editor, "Diff panes", "Open files in", "diff.editor", "diff editor e key external vim nvim helix vscode code cursor zed sublime $EDITOR command", keys: ["diff-editor"]),
+            e(.editor, "Diff panes", "Split or unified layout", "diff.style", "diff review changes side by side one column", keys: ["diff-style"]),
+            e(.editor, "Diff panes", "Ignore whitespace", "diff.whitespace", "diff review changes spaces indentation -w", keys: ["diff-whitespace"]),
+            e(.editor, "Diff panes", "Wrap long lines", "diff.wrap", "diff review changes word wrap", keys: ["diff-wrap"]),
+            e(.editor, "Diff panes", "⌘Return in a comment", "diff.commentAction", "diff review comment send agent add shortcut command return enter keyboard primary", keys: ["diff-comment-action"]),
 
-            e(.agents, "New Agents", "Default agent", "agents.default", "new agent tab claude codex start quick without asking default-agent shortcut"),
-            e(.agents, "Closing", "Warn before closing an agent that's at work", "agents.closeguard", "quit confirm"),
-            e(.agents, "Sleep", "Keep this Mac awake while agents work", "agents.keepawake", "sleep caffeinate amphetamine awake prevent idle power battery agent-keep-awake"),
-            e(.agents, "Usage Limits", "Continue agents when their usage limit resets", "agents.limitresume", "usage limit reset rate 5 hours weekly continue resume wait claude codex agent-resume-after-limit"),
-            e(.agents, "Idle Agents", "Put idle agents to sleep", "agents.sleep", "sleep suspend wake resume memory ram free idle hours agent-sleep"),
-            e(.agents, "Usage Limits in the Sidebar", "Usage limits in the sidebar", "agents.usage", "claude codex gemini cursor copilot limit 5 hours week"),
-            e(.agents, "Usage Limits in the Sidebar", "Ask each agent's service for its usage", "agents.usagelive", "claude.ai anthropic live limit sign-in"),
+            e(.keyboard, "Keyboard", "Keyboard shortcuts", nil, "keys bindings hotkeys", keys: ["keybind"]),
+
+            e(.agents, "New Agents", "Default agent", "agents.default", "new agent tab claude codex start quick without asking shortcut", keys: ["default-agent"]),
+            e(.agents, "Closing", "Warn before closing an agent that's at work", "agents.closeguard", "quit confirm", keys: ["confirm-close-busy-agent"]),
+            e(.agents, "Sleep", "Keep this Mac awake while agents work", "agents.keepawake", "sleep caffeinate amphetamine awake prevent idle power battery", keys: ["agent-keep-awake"]),
+            e(.agents, "Usage Limits", "Continue agents when their usage limit resets", "agents.limitresume", "usage limit reset rate 5 hours weekly continue resume wait claude codex", keys: ["agent-resume-after-limit"]),
+            e(.agents, "Idle Agents", "Put idle agents to sleep", "agents.sleep", "sleep suspend wake resume memory ram free idle hours", keys: ["agent-sleep"]),
+            e(.agents, "Usage Limits in the Sidebar", "Usage limits in the sidebar", "agents.usage", "claude codex gemini cursor copilot limit 5 hours week", keys: ["usage-limits-AGENT"]),
+            e(.agents, "Usage Limits in the Sidebar", "Ask each agent's service for its usage", "agents.usagelive", "claude.ai anthropic live limit sign-in", keys: ["usage-live", "usage-live-agents"]),
             e(.agents, "Hooks and tools", "Install hooks and tools", "agents.hooks", "mcp claude codex settings.json resume"),
 
-            e(.agentView, "Agent view", "Agent panes open in", "agentview.default", "terminal agent view"),
-            e(.agentView, "Colour", "Agent view colour", "agentview.colour", "color bubble"),
-            e(.agentView, "Text", "Agent view font", "agentview.font", "text size line spacing"),
-            e(.agentView, "Code", "Agent view code font", "agentview.codefont", "monospace"),
-            e(.agentView, "Code", "Wrap long lines in code blocks", "agentview.codewrap", "wrap line wrapping markdown"),
-            e(.agentView, "Attachments", "Picture size", "agentview.imagesize", "image screenshot attachment resize scale tokens"),
-            e(.agentView, "Attachments", "Picture size on other computers", "agentview.imagesizeremote", "image screenshot attachment resize remote linked network tokens"),
-            e(.agentView, "Dictation", "Dictation button", "agentview.dictation", "dictate microphone mic voice speech talk speak transcribe"),
+            e(.agentView, "Agent view", "Agent panes open in", "agentview.default", "terminal agent view", keys: ["agent-default-view"]),
+            e(.agentView, "Colour", "Agent view colour", "agentview.colour", "color bubble", keys: ["agent-color"]),
+            e(.agentView, "Text", "Agent view font", "agentview.font", "text size line spacing", keys: ["agent-font-family", "agent-font-size", "agent-line-spacing"]),
+            e(.agentView, "Code", "Agent view code font", "agentview.codefont", "monospace", keys: ["agent-code-font-family", "agent-code-font-size"]),
+            e(.agentView, "Code", "Wrap long lines in code blocks", "agentview.codewrap", "wrap line wrapping markdown", keys: ["agent-code-wrap"]),
+            e(.agentView, "Attachments", "Picture size", "agentview.imagesize", "image screenshot attachment resize scale tokens", keys: ["agent-image-size"]),
+            e(.agentView, "Attachments", "Picture size on other computers", "agentview.imagesizeremote", "image screenshot attachment resize remote linked network tokens", keys: ["agent-image-size-remote"]),
+            e(.agentView, "Dictation", "Dictation button", "agentview.dictation", "dictate microphone mic voice speech talk speak transcribe", keys: ["agent-dictation"]),
 
-            e(.notifications, "Notify me when an agent", "Is waiting for my input", "notify.input", "alert"),
-            e(.notifications, "Notify me when an agent", "Asks for permission", "notify.grants", "alert approve"),
-            e(.notifications, "Notify me when an agent", "Finishes", "notify.finished", "alert done"),
-            e(.notifications, "Notify me when an agent", "Hits an error", "notify.errored", "alert fail"),
-            e(.notifications, "Notify me when an agent", "Replies to my review comments", "notify.reviewReplies", "diff review comment thread answer"),
-            e(.notifications, "Notify me when another program", "Is waiting for my input", "notify.program.input", "alert status osc 7501 brew script build deploy blocked"),
-            e(.notifications, "Notify me when another program", "Finishes", "notify.program.finished", "alert done status osc 7501 brew script build deploy"),
-            e(.notifications, "Notify me when another program", "Hits an error", "notify.program.errored", "alert fail status osc 7501 brew script build deploy"),
-            e(.notifications, "How to notify me", "Show notifications", "notify.style", "in-app window banner macos"),
-            e(.notifications, "How to notify me", "Also notify for the tab I'm looking at", "notify.visible", "alert"),
-            e(.notifications, "How to notify me", "Mute other Groups while focused", "notify.focusMutes", "focus silence quiet do not disturb other groups"),
-            e(.notifications, "How to notify me", "Show a count on the Dock icon", "notify.badge", "badge"),
-            e(.notifications, "How to notify me", "Notify my phone when this Mac is idle for", "notify.phoneAfter", "iphone android phone push away idle minutes timeout delay notify-phone-after"),
+            e(.notifications, "Notify me when an agent", "Is waiting for my input", "notify.input", "alert", keys: ["notify-needs-input"]),
+            e(.notifications, "Notify me when an agent", "Asks for permission", "notify.grants", "alert approve", keys: ["notify-permission"]),
+            e(.notifications, "Notify me when an agent", "Finishes", "notify.finished", "alert done", keys: ["notify-finished"]),
+            e(.notifications, "Notify me when an agent", "Hits an error", "notify.errored", "alert fail", keys: ["notify-error"]),
+            e(.notifications, "Notify me when an agent", "Replies to my review comments", "notify.reviewReplies", "diff review comment thread answer", keys: ["notify-review-replies"]),
+            e(.notifications, "Notify me when another program", "Is waiting for my input", "notify.program.input", "alert status osc 7501 brew script build deploy blocked", keys: ["notify-program-needs-input"]),
+            e(.notifications, "Notify me when another program", "Finishes", "notify.program.finished", "alert done status osc 7501 brew script build deploy", keys: ["notify-program-finished"]),
+            e(.notifications, "Notify me when another program", "Hits an error", "notify.program.errored", "alert fail status osc 7501 brew script build deploy", keys: ["notify-program-error"]),
+            e(.notifications, "How to notify me", "Show notifications", "notify.style", "in-app window banner macos", keys: ["notify-style"]),
+            e(.notifications, "How to notify me", "Also notify for the tab I'm looking at", "notify.visible", "alert", keys: ["notify-current-tab"]),
+            e(.notifications, "How to notify me", "Mute other Groups while focused", "notify.focusMutes", "focus silence quiet do not disturb other groups", keys: ["focus-mutes-other-groups"]),
+            e(.notifications, "How to notify me", "Show a count on the Dock icon", "notify.badge", "badge", keys: ["dock-badge"]),
+            e(.notifications, "How to notify me", "Notify my phone when this Mac is idle for", "notify.phoneAfter", "iphone android phone push away idle minutes timeout delay", keys: ["notify-phone-after"]),
             e(.notifications, "How to notify me", "Send a test notification", "notify.test"),
-            e(.notifications, "Sounds", "Waiting for my input", "notify.sound.needsInput", "sound alert chime kalimba system none mute needs you"),
-            e(.notifications, "Sounds", "Asking for permission", "notify.sound.permission", "sound alert chime kalimba system none mute approve"),
-            e(.notifications, "Sounds", "Finished", "notify.sound.finished", "sound alert chime kalimba system none mute done"),
-            e(.notifications, "Sounds", "Error", "notify.sound.error", "sound alert chime kalimba system none mute fail"),
-            e(.notifications, "Sounds", "Other notifications", "notify.sound.other", "sound alert chime kalimba system none mute review join link"),
+            e(.notifications, "Sounds", "Waiting for my input", "notify.sound.needsInput", "sound alert chime kalimba system none mute needs you", keys: ["notify-sound-needs-input"]),
+            e(.notifications, "Sounds", "Asking for permission", "notify.sound.permission", "sound alert chime kalimba system none mute approve", keys: ["notify-sound-permission"]),
+            e(.notifications, "Sounds", "Finished", "notify.sound.finished", "sound alert chime kalimba system none mute done", keys: ["notify-sound-finished"]),
+            e(.notifications, "Sounds", "Error", "notify.sound.error", "sound alert chime kalimba system none mute fail", keys: ["notify-sound-error"]),
+            e(.notifications, "Sounds", "Other notifications", "notify.sound.other", "sound alert chime kalimba system none mute review join link", keys: ["notify-sound-other"]),
             e(.notifications, "macOS", "Permission", "notify.permission", "allow ask macos system settings notification center banner turned off denied"),
 
             e(.sharing, "You", "Your name and picture", "sharing.you", "avatar profile account"),
             e(.sharing, "You", "This Mac's name", "sharing.macname", "computer device host rename"),
             e(.sharing, "You", "Your key", "sharing.key", "fingerprint identity join host"),
-            e(.sharing, "Sharing", "Allow Group sharing", "sharing.groups", "share groups other people invite toolbar button"),
+            e(.sharing, "Sharing", "Allow Group sharing", "sharing.groups", "share groups other people invite toolbar button", keys: ["group-sharing"]),
             e(.sharing, "Shared Groups", "Shared Groups", "sharing.shared", "people guests invite link members viewer driver"),
             e(.sharing, "Sharing", "Stop all sharing", "sharing.stopall", "disconnect everyone invites"),
 
@@ -544,28 +552,39 @@ enum SettingsIndex {
             e(.devices, "Your Devices", "Your computers and phones", "devices.list", "linked mac linux iphone android phone paired unlink remove revoke"),
             e(.devices, "Your Devices", "Add a device", "devices.add", "pair a phone link a computer iphone android code qr"),
             e(.devices, "Agents Can Ask to Use", "Devices agents can ask to use", "devices.deviceagents",
-              "iphone ipad android phone real device pane usb agent control use end device-agents"),
+              "iphone ipad android phone real device pane usb agent control use end", keys: ["device-agents"]),
 
             e(.remoteAccess, "Remote Access", "Allow paired devices to connect remotely", "devices.remote", "iphone android phone tailscale linked computers guests on off"),
             e(.remoteAccess, "Remote Access", "Add a Device", "remote.add", "pair a phone link a computer iphone android code qr"),
-            e(.remoteAccess, "Remote Access", "Networks Hammock listens on", "remote.networks", "tailscale wifi wi-fi lan local ethernet vpn wireguard listen"),
-            e(.remoteAccess, "Remote Access", "Extra addresses", "remote.addresses", "dns name vpn endpoint forwarded port router remote-address"),
-            e(.remoteAccess, "Screen Sharing", "Screen sharing", "remote.screen", "watching screen vnc see control accessibility screen recording"),
+            e(.remoteAccess, "Remote Access", "Networks Hammock listens on", "remote.networks", "tailscale wifi wi-fi lan local ethernet vpn wireguard listen", keys: ["remote-network"]),
+            e(.remoteAccess, "Remote Access", "Extra addresses", "remote.addresses", "dns name vpn endpoint forwarded port router", keys: ["remote-address"]),
+            e(.remoteAccess, "Screen Sharing", "Screen sharing", "remote.screen", "watching screen vnc see control accessibility screen recording", keys: ["screen-sharing"]),
 
             e(.activity, "Activity", "Activity", "activity.log", "audit log history recent who did agents mcp guests devices security hmk audit"),
 
             e(.ssh, "Hammock Key", "Hammock Key", nil, "secure enclave touch id signing github"),
-            e(.ssh, "Hammock Key", "Use the Hammock Key", "ssh.hammockKey", "turn off disable enable first before after order priority secure enclave"),
-            e(.ssh, "Your Computers", "Use the SSH keys of the computer you're at", "ssh.forwarding", "agent forwarding 1password"),
+            e(.ssh, "Hammock Key", "Use the Hammock Key", "ssh.hammockKey", "turn off disable enable first before after order priority secure enclave", keys: ["hammock-key"]),
+            e(.ssh, "Your Computers", "Use the SSH keys of the computer you're at", "ssh.forwarding", "agent forwarding 1password", keys: ["ssh-agent-forwarding"]),
         ]
     }()
 
-    /// The settings, then the keyboard shortcuts, matching every word of `query`.
+    /// The settings, then the keyboard shortcuts, matching every word of `query`
+    /// (in their words or their config keys).
     static func search(_ query: String) -> [SettingsEntry] {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
         func matches(_ text: String) -> Bool { words.allSatisfy { text.contains($0) } }
-        let settings = entries.filter { matches("\($0.label) \($0.section) \($0.tab.title) \($0.keywords)".lowercased()) }
+        let settings = entries.compactMap { entry -> SettingsEntry? in
+            let text = "\(entry.label) \(entry.section) \(entry.tab.title) \(entry.keywords)".lowercased()
+            let keys = entry.keys.joined(separator: " ").lowercased()
+            guard matches("\(text) \(keys)") else { return nil }
+            if matches(text) { return entry }
+            // Found by a key: name the one with the words its other text lacks.
+            let missing = words.filter { !text.contains($0) }
+            var found = entry
+            found.matchedKey = entry.keys.first { k in missing.allSatisfy { k.lowercased().contains($0) } } ?? entry.keys.first
+            return found
+        }
         let shortcuts = Keybinds.actions.filter { matches("\($0.title) \($0.group) \($0.keywords)".lowercased()) }.map {
             SettingsEntry(tab: .keyboard, section: $0.group, label: $0.title, anchor: "key.\($0.id)", keyboardQuery: $0.title)
         }

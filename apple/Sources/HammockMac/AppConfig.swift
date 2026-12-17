@@ -795,6 +795,12 @@ final class AppConfig {
             try? (Self.header + "\n").write(to: fileURL, atomically: true, encoding: .utf8)
         }
     }
+
+    /// Opens the config file in its app, made first if need be.
+    func openFile() {
+        ensureFile()
+        NSWorkspace.shared.open(fileURL)
+    }
 }
 
 extension Color {

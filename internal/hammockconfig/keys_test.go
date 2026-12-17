@@ -80,3 +80,48 @@ func TestEveryPrefIsAKey(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Settings' search finds a setting by its config key: each SettingsIndex entry
+// (SettingsNavigation.swift) names the keys it edits, and every key is in the
+// index unless Settings has no row for it.
+func TestSettingsIndexNamesEveryKey(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "apple", "Sources", "HammockMac", "SettingsNavigation.swift"))
+	if err != nil {
+		t.Skip("no Mac app source here:", err)
+	}
+	src := string(b)
+	// Edited only in the file, or elsewhere in the app (a pane's menu, the
+	// automation editor), or read by another app.
+	notInSettings := map[string]bool{
+		"sidebar-color": true, "toolbar-color": true, "terminal-renderer": true,
+		"clipboard-paste-bracketed-safe": true, "pane-icon": true, "quick-reply": true,
+		"editor-tui-external": true, "simulator-frame": true, "simulator-remote": true,
+		"android-sdk": true, "device-grant-times": true, "device-team": true, "place": true,
+		"ssh-upstream-agent": true, "tui-animations": true, "tui-nerd-font": true,
+	}
+	indexed := map[string]bool{}
+	for _, list := range regexp.MustCompile(`keys: \[([^\]]*)\]`).FindAllStringSubmatch(src, -1) {
+		for _, m := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(list[1], -1) {
+			indexed[m[1]] = true
+			if KeyNamed(m[1]) == nil {
+				t.Errorf("SettingsIndex names %s, which isn't in Keys (keys.go)", m[1])
+			}
+			if notInSettings[m[1]] {
+				t.Errorf("SettingsIndex names %s: take it out of notInSettings", m[1])
+			}
+		}
+	}
+	// The Tools pane's rows come from HammockTool, each with its pref's key.
+	if strings.Contains(src, "keys: [$0.pref.key]") {
+		for _, tool := range Tools {
+			indexed[ToolKey(tool)] = true
+		}
+	} else {
+		t.Error("SettingsIndex's HammockTool entries don't name their keys")
+	}
+	for _, k := range Keys {
+		if !indexed[k.Name] && !notInSettings[k.Name] {
+			t.Errorf("%s isn't in SettingsIndex: give its Settings row's entry keys: [\"%s\"], or list it in notInSettings", k.Name, k.Name)
+		}
+	}
+}

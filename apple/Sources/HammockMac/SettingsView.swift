@@ -126,15 +126,22 @@ struct SettingsView: View {
         let tabs = ([SettingsTab.about] + SettingsTab.sidebar.joined()).filter { t in shown.contains { $0.tab == t } }
         return List {
             if shown.isEmpty {
-                Text("No settings match “\(query)”.")
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("No settings match “\(query)”.")
+                        .foregroundStyle(.secondary)
+                    Button("Edit Config File") { AppConfig.shared.openFile() }
+                }
             }
             ForEach(tabs) { t in
                 Section {
                     ForEach(shown.filter { $0.tab == t }) { r in
                         VStack(alignment: .leading, spacing: 1) {
                             Text(r.label).lineLimit(3)
-                            Text(r.section).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            HStack(spacing: 6) {
+                                Text(r.section)
+                                if let key = r.matchedKey { Text(key).monospaced() }
+                            }
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .padding(.vertical, 2)
                         .padding(.leading, 26)
@@ -593,10 +600,7 @@ struct AppearanceSettings: View {
             }
             Section {
                 HStack {
-                    Button("Edit Config File") {
-                        config.ensureFile()
-                        NSWorkspace.shared.open(config.fileURL)
-                    }
+                    Button("Edit Config File") { config.openFile() }
                     Button("Open Themes Folder") {
                         try? FileManager.default.createDirectory(at: config.themesDir, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(config.themesDir)
