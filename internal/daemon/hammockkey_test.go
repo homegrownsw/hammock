@@ -517,6 +517,12 @@ func TestHammockKeyTouchID(t *testing.T) {
 func TestHammockKeyUse(t *testing.T) {
 	sshConfig(t, "")
 	useFakeKeyHelper(t, "allow")
+	// At this Mac, whatever the one running the tests is doing: away, the
+	// Hammock Key is listed first whatever hammock-key says.
+	oldLocked, oldIdle := screenLocked, idleTime
+	t.Cleanup(func() { screenLocked, idleTime = oldLocked, oldIdle })
+	screenLocked = func() bool { return false }
+	idleTime = func() time.Duration { return 0 }
 	d := startDaemon(t, shortDir(t))
 	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
 	_, own, err := ed25519.GenerateKey(rand.Reader)
