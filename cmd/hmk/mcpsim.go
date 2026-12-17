@@ -94,7 +94,7 @@ type simRemoteArgs struct {
 type simAppArgs struct {
 	PaneID string   `json:"pane_id" jsonschema:"the simulator pane"`
 	App    string   `json:"app" jsonschema:"install: path to a built .app (iOS) or .apk (Android); launch/terminate: bundle id or package name"`
-	Args   []string `json:"args,omitempty" jsonschema:"launch: arguments for the app (iOS only)"`
+	Args   []string `json:"args,omitempty" jsonschema:"launch: arguments for the app (iOS), or for am start (Android: --es key value…)"`
 }
 
 type simURLArgs struct {
@@ -456,7 +456,7 @@ func (s *mcpServer) registerSimulator(server *mcp.Server) {
 		}
 		var out string
 		if emulator.IsAVD(udid) {
-			out, err = androidLaunch(ctx, udid, a.App)
+			out, err = androidLaunch(ctx, udid, a.App, a.Args)
 		} else {
 			out, err = simctl(ctx, append([]string{"launch", "--terminate-running-process", udid, a.App}, a.Args...)...)
 		}

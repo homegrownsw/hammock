@@ -95,6 +95,19 @@ func TestShellQuote(t *testing.T) {
 	}
 }
 
+func TestLauncherComponent(t *testing.T) {
+	for in, want := range map[string]string{
+		"priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\ncom.android.settings/.Settings\n": "com.android.settings/.Settings",
+		"com.example.app/com.example.app.MainActivity":                                                                  "com.example.app/com.example.app.MainActivity",
+		"No activity found": "",
+		"":                  "",
+	} {
+		if got := launcherComponent(in); got != want {
+			t.Errorf("launcherComponent(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestIDs(t *testing.T) {
 	if !IsDevice("adb:SERIAL") || IsDevice("ios:UDID") || Serial("adb:100.64.0.2:5555") != "100.64.0.2:5555" {
 		t.Error("ids")

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/homegrownsw/hammock/internal/androiddevice"
 	"github.com/homegrownsw/hammock/internal/emulator"
 	"github.com/homegrownsw/hammock/internal/hammockconfig"
 )
@@ -41,19 +42,19 @@ func adbRun(ctx context.Context, udid string, args ...string) (string, error) {
 }
 
 // androidLaunch (re)starts an app by its package, as its launcher icon would.
-func androidLaunch(ctx context.Context, udid, pkg string) (string, error) {
-	if _, err := adbRun(ctx, udid, "shell", "am", "force-stop", pkg); err != nil {
-		return "", err
-	}
-	out, err := adbRun(ctx, udid, "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+func androidLaunch(ctx context.Context, udid, pkg string, args []string) (string, error) {
+	adb, serial, err := adbFor(udid)
 	if err != nil {
 		return "", err
 	}
-	if strings.Contains(out, "No activities found") {
-		return "", fmt.Errorf("%s has no launcher activity (is it installed? sim_install_app takes an .apk)", pkg)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if err := (androiddevice.ADB{Path: adb, Serial: serial}).Launch(ctx, pkg, args); err != nil {
+		return "", err
 	}
+	app, _, _ := strings.Cut(pkg, "/")
 	time.Sleep(time.Second)
-	pid, _ := adbRun(ctx, udid, "shell", "pidof", pkg)
+	pid, _ := adbRun(ctx, udid, "shell", "pidof", app)
 	return fmt.Sprintf("%s: %s", pkg, pid), nil
 }
 

@@ -473,22 +473,33 @@ func (a ADB) Launch(ctx context.Context, pkg string, args []string) error {
 	component := ""
 	if strings.Contains(pkg, "/") {
 		component = pkg
-	} else if len(args) > 0 {
+	} else {
 		out, err := a.Shell(ctx, "cmd", "package", "resolve-activity", "--brief", "-c", "android.intent.category.LAUNCHER", pkg)
-		lines := strings.Split(strings.TrimSpace(out), "\n")
-		if last := strings.TrimSpace(lines[len(lines)-1]); err == nil && strings.Contains(last, "/") {
-			component = last
+		if err == nil {
+			component = launcherComponent(out)
 		}
 	}
 	if component == "" {
-		out, err := a.Shell(ctx, "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+		// Android before 7 has no resolve-activity. Monkey refuses to run
+		// on a device without physical keys unless it sends it none.
+		out, err := a.Shell(ctx, "monkey", "--pct-syskeys", "0", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
 		if err == nil && strings.Contains(out, "No activities found") {
-			err = fmt.Errorf("launch: %s has no app to open", pkg)
+			err = fmt.Errorf("launch: %s has no app to open (is it installed?)", pkg)
 		}
 		return err
 	}
 	_, err := a.Shell(ctx, append([]string{"am", "start", "-W", "-n", component}, args...)...)
 	return err
+}
+
+// launcherComponent is the package/activity on the last line of
+// resolve-activity --brief's output, or "" when it found none.
+func launcherComponent(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if last := strings.TrimSpace(lines[len(lines)-1]); validPackage(last) && strings.Contains(last, "/") {
+		return last
+	}
+	return ""
 }
 
 // Terminate stops an app.
