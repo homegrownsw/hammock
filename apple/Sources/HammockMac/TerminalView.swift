@@ -64,10 +64,15 @@ final class TerminalNSView: NSView {
     var session: PaneSession? {
         didSet {
             oldValue?.unobserve(self)
-            if oldValue !== session { metal?.forgetImages() }
+            if oldValue !== session {
+                metal?.forgetImages()
+                if oldValue?.engine.searching == true { oldValue?.engine.endSearch() }
+                find?.close()
+            }
             session?.observe(self) { [weak self] in
                 self?.blinkOn = true // solid while output arrives
                 self?.redrawChanges()
+                if self?.session?.engine.searching == true { self?.keepFinding() }
             }
             applyTheme()
             needsDisplay = true
@@ -176,6 +181,64 @@ final class TerminalNSView: NSView {
         if let refocusObserver { NotificationCenter.default.removeObserver(refocusObserver) }
         if let motionObserver { NotificationCenter.default.removeObserver(motionObserver) }
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+    }
+
+    // MARK: Find
+
+    /// The pane's find bar, looking in this terminal's screen and scrollback.
+    private(set) weak var find: FindState?
+    private var findQueued = false
+
+    func attachFind(_ f: FindState) {
+        guard find !== f else { return }
+        find = f
+        f.search = { [weak self] text, step in self?.findText(text, step: step) }
+        f.end = { [weak self] in
+            self?.session?.engine.endSearch()
+            self?.redraw()
+        }
+    }
+
+    /// Looks for text (FindState.search): Next goes up the screen, into the
+    /// scrollback, as a search from the prompt does.
+    private func findText(_ text: String, step: Int) {
+        guard let engine = session?.engine else { return }
+        engine.search(text)
+        if !text.isEmpty {
+            engine.advanceSearch()
+            if step != 0 || engine.searchStatus.current == 0 {
+                engine.selectMatch(older: step >= 0)
+                // Scrolled back to it: a few lines above it in view too.
+                if let row = engine.currentMatchRow, row < 3 { engine.scroll(by: row - 3) }
+            }
+        }
+        reportFound()
+        redraw()
+        keepFinding()
+    }
+
+    /// Carries on through a long scrollback, and with output arriving, a
+    /// little each turn of the main loop, the count and marks kept up.
+    private func keepFinding() {
+        guard !findQueued else { return }
+        findQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.findQueued = false
+            guard let engine = self.session?.engine, engine.searching else { return }
+            let before = engine.searchStatus
+            let done = engine.advanceSearch()
+            // The first match, once there is one (typed before the screen had it).
+            if engine.searchStatus.current == 0, engine.searchStatus.matches > 0, self.find?.text.isEmpty == false { engine.selectMatch(older: true) }
+            if engine.searchStatus != before { self.reportFound(); self.redraw() }
+            if !done { self.keepFinding() }
+        }
+    }
+
+    private func reportFound() {
+        guard let engine = session?.engine else { return }
+        let s = engine.searchStatus
+        find?.found(s.matches, current: s.current, searching: !s.complete)
     }
 
     /// Asks for a redraw, unless panes are moving or it's folded away: then
@@ -1250,6 +1313,8 @@ struct TerminalView: NSViewRepresentable {
     let paneID: String
     let model: AppModel
     var isFocused: Bool
+    /// The pane's find bar, when it has one.
+    var find: FindState?
 
     func makeNSView(context: Context) -> TerminalNSView {
         let v = TerminalNSView(frame: .zero)
@@ -1266,6 +1331,7 @@ struct TerminalView: NSViewRepresentable {
         v.onOpenLink = { [paneID, model] url, target in TerminalView.open(url, in: target, beside: paneID, model: model) }
         v.isFocusTarget = isFocused
         v.folded = context.environment.paneFolded
+        if let find { v.attachFind(find) }
         return v
     }
 
@@ -1294,6 +1360,7 @@ struct TerminalView: NSViewRepresentable {
         }
         v.isFocusTarget = isFocused
         v.folded = context.environment.paneFolded
+        if let find { v.attachFind(find) }
     }
 
     /// Return in an ended pane runs it again, as its bar's button does

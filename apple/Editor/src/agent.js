@@ -7,6 +7,7 @@
 // app's own, floating over the page (its bottom inset).
 
 import MarkdownIt from "markdown-it"
+import { fold, matchesIn, rangesIn, textIn, paint, findCSS } from "./find.js"
 
 const post = (m) => { try { window.webkit.messageHandlers.hammock.postMessage(m) } catch (e) { /* not in the app */ } }
 const $ = (id) => document.getElementById(id)
@@ -1010,6 +1011,7 @@ function update(u) {
   // Sent while scrolled up: down to see it go.
   if (u.sent) toLatest()
   drawLatest()
+  findSoon()
 }
 
 // ---- pictures ----
@@ -1066,6 +1068,7 @@ function image(ref, url) {
 function rowOf(el) { return el.closest(".row") }
 
 function redraw(rowEl) {
+  findSoon()
   if (rowEl.dataset.id) {
     const r = data.get(rowEl.dataset.id)
     const n = build(r)
@@ -1300,7 +1303,167 @@ function setFront(front) {
   if (front) for (const t of timers) t.textContent = elapsed(Number(t.dataset.since))
 }
 
-window.hammock = { debug, setFront, configure, update, setInsets, image, toLatest, toTop, debugScroll }
+// ---- find (the Mac's find bar) ----
+
+// What's looked for is counted in each row as if it were all open, and a
+// match in a part that's closed (a tool's output, a run of tools) opens it
+// as it's gone to. The marks are CSS highlights (find.js).
+const findStyle = document.createElement("style")
+findStyle.textContent = findCSS
+document.head.appendChild(findStyle)
+/** What isn't the conversation's text: buttons, a block's language, running times. */
+const FIND_SKIP = ".showall, .code-head, .dhead button, .time"
+const finder = { q: "", at: null } // at: the current match, { key: its row, k: which in the row }
+const fullTexts = new WeakMap()
+
+/** The ids a row opens and closes by, each with whether it's open when in `opened` (a ! command's is the other way round). */
+function toggles(r) {
+  switch (r?.kind) {
+    case "tool": case "note": case "subagent": return [[r.b.id, !r.b.bang]]
+    case "group": return [[r.id, true], ...r.tools.map((t) => [t.id, !t.bang])]
+    default: return []
+  }
+}
+const setOpen = (id, inSet, open) => { if (open === inSet) opened.add(id); else opened.delete(id) }
+
+/** A row's text with everything in it open, folded. */
+function fullText(r) {
+  let t = fullTexts.get(r)
+  if (t != null) return t
+  const ts = toggles(r), was = ts.map(([id]) => opened.has(id))
+  for (const [id, inSet] of ts) setOpen(id, inSet, true)
+  const html = rowHTML(r)
+  ts.forEach(([id], i) => { if (was[i]) opened.add(id); else opened.delete(id) })
+  t = fold(textIn(fromHTML(`<div>${html}</div>`), FIND_SKIP))
+  fullTexts.set(r, t)
+  return t
+}
+
+/** The rows, in order, each with how many matches it has. */
+function findRows() {
+  const rows = []
+  const add = (key, el, r) => {
+    const n = toggles(r).length ? matchesIn(fullText(r), finder.q).length : matchesIn(fold(textIn(el, FIND_SKIP)), finder.q).length
+    if (n) rows.push({ key, el, r, n })
+  }
+  for (const id of order) { const el = els.get(id); if (el) add(id, el, data.get(id)) }
+  for (const el of tailEl.children) {
+    const p = el.dataset.pending && lastTail?.pending?.find((x) => x.id === el.dataset.pending)
+    if (p) add("p:" + p.id, el, p.kind === "tool" ? { kind: "tool", b: p.b } : null)
+  }
+  return rows
+}
+
+/** Which match (from 0) `at` is now, -1 when its row has gone. */
+function findIndex(rows, at) {
+  if (!at) return -1
+  let base = 0
+  for (const row of rows) {
+    if (row.key === at.key) return base + Math.min(at.k, row.n - 1)
+    base += row.n
+  }
+  return -1
+}
+
+function findAt(rows, index) {
+  let base = 0
+  for (const row of rows) {
+    if (index < base + row.n) return { row, k: index - base }
+    base += row.n
+  }
+  return null
+}
+
+/** Opens what in a row holds matches: a run of tools, and those in it that have one. */
+function openFor(row) {
+  const r = row.r
+  if (r.kind === "group") {
+    setOpen(r.id, true, true)
+    for (const t of r.tools) if (matchesIn(fullText({ kind: "tool", b: t }), finder.q).length) setOpen(t.id, !t.bang, true)
+  } else {
+    for (const [id, inSet] of toggles(r)) setOpen(id, inSet, true)
+  }
+  if (row.key.startsWith("p:")) {
+    renderTail(lastTail, true)
+    return tailEl.querySelector(`[data-pending="${CSS.escape(row.key.slice(2))}"]`)
+  }
+  return redraw(row.el)
+}
+
+/** Looks for q: step 0 as it changes (the first match from the top of the view), 1 the next, -1 the previous. */
+function find(q, step) {
+  q = fold(q)
+  const fresh = q !== finder.q
+  finder.q = q
+  if (!q) { finder.at = null; paint([], null); post({ type: "found", count: 0, current: 0 }); return }
+  const rows = findRows(), total = rows.reduce((n, r) => n + r.n, 0)
+  let index = fresh ? -1 : findIndex(rows, finder.at)
+  if (index < 0) {
+    // The first match in the first row reaching into view, else the last.
+    index = total - 1
+    let base = 0
+    for (const row of rows) {
+      if (row.el.getBoundingClientRect().bottom > insetTop) { index = base; break }
+      base += row.n
+    }
+    if (step < 0) index = (index - 1 + total) % total
+  } else if (step) {
+    index = (index + step + total) % total
+  }
+  const hit = total ? findAt(rows, index) : null
+  finder.at = hit ? { key: hit.row.key, k: hit.k } : null
+  showFound(rows, total, hit, true)
+}
+
+/** Marks the matches, the current one brought into view (go) when it's out of it. */
+function showFound(rows, total, hit, go) {
+  let current = null
+  if (hit) {
+    let got = rangesIn(hit.row.el, finder.q, FIND_SKIP)
+    if (got.length < hit.row.n && toggles(hit.row.r).length && go) {
+      const el = openFor(hit.row)
+      if (el) { hit.row.el = el; got = rangesIn(el, finder.q, FIND_SKIP) }
+    }
+    current = got[Math.min(hit.k, got.length - 1)]?.range ?? null
+  }
+  if (current && go) {
+    // In a block cut to its height: all of it shown.
+    const block = current.startContainer.parentElement?.closest(".code pre, .diff .lines")
+    if (block && !block.classList.contains("all")) {
+      shownAll.add(blockKey(block))
+      block.classList.add("all")
+      if (block.nextElementSibling?.classList.contains("showall")) block.nextElementSibling.remove()
+    }
+    const r = current.getBoundingClientRect()
+    const top = insetTop, bottom = se.clientHeight - insetBottom
+    if (r.top < top + 20 || r.bottom > bottom - 20) {
+      cancelGlide()
+      follow = false
+      setTop(se.scrollTop + r.top - (pageScroll ? 0 : se.getBoundingClientRect().top) - top - (bottom - top) / 3)
+      recordAnchor()
+      drawLatest()
+    }
+  }
+  const all = []
+  for (const el of [...rowsEl.children, ...tailEl.children]) for (const m of rangesIn(el, finder.q, FIND_SKIP)) all.push(m.range)
+  paint(all, current)
+  post({ type: "found", count: total, current: hit ? findIndex(rows, finder.at) + 1 : 0 })
+}
+
+/** The conversation changed: counted and marked again, the current match kept. */
+let findTimer = 0
+function findSoon() {
+  if (!finder.q || findTimer) return
+  findTimer = setTimeout(() => {
+    findTimer = 0
+    if (!finder.q) return
+    const rows = findRows(), total = rows.reduce((n, r) => n + r.n, 0)
+    const index = findIndex(rows, finder.at)
+    showFound(rows, total, index >= 0 ? findAt(rows, index) : null, false)
+  }, 150)
+}
+
+window.hammock = { debug, setFront, configure, update, setInsets, image, toLatest, toTop, debugScroll, find }
 // Ready once the empty page is on screen: on the iPhone, WebKit puts a new
 // page back at its top as its first frame reaches the screen, and a
 // conversation already scrolled to its end by then was moved with it.

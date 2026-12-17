@@ -505,16 +505,21 @@ struct CommandPalette: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { BrowserCommand.focusAddress.post() }
             }
         }
+        // Find in the pane, whatever it is (PaneFind), as Edit ▸ Find.
+        if let f = focused, PaneFind.target(model, f) != nil {
+            action("find-in-page", PaneFind.title(model, f), "magnifyingglass", .blue, "search text page browser terminal scrollback agent diff filter", keys: Keys.findInPage) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaneFind.run(model, f, step: 0) }
+            }
+            if PaneFind.steps(model, f) {
+                action("find-next", "Find Next", "chevron.down", .blue, "search again text page", keys: Keys.findNext) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaneFind.run(model, f, step: 1) }
+                }
+                action("find-previous", "Find Previous", "chevron.up", .blue, "search again back text page", keys: Keys.findPrevious) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaneFind.run(model, f, step: -1) }
+                }
+            }
+        }
         if let f = focused, model.panes[f]?.kind == .browser, model.group(ofPane: f)?.isRemote != true {
-            action("find-in-page", "Find in Page…", "magnifyingglass", .blue, "search text page browser", keys: Keys.findInPage) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { BrowserCommand.find.post() }
-            }
-            action("find-next", "Find Next", "chevron.down", .blue, "search again text page browser", keys: Keys.findNext) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { BrowserCommand.findNext.post() }
-            }
-            action("find-previous", "Find Previous", "chevron.up", .blue, "search again back text page browser", keys: Keys.findPrevious) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { BrowserCommand.findPrevious.post() }
-            }
             if model.panes[f]?.url.hasPrefix("hmk-devtools:") == false {
                 action("devtools", "Show DevTools", "hammer", .blue, "inspect console network elements web inspector", keys: Keys.devTools) {
                     Task { await model.showDevTools(f) }
@@ -699,15 +704,6 @@ struct CommandPalette: View {
                     action("editor-go-to-line", "Go to Line…", "arrow.right.to.line", .indigo, "jump line number", keys: Keys.editorGoToLine) {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ui.run(model, focused, "gotoLine") }
                     }
-                }
-                action("editor-find", "Find…", "magnifyingglass", .indigo, "search replace", keys: Keys.findInPage) {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ui.run(model, focused, "find") }
-                }
-                action("editor-find-next", "Find Next", "chevron.down", .indigo, "search again", keys: Keys.findNext) {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ui.run(model, focused, "findNext") }
-                }
-                action("editor-find-previous", "Find Previous", "chevron.up", .indigo, "search again back", keys: Keys.findPrevious) {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ui.run(model, focused, "findPrevious") }
                 }
                 if ui.canPreview(model, focused) {
                     action("editor-preview", ui.previewLabel(model, focused), "doc.richtext", .indigo, "markdown rendered read view source", keys: Keys.editorTogglePreview) { ui.togglePreview(model, focused) }

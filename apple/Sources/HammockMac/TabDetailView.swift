@@ -504,6 +504,8 @@ struct PaneView: View {
     private var asleep: Bool { pane?.asleep == true }
     /// The header's name as wide as it would be, to keep some of it (headerTitleMin).
     @State private var titleWidth: CGFloat = 0
+    /// Find in the terminal, or the agent view (Edit ▸ Find).
+    @State private var find = FindState()
     /// How much of the name the header keeps before its controls give way.
     private static let headerTitleMin: CGFloat = 80
 
@@ -535,10 +537,13 @@ struct PaneView: View {
                                 .focusesWhenTarget(isFocused, paneID: paneID, model: model)
                         } else if showsAgent {
                             AgentPaneView(model: model, paneID: paneID)
+                                .environment(\.agentFind, find)
                                 .simultaneousGesture(TapGesture().onEnded { model.focus(paneID) })
                                 .focusesWhenTarget(isFocused, paneID: paneID, model: model)
+                                .paneFindBar(find, paneID: paneID)
                         } else {
-                            TerminalView(paneID: paneID, model: model, isFocused: isFocused)
+                            TerminalView(paneID: paneID, model: model, isFocused: isFocused, find: find)
+                                .paneFindBar(find, paneID: paneID, floating: true, nextIsUp: true)
                                 // Its program ended: Run Again (or Resume) and
                                 // Close, the last output kept in view above.
                                 .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -567,6 +572,8 @@ struct PaneView: View {
                         }
                     }
                     .animation(PaneMotion.when(.easeInOut(duration: 0.25)), value: asleep)
+                    // The terminal and the agent view each find for themselves.
+                    .onChange(of: showsAgent) { find.close() }
                 }
             }
         }

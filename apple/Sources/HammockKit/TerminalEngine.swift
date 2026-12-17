@@ -24,6 +24,10 @@ public struct TerminalCell: Hashable, Sendable {
     public var wide = false          // occupies this and the next column
     public var spacer = false        // trailing half of a wide cell
     public var selected = false
+    /// A match of the find bar's search (TerminalEngine+Search).
+    public var found = Found.none
+
+    public enum Found: UInt8, Sendable { case none, match, current }
 
     public init(text: String) { self.text = text }
 }
@@ -97,6 +101,8 @@ public final class TerminalEngine {
     /// The word a touch and hold selected, in screen coordinates: dragging
     /// on from it selects whole words, keeping this one.
     var wordAnchor: (start: GhosttyPointCoordinate, end: GhosttyPointCoordinate)?
+    /// The find bar's search, while it's open (TerminalEngine+Search).
+    var searcher: GhosttySearch?
     public private(set) var cols: Int
     public private(set) var rows: Int
     public var theme: TerminalTheme = .light {
@@ -130,6 +136,7 @@ public final class TerminalEngine {
     }
 
     deinit {
+        if let searcher { ghostty_search_free(searcher) }
         if let selectionGesture { ghostty_selection_gesture_free(selectionGesture, terminal) }
         for e in selectionEvents.values { ghostty_selection_gesture_event_free(e) }
         if let keyEvent { ghostty_key_event_free(keyEvent) }
@@ -417,6 +424,7 @@ public final class TerminalEngine {
             }
             f.cells.append(row)
         }
+        markFound(&f)
         return f
     }
 

@@ -282,24 +282,17 @@ struct HammockApp: App {
                 }
             }
             CommandGroup(after: .pasteboard) {
-                // Find in page, for the browser pane you're in.
+                // Find in the pane you're in, whatever it is (PaneFind).
                 Divider()
-                // (Or the editor pane you're in: its find bar.)
-                Button(focusedIsEditor ? "Find…" : "Find in Page…") {
-                    if focusedIsEditor { EditorUI.shared.run(model, focused, "find") } else { BrowserCommand.find.post() }
-                }
+                Button(PaneFind.title(model, focused)) { PaneFind.run(model, focused, step: 0) }
                     .keyboardShortcut(Keys.findInPage)
-                    .disabled(!focusedIsBrowser && !focusedIsEditor)
-                Button("Find Next") {
-                    if focusedIsEditor { EditorUI.shared.run(model, focused, "findNext") } else { BrowserCommand.findNext.post() }
-                }
+                    .disabled(PaneFind.target(model, focused) == nil)
+                Button("Find Next") { PaneFind.run(model, focused, step: 1) }
                     .keyboardShortcut(Keys.findNext)
-                    .disabled(!focusedIsBrowser && !focusedIsEditor)
-                Button("Find Previous") {
-                    if focusedIsEditor { EditorUI.shared.run(model, focused, "findPrevious") } else { BrowserCommand.findPrevious.post() }
-                }
+                    .disabled(!PaneFind.steps(model, focused))
+                Button("Find Previous") { PaneFind.run(model, focused, step: -1) }
                     .keyboardShortcut(Keys.findPrevious)
-                    .disabled(!focusedIsBrowser && !focusedIsEditor)
+                    .disabled(!PaneFind.steps(model, focused))
                 if focusedIsEditor, !EditorUI.shared.previewOnly(model, focused) {
                     Button("Go to Line…") { EditorUI.shared.run(model, focused, "gotoLine") }.keyboardShortcut(Keys.editorGoToLine)
                 }

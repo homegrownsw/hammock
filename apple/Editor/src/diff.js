@@ -11,6 +11,8 @@ import { LanguageDescription } from "@codemirror/language"
 import { languages } from "@codemirror/language-data"
 import { MergeView, unifiedMergeView, diff as textDiff, Change, getChunks, getOriginalDoc } from "@codemirror/merge"
 import { themeExtension, mix, tint, hexToRGB } from "./theme.js"
+import { fold, rangesIn, paint, findCSS } from "./find.js"
+import { diffMatches } from "./difffind.js"
 
 const post = (m) => {
   try { window.webkit.messageHandlers.hammock.postMessage(m) } catch (e) { console.log("hammock:", JSON.stringify(m)) }
@@ -770,6 +772,7 @@ function renderFiles(keepScroll) {
   holdPin()
   redrawCursor()
   onScroll()
+  findSoon()
 }
 
 function renderSection(sec, f) {
@@ -946,6 +949,7 @@ function mount(path) {
     }
     drawCursor(path)
     if (cur?.path === path) redrawCursor()
+    findPaintSoon()
   }
 
   if (t.error) { body.append(el("div", "note", t.error)); return done() }
@@ -995,6 +999,7 @@ function mount(path) {
     // The cursor on a fold or a line taken out is a class on CodeMirror's
     // own elements, which it draws afresh as it updates: put it back.
     EditorView.updateListener.of((u) => {
+      if (finder.q && (u.viewportChanged || u.heightChanged)) findPaintSoon()
       if (cur?.path === path && (cur.kind === "fold" || cur.del)) redrawSoon()
       // Laid out again (measured): the cursor held where it was, before it's painted.
       if (hold && (u.heightChanged || u.geometryChanged)) holdPin()
@@ -3115,6 +3120,7 @@ window.hammock = {
     asked.delete(t.path)
     texts.set(t.path, t)
     mount(t.path)
+    findSoon()
   },
 
   fileError(path, generation, message) {
@@ -3149,6 +3155,150 @@ window.hammock = {
 
   /** One of the diff's commands, from the app's menus and palette. */
   command(name) { command(name) },
+
+  /** Find (the Mac's find bar): step 0 as q changes, 1 the next match, -1 the previous. */
+  find(q, step) { findInDiff(q, step) },
+}
+
+// ---- find (the Mac's find bar) ----
+
+// The matches are worked out from each file's sides (difffind.js), as its
+// code is only drawn near the screen; going to one opens its file, unfolds
+// unchanged lines around it, and puts the keyboard's cursor on its line.
+// The marks are CSS highlights on what's drawn (find.js).
+const findStyle = document.createElement("style")
+findStyle.textContent = findCSS
+document.head.appendChild(findStyle)
+const finder = { q: "", list: [], index: -1 }
+const sameMatch = (a, b) => a && b && a.path === b.path && a.side === b.side && a.line === b.line && a.at === b.at
+
+/** A file's matches, as it shows (one column or two), kept on its sides until either changes. */
+function fileMatches(f) {
+  const u = uiFor(f), t = texts.get(f.path)
+  if (f.binary || ((f.generated || big(f)) && !u.loaded)) return []
+  if (!t) {
+    // Its sides, to look in: asked for once.
+    if (!asked.has(f.path)) { asked.add(f.path); post({ type: "needFile", path: f.path, generation: content.generation }) }
+    return []
+  }
+  const ignore = config.view.whitespace === "ignore"
+  if (t.error || t.tooLarge || t.oldText === t.newText || (ignore && sameIgnoringSpace(t.oldText, t.newText))) return []
+  const unified = config.view.style === "unified" || window.innerWidth <= 640 || !t.oldText || !t.newText
+  const key = `${finder.q}\0${unified}\0${ignore}`
+  if (t.found?.key !== key) {
+    const diffConfig = { scanLimit: 5000, timeout: 1500, ...(ignore ? { override: diffIgnoringSpace } : {}) }
+    t.found = { key, list: diffMatches(t.oldText, t.newText, finder.q, { unified, diffConfig }).map((m) => ({ path: f.path, ...m })) }
+  }
+  return t.found.list
+}
+
+function findInDiff(q, step) {
+  q = fold(q)
+  const fresh = q !== finder.q
+  const was = finder.list[finder.index]
+  finder.q = q
+  finder.list = q && content ? shownFiles().flatMap(fileMatches) : []
+  const n = finder.list.length
+  let i = fresh ? -1 : finder.list.findIndex((m) => sameMatch(m, was))
+  if (i < 0) {
+    // From where you are: the cursor's file, else the file at the top.
+    const from = fileIndex(cur?.path || activePath)
+    i = Math.max(0, finder.list.findIndex((m) => fileIndex(m.path) >= from))
+    if (step < 0) i = (i - 1 + n) % n
+  } else if (step) {
+    i = (i + step + n) % n
+  }
+  finder.index = n ? i : -1
+  sayFound()
+  if (n) goToMatch(finder.list[i])
+  else findPaint()
+}
+
+function sayFound() { post({ type: "found", count: finder.list.length, current: finder.index + 1 }) }
+
+/** The sides of a file arrived, or the files changed: counted again, the current match kept. */
+let findTimer = 0
+function findSoon() {
+  if (!finder.q || findTimer) return
+  findTimer = setTimeout(() => {
+    findTimer = 0
+    if (!finder.q) return
+    const was = finder.list[finder.index]
+    finder.list = content ? shownFiles().flatMap(fileMatches) : []
+    finder.index = finder.list.findIndex((m) => sameMatch(m, was))
+    if (finder.index < 0 && finder.list.length && !was) finder.index = 0
+    sayFound()
+    findPaint()
+  }, 120)
+}
+
+/** Brings a match on screen, the cursor on its line. */
+async function goToMatch(m) {
+  const f = byPath.get(m.path), sec = sectionOf(m.path)
+  if (!f || !sec) return
+  const u = uiFor(f)
+  if (!u.open) { u.open = true; keepHeader(m.path); renderSection(sec, f) }
+  const mt = await ensureMounted(m.path)
+  if (!mt?.views?.length || finder.list[finder.index] !== m) return
+  let stop
+  if (mt.views.length === 1 && m.side === "old") {
+    // A line taken out, drawn above the lines that replaced it.
+    const view = mt.views[0], doc = view.state.doc
+    let orig, found
+    try { orig = getOriginalDoc(view.state); found = getChunks(view.state) } catch { return }
+    if (!orig || m.line > orig.lines) return
+    const pos = orig.line(m.line).from
+    const c = found?.chunks.find((c) => c.fromA <= pos && pos < Math.max(c.toA, c.fromA + 1))
+    if (!c) return
+    stop = { path: m.path, kind: "line", side: "old", line: m.line, del: doc.lineAt(Math.min(c.fromB, doc.length)).number }
+  } else {
+    const view = viewFor(mt, m.side)
+    if (m.line > view.state.doc.lines) return
+    // Folded away as unchanged: unfolded (both sides, as a click on it does).
+    if (lineStop(m.path, view, m.line).kind === "fold") foldElement(lineStop(m.path, view, m.line))?.click()
+    stop = { path: m.path, kind: "line", side: sideFor(mt, m.side), line: m.line }
+  }
+  kbUsed = true
+  setCursor(stop, true)
+  requestAnimationFrame(findPaint)
+}
+
+/** The current match's line, as drawn. */
+function matchLine(m) {
+  const mt = mounted.get(m.path)
+  if (!mt?.views?.length) return null
+  if (mt.views.length === 1 && m.side === "old") return cur?.path === m.path && cur.del && cur.line === m.line ? delElement(cur) : null
+  const view = viewFor(mt, m.side), doc = view.state.doc
+  if (m.line > doc.lines) return null
+  try {
+    const { node } = view.domAtPos(doc.line(m.line).from)
+    return (node.nodeType === 1 ? node : node.parentElement)?.closest(".cm-line") ?? null
+  } catch { return null }
+}
+
+/** Marks the matches drawn, and the current one. */
+function findPaint() {
+  if (!finder.q) return paint([], null)
+  const all = []
+  for (const mt of mounted.values()) {
+    for (const v of mt.views || []) for (const line of v.dom.querySelectorAll(".cm-content .cm-line, .cm-deletedLine")) for (const r of rangesIn(line, finder.q)) all.push(r.range)
+  }
+  let current = null
+  const m = finder.list[finder.index]
+  const line = m && matchLine(m)
+  if (line) {
+    // Which of its line's matches: by place, as drawn (a tab or a control character can draw differently).
+    const nth = finder.list.filter((x) => x.path === m.path && x.side === m.side && x.line === m.line).indexOf(m)
+    const got = rangesIn(line, finder.q)
+    current = (got.find((r) => r.at === m.at) ?? got[nth])?.range ?? null
+  }
+  paint(all, current)
+}
+let findPaintQueued = false
+function findPaintSoon() {
+  if (!finder.q || findPaintQueued) return
+  findPaintQueued = true
+  requestAnimationFrame(() => { findPaintQueued = false; findPaint() })
 }
 
 // ---- wiring ----
@@ -3156,6 +3306,7 @@ window.hammock = {
 $("refresh").onclick = () => post({ type: "refresh" })
 $("scrim").onclick = closePops
 $("files").addEventListener("scroll", onScroll, { passive: true })
+$("files").addEventListener("scroll", findPaintSoon, { passive: true })
 $("filter").addEventListener("input", () => { renderTree(); renderFiles(false) })
 $("filter").addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return

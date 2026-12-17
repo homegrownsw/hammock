@@ -20,6 +20,7 @@ import HammockKit
 ///	agentview PANE                that pane in its agent view, as the header's toggle does
 ///	agent show|toggle ID          that row at the top of the agent view; open or close it, as a click does
 ///	agent end | agent list FILE   to its end; its rows, one a line, to FILE (AgentDebug)
+///	find PANE TEXT|next|previous|close  that pane's find bar open, looking for TEXT; or Next, Previous, Done
 ///	size W H                      the window's content this size
 ///	appearance light|dark|auto    the app's appearance (the config's, as Settings sets it)
 ///	theme NAME                    the app's theme, by name, as Settings ▸ Theme picks it
@@ -94,6 +95,10 @@ import HammockKit
             if n >= 1, n <= ids.count { PaneZoom.shared.toggle(ids[n - 1], model: m) }
         case "agentview":
             AgentModes.shared.set(arg, true)
+        case "find":
+            let a = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let pane = a.first else { return }
+            PaneFind.debug(pane, a.count > 1 ? a[1] : "")
         case "agent":
             let a = arg.split(separator: " ", maxSplits: 1).map(String.init)
             guard let cmd = a.first else { return }

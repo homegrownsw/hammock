@@ -232,6 +232,7 @@ public struct AgentConversationView: View {
     @Environment(\.agentAutomaticBubble) private var automaticBubble
     @Environment(\.agentOpenDiff) private var openDiff
     @Environment(\.agentBackground) private var background
+    @Environment(\.agentFind) private var find
     /// The app's appearance (inside, it's the backdrop's).
     @Environment(\.colorScheme) private var outerScheme
     private var backdrop: AgentBackdrop { AgentBackdrop(background, outer: outerScheme) }
@@ -448,6 +449,7 @@ public struct AgentConversationView: View {
                 }
             }
             web.bridge.attach(s)
+            if let find { web.bridge.attachFind(find) }
         }
     }
 }

@@ -261,6 +261,24 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     func debugScroll(_ to: String) { if ready { call("hammock.debugScroll(t)", ["t": to]) } }
     #endif
 
+    /// The pane's find bar, looking in this page (agent.js `find`).
+    private weak var findState: FindState?
+
+    func attachFind(_ f: FindState) {
+        // A find open in the page this bar no longer looks in ends there.
+        if let old = findState, old !== f, ready { call("hammock.find(q, s)", ["q": "", "s": 0]) }
+        findState = f
+        f.search = { [weak self] text, step in
+            guard let self, self.ready else { return }
+            self.call("hammock.find(q, s)", ["q": text, "s": step])
+        }
+        f.end = { [weak self] in
+            guard let self, self.ready else { return }
+            self.call("hammock.find(q, s)", ["q": "", "s": 0])
+        }
+        if f.open, !f.text.isEmpty { f.search?(f.text, 0) }
+    }
+
     // MARK: To the page
 
     private func resetSent() {
@@ -494,6 +512,8 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             }
         case "log":
             DevLog.agent("agent page: \(m["text"] as? String ?? "")")
+        case "found":
+            findState?.found((m["count"] as? Int) ?? 0, current: (m["current"] as? Int) ?? 0)
         case "touch":
             // About to scroll: its indicator keeps between the bars, whatever
             // WebKit has made since.

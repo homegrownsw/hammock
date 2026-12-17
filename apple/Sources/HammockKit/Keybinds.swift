@@ -280,9 +280,9 @@ public enum Keybinds {
             .init("close_window", "Close Window", "File", c("w", cs)),
             .init("reopen_closed", "Reopen Closed Tab or Pane", "File", c("t", cs), "undo close restore"),
             // Edit
-            .init("find_in_page", "Find in Page…", "Edit", c("f"), "search browser"),
-            .init("find_next", "Find Next", "Edit", c("g"), "search browser"),
-            .init("find_previous", "Find Previous", "Edit", c("g", cs), "search browser back"),
+            .init("find_in_page", "Find…", "Edit", c("f"), "search browser page terminal scrollback agent diff filter"),
+            .init("find_next", "Find Next", "Edit", c("g"), "search browser terminal agent diff"),
+            .init("find_previous", "Find Previous", "Edit", c("g", cs), "search browser terminal agent diff back"),
             // View
             .init("toggle_sidebar", "Show or Hide Sidebar", "View", c("s", cc), "hide show peek"),
             .init("show_all_computers", "Show All Computers", "View", c("0", cc), "filter sidebar every linked"),

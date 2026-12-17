@@ -75,6 +75,8 @@ struct DiffPaneView: View {
     let isFocused: Bool
     @State private var lease: PaneLease<DiffSession>?
     private var session: DiffSession? { lease?.session }
+    /// Find in the diff (Edit ▸ Find).
+    @State private var find = FindState()
     @Environment(\.colorScheme) private var colorScheme
 
     private var pane: Pane? { model.panes[paneID] }
@@ -88,10 +90,11 @@ struct DiffPaneView: View {
                 .paneSwapHandle(paneID, model: model)
             PaneErrorBanner(paneID: paneID)
             if let session {
-                DiffWebViewRep(model: model, session: session, paneID: paneID, isFocused: isFocused, config: config, info: info)
+                DiffWebViewRep(model: model, session: session, paneID: paneID, isFocused: isFocused, config: config, info: info, find: find)
                     .overlay(alignment: .bottom) {
                         PanePopup(text: Bindable(session).error)
                     }
+                    .paneFindBar(find, paneID: paneID)
             } else {
                 Color.clear
             }
@@ -178,6 +181,7 @@ struct DiffWebViewRep: NSViewRepresentable {
     let isFocused: Bool
     let config: DiffConfig
     let info: DiffInfo
+    let find: FindState
 
     final class Coordinator {
         var bridge: DiffBridge?
@@ -203,6 +207,9 @@ struct DiffWebViewRep: NSViewRepresentable {
         }
         bridge.configure(config)
         bridge.setInfo(info)
+        bridge.onFound = { [weak find] count, current in find?.found(count, current: current) }
+        find.search = { [weak bridge] text, step in bridge?.find(text, step: step) }
+        find.end = { [weak bridge] in bridge?.find("", step: 0) }
         v.isFocusTarget = isFocused
         return v
     }

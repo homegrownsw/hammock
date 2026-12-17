@@ -550,6 +550,8 @@ public final class DiffBridge: NSObject, WKScriptMessageHandler, WKNavigationDel
     public var onFocus: (() -> Void)?
     /// A file to open (e, or its open button), relative to the repository, at the cursor's line on its new side.
     public var onOpenFile: ((String, Int) -> Void)?
+    /// What find found (the Mac's find bar): how many matches, and the current one from 1.
+    public var onFound: ((Int, Int) -> Void)?
 
     public init(session: DiffSession, makeWebView: (WKWebViewConfiguration) -> WKWebView) {
         self.session = session
@@ -636,6 +638,8 @@ public final class DiffBridge: NSObject, WKScriptMessageHandler, WKNavigationDel
         case "focus":
             session.pageFocused(self)
             onFocus?()
+        case "found":
+            onFound?((m["count"] as? Int) ?? 0, (m["current"] as? Int) ?? 0)
         default:
             break
         }
@@ -689,6 +693,12 @@ public final class DiffBridge: NSObject, WKScriptMessageHandler, WKNavigationDel
     func nextUnread() { call("hammock.nextUnread()", [:]) }
 
     func command(_ name: String) { call("hammock.command(n)", ["n": name]) }
+
+    /// Looks for text in the diff (diff.js `find`): step 0 as it changes, 1 the next match, -1 the previous; "" stops.
+    public func find(_ text: String, step: Int) {
+        guard ready else { return }
+        call("hammock.find(q, s)", ["q": text, "s": step])
+    }
 
     func setReview(_ r: [String: Any]) {
         guard ready else { return }

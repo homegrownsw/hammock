@@ -63,9 +63,18 @@ public struct TerminalPalette: Equatable {
         self.selectionForeground = selectionForeground
     }
 
+    /// The find bar's matches, and the current one (Ghostty's colours).
+    public static let match = RGB(r: 0xFF, g: 0xE0, b: 0x82), currentMatch = RGB(r: 0xF2, g: 0xA5, b: 0x7E)
+    public static let matchForeground = RGB(r: 0, g: 0, b: 0)
+
     /// A cell's background, nil for the screen's own.
     public func background(of c: TerminalCell) -> RGB? {
         if c.selected { return selection }
+        switch c.found {
+        case .current: return Self.currentMatch
+        case .match: return Self.match
+        case .none: break
+        }
         if c.inverse { return c.fg ?? foreground }
         return c.bg
     }
@@ -74,6 +83,7 @@ public struct TerminalPalette: Equatable {
     public func foreground(of c: TerminalCell) -> TerminalColor {
         var fg = c.inverse ? (c.bg ?? background) : (c.fg ?? foreground)
         if c.selected { fg = selectionForeground ?? (c.fg == nil ? foreground : fg) }
+        else if c.found != .none { fg = Self.matchForeground }
         return TerminalColor(fg, alpha: c.faint ? 0.6 : 1)
     }
 }
@@ -204,6 +214,7 @@ public final class TerminalLineLayout {
             if c.wide { bits |= 1 << 15 }
             if c.spacer { bits |= 1 << 16 }
             if c.selected { bits |= 1 << 17 }
+            bits |= UInt64(c.found.rawValue) << 19
             if let fg = c.fg { bits |= 1 << 18 | UInt64(fg.r) << 24 | UInt64(fg.g) << 32 | UInt64(fg.b) << 40 }
             mix(bits)
             if let bg = c.bg { mix(1 << 63 | UInt64(bg.r) | UInt64(bg.g) << 8 | UInt64(bg.b) << 16) }

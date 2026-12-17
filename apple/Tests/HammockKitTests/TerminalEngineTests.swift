@@ -316,3 +316,58 @@ private func cells(_ s: String) -> [TerminalCell] { s.map { TerminalCell(text: $
     t.scroll(by: -100_000)
     #expect(t.text().hasPrefix("1 "))
 }
+
+@Test func findsTextOnScreenAndInScrollback() {
+    let t = TerminalEngine(cols: 20, rows: 4)
+    t.write(Data("first Needle\r\n".utf8))
+    for i in 0..<50 { t.write(Data("line \(i)\r\n".utf8)) }
+    t.write(Data("a needle here".utf8))
+    t.search("NEEDLE")
+    #expect(t.advanceSearch(feeds: 1000))
+    #expect(t.searchStatus.matches == 2 && t.searchStatus.current == 0)
+
+    // The newest first: on screen, marked where it is.
+    #expect(t.selectMatch(older: true))
+    #expect(t.searchStatus.current == 1)
+    var f = t.frame()
+    #expect(f.cells[3][2].found == .current && f.cells[3][7].found == .current && f.cells[3][8].found == .none)
+
+    // Then the oldest, scrolled back to.
+    #expect(t.selectMatch(older: true))
+    #expect(t.searchStatus.current == 2)
+    f = t.frame()
+    #expect(t.text().contains("first Needle"))
+    let row = f.cells.firstIndex { r in r.map(\.text).joined().hasPrefix("first") }
+    #expect(row.map { f.cells[$0][6].found == .current } == true)
+
+    // Wrapping round to the newest.
+    #expect(t.selectMatch(older: true))
+    #expect(t.searchStatus.current == 1)
+
+    t.search("")
+    #expect(t.searchStatus.matches == 0)
+    t.endSearch()
+    #expect(!t.searching && t.frame().cells.allSatisfy { $0.allSatisfy { $0.found == .none } })
+}
+
+@Test func findKeepsUpWithOutput() {
+    let t = TerminalEngine(cols: 20, rows: 4)
+    t.write(Data("one cat\r\n".utf8))
+    t.search("cat")
+    t.advanceSearch(feeds: 1000)
+    #expect(t.searchStatus.matches == 1)
+    t.write(Data("two cats\r\n".utf8))
+    t.advanceSearch(feeds: 1000)
+    #expect(t.searchStatus.matches == 2)
+    #expect(t.frame().cells[1][4].found == .match)
+}
+
+@Test func reportsTheCurrentMatchRow() {
+    let t = TerminalEngine(cols: 20, rows: 4)
+    t.write(Data("x\r\ny\r\nfind me\r\nz".utf8))
+    t.search("find")
+    t.advanceSearch(feeds: 1000)
+    #expect(t.currentMatchRow == nil)
+    t.selectMatch(older: true)
+    #expect(t.currentMatchRow == 2)
+}
