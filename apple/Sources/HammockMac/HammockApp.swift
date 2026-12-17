@@ -23,6 +23,12 @@ struct HammockApp: App {
             DaemonUpdater.check(running: v, model: m)
         }
         m.onAttention = { item, pane in
+            // VoiceOver hears an agent start needing you, wherever it is
+            // (its notice card, if one follows, isn't said again).
+            if item.state == .needsInput, m.notifiesHere {
+                let tab = pane.flatMap { m.tab(of: $0) }.map { m.title(of: $0) } ?? "An agent"
+                VoiceOver.announce("\(tab) needs you: \(item.noticeBody(who: pane?.displayName.capitalized ?? "Agent"))", about: item.id)
+            }
             // Finished in the pane you're in: you saw it, so acknowledge it as
             // clicking into it would (the daemon can miss that you were
             // watching), rather than leave its checkmark until you click out
@@ -898,6 +904,11 @@ struct ContentView: View {
         .overlay(alignment: .bottom) {
             ToastOverlay(model: model, tint: AppConfig.shared.toolbarTint(dark: colorScheme == .dark).map { Color(nsColor: $0) })
                 .padding(.bottom, 18)
+        }
+        // It fades by itself: VoiceOver says it as it comes (once, with
+        // more than one window showing it).
+        .onChange(of: model.toast) { _, text in
+            if let text { VoiceOver.announce(text, about: "toast:" + text) }
         }
         .overlay(alignment: .bottomTrailing) { InAppNoticeStack() }
         .modifier(TabSheets.Host(model: model))

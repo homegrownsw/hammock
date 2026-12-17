@@ -20,6 +20,9 @@ struct KeyboardList<Item, ID: Hashable, Row: View>: View {
     let maxHeight: CGFloat
     /// A click on row i.
     let choose: (Int) -> Void
+    /// What VoiceOver says of a row when the arrow keys highlight it: the
+    /// search field keeps VoiceOver's focus, so it never reaches the row.
+    let spoken: (Item) -> String
     /// A row, and whether it's selected.
     @ViewBuilder let row: (Item, Bool) -> Row
 
@@ -41,6 +44,8 @@ struct KeyboardList<Item, ID: Hashable, Row: View>: View {
     /// The pointer made the last selection: the row's under it already, so
     /// the list mustn't scroll it into full view under the pointer.
     @State private var pointerSelected = false
+    /// The highlighted row's announcement, waiting out the keys still coming.
+    @State private var announcing: Task<Void, Never>?
 
     var body: some View {
         let ids = items.map { $0[keyPath: id] }
@@ -54,6 +59,9 @@ struct KeyboardList<Item, ID: Hashable, Row: View>: View {
                             if inside { hovered = key } else if hovered == key { hovered = nil }
                         }
                         .onTapGesture { choose(i) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(i == selection ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { choose(i) }
                 }
             }
             .scrollTargetLayout()
@@ -83,6 +91,18 @@ struct KeyboardList<Item, ID: Hashable, Row: View>: View {
             if pointerSelected { pointerSelected = false } else { reveal(ids, from: old) }
         }
         .onChange(of: query) { position.scrollTo(edge: .top) }
+        // The row highlighted, whether by the arrow keys or by what's typed.
+        // Once typing or a held arrow key pauses, so they don't queue up.
+        .onChange(of: ids.indices.contains(selection) ? ids[selection] : nil) { _, key in
+            announcing?.cancel()
+            guard key != nil, VoiceOver.isRunning, items.indices.contains(selection) else { return }
+            let text = spoken(items[selection])
+            announcing = Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                VoiceOver.announce(text)
+            }
+        }
         // Built rows report where they move to; drop the ones gone.
         .onChange(of: ids) { let now = Set(ids); frames = frames.filter { now.contains($0.key) } }
     }

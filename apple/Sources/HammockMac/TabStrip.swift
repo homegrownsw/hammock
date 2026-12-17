@@ -249,6 +249,7 @@ struct TabStrip: View {
         .contextMenu {
             TabMenuItems(model: model, tab: tab)
         }
+        .modifier(TabAccessibility(model: model, tab: tab, selected: selected) { select(tab) })
     }
 
     /// Where the selected tab (the `i`th) shows, measured as dragX is: in

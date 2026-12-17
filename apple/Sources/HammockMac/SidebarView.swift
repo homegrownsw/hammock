@@ -291,7 +291,25 @@ struct SidebarView: View {
         // With active agents shown, the header's status covers only the tabs
         // it hides (as the TUI's does).
         let shown = showAgentsCollapsed && !horizontal ? Set(model.tabs(in: group).filter(showsCollapsed).map(\.id)) : []
-        return GroupRow(model: model, group: group, collapsed: isCollapsed, chevron: !horizontal && !empty, shown: shown, subtle: subtleGroups, icon: AppConfig.shared.groupIcons)
+        let row = GroupRow(model: model, group: group, collapsed: isCollapsed, chevron: !horizontal && !empty, shown: shown, subtle: subtleGroups, icon: AppConfig.shared.groupIcons)
+        // A click selects the Group (empty, or with Horizontal Tabs), else
+        // collapses or expands it.
+        let toggle = {
+            withAnimation(.snappy(duration: 0.2)) {
+                if isCollapsed { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+            }
+        }
+        let activate = {
+            if empty {
+                model.selectGroup(group.id)
+            } else if horizontal {
+                if let t = currentTab(of: group, in: model) { model.selectedTabID = t.id } else { model.selectGroup(group.id) }
+            } else {
+                toggle()
+            }
+        }
+        let selected = empty ? model.selectedEmptyGroup?.id == group.id : horizontal && model.tabs(in: group).contains { $0.id == model.selectedTabID }
+        return row
             .modifier(FullRowHover())
             .background {
                 if horizontal || empty {
@@ -299,19 +317,7 @@ struct SidebarView: View {
                     tabPill(all.contains { $0.id == model.selectedTabID } ? model.selectedTabID ?? "" : "group:" + group.id)
                 }
             }
-            .onTapGesture {
-                if empty {
-                    model.selectGroup(group.id)
-                    return
-                }
-                if horizontal {
-                    if let t = currentTab(of: group, in: model) { model.selectedTabID = t.id } else { model.selectGroup(group.id) }
-                    return
-                }
-                withAnimation(.snappy(duration: 0.2)) {
-                    if isCollapsed { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
-                }
-            }
+            .onTapGesture { activate() }
             .onHover { inside in
                 hover(group.id, row: group.id, inside)
                 // An empty Group hovers like any other (the group's background),
@@ -327,6 +333,22 @@ struct SidebarView: View {
                     .onChanged { g in dragGroup(group.id, to: g.location) }
                     .onEnded { _ in dropGroup() }
             )
+            // VoiceOver: a button that does what a click does, saying
+            // whether the Group is open, and the header's common actions.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.spokenLabel)
+            .accessibilityValue(row.chevron ? (isCollapsed ? "collapsed" : "expanded") : "")
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { activate() }
+            .accessibilityActions {
+                if row.chevron {
+                    Button(isCollapsed ? "Expand" : "Collapse", action: toggle)
+                }
+                if !group.isRemote || group.isOnLinkedComputer {
+                    Button("Configure Group…") { TabSheets.shared.configuring = group }
+                    Button("Close Group") { CloseGuard.confirm(model, group: group) { Task { await model.deleteGroup(group.id) } } }
+                }
+            }
             // Outermost, so the drag's wrappers don't lose them.
             .listRowBackground(groupBackground(group.id, tabsShown ? .top : .single))
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -410,6 +432,8 @@ struct SidebarView: View {
                     .onChanged { g in dragTab(tab.id, to: g.location) }
                     .onEnded { _ in dropTab() }
             )
+            // VoiceOver: the selection is the pill, not the List's.
+            .modifier(TabAccessibility(model: model, tab: tab, selected: model.selectedTabID == tab.id) { model.selectedTabID = tab.id })
             // Outermost, so the drag's wrappers don't lose them.
             .listRowBackground(groupBackground(group.id, last ? .bottom : .middle))
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -1072,6 +1096,11 @@ struct GroupRow: View {
         .font(.system(size: compact ? 14 : 15))
         .frame(height: compact || (group.isRemote && !group.isOnLinkedComputer) ? nil : SidebarMetrics.groupContent)
         .opacity(group.offline ? 0.55 : 1)
+    }
+
+    /// What VoiceOver reads for the header.
+    var spokenLabel: String {
+        VoiceOver.label(model, group: group, collapsed: collapsed, summary: collapsed ? summaryState : nil)
     }
 
     private var summaryState: AgentState? {

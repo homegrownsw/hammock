@@ -91,7 +91,7 @@ struct SessionFinder: View {
                         .padding(.vertical, 22)
                 } else {
                     KeyboardList(items: results, id: \.key, selection: $selection, query: query, maxHeight: 420,
-                                 choose: { selection = $0; resume(in: nil) }) { s, selected in
+                                 choose: { selection = $0; resume(in: nil) }, spoken: SessionRow.spoken) { s, selected in
                         SessionRow(session: s, selected: selected, flashing: confirming == s.key)
                     }
                 }
@@ -268,6 +268,12 @@ private struct SessionRow: View {
     let session: SessionInfo
     let selected: Bool
     let flashing: Bool
+
+    /// What VoiceOver says of the highlighted row.
+    static func spoken(_ s: SessionInfo) -> String {
+        let row = SessionRow(session: s, selected: true, flashing: false)
+        return [s.title, s.openPaneID.isEmpty ? "" : "open", row.details].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {

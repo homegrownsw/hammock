@@ -129,7 +129,7 @@ struct CommandPalette: View {
                         .padding(.vertical, 4)
                 } else {
                     KeyboardList(items: results, id: \.id, selection: $selection, query: query, maxHeight: 360,
-                                 choose: { selection = $0; confirm(results) }) { item, selected in
+                                 choose: { selection = $0; confirm(results) }, spoken: PaletteRow.spoken) { item, selected in
                         PaletteRow(item: item, selected: selected, flashing: confirming == item.id)
                             .modifier(PaletteStagger(index: results.prefix(10).firstIndex { $0.id == item.id }, shown: staggered || reduceMotion))
                     }
@@ -969,6 +969,12 @@ private struct PaletteRow: View {
     let item: PaletteItem
     let selected: Bool
     let flashing: Bool
+
+    /// What VoiceOver says of the highlighted row.
+    static func spoken(_ item: PaletteItem) -> String {
+        let state = item.badge.flatMap(VoiceOver.said)
+        return [item.title, state, item.subtitle].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 
     var body: some View {
         HStack(spacing: 12) {

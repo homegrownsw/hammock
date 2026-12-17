@@ -95,6 +95,8 @@ final class InAppNotices {
         if let i = notices.firstIndex(where: { $0.id == notice.id }) {
             notices[i] = notice
         } else {
+            // It fades by itself: VoiceOver says it as it comes.
+            VoiceOver.announce([notice.title, notice.subtitle, notice.body].filter { !$0.isEmpty }.joined(separator: ", "), about: notice.id)
             notices.append(notice)
             // The oldest goes when there are too many, but not the one under the pointer.
             while notices.count > Self.limit, let old = notices.first(where: { $0.id != hovered }) { dismiss(old.id) }

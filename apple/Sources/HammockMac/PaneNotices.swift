@@ -32,7 +32,9 @@ final class PaneNotices {
     /// An error in the pane: message says what failed ("Couldn't save
     /// notes.md"), the error why. Running an action dismisses it.
     func error(_ paneID: String, _ message: String, _ error: Error? = nil, actions: [Action] = []) {
-        banners[paneID] = Banner(message: message, detail: error.map(Self.why) ?? "", actions: actions)
+        let b = Banner(message: message, detail: error.map(Self.why) ?? "", actions: actions)
+        banners[paneID] = b
+        VoiceOver.announce([b.message, b.detail].filter { !$0.isEmpty }.joined(separator: ": "))
     }
 
     func dismiss(_ paneID: String) { banners[paneID] = nil }
@@ -146,6 +148,7 @@ struct PanePopup: View {
             .transition(.opacity)
             .task(id: text) {
                 let shown = text
+                VoiceOver.announce(shown)
                 try? await Task.sleep(for: .seconds(4))
                 guard !Task.isCancelled, text == shown else { return }
                 withAnimation(.easeOut(duration: 0.3)) { text = "" }
