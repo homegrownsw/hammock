@@ -1021,6 +1021,9 @@ func (d *Daemon) sendAgent(c *conn, id uint64, m *pb.AgentSend) error {
 			c.replyErr(id, err)
 			return
 		}
+		// A new agent takes it once it's at its prompt, too: typed while it's
+		// still starting, the message reaches its input box but the Enter is lost.
+		waitStarted(p, startedWait)
 		if err := typeParts(p, c, parts); err != nil {
 			c.replyErr(id, err)
 			return
@@ -1028,6 +1031,30 @@ func (d *Daemon) sendAgent(c *conn, id uint64, m *pb.AgentSend) error {
 		c.send(&pb.ServerMessage{ReplyTo: id, Msg: &pb.ServerMessage_Ok{Ok: &pb.Ok{}}})
 	}()
 	return errDeferred
+}
+
+// startedWait is how long a message waits for a starting agent to reach its
+// prompt before it's typed anyway.
+var startedWait = 30 * time.Second
+
+// waitStarted returns once p's agent is past starting (its input box drawn,
+// not just its process up), it exits, or limit passes. At once when it's
+// not starting.
+func waitStarted(p *pane, limit time.Duration) {
+	starting := func() bool {
+		info := p.snapshotInfo()
+		return !info.Exited && info.Agent.GetState() == pb.AgentState_AGENT_STATE_STARTING
+	}
+	if !starting() {
+		return
+	}
+	for deadline := time.Now().Add(limit); starting(); {
+		if time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(700 * time.Millisecond)
 }
 
 // sendNow presses Claude Code's Ctrl+Enter, which gives it the messages it's
