@@ -1,4 +1,16 @@
 This build
 
 New
-• The message box makes room when it's narrow: the context shows just its ring, then the effort level and the model step aside.
+• Address Bar: open a browser pane's address bar from its toolbar to go to another page, with suggestions from the pages you've visited in that Group.
+• Clear Browsing Data: clear a Group's browser history, cookies or cached files from a browser pane's address bar.
+• Copy Path: touch and hold a pane's pill to copy its folder, file or repository.
+• Suggested prompts: Claude Code's suggestion shows faded in the agent view's empty message box; tap the box and choose Use Suggestion to take it.
+• Tip Jar: leave a tip in Settings to support Hammock's development, and unlock new app icons for every theme, special ones like Gold, and pride ones.
+
+Fixed
+• Agent view: a code block you set to wrap, or not, stays that way when its message is drawn again.
+• Android emulator panes: text you send with Type now arrives, and Back, Home and Recents work, on emulators set up without a hardware keyboard.
+• Floating and minimised panes keep their places in the pane strip when you switch between them.
+• Looking at a pane that's minimised on your Mac no longer restores it there.
+• Swiping sideways across a wide table or code block in an agent's conversation scrolls it, rather than switching to the next pane.
+• The button beside the pane strip that shows all of a tab's panes now draws its floating and minimised panes too.
