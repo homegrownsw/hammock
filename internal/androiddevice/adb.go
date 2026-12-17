@@ -475,18 +475,18 @@ func (a ADB) Launch(ctx context.Context, pkg string, args []string) error {
 		component = pkg
 	} else {
 		out, err := a.Shell(ctx, "cmd", "package", "resolve-activity", "--brief", "-c", "android.intent.category.LAUNCHER", pkg)
-		if err == nil {
-			component = launcherComponent(out)
+		if err != nil {
+			// Android before 7 has no resolve-activity. Monkey refuses to
+			// run on a device without physical keys unless it sends it none.
+			out, err := a.Shell(ctx, "monkey", "--pct-syskeys", "0", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+			if err == nil && strings.Contains(out, "No activities found") {
+				err = fmt.Errorf("launch: %s has no app to open (is it installed?)", pkg)
+			}
+			return err
 		}
-	}
-	if component == "" {
-		// Android before 7 has no resolve-activity. Monkey refuses to run
-		// on a device without physical keys unless it sends it none.
-		out, err := a.Shell(ctx, "monkey", "--pct-syskeys", "0", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
-		if err == nil && strings.Contains(out, "No activities found") {
-			err = fmt.Errorf("launch: %s has no app to open (is it installed?)", pkg)
+		if component = launcherComponent(out); component == "" {
+			return fmt.Errorf("launch: %s has no app to open (is it installed?)", pkg)
 		}
-		return err
 	}
 	_, err := a.Shell(ctx, append([]string{"am", "start", "-W", "-n", component}, args...)...)
 	return err
