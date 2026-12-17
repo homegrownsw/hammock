@@ -45,8 +45,12 @@ of minutes.
 hmk start
 ```
 
-Opening the Hammock app also starts it. If it won't start, read its log at
+Opening the Hammock app also starts it. If it won't start, the app's window says why after a few seconds, with
+**Try Again**, **Show Log** and, when macOS is holding it back, **Open Login Items**. Its log is at
 `~/Library/Application Support/Hammock/logs/hmkd.log` (`~/.local/state/hammock/logs/hmkd.log` on Linux).
+
+If it's running but stuck, choose **Hammock ▸ Restart Server** (also in Settings ▸ General ▸ Server). Your panes
+keep running.
 
 ## The Hammock Server uses a lot of memory
 

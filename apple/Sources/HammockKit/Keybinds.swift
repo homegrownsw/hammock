@@ -229,6 +229,7 @@ public enum Keybinds {
             // Hammock (the app menu)
             .init("about", "About Hammock", "Hammock", nil, "version info uninstall quit stop server"),
             .init("check_for_updates", "Check for Updates…", "Hammock", nil, "upgrade new version sparkle"),
+            .init("restart_server", "Restart Server", "Hammock", nil, "daemon hmkd reconnect restart server"),
             // Help (listed last in Settings ▸ Keyboard, as in the menu bar)
             .init("welcome", "Welcome to Hammock…", "Help", nil, "onboarding help intro tour"),
             .init("documentation", "Hammock Documentation", "Help", nil, "docs help manual guide reference website"),

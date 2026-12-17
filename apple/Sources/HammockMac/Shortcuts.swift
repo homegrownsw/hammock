@@ -28,6 +28,7 @@ enum Keys {
     static let settings = KeyboardShortcut(",", modifiers: .command)
     static var about: KeyboardShortcut? { shortcut("about") }
     static var checkForUpdates: KeyboardShortcut? { shortcut("check_for_updates") }
+    static var restartServer: KeyboardShortcut? { shortcut("restart_server") }
     static var welcome: KeyboardShortcut? { shortcut("welcome") }
     static var documentation: KeyboardShortcut? { shortcut("documentation") }
     static var acknowledgements: KeyboardShortcut? { shortcut("acknowledgements") }

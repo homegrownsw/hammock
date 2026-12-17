@@ -856,6 +856,7 @@ struct CommandPalette: View {
         if Updater.shared.isAvailable {
             action("updates", "Check for Updates…", "arrow.down.circle", .blue, "update upgrade version release new", keys: Keys.checkForUpdates) { Updater.shared.checkForUpdates() }
         }
+        action("restart-server", "Restart Server", "arrow.clockwise.circle", .orange, "daemon hmkd reconnect restart server", keys: Keys.restartServer) { DaemonLauncher.restart(model) }
         action("settings", "Settings…", "gearshape", .gray, "preferences", keys: Keys.settings) { openSettings() }
         action("about", "About Hammock", "info.circle", .blue, "version uninstall quit stop server", keys: Keys.about) { SettingsTab.select(.about); openSettings() }
         action("acknowledgements", "Acknowledgements", "doc.text.magnifyingglass", .gray, "licences licenses third party open source credits notices copyright chromium", keys: Keys.acknowledgements) { AcknowledgementsUI.shared.show() }

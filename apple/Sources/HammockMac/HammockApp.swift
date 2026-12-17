@@ -18,7 +18,10 @@ struct HammockApp: App {
         _model = State(initialValue: m)
         AppModelRegistry.shared = m
         m.onUnreachable = { DaemonLauncher.launchIfNeeded() }
-        m.onDaemonVersion = { v in DaemonUpdater.check(running: v, model: m) }
+        m.onDaemonVersion = { v in
+            ServerHealth.report(nil)
+            DaemonUpdater.check(running: v, model: m)
+        }
         m.onAttention = { item, pane in
             // Finished in the pane you're in: you saw it, so acknowledge it as
             // clicking into it would (the daemon can miss that you were
@@ -168,6 +171,9 @@ struct HammockApp: App {
                     Button("Check for Updates…") { Updater.shared.checkForUpdates() }.keyboardShortcut(Keys.checkForUpdates)
                         .disabled(!Updater.shared.canCheck)
                 }
+                Divider()
+                // Panes keep running (DaemonLauncher.restart).
+                Button("Restart Server") { DaemonLauncher.restart(model) }.keyboardShortcut(Keys.restartServer)
             }
             CommandGroup(replacing: .newItem) {
                 // The kinds of tab in PaneKindSymbol's sections, as the
@@ -874,14 +880,8 @@ struct ContentView: View {
                 NoGroupsView(model: model)
                     .emptyDetailBackground()
             } else if !model.connected {
-                // Says it's starting the server only when there was none to
-                // reach (the app starts it then: DaemonLauncher).
-                ContentUnavailableView {
-                    Label("Connecting to the Hammock Server…", systemImage: "bolt.horizontal")
-                } description: {
-                    if let why = model.lastError ?? (model.unreachable ? "Starting the Hammock Server." : nil) { Text(why) }
-                }
-                .emptyDetailBackground()
+                ServerConnectingView(model: model)
+                    .emptyDetailBackground()
             } else {
                 ContentUnavailableView("Select a Tab", systemImage: "sidebar.left")
                     .emptyDetailBackground()

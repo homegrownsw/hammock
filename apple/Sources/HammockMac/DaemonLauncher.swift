@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import HammockKit
+import Observation
 
 /// Starts the bundled hmkd when the app can't reach one. The daemon
 /// runs in its own session so it outlives the app. (Onboarding will register
@@ -32,8 +34,61 @@ enum DaemonLauncher {
         queue.async { launch() }
     }
 
+    /// Starts it now, without waiting out the pause between tries, and
+    /// dials it again (the window's Try Again).
+    @MainActor static func tryAgain(_ model: AppModel) {
+        queue.async {
+            lastAttempt = .distantPast
+            launch()
+            DispatchQueue.main.async { MainActor.assumeIsolated { model.reconnectNow() } }
+        }
+    }
+
+    /// Set while restart waits for the old server to go: the link dropping
+    /// mustn't start another meanwhile (it would find the old one's lock).
+    private static var restarting = false
+
+    /// Restart Server: the running server is asked to exit (a hung one, that
+    /// the app can't reach, is sent SIGTERM), and once it has, a new one is
+    /// started. Pane holders keep running, so panes come back as they were.
+    @MainActor static func restart(_ model: AppModel) {
+        let connected = model.connected
+        queue.async {
+            restarting = true
+            let old = DaemonUpdater.daemonPID()
+            if connected {
+                DispatchQueue.main.sync { MainActor.assumeIsolated { model.shutdownDaemon() } }
+            } else if let old, isDaemon(old) {
+                kill(old, SIGTERM)
+            }
+            // It saves every pane's screen first: give it a few seconds.
+            if let old {
+                let deadline = Date().addingTimeInterval(8)
+                while isDaemon(old), Date() < deadline { usleep(100_000) }
+            } else {
+                usleep(500_000)
+            }
+            restarting = false
+            lastAttempt = .distantPast
+            kickstartedAt = .distantPast
+            launch()
+            DispatchQueue.main.async { MainActor.assumeIsolated { model.reconnectNow() } }
+        }
+    }
+
+    /// Whether pid is an hmkd (a stale lock file's pid may since be another program's).
+    private static func isDaemon(_ pid: pid_t) -> Bool {
+        var buf = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return false }
+        return (String(cString: buf) as NSString).lastPathComponent == "hmkd"
+    }
+
     private static func launch() {
-        guard Date().timeIntervalSince(lastAttempt) > 10, let path = daemonPath() else { return }
+        guard !restarting, Date().timeIntervalSince(lastAttempt) > 10 else { return }
+        guard let path = daemonPath() else {
+            ServerHealth.report(.missing)
+            return
+        }
         lastAttempt = Date()
         // Asked launchd a moment ago and still no daemon: the login item may
         // point at a copy of the app that's gone (a moved or deleted build,
@@ -46,6 +101,7 @@ enum DaemonLauncher {
             try? DaemonService.service.unregister()
             if (try? DaemonService.service.register()) != nil {
                 kickstartedAt = Date()
+                ServerHealth.report(.loginItem)
                 return
             }
         }
@@ -62,6 +118,7 @@ enum DaemonLauncher {
                 p.waitUntilExit()
                 if p.terminationStatus == 0 {
                     kickstartedAt = Date()
+                    ServerHealth.report(.loginItem)
                     return
                 }
             }
@@ -89,11 +146,74 @@ enum DaemonLauncher {
         // Reap it when it exits: unreaped, it stays a zombie child of the
         // app, which kill(pid, 0) still finds, so `hmk stop` and
         // DaemonUpdater would think it's still running.
-        if spawned == 0, pid > 0 {
-            Thread.detachNewThread {
-                var status: Int32 = 0
-                while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
-            }
+        guard spawned == 0, pid > 0 else {
+            NSLog("Hammock: couldn't start %@: %s", path, strerror(spawned))
+            ServerHealth.report(.spawnFailed(spawned))
+            return
+        }
+        ServerHealth.report(nil)
+        let started = Date()
+        Thread.detachNewThread {
+            var status: Int32 = 0
+            while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+            // Gone within seconds of starting: it couldn't run (its log says why).
+            if Date().timeIntervalSince(started) < 5 { ServerHealth.report(.exited) }
+        }
+    }
+}
+
+/// Why the app last couldn't start the server, for the window's failure
+/// state (ServerFailureView) once it's been trying a while.
+enum ServerProblem: Equatable {
+    /// No hmkd in the bundle.
+    case missing
+    /// posix_spawn failed, with this errno.
+    case spawnFailed(Int32)
+    /// It started, then exited within seconds.
+    case exited
+    /// launchd was asked to start the login item (and, still unreachable, didn't).
+    case loginItem
+}
+
+@MainActor @Observable
+final class ServerHealth {
+    static let shared = ServerHealth()
+    private(set) var problem: ServerProblem?
+
+    /// From any thread, in the order they happen.
+    nonisolated static func report(_ problem: ServerProblem?) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { shared.problem = problem } }
+    }
+
+    /// The reason, in a sentence.
+    var reason: String {
+        switch problem {
+        case .missing: "This copy of Hammock is missing its server. Reinstall Hammock to fix it."
+        case .spawnFailed(let e): "The Hammock Server couldn't start: \(String(cString: strerror(e)).lowercased())."
+        case .exited: "The Hammock Server stopped as soon as it started. Its log says why."
+        case .loginItem where DaemonService.needsApproval, nil where DaemonService.needsApproval:
+            "The Hammock Server is waiting for you to allow it in System Settings ▸ General ▸ Login Items."
+        case .loginItem: "macOS didn't start the Hammock Server's login item."
+        case nil: "Hammock can't reach its server."
+        }
+    }
+
+    /// Whether Login Items in System Settings is where it's fixed.
+    var isLoginItems: Bool { problem == .loginItem || DaemonService.needsApproval }
+
+    static var logURL: URL {
+        let dir = ((DaemonConnection.defaultSocketPath as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent
+        return URL(fileURLWithPath: dir).appendingPathComponent("logs/hmkd.log")
+    }
+
+    /// Opens hmkd.log (in Console), or shows its folder when there's none yet.
+    static func showLog() {
+        let log = logURL
+        if FileManager.default.fileExists(atPath: log.path) {
+            NSWorkspace.shared.open(log)
+        } else {
+            let dir = log.deletingLastPathComponent().deletingLastPathComponent()
+            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: dir.path)
         }
     }
 }
@@ -131,7 +251,7 @@ enum DaemonUpdater {
 
     /// The running daemon's pid: written to its lock file by current daemons,
     /// else whoever holds the lock file open.
-    nonisolated private static func daemonPID() -> pid_t? {
+    nonisolated static func daemonPID() -> pid_t? {
         let lock = ((DaemonConnection.defaultSocketPath as NSString).deletingLastPathComponent as NSString).appendingPathComponent("daemon.lock")
         if let s = try? String(contentsOfFile: lock, encoding: .utf8), let pid = pid_t(s.trimmingCharacters(in: .whitespacesAndNewlines)) {
             return pid

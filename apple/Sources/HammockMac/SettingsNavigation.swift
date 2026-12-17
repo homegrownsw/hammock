@@ -442,6 +442,7 @@ enum SettingsIndex {
             e(.about, "Uninstall", "Uninstall Hammock", "about.uninstall", "remove delete trash bin data"),
             e(.about, "Acknowledgements", "Third-party software and its licences", "about.acknowledgements", "acknowledgements licences licenses open source credits notices copyright chromium"),
             e(.general, "Server", "Server status and state folder", "general.daemon", "daemon host connected"),
+            e(.general, "Server", "Restart Server", "general.restart-server", "daemon hmkd reconnect restart"),
 
             e(.appearance, "Theme", "Appearance", "appearance.mode", "dark light mode automatic", keys: ["appearance"]),
             e(.appearance, "Theme", "Theme", "appearance.theme", "colours colors palette", keys: ["app-theme", "theme", "window-theme", "agent-color", "active-pane-border-color"]),

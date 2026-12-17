@@ -290,6 +290,10 @@ private struct GeneralSettings: View {
             Section("Server") {
                 LabeledContent("Status", value: model.connected ? "Connected" : "Not connected")
                     .settingAnchor("general.daemon")
+                LabeledContent("Restart Server") {
+                    Button("Restart") { DaemonLauncher.restart(model) }
+                }
+                .settingAnchor("general.restart-server")
                 LabeledContent("Host", value: model.hostName.isEmpty ? "—" : model.hostName)
                 LabeledContent("State folder") {
                     Button((stateDir as NSString).abbreviatingWithTildeInPath) {
