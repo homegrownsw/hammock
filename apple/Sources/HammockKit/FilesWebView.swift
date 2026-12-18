@@ -2,6 +2,11 @@ import Foundation
 import Observation
 import SwiftUI
 import WebKit
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 // Files panes: a folder's tree, like an editor's file explorer. The daemon
 // keeps what the pane shows (its folder, the folders open, the selection)
@@ -48,7 +53,69 @@ public struct FilesConfig: Equatable {
         return [
             "theme": ["background": hex(theme.background), "foreground": hex(theme.foreground), "palette": theme.ansi.map(hex), "dark": dark],
             "font": ["size": fontSize], "canDrive": canDrive, "ops": ops, "platform": platform, "accent": accent, "home": home,
+            "icons": FilesIcons.urls,
         ]
+    }
+}
+
+/// The SF Symbols a files page draws its rows with (files.js `KINDS`), by
+/// the page's name for each: rendered once, in black, each in a square the
+/// size the page shows it (so they keep their optical sizes), as images the
+/// page masks in the row's colour.
+public enum FilesIcons {
+    /// key: (symbol, point size, weight, the square's side in points).
+    static let symbols: [String: (name: String, size: CGFloat, weight: Font.Weight, box: CGFloat)] = [
+        "folder": ("folder.fill", 13, .regular, 16), "file": ("doc", 13, .regular, 16), "text": ("doc.text", 13, .regular, 16),
+        "code": ("chevron.left.forwardslash.chevron.right", 10, .medium, 16), "swift": ("swift", 12, .regular, 16),
+        "config": ("doc.badge.gearshape", 13, .regular, 16), "web": ("globe", 12.5, .regular, 16), "image": ("photo", 12, .regular, 16),
+        "shell": ("terminal", 12, .regular, 16), "lock": ("lock", 12, .regular, 16), "archive": ("doc.zipper", 13, .regular, 16),
+        "pdf": ("doc.richtext", 13, .regular, 16), "movie": ("film", 12, .regular, 16), "audio": ("waveform", 12, .regular, 16),
+        "chevron": ("chevron.right", 9, .semibold, 10), "search": ("magnifyingglass", 11, .medium, 13),
+    ]
+
+    /// The SF Symbol drawn for a key (a drag's image).
+    public static func symbolName(_ key: String) -> String { symbols[key]?.name ?? "doc" }
+
+    static let urls: [String: String] = {
+        var out: [String: String] = [:]
+        for (key, s) in symbols {
+            if let png = render(s.name, size: s.size, weight: s.weight, box: s.box) {
+                out[key] = "data:image/png;base64," + png.base64EncodedString()
+            }
+        }
+        return out
+    }()
+
+    private static func render(_ name: String, size: CGFloat, weight: Font.Weight, box: CGFloat) -> Data? {
+        let scale: CGFloat = 3
+        #if os(macOS)
+        let w: NSFont.Weight = weight == .semibold ? .semibold : weight == .medium ? .medium : .regular
+        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: w)),
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(box * scale), pixelsHigh: Int(box * scale), bitsPerSample: 8,
+                                       samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return nil }
+        rep.size = NSSize(width: box, height: box)
+        let fit = min(1, box / max(img.size.width, img.size.height))
+        let sz = NSSize(width: img.size.width * fit, height: img.size.height * fit)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        img.draw(in: NSRect(x: (box - sz.width) / 2, y: (box - sz.height) / 2, width: sz.width, height: sz.height))
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .png, properties: [:])
+        #else
+        let w: UIImage.SymbolWeight = weight == .semibold ? .semibold : weight == .medium ? .medium : .regular
+        guard let img = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: w))?
+            .withTintColor(.black, renderingMode: .alwaysOriginal) else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        let fit = min(1, box / max(img.size.width, img.size.height))
+        let sz = CGSize(width: img.size.width * fit, height: img.size.height * fit)
+        return UIGraphicsImageRenderer(size: CGSize(width: box, height: box), format: format).pngData { _ in
+            img.draw(in: CGRect(x: (box - sz.width) / 2, y: (box - sz.height) / 2, width: sz.width, height: sz.height))
+        }
+        #endif
     }
 }
 
@@ -66,6 +133,8 @@ public enum FilesError: LocalizedError {
 public final class FilesSession {
     public let paneID: String
     public var error = ""
+    /// The page's filter field is showing (the Mac's header lights its button).
+    public internal(set) var filtering = false
 
     weak var model: AppModel?
     var refs = 0
@@ -99,6 +168,9 @@ public final class FilesSession {
     func relist() {
         for p in pages.allObjects { p.relist() }
     }
+
+    /// The page the pane's commands go to (to give it the keyboard).
+    public var webView: WKWebView? { bridge?.webView }
 
     /// One of the page's commands (files.js `command`): the menus'.
     public func command(_ name: String) { bridge?.command(name) }
@@ -298,8 +370,13 @@ public final class FilesBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
     /// A right-click (touch and hold): the selection, which are folders,
     /// and where, in the page's coordinates. No paths: the folder's background.
     public var onMenu: ((_ paths: [String], _ dirs: [Bool], _ point: CGPoint) -> Void)?
-    /// A drag of the selection started (the Mac takes it over).
-    public var onDrag: ((_ paths: [String], _ point: CGPoint) -> Void)?
+    /// A drag of the selection started (the Mac takes it over): each path's
+    /// look, as the row shows it.
+    public var onDrag: ((_ paths: [String], _ looks: [FilesDragLook], _ point: CGPoint) -> Void)?
+    /// Space: the selection, to Quick Look (the Mac).
+    public var onQuickLook: ((_ paths: [String]) -> Void)?
+    /// The selection changed in the page.
+    public var onSelect: ((_ paths: [String]) -> Void)?
     /// Renaming, creating, trashing, moving: the page's in-place edits
     /// (unset: straight to the session).
     public var onOp: ((_ message: [String: Any]) -> Void)?
@@ -358,6 +435,11 @@ public final class FilesBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
             session.send { $0.action = .collapse; $0.paths = paths }
         case "select":
             session.send { $0.action = .select; $0.paths = paths }
+            onSelect?(paths)
+        case "quicklook":
+            onQuickLook?(paths)
+        case "filtering":
+            session.filtering = m["on"] as? Bool ?? false
         case "setRoot":
             session.setRoot(m["path"] as? String ?? "")
         case "hidden":
@@ -367,7 +449,11 @@ public final class FilesBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
         case "menu":
             onMenu?(paths, m["dirs"] as? [Bool] ?? [], point())
         case "drag":
-            onDrag?(paths, point())
+            let dirs = m["dirs"] as? [Bool] ?? [], icons = m["icons"] as? [String] ?? [], colors = m["colors"] as? [String] ?? []
+            let looks = paths.indices.map { i in
+                FilesDragLook(dir: i < dirs.count && dirs[i], icon: i < icons.count ? icons[i] : "file", color: i < colors.count ? colors[i] : "")
+            }
+            onDrag?(paths, looks, point())
         case "rename", "create", "trash", "move", "undo":
             if let onOp { onOp(m) } else { session.op(m) }
         case "editing":
@@ -433,6 +519,14 @@ public final class FilesBridge: NSObject, WKScriptMessageHandler, WKNavigationDe
             if case .failure(let e) = r { DevLog.editor("files page: \(e.localizedDescription)") }
         }
     }
+}
+
+/// How a dragged file looks in its row: its symbol (FilesIcons' key) and
+/// its colour ("#rrggbb", "" the text's).
+public struct FilesDragLook {
+    public var dir: Bool
+    public var icon: String
+    public var color: String
 }
 
 /// WKUserContentController keeps its handlers: this one lets the bridge go.

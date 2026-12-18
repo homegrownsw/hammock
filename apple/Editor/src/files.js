@@ -40,7 +40,8 @@ let pendingSel = null // { paths, at }
 // Renaming, creating, moving and trashing: Drive members, where the daemon can.
 const canEdit = () => config.canDrive && config.ops !== false
 const touch = () => config.platform === "ios" || config.platform === "android"
-const H = () => (touch() ? 34 : 22)
+const mac = () => config.platform === "mac"
+const H = () => (touch() ? 34 : mac() ? 24 : 22)
 const sep = "/"
 const base = (p) => p.slice(p.lastIndexOf(sep) + 1) || p
 const parent = (p) => { const i = p.lastIndexOf(sep); return i <= 0 ? sep : p.slice(0, i) }
@@ -64,19 +65,34 @@ const folderIcon = (open) => svg(open
   : `<path d="M1.8 4.2c0-.6.4-1 1-1h3l1.4 1.4h5c.6 0 1 .4 1 1v6.4c0 .6-.4 1-1 1H2.8c-.6 0-1-.4-1-1Z" fill="currentColor" fill-opacity=".3"/>`)
 const fileIcon = svg(`<path d="M4 1.8h5l3 3v9.4H4Z" fill="currentColor" fill-opacity=".14"/><path d="M9 1.8v3h3"/>`)
 
-// A file's colour, by its kind (the terminal palette's: index, fallback).
+// A file's colour, by its kind (the terminal palette's: index, fallback),
+// and its symbol (configure's icons: FilesIcons on the Mac and iPhone).
 const KINDS = [
-  [/\.(js|mjs|cjs|jsx)$/, 3, "#e5c07b"], [/\.(ts|tsx|mts|cts)$/, 4, "#61afef"], [/\.go$/, 6, "#56b6c2"],
-  [/\.swift$/, 1, "#e06c75"], [/\.(kt|kts|java|gradle)$/, 5, "#c678dd"], [/\.(py|rb|php|pl|lua)$/, 4, "#61afef"],
-  [/\.(rs|c|h|cc|cpp|hpp|m|mm|zig)$/, 3, "#d19a66"], [/\.(md|mdx|txt|rst)$/, -1, ""], [/\.(json|ya?ml|toml|xml|plist|ini|conf|env)$/, 3, "#e5c07b"],
-  [/\.(html?|css|scss|sass|less|svg)$/, 1, "#e06c75"], [/\.(png|jpe?g|gif|webp|heic|ico|icns|bmp|tiff?)$/, 5, "#c678dd"],
-  [/\.(sh|zsh|bash|fish)$|^(justfile|makefile|dockerfile)$/i, 2, "#98c379"], [/\.(lock|sum)$/, -1, ""],
-  [/\.(zip|tar|gz|tgz|xz|dmg|pkg|ipa|apk)$/, 3, "#d19a66"], [/\.pdf$/, 1, "#e06c75"],
+  [/\.(js|mjs|cjs|jsx)$/, 3, "#e5c07b", "code"], [/\.(ts|tsx|mts|cts)$/, 4, "#61afef", "code"], [/\.go$/, 6, "#56b6c2", "code"],
+  [/\.swift$/, 1, "#e06c75", "swift"], [/\.(kt|kts|java|gradle)$/, 5, "#c678dd", "code"], [/\.(py|rb|php|pl|lua)$/, 4, "#61afef", "code"],
+  [/\.(rs|c|h|cc|cpp|hpp|m|mm|zig)$/, 3, "#d19a66", "code"], [/\.(md|mdx|txt|rst)$/, -1, "", "text"], [/\.(json|ya?ml|toml|xml|plist|ini|conf|env)$/, 3, "#e5c07b", "config"],
+  [/\.(html?|css|scss|sass|less)$/, 1, "#e06c75", "web"], [/\.(png|jpe?g|gif|webp|heic|ico|icns|bmp|tiff?|svg)$/, 5, "#c678dd", "image"],
+  [/\.(sh|zsh|bash|fish)$|^(justfile|makefile|dockerfile)$/i, 2, "#98c379", "shell"], [/\.(lock|sum)$/, -1, "", "lock"],
+  [/\.(zip|tar|gz|tgz|xz|dmg|pkg|ipa|apk)$/, 3, "#d19a66", "archive"], [/\.pdf$/, 1, "#e06c75", "pdf"],
+  [/\.(mov|mp4|m4v|webm|mkv|avi)$/, 5, "#c678dd", "movie"], [/\.(mp3|m4a|wav|aiff|flac)$/, 5, "#c678dd", "audio"],
 ]
-function kindColor(name) {
+function kindOf(name) {
   const n = name.toLowerCase()
-  for (const [re, i, d] of KINDS) if (re.test(n)) return i < 0 ? "var(--dim)" : (config.theme.palette || [])[i] || d
-  return "var(--dim)"
+  for (const k of KINDS) if (k[0].test(n)) return k
+  return null
+}
+function kindColor(name) {
+  const k = kindOf(name)
+  if (!k || k[1] < 0) return "var(--dim)"
+  return (config.theme.palette || [])[k[1]] || k[2]
+}
+const kindIcon = (name) => kindOf(name)?.[3] || "file"
+// A system symbol, if the app drew it (else null: the SVG instead).
+const sym = (key) => (config.icons && config.icons[key] ? `<span class="sym i-${key}"></span>` : null)
+function iconStyles() {
+  let el = $("icons")
+  if (!el) { el = document.createElement("style"); el.id = "icons"; document.head.append(el) }
+  el.textContent = Object.entries(config.icons || {}).map(([k, url]) => `.i-${k}{-webkit-mask-image:url(${url})}`).join("\n")
 }
 
 // ---- theme ----
@@ -104,6 +120,10 @@ function applyTheme() {
   document.body.style.background = th.background
   document.documentElement.style.colorScheme = th.dark ? "dark" : "light"
   document.body.classList.toggle("touch", touch())
+  document.body.classList.toggle("mac", mac())
+  const fi = $("filterbar").querySelector(".sym")
+  if (fi) fi.remove()
+  if (sym("search")) $("filterbar").insertAdjacentHTML("afterbegin", sym("search"))
 }
 
 // ---- the tree ----
@@ -166,10 +186,48 @@ function build() {
 
 let drawn = new Map() // path → row element, of rows on screen
 
+// What scrolls. The Mac scrolls the page itself: WebKit there bounces only
+// at the ends of the page, not of an element (the agent view's the same).
+// The filter field stays over it, fixed. The iPhone and Android scroll the
+// list, which bounces there.
+const pageScroll = navigator.maxTouchPoints === 0
+document.documentElement.classList.toggle("page-scroll", pageScroll)
+const se = pageScroll ? document.scrollingElement : $("list")
+// The filter field's height, over the page's top (the Mac).
+const barH = () => (pageScroll && $("filterbar").classList.contains("on") ? $("filterbar").offsetHeight : 0)
+// Where the list starts in what scrolls.
+const listTop = () => (pageScroll ? $("list").getBoundingClientRect().top + se.scrollTop : 0)
+// The part of the list in view: its top, in the list, and its height.
+const viewTop = () => Math.max(0, se.scrollTop + barH() - listTop())
+const viewHeight = () => (pageScroll ? window.innerHeight - barH() : $("list").clientHeight)
+const setViewTop = (y) => { se.scrollTop = Math.max(0, y + listTop() - barH()) }
+
+// A folder opening or closing, animated as an outline view's: what's in it
+// slides out from under it (or back in) and fades, the rows below move.
+// { dir, open, until }; its listing, if it hasn't one yet, arrives within.
+let anim = null
+const ANIM_MS = 200
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+function animate(dir, open) {
+  if (!mac() || reduceMotion()) return
+  anim = { dir, open, until: Date.now() + 700 }
+}
+const animating = () => anim && Date.now() < anim.until
+const under = (p) => anim && p !== anim.dir && inside(p.split("\0")[0], anim.dir)
+let animOff = 0
+
 function draw() {
   const list = $("list"), sizer = $("sizer"), h = H()
+  const moving = animating()
+  if (moving) {
+    sizer.classList.add("anim")
+    clearTimeout(animOff)
+    animOff = setTimeout(() => sizer.classList.remove("anim"), anim.until - Date.now() + ANIM_MS)
+  }
+  // Where the folder's row is: what's in it comes from (and goes to) there.
+  const from = moving ? rows.findIndex((r) => r.path === anim.dir) * h : 0
   sizer.style.height = `${rows.length * h}px`
-  const top = list.scrollTop, height = list.clientHeight
+  const top = viewTop(), height = viewHeight()
   const first = Math.max(0, Math.floor(top / h) - 10)
   const last = Math.min(rows.length, Math.ceil((top + height) / h) + 10)
   const keep = new Map()
@@ -180,13 +238,38 @@ function draw() {
     const sig = rowSig(r, i)
     if (!el || el.dataset.sig !== sig) {
       const fresh = rowEl(r, i)
-      if (el) el.replaceWith(fresh); else sizer.append(fresh)
+      if (el && moving && r.path === anim.dir) {
+        // The folder's own row: its arrow turns from where it was.
+        fresh.classList.toggle("open", !r.open)
+        fresh.style.top = el.style.top
+        requestAnimationFrame(() => requestAnimationFrame(() => fresh.classList.toggle("open", !!r.open)))
+      }
+      if (el) el.replaceWith(fresh); else {
+        if (moving && anim.open && under(r.path)) {
+          fresh.style.top = `${from}px`
+          fresh.style.opacity = "0"
+          requestAnimationFrame(() => requestAnimationFrame(() => { fresh.style.top = `${i * h}px`; fresh.style.opacity = "" }))
+          sizer.append(fresh)
+          keep.set(key, fresh)
+          continue
+        }
+        sizer.append(fresh)
+      }
       el = fresh
     }
     el.style.top = `${i * h}px`
     keep.set(key, el)
   }
-  for (const [k, el] of drawn) if (!keep.has(k)) el.remove()
+  for (const [k, el] of drawn) {
+    if (keep.has(k)) continue
+    if (moving && !anim.open && under(k)) {
+      // Gone into the folder: slides up under its row as it fades.
+      el.style.top = `${from}px`
+      el.style.opacity = "0"
+      el.style.zIndex = "-1"
+      setTimeout(() => el.remove(), ANIM_MS)
+    } else el.remove()
+  }
   drawn = keep
   const note = $("note")
   if (info.error) { note.textContent = info.error; note.classList.add("on") }
@@ -194,9 +277,13 @@ function draw() {
   else note.classList.remove("on")
 }
 
+// Selected rows next to it, above and below (the Mac joins their selection).
+const selUp = (i) => i > 0 && selection.has(rows[i].path) && selection.has(rows[i - 1].path)
+const selDown = (i) => i + 1 < rows.length && selection.has(rows[i].path) && selection.has(rows[i + 1].path)
+
 function rowSig(r, i) {
   const e = r.e || {}
-  return [r.kind, r.name, r.depth, r.open ? 1 : 0, selection.has(r.path) ? 1 : 0, cursor === r.path ? 1 : 0, e.git || "", e.ignored ? 1 : 0,
+  return [selUp(i) ? 1 : 0, selDown(i) ? 1 : 0, r.kind, r.name, r.depth, r.open ? 1 : 0, selection.has(r.path) ? 1 : 0, cursor === r.path ? 1 : 0, e.git || "", e.ignored ? 1 : 0,
     e.symlink ? 1 : 0, r.at ? r.at.join(",") : "", editing && editing.kind === "rename" && editing.path === r.path ? 1 : 0, H()].join("|")
 }
 
@@ -215,11 +302,11 @@ function rowEl(r, i) {
   ic.className = "ic"
   if (r.kind === "dir" || (r.kind === "new" && r.dir)) {
     el.classList.add("dir")
-    if (r.kind === "dir") tw.innerHTML = ICON.chev
-    ic.innerHTML = folderIcon(r.open)
+    if (r.kind === "dir") tw.innerHTML = sym("chevron") || ICON.chev
+    ic.innerHTML = sym("folder") || folderIcon(r.open)
     ic.style.color = "var(--accent)"
   } else if (r.kind === "file" || r.kind === "new") {
-    ic.innerHTML = fileIcon
+    ic.innerHTML = sym(r.kind === "new" ? "file" : kindIcon(r.name)) || fileIcon
     ic.style.color = r.kind === "new" ? "var(--dim)" : kindColor(r.name)
   }
   el.append(tw, ic)
@@ -232,6 +319,8 @@ function rowEl(r, i) {
     if (e.name.startsWith(".")) el.classList.add("hidden")
   }
   if (selection.has(r.path)) el.classList.add("sel")
+  if (selUp(i)) el.classList.add("sel-up")
+  if (selDown(i)) el.classList.add("sel-down")
   if (cursor === r.path) el.classList.add("cursor")
   const renaming = editing && editing.kind === "rename" && editing.path === r.path
   if (r.kind === "new" || renaming) {
@@ -337,6 +426,7 @@ function setSelection(paths, at) {
 }
 
 function setOpen(dir, open) {
+  animate(dir, open)
   if (open) expanded.add(dir); else expanded.delete(dir)
   pendingOpen.set(dir, { open, at: Date.now() })
   post({ type: open ? "expand" : "collapse", paths: [dir] })
@@ -358,8 +448,8 @@ function scrollTo(path) {
   const i = rows.findIndex((r) => r.path === path)
   if (i < 0) return
   const list = $("list"), h = H()
-  if (i * h < list.scrollTop) list.scrollTop = i * h
-  else if ((i + 1) * h > list.scrollTop + list.clientHeight) list.scrollTop = (i + 1) * h - list.clientHeight
+  if (i * h < viewTop()) setViewTop(i * h)
+  else if ((i + 1) * h > viewTop() + viewHeight()) setViewTop((i + 1) * h - viewHeight())
   draw()
 }
 
@@ -390,11 +480,21 @@ function clickSelect(r, ev) {
 // ---- the mouse and touch ----
 
 const list = $("list")
-list.addEventListener("scroll", () => draw(), { passive: true })
+;(pageScroll ? window : list).addEventListener("scroll", () => draw(), { passive: true })
+if (pageScroll) window.addEventListener("resize", () => draw())
 new ResizeObserver(() => draw()).observe(list)
 
 list.addEventListener("mousedown", (ev) => {
   post({ type: "focus" })
+  // The list has the keyboard from the click on (its selection the
+  // accent's). The browser's own focusing is stopped: it comes after this,
+  // for the row the click redraws (selecting it makes a new one), and with
+  // that gone it focuses the page instead, so the first click left the list
+  // without the keyboard (grey, and Space did nothing).
+  if (!ev.target.closest("input")) {
+    ev.preventDefault()
+    if (!editing) list.focus({ preventScroll: true })
+  }
   if (ev.button !== 0) return
   const r = rowAt(ev)
   if (!r) { if (!ev.metaKey && !ev.shiftKey) setSelection([], ""); return }
@@ -470,9 +570,15 @@ list.addEventListener("mousemove", (ev) => {
   if (!dragStart) { dragStart = { x: ev.clientX, y: ev.clientY }; return }
   if (Math.hypot(ev.clientX - dragStart.x, ev.clientY - dragStart.y) < 5) return
   dragging = { paths: selectedPaths() }
+  const looks = dragging.paths.map((p) => {
+    const row = rows.find((x) => x.path === p)
+    const dir = row?.kind === "dir"
+    return { icon: dir ? "folder" : kindIcon(base(p)), color: dir ? "" : kindColor(base(p)) }
+  })
   // The app takes the drag over (out to other panes, Finder): it posts back
   // dropIn(dir, copy) if the drop lands in this tree.
-  post({ type: "drag", paths: dragging.paths, x: ev.clientX, y: ev.clientY })
+  post({ type: "drag", paths: dragging.paths, dirs: looks.map((l) => l.icon === "folder"), icons: looks.map((l) => l.icon),
+    colors: looks.map((l) => (l.color.startsWith("#") ? l.color : "")), x: ev.clientX, y: ev.clientY })
 })
 let dragStart = null
 document.addEventListener("mouseup", () => { dragStart = null; setTimeout(() => { dragging = null }, 0) })
@@ -511,7 +617,7 @@ list.addEventListener("keydown", (ev) => {
     } else { cursor = to.path; draw() }
     scrollTo(to.path)
   }
-  const page = Math.max(1, Math.floor(list.clientHeight / H()) - 1)
+  const page = Math.max(1, Math.floor(viewHeight() / H()) - 1)
   const key = ev.key
   let handled = true
   if (key === "ArrowDown") ev.metaKey ? open(r) : move(i < 0 ? 0 : i + 1)
@@ -531,8 +637,10 @@ list.addEventListener("keydown", (ev) => {
     }
   } else if (key === "Enter" && r) open(r)
   else if (key === "F2" && r) startRename(r.path)
+  else if (key === " " && mac() && !ev.metaKey) { const p = selectedPaths(); if (p.length) post({ type: "quicklook", paths: p }) }
   else if (key === "a" && ev.metaKey) setSelection(rows.filter((x) => x.e).map((x) => x.path))
   else if (key === "f" && ev.metaKey) showFilter("")
+  else if (ev.code === "Period" && ev.metaKey && ev.shiftKey) post({ type: "hidden", on: !info.showHidden }) // the Finder's
   else if (key === "z" && ev.metaKey && !ev.shiftKey && canEdit()) post({ type: "undo" })
   else if ((key === "Backspace" || key === "Delete") && ev.metaKey && canEdit()) {
     const p = selectedPaths()
@@ -550,6 +658,7 @@ list.addEventListener("keydown", (ev) => {
 
 function showFilter(start) {
   $("filterbar").classList.add("on")
+  document.body.classList.add("filtering")
   const input = $("filter")
   input.value = (filter && start ? filter : "") + start
   input.focus()
@@ -558,10 +667,14 @@ function showFilter(start) {
 function setFilter(q) {
   filter = q
   refresh()
-  $("find").classList.toggle("on", $("filterbar").classList.contains("on"))
+  const on = $("filterbar").classList.contains("on")
+  $("find").classList.toggle("on", on)
+  if (on !== filtering) { filtering = on; post({ type: "filtering", on }) }
 }
+let filtering = false
 function hideFilter() {
   $("filterbar").classList.remove("on")
+  document.body.classList.remove("filtering")
   $("filter").value = ""
   setFilter("")
 }
@@ -646,6 +759,7 @@ function command(name) {
     case "newFile": return startCreate(false)
     case "newFolder": return startCreate(true)
     case "filter": return showFilter("")
+    case "toggleFilter": return $("filterbar").classList.contains("on") ? (hideFilter(), list.focus()) : showFilter("")
     case "collapseAll": return $("collapse").onclick()
     case "up": return goUp()
     case "selectAll": return setSelection(rows.filter((x) => x.e).map((x) => x.path))
@@ -657,6 +771,7 @@ function command(name) {
 window.hammock = {
   configure(c) {
     config = { ...config, ...c }
+    iconStyles()
     applyTheme()
     drawn.forEach((el) => el.remove())
     drawn = new Map()
@@ -673,7 +788,7 @@ window.hammock = {
       pendingOpen.clear()
       pendingSel = null
       editing = null
-      list.scrollTop = 0
+      se.scrollTop = 0
     }
     expanded = new Set(info.expanded || [])
     for (const [d, p] of pendingOpen) {
@@ -730,11 +845,18 @@ function revealWhenListed(path) {
   build()
   scrollTo(path)
   const list = $("list"), i = rows.findIndex((r) => r.path === path)
-  if (i >= 0) list.scrollTop = Math.max(0, i * H() - list.clientHeight / 3)
+  if (i >= 0) setViewTop(Math.max(0, i * H() - viewHeight() / 3))
   draw()
 }
 
 document.addEventListener("mousedown", () => post({ type: "focus" }), true)
+// The window in the background: the selection grey, as AppKit's.
+window.addEventListener("blur", () => document.body.classList.add("inactive"))
+window.addEventListener("focus", () => {
+  document.body.classList.remove("inactive")
+  // The page given the keyboard back: the list, if it had it, has it again.
+  list.classList.toggle("focused", document.activeElement === list)
+})
 applyTheme()
 drawBar()
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => post({ type: "ready" }))
