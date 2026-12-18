@@ -208,7 +208,7 @@ func runSchedule(args []string) error {
 		if h.Problem != "" {
 			fmt.Fprintln(os.Stderr, h.Problem)
 		}
-		fmt.Fprintf(os.Stderr, "POST to it (its certificate is Hammock's own: curl -k). Behind a proxy such as Tailscale Funnel, the path is %s\n", h.Path)
+		fmt.Fprintf(os.Stderr, "POST to it. At an address its certificate is Hammock's own (curl -k); at a .ts.net name, Tailscale's. Behind a proxy such as Tailscale Funnel, the path is %s\n", h.Path)
 		return nil
 	case "rm", "delete":
 		s, err := needOne()

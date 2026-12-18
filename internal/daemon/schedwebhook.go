@@ -19,6 +19,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -230,6 +231,11 @@ func (d *Daemon) scheduleWebhook(c *conn, m *pb.ScheduleWebhook) (*pb.ServerMess
 	}
 	path := "/hook/" + d.sched.hooks[t.Id]
 	reply := &pb.ScheduleWebhookReply{Path: path}
+	// This computer's Tailscale name first, while its certificate is
+	// Tailscale's (tscert.go): callers that check certificates trust it.
+	if name := d.tsCert.name(); name != "" && d.remote.on {
+		reply.Urls = append(reply.Urls, "https://"+net.JoinHostPort(name, strconv.Itoa(remotePort()))+path)
+	}
 	addrs, _ := d.reachAt()
 	for _, a := range addrs {
 		reply.Urls = append(reply.Urls, "https://"+a+path)

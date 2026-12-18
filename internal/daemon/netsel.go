@@ -522,6 +522,9 @@ func (d *Daemon) applyNetworks(snap netSnapshot) {
 	before := slices.Clone(d.remote.addrs)
 	d.remote.snap = snap
 	d.syncListeners(want)
+	if !slices.Equal(before, d.remote.addrs) {
+		d.kickTailscaleCert() // (Tailscale may be listened on now, or not)
+	}
 	if !slices.Equal(before, d.remote.addrs) || !slices.Equal(d.remote.advertised, d.advertisedLocked()) {
 		d.remote.advertised = d.advertisedLocked()
 		if d.comp.self != nil {

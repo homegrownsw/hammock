@@ -46,7 +46,8 @@ import (
 // listened on), a local network's, a VPN's. Off by default. Devices pair once with a
 // short-lived secret from a QR code, then authenticate every connection by
 // signing a fresh nonce with their Ed25519 key. The TLS certificate is
-// self-signed and pinned by fingerprint.
+// self-signed and pinned by fingerprint (a caller asking for this computer's
+// Tailscale name gets Tailscale's instead: tscert.go).
 
 // DefaultRemotePort is the TCP port remote clients connect to.
 const DefaultRemotePort = 7433
@@ -90,6 +91,7 @@ type remoteState struct {
 	snap        netSnapshot      // this computer's networks, as last looked at
 	advertised  []string         // reachAt, as last told to the others
 	watchStop   chan struct{}
+	tsCertKick  chan struct{}        // watchTailscaleCert looks again now (tscert.go)
 	failed      map[string]bool      // addresses that couldn't be listened on (logged once)
 	pairings    map[string]time.Time // hex(secret) → expiry
 	gate        authGate
@@ -485,7 +487,9 @@ func (d *Daemon) startRemote() error {
 		d.remote.snap = snap
 		d.syncListeners(snap.listenAddrs(remotePort()))
 		d.remote.watchStop = make(chan struct{})
+		d.remote.tsCertKick = make(chan struct{}, 1)
 		go d.watchNetworks(d.remote.watchStop)
+		go d.watchTailscaleCert(d.remote.watchStop, d.remote.tsCertKick)
 	}
 	d.remote.on = true
 	d.remote.advertised = d.advertisedLocked()
@@ -516,7 +520,9 @@ func (d *Daemon) listenOn(addr, iface, bound string) bool {
 		return false
 	}
 	delete(d.remote.failed, addr)
-	tcfg := &tls.Config{Certificates: []tls.Certificate{d.remote.cert}, MinVersion: tls.VersionTLS13}
+	// Hammock's own certificate, or Tailscale's to a caller asking for this
+	// computer's tailnet name (tscert.go).
+	tcfg := &tls.Config{GetCertificate: d.tsCert.certFor(d.remote.cert), MinVersion: tls.VersionTLS13}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1", d.handleRemoteWS)
 	mux.HandleFunc("/hook/", d.handleHook) // scheduled tasks' webhooks (schedwebhook.go)
@@ -593,8 +599,9 @@ func (d *Daemon) stopRemote() {
 	d.remote.on, d.remote.advertised = false, nil
 	if d.remote.watchStop != nil {
 		close(d.remote.watchStop)
-		d.remote.watchStop = nil
+		d.remote.watchStop, d.remote.tsCertKick = nil, nil
 	}
+	d.tsCert.set("", nil)
 	d.bonjour.update(d.log, nil)
 	go d.media.stopListening()
 	for c := range d.conns {

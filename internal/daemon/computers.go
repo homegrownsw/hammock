@@ -1972,6 +1972,8 @@ type tailscaleStatus struct {
 	Self         *tailscalePeer
 	Peer         map[string]*tailscalePeer
 	User         map[string]*tailscaleUser // by user id
+	CertDomains  []string                  // the names Tailscale gets certificates for (none: HTTPS certificates are off)
+	cli          string                    // the CLI that said it (askTailscaleStatus)
 }
 
 type tailscaleUser struct {
@@ -2042,6 +2044,7 @@ var askTailscaleStatus = func(ctx context.Context) (*tailscaleStatus, error) {
 		} else {
 			var st *tailscaleStatus
 			if st, err = parseTailscaleStatus(out); err == nil {
+				st.cli = path
 				return st, nil
 			}
 		}

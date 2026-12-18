@@ -81,8 +81,11 @@ type Daemon struct {
 	trigIdx atomic.Pointer[trigIndex]
 	// hookRate limits calls to webhooks (schedwebhook.go; its own lock).
 	hookRate hookLimiter
-	ln       net.Listener
-	srv      *http.Server
+	// tsCert is Tailscale's certificate for this computer's name, served
+	// to callers asking for it (tscert.go; its own lock).
+	tsCert tsCertStore
+	ln     net.Listener
+	srv    *http.Server
 
 	mu        sync.Mutex          // guards everything below; never acquired while holding a pane's mu
 	phoneAt   time.Time           // you last did something in Hammock on a paired phone (push.go)

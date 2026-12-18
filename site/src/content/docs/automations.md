@@ -270,7 +270,7 @@ A webhook trigger gives the automation a secret URL on [remote access](/hammock/
 curl -k -X POST --data @payload.json https://100.64.0.2:7433/hook/SECRET
 ```
 
-`-k` is needed because the certificate is Hammock's own. **New URL…** under the trigger while you edit the automation (or `hmk automation webhook NAME --new`) makes a new secret, and the old URL stops working.
+`-k` is needed because the certificate is Hammock's own. If your tailnet has [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) turned on, the first URL is at your Mac's Tailscale name instead (`https://mac.tailnet.ts.net:7433/hook/SECRET`), with a certificate from Tailscale that callers trust without `-k`, such as **Get Contents of URL** in Shortcuts on any device on your tailnet. Certificates put your Mac's Tailscale name in a public log. **New URL…** under the trigger while you edit the automation (or `hmk automation webhook NAME --new`) makes a new secret, and the old URL stops working.
 
 To call it from the internet, such as from a GitHub repository's webhooks, put [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) in front of it with your Mac's Tailscale address. The URL is then `https://` your Mac's Tailscale name, then `/hook/SECRET`:
 
