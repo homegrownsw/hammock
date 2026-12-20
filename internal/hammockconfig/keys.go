@@ -126,6 +126,8 @@ var Keys = []Key{
 		Doc: "true: a border around the focused pane", Only: "Mac"},
 	{Name: "active-pane-border-color", Group: "Panes", Value: "accent", Default: "accent",
 		Doc: "or #RRGGBB, or light:#…,dark:#…", Only: "Mac"},
+	{Name: "hide-title-bar", Group: "Panes", Value: "false", Default: "false",
+		Doc: "true: no title bar over the panes (the tab's title, split buttons): they go up to the window's top", Only: "Mac"},
 	{Name: "pane-animations", Group: "Panes", Value: "true", Default: "true",
 		Doc: "false: panes open, close, zoom and float at once", Only: "Mac"},
 

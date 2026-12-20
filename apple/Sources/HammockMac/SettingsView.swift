@@ -587,6 +587,8 @@ struct AppearanceSettings: View {
                     FocusPicture(dim: false, border: config.activePaneBorder)
                 }
                 .settingAnchor("appearance.border")
+                Toggle("Hide title bar", isOn: Binding(get: { config.hideTitleBar }, set: { _ in config.toggleTitleBar() }))
+                    .settingAnchor("appearance.hidetitlebar")
                 Toggle("Pane animations", isOn: Binding(get: { config.paneAnimations }, set: { config.set("pane-animations", $0 ? nil : "false") }))
                     .settingAnchor("appearance.paneanimations")
             }

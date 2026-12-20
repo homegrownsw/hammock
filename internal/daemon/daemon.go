@@ -1765,9 +1765,9 @@ func (d *Daemon) replacePane(id string, spec *pb.PaneSpec) (*pane, error) {
 	return p, nil
 }
 
-// breakOutPane moves a pane out of its tab into a new tab just after it.
-// Callers hold d.mu.
-func (d *Daemon) breakOutPane(paneID string) (*pb.Tab, error) {
+// breakOutPane moves a pane out of its tab into a new tab: just after it,
+// or with groupID, into that Group at index. Callers hold d.mu.
+func (d *Daemon) breakOutPane(paneID, groupID string, index int) (*pb.Tab, error) {
 	p, ok := d.panes[paneID]
 	if !ok {
 		return nil, fmt.Errorf("no such pane %q", paneID)
@@ -1780,9 +1780,16 @@ func (d *Daemon) breakOutPane(paneID string) (*pb.Tab, error) {
 	if !floating && len(layoutPanes(src.Layout)) < 2 {
 		return nil, errors.New("the pane is already its tab's only pane in its layout")
 	}
-	g := d.groups[src.GroupId]
-	if g == nil {
+	from := d.groups[src.GroupId]
+	if from == nil {
 		return nil, fmt.Errorf("no such group %q", src.GroupId)
+	}
+	g, i := from, slices.Index(from.TabIds, src.Id)+1
+	if groupID != "" {
+		if g = d.groups[groupID]; g == nil {
+			return nil, fmt.Errorf("no such group %q", groupID)
+		}
+		i = max(0, min(index, len(g.TabIds)))
 	}
 	if floating {
 		removeFloat(src, paneID)
@@ -1792,21 +1799,34 @@ func (d *Daemon) breakOutPane(paneID string) (*pb.Tab, error) {
 	if src.FocusedPaneId == paneID {
 		src.FocusedPaneId = d.previousFocus(src, paneID)
 	}
-	t := &pb.Tab{Id: newID("tb"), GroupId: src.GroupId, Layout: leaf(paneID), FocusedPaneId: paneID}
+	t := &pb.Tab{Id: newID("tb"), GroupId: g.Id, Layout: leaf(paneID), FocusedPaneId: paneID}
 	d.tabs[t.Id] = t
-	i := slices.Index(g.TabIds, src.Id)
-	g.TabIds = slices.Insert(g.TabIds, i+1, t.Id)
+	g.TabIds = slices.Insert(g.TabIds, i, t.Id)
 	p.setTab(t.Id)
+	groups := []*pb.Group{g}
+	if g != from {
+		// As a tab moved there: the Group it leaves no longer stands for
+		// it, and it opens pages in its new Group's browser profile.
+		if from.LastFocusedPaneId == paneID {
+			from.LastFocusedPaneId = d.groupTerminalLocked(from)
+			if lp := d.panes[from.LastFocusedPaneId]; lp != nil && lp.cwd() != "" {
+				from.Folder = lp.cwd()
+			}
+			d.persist(d.store.PutGroup(from))
+			groups = append(groups, from)
+		}
+		d.regroupBrowsers([]string{paneID})
+	}
 	info := p.snapshotInfo()
 	d.persist(d.store.PutPane(info))
 	d.persist(d.store.PutTab(src))
 	d.persist(d.store.PutTab(t))
 	d.persist(d.store.PutGroup(g))
-	d.publish(&pb.StateUpdate{
-		Groups: []*pb.Group{proto.CloneOf(g)},
-		Tabs:   []*pb.Tab{proto.CloneOf(src), proto.CloneOf(t)},
-		Panes:  []*pb.Pane{info},
-	})
+	u := &pb.StateUpdate{Tabs: []*pb.Tab{proto.CloneOf(src), proto.CloneOf(t)}, Panes: []*pb.Pane{info}}
+	for _, g := range groups {
+		u.Groups = append(u.Groups, proto.CloneOf(g))
+	}
+	d.publish(u)
 	return t, nil
 }
 

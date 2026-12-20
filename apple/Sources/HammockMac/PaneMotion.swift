@@ -31,6 +31,11 @@ final class PaneMotion {
     /// 0.2s), resizing every pane in the tab as it goes; a little longer, so
     /// the last frames don't resize terminals either.
     nonisolated static let sidebarDuration = 0.35
+    /// A card (a float, a pane dragged) going somewhere: lively, overshooting
+    /// a little and settling, as the card you drag does.
+    nonisolated static let lively = Animation.spring(duration: 0.44, bounce: 0.32)
+    /// A card diving into the shelf: quick, a hint of bounce.
+    nonisolated static let dive = Animation.spring(duration: 0.34, bounce: 0.12)
 
     /// Settings ▸ Appearance ▸ Pane animations: off, panes change at once.
     /// Reduce Motion (Accessibility) turns them off too.
@@ -243,7 +248,16 @@ final class OpenCloseMotion {
 
 private struct PaneFoldedKey: EnvironmentKey { static let defaultValue = false }
 
+private struct PaneHeaderClearanceKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+
 extension EnvironmentValues {
+    /// Room a pane's header leaves at its leading end for the window's
+    /// buttons over it (Hide Title Bar with the sidebar hidden).
+    var paneHeaderClearance: CGFloat {
+        get { self[PaneHeaderClearanceKey.self] }
+        set { self[PaneHeaderClearanceKey.self] = newValue }
+    }
+
     /// The pane is folded under another one zoomed in its tab: still there
     /// (so unzooming reveals it, not rebuilds it), but out of sight.
     var paneFolded: Bool {
@@ -263,6 +277,11 @@ enum PaneLook {
     static var inset: CGFloat { spacious ? 6 : 0 }
     static var radius: CGFloat { spacious ? 8 : 0 }
     static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+
+    /// The window's buttons (close, minimise, zoom) and the sidebar's, from
+    /// the window's left edge: what a pane's header leaves room for under
+    /// them with the title bar hidden (paneHeaderClearance).
+    static let windowButtonsWidth: CGFloat = 132
 
     /// The window's own corner radius on macOS 26 (continuous), measured
     /// off its edge: AppKit doesn't say.

@@ -73,6 +73,34 @@ import HammockKit
         FileHandle.standardError.write(Data("HammockDirector: couldn't capture the window (\(line)): is the screen awake, and has β Screen Recording?\n".utf8))
     }
 
+    private static func paneDrag(_ arg: String, model m: AppModel) async {
+        var a = arg.split(separator: " ").map(String.init)
+        let esc = a.last == "esc"
+        if esc { a.removeLast() }
+        guard a.count >= 3, let n = Int(a[0]), let seconds = Double(a[1]), let w = mainWindow,
+              let tab = m.selectedTabID.flatMap({ m.tabs[$0] }), let area = PaneDrag.shared.areas[tab.id] else { return }
+        let ids = AppModel.paneIDs(tab.layout)
+        guard n >= 1, n <= ids.count else { return }
+        let rect = tab.layout.rects(in: CGRect(origin: .zero, size: area.size), gap: PaneLook.gap).first { $0.0 == ids[n - 1] }?.1 ?? .zero
+        let start = CGPoint(x: area.minX + rect.minX + min(80, rect.width / 3), y: area.minY + rect.minY + 14)
+        let points = [start] + a.dropFirst(2).compactMap { p -> CGPoint? in
+            let xy = p.split(separator: ",").compactMap { Double($0) }
+            return xy.count == 2 ? CGPoint(x: xy[0], y: xy[1]) : nil
+        }
+        PaneDrag.shared.start(ids[n - 1], model: m, at: start, in: w, following: false)
+        let frames = max(Int(seconds * 60), 1), legs = points.count - 1
+        for f in 1...frames {
+            try? await Task.sleep(for: .seconds(1.0 / 60))
+            // Each leg eased in and out, as a hand moves.
+            let t = Double(f) / Double(frames) * Double(legs)
+            let i = min(Int(t), legs - 1), u = t - Double(i)
+            let e = u * u * (3 - 2 * u)
+            let p = CGPoint(x: points[i].x + (points[i + 1].x - points[i].x) * e, y: points[i].y + (points[i + 1].y - points[i].y) * e)
+            PaneDrag.shared.move(to: p)
+        }
+        if esc { PaneDrag.shared.cancel() } else { PaneDrag.shared.drop() }
+    }
+
     private static func run(_ line: String) async {
         let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
         guard let verb = parts.first, let m = AppModelRegistry.shared else { return }
@@ -175,6 +203,26 @@ import HammockKit
             Onboarding.shared.finish()
         case "drag":
             await ResizeDrag.run(seconds: Double(arg) ?? 4)
+        case "pane":
+            // pane float|dock|minimise|restore N: the selected tab's Nth pane
+            // (in the splits, then the floats), moved as the menus move it.
+            let w = arg.split(separator: " ").map(String.init)
+            guard w.count == 2, let n = Int(w[1]), let tab = m.selectedTabID.flatMap({ m.tabs[$0] }) else { break }
+            let ids = AppModel.paneIDs(tab.layout) + tab.floating.map(\.paneID)
+            guard ids.indices.contains(n - 1) else { break }
+            let id = ids[n - 1]
+            switch w[0] {
+            case "float", "dock": FloatMotion.shared.toggle(m, id)
+            case "minimise": FloatMotion.shared.minimise(m, id)
+            case "restore": FloatMotion.shared.restore(m, id)
+            default: break
+            }
+        case "panedrag":
+            // panedrag N SECONDS X,Y [X,Y...] [esc]: the selected tab's Nth
+            // pane held by its header and moved through the points (in the
+            // window) as a hand would, every frame, then let go (or Escape).
+            // Not awaited, so a burst can watch it.
+            Task { await paneDrag(arg, model: m) }
         case "palette" where arg == "close":
             PaletteState.shared.isOpen = false
         case "palette":

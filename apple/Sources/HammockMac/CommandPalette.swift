@@ -225,6 +225,8 @@ struct CommandPalette: View {
                 DetachedWindows.shared.open(.group(group), model: model)
             }
         }
+        action("toggle-title-bar", AppConfig.shared.hideTitleBar ? "Show Title Bar" : "Hide Title Bar", "menubar.rectangle", .gray, "toolbar title split buttons hide show top room space",
+               keys: Keys.toggleTitleBar) { AppConfig.shared.toggleTitleBar() }
         action("toggle-sidebar", UserDefaults.standard.bool(forKey: SidebarHiding.key) ? "Show Sidebar" : "Hide Sidebar", "sidebar.left", .gray, "hide show toggle peek", keys: Keys.toggleSidebar) { SidebarHiding.toggle() }
         action("editor-wrap", Prefs.shared.bool(.editorWrap) ? "Stop Wrapping Lines in Editors" : "Wrap Lines in Editors", "text.word.spacing", .indigo, "text word soft wrap long lines editor", keys: Keys.editorWrap) { Prefs.shared.toggle(.editorWrap) }
         // Real devices an agent is using now (DevicesInUse): show one, or end its use.

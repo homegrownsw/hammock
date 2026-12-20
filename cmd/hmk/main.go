@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -103,7 +104,8 @@ Usage:
   hmk tab rename TAB NAME
   hmk tab name NAME                        name the tab this runs in (for agents; unnamed tabs are named automatically)
   hmk tab merge TAB INTO [--down]          put a tab's panes beside (or below) another tab's
-  hmk tab break PANE                       move a pane out into a tab of its own
+  hmk tab break PANE [--group GROUP]       move a pane out into a tab of its own (after its tab, or
+                                            last in GROUP)
   hmk split PANE [--down|--left|--up] [--name N] [--cwd DIR] [--wait] [-- CMD...]
                                             split a pane (to the right by default); --wait as for tab new
   hmk split PANE --float [--minimised] [--name N] [--cwd DIR] [--wait] [-- CMD...]
@@ -799,13 +801,20 @@ func runCommand(args []string) error {
 			return err
 		case "break":
 			if len(args) < 3 {
-				return fmt.Errorf("usage: hmk tab break PANE")
+				return fmt.Errorf("usage: hmk tab break PANE [--group GROUP]")
 			}
 			pid, err := w.resolve(args[2], "pane")
 			if err != nil {
 				return err
 			}
-			r, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_BreakOutPane{BreakOutPane: &pb.BreakOutPane{PaneId: pid}}})
+			m := &pb.BreakOutPane{PaneId: pid}
+			if g := flagValue(args[3:], "--group"); g != "" {
+				if m.GroupId, err = w.resolve(g, "group"); err != nil {
+					return err
+				}
+				m.Index = math.MaxInt32 // last
+			}
+			r, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_BreakOutPane{BreakOutPane: m}})
 			if err != nil {
 				return err
 			}

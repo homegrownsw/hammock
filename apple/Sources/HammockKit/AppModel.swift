@@ -1722,12 +1722,18 @@ public final class AppModel {
         return id
     }
 
-    /// Moves a pane out of its tab into a new tab of its own, and shows it.
+    /// Moves a pane out of its tab into a new tab of its own (just after
+    /// it, or in `group` at `index`), and shows it unless `show` is false.
     @discardableResult
-    public func breakOut(_ paneID: String) async -> String? {
-        let group = panes[paneID].flatMap { tabs[$0.tabID] }?.groupID ?? ""
-        let id = await run { $0.breakOutPane = .with { $0.paneID = paneID } }?.created.id
-        if let id { show(tab: id, in: group) }
+    public func breakOut(_ paneID: String, into group: String? = nil, at index: Int = 0, show: Bool = true) async -> String? {
+        let shownIn = group ?? panes[paneID].flatMap { tabs[$0.tabID] }?.groupID ?? ""
+        let id = await run {
+            $0.breakOutPane = .with {
+                $0.paneID = paneID
+                if let group { $0.groupID = group; $0.index = Int32(index) }
+            }
+        }?.created.id
+        if let id, show { self.show(tab: id, in: shownIn) }
         return id
     }
 

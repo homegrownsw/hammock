@@ -324,6 +324,8 @@ struct HammockApp: App {
             }
             CommandGroup(after: .sidebar) {
                 Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { sidebarHidden.toggle() }.keyboardShortcut(Keys.toggleSidebar)
+                Button(AppConfig.shared.hideTitleBar ? "Show Title Bar" : "Hide Title Bar") { AppConfig.shared.toggleTitleBar() }
+                    .keyboardShortcut(Keys.toggleTitleBar)
                 if SidebarModeState.shared.applies {
                     // Ticked as View menus tick a view (the mode read here, so
                     // the ticks follow it); showing either shows the sidebar.

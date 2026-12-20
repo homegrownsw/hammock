@@ -77,6 +77,10 @@ struct SidebarView: View {
     @State private var hoverClear: DispatchWorkItem?
     @State private var hoveredRows = Set<String>()
     @State private var hoveredTab: String?
+    /// A pane dragged over the sidebar: the gap it would become a tab in,
+    /// and the window this sidebar's in (only its own window's drags).
+    @State private var paneSlot: PaneSlot?
+    @State private var sidebarWindow: NSWindow?
     /// Where folders dragged from the Finder would land: on a Group (its
     /// rows light up) or between Groups (a line there).
     @State private var folderDrop: FolderDrop.Target?
@@ -126,31 +130,118 @@ struct SidebarView: View {
     private enum Row: Identifiable {
         case header(WorkspaceGroup, collapsed: Bool, tabsShown: Bool)
         case tab(WorkspaceTab, group: WorkspaceGroup, last: Bool, collapsed: Bool)
+        /// The gap a pane dragged over the sidebar would become a tab in.
+        case paneSlot(WorkspaceGroup, last: Bool)
         var id: String {
             switch self {
             case .header(let g, _, _): "group:" + g.id
             case .tab(let t, _, _, _): t.id
+            case .paneSlot: "pane-slot"
             }
         }
     }
 
     private var rows: [Row] {
         var out: [Row] = []
+        let slot = shownPaneSlot
         for group in shownGroups {
             // Horizontal Tabs: the Group's tabs are in the tab bar, not here.
             let isCollapsed = horizontal || focused == nil && collapsed.contains(group.id)
             // Collapsed, a Group still shows some of its tabs (showsCollapsed).
             let all = (tabPreview?[group.id] ?? group.tabIds).compactMap { model.tabs[$0] }
             let tabs = horizontal ? [] : isCollapsed ? all.filter(showsCollapsed) : all
-            if focused != nil {
-                // Focused: the tabs alone, as the sidebar's rows.
-                for t in all { out.append(.tab(t, group: group, last: t.id == all.last?.id, collapsed: false)) }
-                continue
+            // A pane dragged here: the gap it would go in, before the first
+            // tab at or after its place (counted without the tab it's
+            // leaving, when it's that tab's only pane).
+            let gap = slot.flatMap { $0.groupID == group.id ? $0.index : nil }
+            let among = group.tabIds.filter { $0 != paneDragOwnTab }
+            let gapBefore = gap.map { i in tabs.firstIndex { t in t.id != paneDragOwnTab && (among.firstIndex(of: t.id) ?? 0) >= i } ?? tabs.count }
+            if focused == nil {
+                out.append(.header(group, collapsed: isCollapsed, tabsShown: !tabs.isEmpty || gap != nil))
             }
-            out.append(.header(group, collapsed: isCollapsed, tabsShown: !tabs.isEmpty))
-            for t in tabs { out.append(.tab(t, group: group, last: t.id == tabs.last?.id, collapsed: isCollapsed)) }
+            // Focused: the tabs alone, as the sidebar's rows.
+            let shown = focused != nil ? all : tabs
+            for (i, t) in shown.enumerated() {
+                if i == gapBefore { out.append(.paneSlot(group, last: false)) }
+                out.append(.tab(t, group: group, last: t.id == shown.last?.id && gapBefore != shown.count, collapsed: focused == nil && isCollapsed))
+            }
+            if gapBefore == shown.count { out.append(.paneSlot(group, last: true)) }
         }
         return out
+    }
+
+    /// The tab a dragged pane is its tab's only pane in: dragged into the
+    /// sidebar, it's that tab that moves.
+    private var paneDragOwnTab: String? {
+        PaneDrag.shared.drag.flatMap { $0.alone ? $0.tabID : nil }
+    }
+
+    /// The gap shown for a pane dragged over the sidebar: where it is now,
+    /// or, dropped, where its tab's on its way to, till it's there.
+    private var shownPaneSlot: PaneSlot? {
+        let drag = PaneDrag.shared
+        if let a = drag.arriving {
+            if let tab = model.panes[a.paneID]?.tabID, let g = model.groups.first(where: { $0.id == a.groupID }),
+               g.tabIds.indices.contains(a.index), g.tabIds[a.index] == tab { return nil }
+            return PaneSlot(groupID: a.groupID, index: a.index)
+        }
+        return drag.overSidebar ? paneSlot : nil
+    }
+
+    /// Where a pane dragged over the sidebar would go, as for a tab
+    /// (dragTab): before the first row whose middle is below the pointer.
+    /// Into its own Group, or between your own Groups.
+    private func followPane(_ p: CGPoint) {
+        let drag = PaneDrag.shared
+        guard let d = drag.drag, drag.overSidebar, !drag.landing, let w = sidebarWindow, d.window === w,
+              let src = model.groups.first(where: { $0.id == d.groupID }) else { return }
+        let own = paneDragOwnTab
+        let list = { (g: WorkspaceGroup) in g.tabIds.filter { $0 != own } }
+        let groups = shownGroups
+        var target: (group: WorkspaceGroup, index: Int)?
+        for row in rows {
+            switch row {
+            case .header(let g, _, _):
+                guard let f = headerFrames[g.id], p.y < f.midY else { continue }
+                if let gi = groups.firstIndex(where: { $0.id == g.id }), gi > 0 {
+                    target = (groups[gi - 1], list(groups[gi - 1]).count)
+                } else {
+                    target = (g, 0)
+                }
+            case .tab(let t, let g, _, _):
+                guard t.id != own, let f = tabFrames[t.id], p.y < f.midY else { continue }
+                target = (g, list(g).firstIndex(of: t.id) ?? 0)
+            case .paneSlot:
+                continue
+            }
+            break
+        }
+        if target == nil, let last = groups.last { target = (last, list(last).count) }
+        if let g = target?.group, !(g.id == src.id || !g.isRemote && !src.isRemote) { target = nil }
+        let slot = target.map { PaneSlot(groupID: $0.group.id, index: $0.index) }
+        if slot != paneSlot {
+            if slot != nil { bump() }
+            withAnimation(PaneSlot.motion) { paneSlot = slot }
+        }
+        drag.sidebarDrop = slot.map { ($0.groupID, $0.index) }
+    }
+
+    /// The gap a dragged pane would go in: as tall as a tab's row.
+    private func paneSlotRow(_ group: WorkspaceGroup, last: Bool) -> some View {
+        Color.clear
+            .frame(height: tabFrames.values.first.map { max($0.height, 24) } ?? 30)
+            // Where its pill would be (tabPill): the row settles into it.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PaneDrag.shared.rowSlot = $0.insetBy(dx: -8, dy: pillInset) }
+            .listRowBackground(groupBackground(group.id, last ? .bottom : .middle))
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            .accessibilityHidden(true)
+    }
+
+    /// The sidebar's list, for a pane dragged in this window to become a
+    /// row over it: not with Horizontal Tabs (no tab rows), nor Sessions.
+    private func reportPaneDropArea() {
+        guard let w = sidebarWindow else { return }
+        PaneDrag.shared.sidebars[ObjectIdentifier(w)] = horizontal || SidebarModeState.shared.showsSessions ? nil : listFrame
     }
 
     /// Moves a dragged Group to where the pointer is among the others:
@@ -208,6 +299,8 @@ struct SidebarView: View {
             case .tab(let t, let g, _, _):
                 guard let f = tabFrames[t.id], p.y < f.midY else { continue }
                 target = (g, preview[g.id]?.firstIndex(of: t.id) ?? 0)
+            case .paneSlot:
+                continue
             }
             break
         }
@@ -259,6 +352,8 @@ struct SidebarView: View {
             case .tab(let t, let g, _, _):
                 guard let f = tabFrames[t.id], let i = out.indices.last, out[i].id == g.id else { continue }
                 out[i].bottom = max(out[i].bottom, f.maxY)
+            case .paneSlot:
+                continue
             }
         }
         return out
@@ -419,7 +514,7 @@ struct SidebarView: View {
             .tabPreview(model: model, tab: tab, edge: .trailing)
             .onHover { inside in
                 hover(group.id, row: tab.id, inside)
-                if inside, !PaletteState.shared.isOpen, draggingTab == nil { hoveredTab = tab.id } else if hoveredTab == tab.id { hoveredTab = nil }
+                if inside, !PaletteState.shared.isOpen, draggingTab == nil, PaneDrag.shared.drag == nil { hoveredTab = tab.id } else if hoveredTab == tab.id { hoveredTab = nil }
             }
             // Drag a tab, as a Group: it moves through the list (between
             // your Groups too) as you go, a copy following the pointer.
@@ -473,11 +568,29 @@ struct SidebarView: View {
                     headerRow(group, collapsed: isCollapsed, tabsShown: tabsShown)
                 case .tab(let tab, let group, let last, _):
                     tabRow(tab, group: group, last: last)
+                case .paneSlot(let group, let last):
+                    paneSlotRow(group, last: last)
                 }
             }
         }
         .listStyle(.sidebar)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0; reportPaneDropArea() }
+        // A pane dragged out of its tab: a row here, and the gap it'd go in.
+        .background(WindowReader { sidebarWindow = $0; reportPaneDropArea() })
+        .onChange(of: SidebarModeState.shared.showsSessions) { reportPaneDropArea() }
+        .onChange(of: horizontal) { reportPaneDropArea() }
+        .onDisappear { if let w = sidebarWindow { PaneDrag.shared.sidebars[ObjectIdentifier(w)] = nil } }
+        .onChange(of: PaneDrag.shared.point) { _, p in followPane(p) }
+        .onChange(of: PaneDrag.shared.overSidebar) { _, over in
+            if over { followPane(PaneDrag.shared.point) } else if PaneDrag.shared.arriving == nil { withAnimation(PaneSlot.motion) { paneSlot = nil } }
+        }
+        // Its tab's there: the gap's gone, and the row's where it was. A
+        // collapsed Group opens to show it.
+        .onChange(of: PaneDrag.shared.arriving?.groupID) { was, now in
+            guard now == nil, let was else { return }
+            paneSlot = nil
+            if collapsed.contains(was) { withAnimation(.snappy(duration: 0.25)) { _ = collapsed.remove(was) } }
+        }
         .overlay(alignment: .top) {
             if let id = draggingGroup, let p = dragPoint, let group = model.groups.first(where: { $0.id == id }) {
                 GroupRow(model: model, group: group, collapsed: true, chevron: false, subtle: subtleGroups, icon: AppConfig.shared.groupIcons)
@@ -692,7 +805,7 @@ struct SidebarView: View {
         // Nothing under the command palette reacts to the pointer.
         if inside, PaletteState.shared.isOpen { return }
         // Nor while something's dragged: the pointer crosses rows as it goes.
-        if draggingTab != nil || draggingGroup != nil { return }
+        if draggingTab != nil || draggingGroup != nil || PaneDrag.shared.drag != nil { return }
         if inside {
             hoveredRows.insert(row)
             hoveredGroup = groupID
@@ -1618,4 +1731,13 @@ struct SlidingBarHeight: ViewModifier {
                 .contentShape(Rectangle()) // clipped-off content takes no clicks
         }
     }
+}
+
+/// Where in the sidebar a dragged pane would become a tab: its Group, and
+/// its place among the Group's tabs.
+struct PaneSlot: Equatable {
+    let groupID: String
+    let index: Int
+    /// The gap opening and moving: quick, with a little give.
+    static let motion = Animation.snappy(duration: 0.26, extraBounce: 0.1)
 }

@@ -149,6 +149,8 @@ final class AppConfig {
     private(set) var paneSpacing = PaneSpacing.spacious
     /// Panes other than the focused one dimmed a little.
     private(set) var dimInactivePanes = false
+    /// No title bar over the panes (hide-title-bar).
+    private(set) var hideTitleBar = false
     /// Panes animate opening, closing, zooming and floating; off, they
     /// change at once.
     private(set) var paneAnimations = true
@@ -393,6 +395,7 @@ final class AppConfig {
         // "comfortable": Spacious's name before 0.3.1.
         paneSpacing = ours["pane-spacing"].flatMap { PaneSpacing(rawValue: $0 == "comfortable" ? "spacious" : $0) } ?? .spacious
         dimInactivePanes = ours["dim-inactive-panes"] == "true"
+        hideTitleBar = ours["hide-title-bar"] == "true"
         paneAnimations = ours["pane-animations"] != "false"
         tabCloseButton = ours["tab-close-button"] != "false"
         winterValue = ours["winter"] ?? "auto"
@@ -663,6 +666,11 @@ final class AppConfig {
 
     /// Sets (or with nil removes) a key, keeping the rest of the file as it is.
     func set(_ key: String, _ value: String?) { set(key, values: value.map { [$0] } ?? []) }
+
+    /// Hide Title Bar, or show it again: the panes move up or down to it.
+    func toggleTitleBar() {
+        PaneMotion.shared.animate(PaneMotion.animation) { set("hide-title-bar", hideTitleBar ? nil : "true") }
+    }
 
     /// Sets a repeatable key's lines (all of them; none removes it), where
     /// its first one was, keeping the rest of the file as it is.

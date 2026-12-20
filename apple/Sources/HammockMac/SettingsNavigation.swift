@@ -460,6 +460,7 @@ enum SettingsIndex {
             e(.appearance, "Panes", "Pane spacing", "appearance.spacing", "compact spacious gap", keys: ["pane-spacing"]),
             e(.appearance, "Panes", "Dim inactive panes", "appearance.dim", "fade focus", keys: ["dim-inactive-panes"]),
             e(.appearance, "Panes", "Border around the active pane", "appearance.border", "focus outline show", keys: ["active-pane-border"]),
+            e(.appearance, "Panes", "Hide title bar", "appearance.hidetitlebar", "toolbar title split buttons top room space", keys: ["hide-title-bar"]),
             e(.appearance, "Panes", "Pane animations", "appearance.paneanimations", "motion animate transitions instant zoom split close reduce", keys: ["pane-animations"]),
             e(.winter, "Winter", "Winter Fun", "winter.fun", "christmas holiday snow lights festive turn on", keys: ["winter-fun"]),
             e(.winter, "Snow", "Snow", "winter.snow", "christmas holiday falling flakes", keys: ["winter-snow"]),

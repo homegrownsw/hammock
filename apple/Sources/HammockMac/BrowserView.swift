@@ -1054,8 +1054,7 @@ struct BrowserPaneView: View {
         VStack(spacing: 0) {
             toolbar
                 .disabled(remote.map { !$0.canDrive || $0.offline } ?? false)
-                .contextMenu { PaneMenuItems(model: model, paneID: paneID) }
-                .paneSwapHandle(paneID, model: model)
+                .paneHeaderHandle(paneID, model: model)
                 .zIndex(1) // its suggestions over the page
             if finding, remote == nil {
                 findBar

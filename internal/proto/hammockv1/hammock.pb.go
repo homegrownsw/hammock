@@ -8783,10 +8783,14 @@ func (x *MergeTab) GetDirection() Split_Direction {
 	return Split_DIRECTION_UNSPECIFIED
 }
 
-// Moves a pane out of its tab into a new tab of its own, just after it.
+// Moves a pane out of its tab into a new tab of its own: just after it, or
+// with group_id, into that Group (on the same computer) at index (past the
+// end: last).
 type BreakOutPane struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PaneId        string                 `protobuf:"bytes,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	GroupId       string                 `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	Index         int32                  `protobuf:"varint,3,opt,name=index,proto3" json:"index,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8826,6 +8830,20 @@ func (x *BreakOutPane) GetPaneId() string {
 		return x.PaneId
 	}
 	return ""
+}
+
+func (x *BreakOutPane) GetGroupId() string {
+	if x != nil {
+		return x.GroupId
+	}
+	return ""
+}
+
+func (x *BreakOutPane) GetIndex() int32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
 }
 
 // Floating panes (Tab.floating). Replies Ok.
@@ -33740,9 +33758,11 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x06tab_id\x18\x01 \x01(\tR\x05tabId\x12 \n" +
 	"\finto_pane_id\x18\x02 \x01(\tR\n" +
 	"intoPaneId\x129\n" +
-	"\tdirection\x18\x03 \x01(\x0e2\x1b.hammock.v1.Split.DirectionR\tdirection\"'\n" +
+	"\tdirection\x18\x03 \x01(\x0e2\x1b.hammock.v1.Split.DirectionR\tdirection\"X\n" +
 	"\fBreakOutPane\x12\x17\n" +
-	"\apane_id\x18\x01 \x01(\tR\x06paneId\"\xce\x03\n" +
+	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x19\n" +
+	"\bgroup_id\x18\x02 \x01(\tR\agroupId\x12\x14\n" +
+	"\x05index\x18\x03 \x01(\x05R\x05index\"\xce\x03\n" +
 	"\tFloatPane\x124\n" +
 	"\x06action\x18\x01 \x01(\x0e2\x1c.hammock.v1.FloatPane.ActionR\x06action\x12\x17\n" +
 	"\apane_id\x18\x02 \x01(\tR\x06paneId\x12\x15\n" +

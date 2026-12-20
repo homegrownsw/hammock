@@ -1135,8 +1135,7 @@ struct SimulatorPaneView: View {
             // Narrower than even the last tier: the title is cut off, not Close.
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .trailing)
             .background(isFocused ? Color.themeAccent.opacity(0.06) : Color.clear)
-            .contextMenu { PaneMenuItems(model: model, paneID: paneID) }
-            .paneSwapHandle(paneID, model: model)
+            .paneHeaderHandle(paneID, model: model)
             if isPhysical, let p = pane, p.hasDeviceDriver {
                 DeviceDriverBar(model: model, paneID: paneID, driver: p.deviceDriver)
             }

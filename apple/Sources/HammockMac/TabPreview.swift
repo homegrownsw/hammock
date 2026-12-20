@@ -672,11 +672,13 @@ private struct TabPicture: View {
 
 /// One pane, as it shows in its tab: its terminal or its agent's latest,
 /// its page or simulator's video, its file, its diff.
-private struct PaneTile: View {
+struct PaneTile: View {
     let model: AppModel
     let paneID: String
     let focused: Bool
     let open: ((String) -> Void)?
+    /// As in its pane, edge to edge: no corners or outline of its own.
+    var plain = false
     @State private var hovered = false
     @Environment(\.colorScheme) private var scheme
 
@@ -686,13 +688,13 @@ private struct PaneTile: View {
             .overlay {
                 if model.panes[paneID]?.asleep == true { asleep }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .clipShape(RoundedRectangle(cornerRadius: plain ? 0 : 5))
             .overlay {
                 // Clickable: the pane under the pointer lit, as it would be
                 // once clicked.
                 RoundedRectangle(cornerRadius: 5).fill(Color.themeAccent.opacity(hovered ? 0.12 : 0))
                 RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(focused || hovered ? Color.themeAccent : Color.primary.opacity(0.1), lineWidth: focused || hovered ? 1.5 : 0.5)
+                    .strokeBorder(focused || hovered ? Color.themeAccent : Color.primary.opacity(plain ? 0 : 0.1), lineWidth: focused || hovered ? 1.5 : 0.5)
             }
             .contentShape(RoundedRectangle(cornerRadius: 5))
             .onHover { hovered = open != nil && $0 }
@@ -734,7 +736,7 @@ private struct PaneTile: View {
                 if model.supportsAgentView(p), AgentModes.shared.showsAgent(p.id) {
                     AgentTile(model: model, paneID: p.id)
                 } else {
-                    TerminalTile(model: model, paneID: p.id)
+                    TerminalTile(model: model, paneID: p.id, fit: plain)
                 }
             }
         } else {
@@ -748,6 +750,9 @@ private struct PaneTile: View {
 private struct TerminalTile: View {
     let model: AppModel
     let paneID: String
+    /// Fitted, never filled (the drag card): a picture from before the
+    /// terminal took a new shape is shown smaller for a moment, not enlarged.
+    var fit = false
     @State private var thumb = TerminalThumb()
     @Environment(\.colorScheme) private var scheme
 
@@ -766,7 +771,7 @@ private struct TerminalTile: View {
                 // bottom, where the latest output is in a full screen, or its
                 // top, where a few lines printed after a clear are.
                 let iw = CGFloat(image.width), ih = CGFloat(image.height)
-                let s = max(g.size.width / iw, g.size.height / ih)
+                let s = (fit ? min : max)(g.size.width / iw, g.size.height / ih)
                 Image(decorative: image, scale: 1)
                     .resizable()
                     .interpolation(.high)

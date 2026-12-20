@@ -1074,6 +1074,10 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 		}
 		return drive(tab(m.MergeTab.TabId))
 	case *pb.ClientMessage_BreakOutPane:
+		// Within the Group only.
+		if g := m.BreakOutPane.GroupId; g != "" && g != d.groupOfPane(m.BreakOutPane.PaneId) {
+			return false, errNo
+		}
 		return drive(pane(m.BreakOutPane.PaneId))
 	case *pb.ClientMessage_ReplacePane:
 		id := m.ReplacePane.PaneId

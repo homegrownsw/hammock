@@ -285,6 +285,8 @@ public enum Keybinds {
             .init("find_previous", "Find Previous", "Edit", c("g", cs), "search browser terminal agent diff back"),
             // View
             .init("toggle_sidebar", "Show or Hide Sidebar", "View", c("s", cc), "hide show peek"),
+            // ⌃⌘T, beside the sidebar's ⌃⌘S: free in macOS and here (⌥⌘T, apps' Hide Toolbar, is a new agent tab).
+            .init("toggle_title_bar", "Show or Hide Title Bar", "View", c("t", cc), "toolbar title split buttons hide show top room space"),
             .init("show_all_computers", "Show All Computers", "View", c("0", cc), "filter sidebar every linked"),
             .init("show_computer", "Show Computer 1…9", "View", c(KeyChord.digits, cc), "filter sidebar only linked"),
             // ⌥⌘1 and ⌥⌘2, as Finder's views are ⌘1…4 (here those are tabs): free in macOS and here.

@@ -232,8 +232,7 @@ struct FilesPaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-                .contextMenu { PaneMenuItems(model: model, paneID: paneID) }
-                .paneSwapHandle(paneID, model: model)
+                .paneHeaderHandle(paneID, model: model)
             PaneErrorBanner(paneID: paneID)
             if let session {
                 FilesWebViewRep(model: model, session: session, paneID: paneID, isFocused: isFocused, config: config, info: info)

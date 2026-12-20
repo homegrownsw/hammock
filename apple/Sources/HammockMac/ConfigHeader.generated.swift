@@ -50,6 +50,7 @@ extension AppConfig {
         #   dim-inactive-panes = false             (true: dim the panes you're not typing in, a little; Mac only)
         #   active-pane-border = false             (true: a border around the focused pane; Mac only)
         #   active-pane-border-color = accent      (or #RRGGBB, or light:#…,dark:#…; Mac only)
+        #   hide-title-bar = false                 (true: no title bar over the panes (the tab's title, split buttons): they go up to the window's top; Mac only)
         #   pane-animations = true                 (false: panes open, close, zoom and float at once; Mac only)
         #
         # Agents

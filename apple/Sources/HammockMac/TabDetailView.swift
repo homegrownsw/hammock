@@ -14,27 +14,35 @@ struct TabDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LayoutView(model: model, layout: tab.layout, focusedPaneID: currentFocus, zoomed: PaneZoom.shared.zoomed(in: tab)) { newLayout in
+            // A pane being dragged through the tab: the layout it would make.
+            LayoutView(model: model, layout: PaneDrag.shared.layout(for: tab.id) ?? tab.layout, focusedPaneID: currentFocus,
+                       zoomed: PaneZoom.shared.zoomed(in: tab)) { newLayout in
                 model.setLayout(tab.id, newLayout)
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PaneDrag.shared.areas[tab.id] = $0 }
             // Spacious spacing: the panes stand off the window's edges (right,
             // bottom, and left with the sidebar hidden), not the toolbar's or
-            // the sidebar's: those meet them, as compact's do.
-            .padding(EdgeInsets(top: 0, leading: sidebarHidden ? PaneLook.inset : 0, bottom: PaneLook.inset, trailing: PaneLook.inset))
+            // the sidebar's: those meet them, as compact's do. With the title
+            // bar hidden, they go up under the toolbar, as far from the
+            // window's top as from its bottom.
+            .padding(EdgeInsets(top: hideTitle ? PaneLook.inset : 0, leading: sidebarHidden ? PaneLook.inset : 0, bottom: PaneLook.inset, trailing: PaneLook.inset))
             // A pane floating: the splits close up around it as its card grows out.
             // (Only then: an animation(nil) here would take the pane
             // animation off panes opening and closing.)
             .transaction(value: tab.layout) { t in
-                if FloatMotion.shared.animatesLayout, let a = PaneMotion.when(.snappy(duration: FloatMotion.duration)) { t.animation = a }
+                if FloatMotion.shared.animatesLayout, let a = PaneMotion.when(PaneDrag.shuffle) { t.animation = a }
             }
             // Floating panes over the splits, in the same space.
             .overlay { FloatLayer(model: model, tab: tab, focusedPaneID: currentFocus) }
-            .overlay { PaneSwapChip(model: model) }
             .coordinateSpace(paneSpace)
             FloatShelf(model: model, tab: tab, sidebarHidden: sidebarHidden)
         }
+        .ignoresSafeArea(.container, edges: hideTitle ? .top : [])
+        // The window's buttons over the top-left pane (no sidebar for them
+        // to sit over): its header makes room for them.
+        .environment(\.paneHeaderClearance, hideTitle && sidebarHidden ? PaneLook.windowButtonsWidth : 0)
         .coordinateSpace(tabSpace)
-        .animation(PaneMotion.when(.snappy(duration: 0.2)), value: tab.floating.filter(\.minimised).count)
+        .animation(PaneMotion.when(PaneMotion.lively), value: tab.floating.filter(\.minimised).count)
         // Moving focus to another pane (⌘]) zooms that one instead.
         .onChange(of: model.focusedPaneID) { _, id in if let id { PaneZoom.shared.follow(id, in: tab) } }
             // Compact: the hairlines between panes. Spacious: the panes sit
@@ -48,6 +56,7 @@ struct TabDetailView: View {
             // sidebar's row does (TabTitleText).
             .toolbar(removing: .title)
             .toolbar {
+                if !hideTitle {
                 ToolbarItem(placement: .navigation) {
                     VStack(alignment: .leading, spacing: 1) {
                         TabTitleText(model: model, tab: tab)
@@ -104,8 +113,12 @@ struct TabDetailView: View {
                         .help("Share this Group…")
                     }
                 }
+                }
             }
     }
+
+    /// Hide Title Bar: no title or buttons over the panes, which go up to the top.
+    private var hideTitle: Bool { AppConfig.shared.hideTitleBar }
 
     private var currentFocus: String {
         if let f = model.focusedPaneID, model.panes[f]?.tabID == tab.id { return f }
@@ -138,6 +151,7 @@ struct LayoutView: View {
     @State private var openClose = OpenCloseMotion()
     @State private var redraws = 0
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.paneHeaderClearance) private var clearance
     @AppStorage(SidebarHiding.key) private var storedSidebarHidden = false
     @Environment(\.windowScope) private var scope
     private var sidebarHidden: Bool { scope.map { !$0.showsSidebar } ?? storedSidebarHidden }
@@ -147,7 +161,8 @@ struct LayoutView: View {
             let area = CGRect(origin: .zero, size: geo.size)
             let _ = redraws
             let (plan, ghosts) = openClose.plan(layout, in: area, zoomed: zoomed, gap: PaneLook.gap, drag: drag, intent: intent) { redraws &+= 1 }
-            let tiles = plan.tiles + ghosts
+            let dragged = PaneDrag.shared.hidden
+            let tiles = plan.tiles + ghosts + parked(dragged, placed: plan.tiles)
             ZStack(alignment: .topLeading) {
                 // Compact: the panes' own background under them, and the
                 // hairlines between them drawn on it, each moving with its
@@ -165,8 +180,16 @@ struct LayoutView: View {
                 }
                 // In order, explicitly: a pane leaving stays over the background
                 // (SwiftUI draws a removed view of a ZStack at the back otherwise).
-                ForEach(tiles) { tile($0, in: area).zIndex(1) }
-                ForEach(tiles.filter { !$0.folded }) { t in
+                // Where a dragged pane will go: its place, empty.
+                if let dragged, let t = plan.tiles.first(where: { $0.id == dragged }) {
+                    PaneDropWell(rect: t.clip, shape: shape(at: t.clip, in: area)).zIndex(0.5)
+                }
+                ForEach(tiles) { t in
+                    // Dragged, it's the card (PaneDragLayer): here, out of
+                    // sight, at the size it was picked up at.
+                    tile(t.id == dragged ? held(t) : t, in: area).opacity(t.id == dragged ? 0 : 1).allowsHitTesting(t.id != dragged).zIndex(1)
+                }
+                ForEach(tiles.filter { !$0.folded && $0.id != dragged }) { t in
                     PaneFocusRing(rect: t.clip, on: t.id == focusedPaneID && sharesTab(t.id) && AppConfig.shared.activePaneBorder,
                                   outlined: PaneLook.spacious, flushLeading: flushWithSidebar(t.clip, in: area),
                                   shape: shape(at: t.clip, in: area))
@@ -174,6 +197,7 @@ struct LayoutView: View {
                 }
                 ForEach(plan.bars) { bar($0, in: area).zIndex(2) }
                 ForEach(plan.dividers) { DividerHandle(d: $0, drag: $drag, layout: layout, update: update).zIndex(3) }
+                    .allowsHitTesting(PaneDrag.shared.drag == nil)
             }
             // A hairline beside a pane of no size at the tab's edge stays in it.
             // Spacious, the border's outer half at the tab's edge shows.
@@ -187,6 +211,21 @@ struct LayoutView: View {
     /// What each pane wants along a split (PaneSizing).
     private var intent: PanePlan.Intent {
         { [model] id, horizontal, cross in PaneSizing.intent(model, id, horizontal: horizontal, cross: cross) }
+    }
+
+    /// The dragged pane, at the size it had when picked up (PaneDrag.heldSize).
+    private func held(_ t: PanePlan.Tile) -> PanePlan.Tile {
+        guard let size = PaneDrag.shared.heldSize else { return t }
+        let r = CGRect(origin: t.rect.origin, size: size)
+        return PanePlan.Tile(id: t.id, rect: r, clip: r, folded: t.folded, horizontal: t.horizontal)
+    }
+
+    /// The dragged pane, out of the splits (over the sidebar): kept where it
+    /// was, out of sight, so its view (and its terminal's size) stays.
+    private func parked(_ id: String?, placed: [PanePlan.Tile]) -> [PanePlan.Tile] {
+        guard let id, !placed.contains(where: { $0.id == id }), let r = PaneDrag.shared.parked,
+              let tab = PaneDrag.shared.drag?.tabID, placed.contains(where: { model.panes[$0.id]?.tabID == tab }) else { return [] }
+        return [PanePlan.Tile(id: id, rect: r, clip: r, folded: false)]
     }
 
     /// A pane against the sidebar, which would cut off the outer half of a
@@ -203,6 +242,7 @@ struct LayoutView: View {
     private func tile(_ t: PanePlan.Tile, in area: CGRect) -> some View {
         let shape = shape(at: t.clip, in: area)
         return PaneView(model: model, paneID: t.id, isFocused: t.id == focusedPaneID)
+            .environment(\.paneHeaderClearance, t.clip.minX <= area.minX + 0.5 && t.clip.minY <= area.minY + 0.5 ? clearance : 0)
             .clipShape(shape.inset(by: PaneLook.contentInset))
             .modifier(PaneFocusLook(isFocused: t.id == focusedPaneID, among: sharesTab(t.id), shape: shape))
             .environment(\.paneFolded, t.folded)
@@ -263,7 +303,9 @@ private struct DividerHandle: View {
                     .fill(Color.themeAccent.opacity(0.7))
                     .frame(width: d.horizontal ? 3 : nil, height: d.horizontal ? nil : 3)
                     .padding(d.horizontal ? .vertical : .horizontal, 4)
-                    .opacity(hovered || dragging ? 1 : 0)
+                    // Not while a pane's dragged over it: it'd light up as the
+                    // pointer crosses it, and morph as the panes move.
+                    .opacity((hovered && PaneDrag.shared.drag == nil) || dragging ? 1 : 0)
                     .animation(.easeOut(duration: 0.12), value: hovered || dragging)
                     .allowsHitTesting(false)
             }
@@ -555,12 +597,8 @@ struct PaneView: View {
     private var isLog: Bool { pane?.isLog == true }
     private var needsInput: Bool { pane?.hasAgent == true && pane?.agent.state == .needsInput }
     private var asleep: Bool { pane?.asleep == true }
-    /// The header's name as wide as it would be, to keep some of it (headerTitleMin).
-    @State private var titleWidth: CGFloat = 0
     /// Find in the terminal, or the agent view (Edit ▸ Find).
     @State private var find = FindState()
-    /// How much of the name the header keeps before its controls give way.
-    private static let headerTitleMin: CGFloat = 80
 
     /// The terminal theme's background, so the header and gaps match the terminal.
     private var themeBackground: Color { PaneLook.background(dark: colorScheme == .dark) }
@@ -579,9 +617,8 @@ struct PaneView: View {
                 FilesPaneView(model: model, paneID: paneID, isFocused: isFocused)
             } else {
                 VStack(spacing: 0) {
-                    header
-                        .contextMenu { PaneMenuItems(model: model, paneID: paneID) }
-                        .paneSwapHandle(paneID, model: model)
+                    PaneHeader(model: model, paneID: paneID, isFocused: isFocused)
+                        .paneHeaderHandle(paneID, model: model)
                     Group {
                         if isLog, !LogUI.shared.showsRaw(paneID) {
                             LogConsoleView(model: model, paneID: paneID)
@@ -632,13 +669,34 @@ struct PaneView: View {
             }
         }
         .background(themeBackground)
-        .paneSwapTarget(paneID)
+        .panePlace(paneID)
         .overlay {
             if needsInput {
                 PaneLook.shape.strokeBorder(Color.orange.opacity(0.6), lineWidth: 2)
             }
         }
     }
+
+}
+
+/// A terminal pane's header: what runs there, its folder, its agent's
+/// state and its buttons. Also the dragged card's (PaneDragCard), so the
+/// card lifts off as the pane looks.
+struct PaneHeader: View {
+    let model: AppModel
+    let paneID: String
+    let isFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    /// The header's name as wide as it would be, to keep some of it (headerTitleMin).
+    @State private var titleWidth: CGFloat = 0
+    /// How much of the name the header keeps before its controls give way.
+    private static let headerTitleMin: CGFloat = 80
+
+    private var pane: Pane? { model.panes[paneID] ?? PaneMotion.shared.departing[paneID] }
+    private var agentCapable: Bool { pane.map(model.supportsAgentView) ?? false }
+    private var isLog: Bool { pane?.isLog == true }
+
+    var body: some View { header }
 
     /// The header's name: a running agent's short name ("Claude"), else the
     /// pane's own.

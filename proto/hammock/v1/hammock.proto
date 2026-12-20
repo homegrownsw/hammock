@@ -875,8 +875,10 @@ message ClosePane { string pane_id = 1; bool remember = 2; }  // remember: as Cl
 // Moves every pane of tab_id, keeping their layout, next to into_pane_id in
 // another tab; tab_id then closes.
 message MergeTab { string tab_id = 1; string into_pane_id = 2; Split.Direction direction = 3; }
-// Moves a pane out of its tab into a new tab of its own, just after it.
-message BreakOutPane { string pane_id = 1; }
+// Moves a pane out of its tab into a new tab of its own: just after it, or
+// with group_id, into that Group (on the same computer) at index (past the
+// end: last).
+message BreakOutPane { string pane_id = 1; string group_id = 2; int32 index = 3; }
 // Floating panes (Tab.floating). Replies Ok.
 message FloatPane {
   enum Action {

@@ -1730,7 +1730,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 	case *pb.ClientMessage_BreakOutPane:
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		t, err := d.breakOutPane(m.BreakOutPane.PaneId)
+		t, err := d.breakOutPane(m.BreakOutPane.PaneId, m.BreakOutPane.GroupId, int(m.BreakOutPane.Index))
 		if err != nil {
 			return nil, err
 		}

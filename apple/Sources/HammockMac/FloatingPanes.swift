@@ -40,7 +40,7 @@ final class FloatDrag {
         // The split pane under the pointer (not the floats over it), and its nearest side.
         let splits = Set(AppModel.paneIDs(tab.layout))
         let p = g.location
-        guard let (id, r) = PaneSwap.shared.frames.first(where: { splits.contains($0.key) && $0.value.contains(p) }) else {
+        guard let (id, r) = PaneDrag.shared.frames.first(where: { splits.contains($0.key) && $0.value.contains(p) }) else {
             dock = nil
             return
         }
@@ -64,7 +64,7 @@ final class FloatDrag {
 
     /// Where a dock would put the pane: the half of the target on that side.
     func dockRect() -> CGRect? {
-        guard let (id, edge) = dock, let r = PaneSwap.shared.frames[id] else { return nil }
+        guard let (id, edge) = dock, let r = PaneDrag.shared.frames[id] else { return nil }
         return FloatGeometry.half(r, edge)
     }
 }
@@ -81,7 +81,8 @@ final class FloatMotion {
     private(set) var docking: [String: CGRect] = [:]
     /// The splits animate their change while a pane floats.
     private(set) var animatesLayout = false
-    static let duration = 0.26
+    /// How long a card takes to get somewhere before what's under it changes.
+    static let duration = 0.3
 
     /// Floats a split pane, or docks a floating one.
     func toggle(_ model: AppModel, _ id: String) {
@@ -91,7 +92,7 @@ final class FloatMotion {
     func float(_ model: AppModel, _ id: String) {
         guard model.canFloat(id) else { return }
         guard PaneMotion.enabled else { return model.arrange(id, .float) }
-        from[id] = PaneSwap.shared.frames[id]
+        from[id] = PaneDrag.shared.frames[id]
         moveSplits()
         model.arrange(id, .float)
     }
@@ -102,7 +103,7 @@ final class FloatMotion {
         guard PaneMotion.enabled else { return }
         animatesLayout = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.animatesLayout = false }
-        PaneMotion.shared.hold(for: Self.duration + 0.15)
+        PaneMotion.shared.hold(for: Self.duration + 0.3)
     }
 
     /// Cards on their way to the shelf, and the chip each shrinks into (in
@@ -112,6 +113,15 @@ final class FloatMotion {
     @ObservationIgnored private var restoring: [String: CGRect] = [:]
     /// The shelf's chips, where they are (tabSpace).
     @ObservationIgnored var chips: [String: CGRect] = [:]
+    /// The same, in the window (.global), for the drag card's flights.
+    @ObservationIgnored var chipsGlobal: [String: CGRect] = [:]
+    /// Split panes flying to the shelf as the card: their chips wait for it.
+    var flying: Set<String> = []
+
+    /// The card's reached its chip: the chip pops up in its place.
+    func landed(_ id: String) {
+        withAnimation(PaneMotion.lively) { _ = flying.remove(id) }
+    }
 
     /// Minimises a pane: a float shrinks into its chip on the shelf, then
     /// goes there; a split pane goes there as the splits close up around it.
@@ -122,7 +132,7 @@ final class FloatMotion {
         model.focusAway(from: [id])
         guard model.floating(id) != nil else {
             moveSplits()
-            model.arrange(id, .minimise)
+            PaneDrag.shared.flyToShelf(id, model: model) { model.arrange(id, .minimise) }
             return
         }
         shrink(model, tab, [id]) { model.arrange(id, .minimise) }
@@ -134,7 +144,7 @@ final class FloatMotion {
         let shown = tab.floating.filter { !$0.minimised }.map(\.paneID)
         if shown.isEmpty {
             for f in tab.floating where f.minimisedByAll { restoring[f.paneID] = chips[f.paneID] }
-            withAnimation(PaneMotion.when(.snappy(duration: 0.2))) { model.toggleFloats(tab.id) }
+            withAnimation(PaneMotion.when(PaneMotion.lively)) { model.toggleFloats(tab.id) }
             return
         }
         model.focusAway(from: Set(shown))
@@ -146,6 +156,7 @@ final class FloatMotion {
     func restore(_ model: AppModel, _ id: String) {
         if model.floating(id)?.fromLayout == true {
             moveSplits()
+            return PaneDrag.shared.flyFromShelf(id, model: model) { model.arrange(id, .restore) }
         } else if PaneMotion.enabled {
             restoring[id] = chips[id]
         }
@@ -181,7 +192,7 @@ final class FloatMotion {
             x += 156
         }
         DispatchQueue.main.async {
-            withAnimation(.snappy(duration: Self.duration)) { self.minimising.merge(targets) { $1 } }
+            withAnimation(PaneMotion.dive) { self.minimising.merge(targets) { $1 } }
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration) {
                 commit()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { for id in ids { self.minimising[id] = nil } }
@@ -214,8 +225,8 @@ final class FloatMotion {
                        before: edge == .leading || edge == .top)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.docking[id] = nil }
         }
-        guard PaneMotion.enabled, let r = PaneSwap.shared.frames[target] else { commit(); return }
-        withAnimation(.snappy(duration: Self.duration)) { docking[id] = FloatGeometry.half(r, edge) }
+        guard PaneMotion.enabled, let r = PaneDrag.shared.frames[target] else { commit(); return }
+        withAnimation(PaneMotion.lively) { docking[id] = FloatGeometry.half(r, edge) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration) { commit() }
     }
 }
@@ -286,7 +297,7 @@ struct FloatLayer: View {
             }
             .onChange(of: geo.size, initial: true) { _, s in drag.areas[tab.id] = s }
         }
-        .animation(PaneMotion.when(.snappy(duration: 0.2)), value: shown.map(\.paneID))
+        .animation(PaneMotion.when(PaneMotion.lively), value: shown.map(\.paneID))
     }
 
     private var shown: [FloatingPane] { tab.floating.filter { !$0.minimised } }
@@ -303,7 +314,8 @@ private struct CardTransition: Transition {
         let moving = motion.docking[id] != nil || motion.minimising[id] != nil
         let shown = phase.isIdentity || moving
         content
-            .scaleEffect(shown ? 1 : 0.9, anchor: .bottom)
+            .scaleEffect(shown ? 1 : 0.8, anchor: .bottom)
+            .rotationEffect(.degrees(shown ? 0 : -3), anchor: .bottom)
             .opacity(shown ? 1 : 0)
     }
 }
@@ -337,6 +349,8 @@ private struct FloatCard: View {
     @State private var start: CGRect?
     /// The chip it's coming back out of.
     @State private var unshelving: CGRect?
+    /// Picked up out of the splits (bigger, tilted), settling as it lands.
+    @State private var lift: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
     private var drag: FloatDrag { .shared }
 
@@ -376,6 +390,10 @@ private struct FloatCard: View {
             }
             .overlay { if !float.zoomed { ResizeHandles(rect: r, area: area, resizing: $resizing) { done in model.setFloatFrame(float.paneID, FloatGeometry.frame(done, in: area)) } } }
             .opacity(drag.moving == float.paneID && drag.dock != nil ? 0.55 : 1)
+            // Lifted: a little bigger, leaning, its shadow deeper.
+            .scaleEffect(1 + 0.05 * lift)
+            .rotationEffect(.degrees(-2.5 * lift))
+            .shadow(color: .black.opacity(0.18 * lift), radius: 30 * lift, y: 16 * lift)
             // Into (or out of) its chip on the shelf: scaled, not resized, so
             // its terminal keeps its size.
             .modifier(Shrunk(card: r, into: FloatMotion.shared.minimising[float.paneID] ?? unshelving))
@@ -383,27 +401,36 @@ private struct FloatCard: View {
             .onAppear {
                 if let chip = FloatMotion.shared.takeRestore(float.paneID) {
                     unshelving = chip
-                    DispatchQueue.main.async { withAnimation(.snappy(duration: FloatMotion.duration)) { unshelving = nil } }
+                    DispatchQueue.main.async { withAnimation(PaneMotion.lively) { unshelving = nil } }
                 }
                 guard let from = FloatMotion.shared.takeStart(float.paneID) else { return }
                 start = from
-                DispatchQueue.main.async { withAnimation(.snappy(duration: FloatMotion.duration)) { start = nil } }
+                // Up out of the splits, then down where it floats.
+                DispatchQueue.main.async {
+                    withAnimation(PaneMotion.lively) { start = nil }
+                    withAnimation(.spring(duration: 0.18, bounce: 0)) { lift = 1 } completion: {
+                        withAnimation(PaneMotion.lively) { lift = 0 }
+                    }
+                }
             }
     }
 }
 
-/// A card drawn shrunk into a chip's place (both in the layer's space), and
-/// faded as it gets there.
+/// A card diving into a chip (both in the layer's space): shrunk evenly,
+/// never squashed, onto the chip's middle, leaning and fading as it gets
+/// there; coming back, it springs out of it.
 private struct Shrunk: ViewModifier {
     let card: CGRect
     let into: CGRect?
 
     func body(content: Content) -> some View {
         let t = into ?? card
+        let s = into == nil ? 1 : min(t.width / max(card.width, 1), 1)
         content
-            .scaleEffect(x: t.width / max(card.width, 1), y: t.height / max(card.height, 1), anchor: .topLeading)
-            .offset(x: t.minX - card.minX, y: t.minY - card.minY)
-            .opacity(into == nil ? 1 : 0.25)
+            .scaleEffect(s, anchor: .center)
+            .rotationEffect(.degrees(into == nil ? 0 : 6))
+            .offset(x: t.midX - card.midX, y: t.midY - card.midY)
+            .opacity(into == nil ? 1 : 0)
     }
 }
 
@@ -498,7 +525,12 @@ struct FloatShelf: View {
                 HStack(spacing: 6) {
                     ForEach(minimised, id: \.paneID) { f in
                         ShelfChip(model: model, paneID: f.paneID)
+                            // Popping onto the shelf as its card dives in.
+                            .transition(.scale(scale: 0.4).combined(with: .opacity))
+                            .scaleEffect(FloatMotion.shared.flying.contains(f.paneID) ? 0.5 : 1)
+                            .opacity(FloatMotion.shared.flying.contains(f.paneID) ? 0 : 1)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: tabSpace) } action: { FloatMotion.shared.chips[f.paneID] = $0 }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { FloatMotion.shared.chipsGlobal[f.paneID] = $0 }
                     }
                 }
                 .padding(.horizontal, 4)

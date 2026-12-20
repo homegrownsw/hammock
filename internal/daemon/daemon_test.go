@@ -853,6 +853,19 @@ func TestMergeTabAndBreakOut(t *testing.T) {
 	if !slices.Equal(panes, []string{p1, p3}) || !slices.Equal(tabs, []string{t1, t4}) || tabOf != t4 {
 		t.Fatalf("panes=%v tabs=%v tabOf=%s", panes, tabs, tabOf)
 	}
+
+	// p3 out into another Group, first there.
+	g2 := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "h"}}}))
+	t5 := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: g2, Pane: &pb.PaneSpec{Command: []string{"/bin/cat"}}}}}))
+	t6 := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_BreakOutPane{BreakOutPane: &pb.BreakOutPane{PaneId: p3, GroupId: g2, Index: 0}}}))
+	d.mu.Lock()
+	panes, tabs, tabOf = layoutPanes(d.tabs[t1].Layout), slices.Clone(d.groups[g].TabIds), d.panes[p3].tabID()
+	there, newGroup := slices.Clone(d.groups[g2].TabIds), d.tabs[t6].GroupId
+	d.mu.Unlock()
+	if !slices.Equal(panes, []string{p1}) || !slices.Equal(tabs, []string{t1, t4}) || !slices.Equal(there, []string{t6, t5}) || tabOf != t6 || newGroup != g2 {
+		t.Fatalf("panes=%v tabs=%v there=%v tabOf=%s group=%s", panes, tabs, there, tabOf, newGroup)
+	}
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CloseGroup{CloseGroup: &pb.CloseGroup{GroupId: g2}}})
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CloseGroup{CloseGroup: &pb.CloseGroup{GroupId: g}}})
 }
 

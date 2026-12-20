@@ -80,6 +80,7 @@ enum Keys {
 
     // View
     static var toggleSidebar: KeyboardShortcut? { shortcut("toggle_sidebar") }
+    static var toggleTitleBar: KeyboardShortcut? { shortcut("toggle_title_bar") }
     static var allComputers: KeyboardShortcut? { shortcut("show_all_computers") }
     static var showGroups: KeyboardShortcut? { shortcut("show_groups") }
     static var showSessions: KeyboardShortcut? { shortcut("show_sessions") }

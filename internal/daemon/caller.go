@@ -824,6 +824,10 @@ func (c *conn) agentCheck(msg *pb.ClientMessage) (err error) {
 		m.RestartAgent.AfterTurn = true
 		return nil
 	case *pb.ClientMessage_BreakOutPane:
+		// Into another Group: one the agent's own, as MoveTab.
+		if g := m.BreakOutPane.GroupId; g != "" && g != d.groupOfPane(m.BreakOutPane.PaneId) && !ownGroup(g) {
+			return errAgentScope
+		}
 		// Moving a pane to a tab of its own leaves it running as it was.
 		if ownGroup(d.groupOfPane(m.BreakOutPane.PaneId)) {
 			return nil

@@ -63,8 +63,10 @@ At the bottom of Groups, **Needs You** lists agents waiting on you, and **Finish
 - **Split Right** (⌘D) and **Split Down** (⇧⌘D). The toolbar's split buttons split with other kinds of pane. Panes split the same way share the space evenly: split three times and you have quarters.
 - Each pane takes the size that suits it. A simulator gets its screen's width and a files pane a sidebar's, and a diff gets two files' width side by side. Terminals and agents take the rest, and give way first when there isn't enough room. An agent can get narrower than a plain terminal.
 - Move between panes with ⌘] and ⌘[, and drag the line between them to resize. A pane you drag keeps its size until keeping it would squeeze its neighbours, and gets it back when there's room again. Double-click the line to let the panes size themselves again.
+- Drag a pane by its header to rearrange the tab: over another pane it swaps with it, and near one of that pane's edges it goes beside it, on that side. Along the edge of the whole tab, it takes that side's full height or width. Drag it into the sidebar to make it a tab of its own, in any of your Groups; drag it back out and it's a pane again. Esc puts it back.
 - **Rotate Split** (⌥⇧⌘D) turns the split the focused pane is in from side by side to stacked, or back.
 - **Zoom Pane** (⇧⌘↩) fills the tab with the focused pane, and puts it back.
+- View ▸ **Hide Title Bar** (⌃⌘T) takes away the tab's title and the toolbar's buttons over the panes, so they reach the top of the window.
 - View ▸ **Bigger** (⌘+), **Smaller** (⌘−) and **Actual Size** (⌘0) change the text size of every pane of the focused pane's kind: terminals; agent views; or editors, diffs, files and logs, which share Settings ▸ Editor's size. In a browser pane they zoom the page.
 - **Rename Pane…**, in the Pane menu or a pane's right-click menu, names a pane in place of its title, there and on the shelf. A tab with only that pane takes its name too.
 - **Copy Path** and **Reveal in Finder**, in the same menus, use the pane's path: a terminal's folder, an editor's file, a files pane's selection (or its folder), a diff's repository.
