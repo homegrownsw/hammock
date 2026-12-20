@@ -51,8 +51,12 @@ final class PaneDrag {
     private(set) var drag: Drag?
     /// Let go: the card is settling, nothing changes any more.
     private(set) var landing = false
-    /// The pointer, in the window.
-    private(set) var point: CGPoint = .zero
+    /// The pointer, in the window. Not watched: it changes at each move,
+    /// and the window would lay itself out again each time.
+    @ObservationIgnored private(set) var point: CGPoint = .zero
+    /// The pointer while the card's over the sidebar, as a row (SidebarView
+    /// follows it to open the gap it'd go in).
+    private(set) var sidebarPoint: CGPoint?
     /// The tab's layout as it would be dropped now (nil: as it is).
     private(set) var preview: PaneLayout?
     /// Over the sidebar, as a row.
@@ -217,9 +221,11 @@ final class PaneDrag {
             }
         }
         if inSidebar {
+            sidebarPoint = p
             card.keepRow(in: sidebar)
             return
         }
+        if sidebarPoint != nil { sidebarPoint = nil }
         guard let area = areas[d.tabID], area.contains(p) else { return }
         // Read against the tab as it was when the pane was picked up, not
         // the layout being tried: that one moves under the pointer, so what
@@ -342,6 +348,7 @@ final class PaneDrag {
             arriving = nil
             preview = nil
             drag = nil
+            sidebarPoint = nil
         }
         parked = nil
         overSidebar = false
@@ -357,6 +364,7 @@ final class PaneDrag {
         withTransaction(t) {
             preview = nil
             drag = nil
+            sidebarPoint = nil
             parked = nil
             heldSize = nil
         }
@@ -414,8 +422,12 @@ final class PaneDrag {
 /// place all have the same give.
 @MainActor @Observable
 final class PaneCardMotion: NSObject {
-    /// Where it's held, in the window.
-    private(set) var at: CGPoint = .zero
+    /// Where it's held, in the window. Not watched, nor the angle or where
+    /// it's held: they change at every frame, and the card's window moves
+    /// and turns its face with them (moved), without laying it out again.
+    @ObservationIgnored private(set) var at: CGPoint = .zero
+    /// The card's size: its face is laid out again as it changes (lifting,
+    /// landing, becoming a row), not while it's carried.
     private(set) var size: CGSize = .zero
     /// The pane's own size: the card's face is drawn at it, then scaled.
     private(set) var face: CGSize = .zero
@@ -426,9 +438,11 @@ final class PaneCardMotion: NSObject {
     var picture: NSImage?
     var pictureRect: CGRect = .zero
     /// Where in the card it's held, as fractions.
-    private(set) var grab: CGPoint = .zero
+    @ObservationIgnored private(set) var grab: CGPoint = .zero
     /// Degrees, clockwise.
-    private(set) var angle: Double = 0
+    @ObservationIgnored private(set) var angle: Double = 0
+    /// Told at each frame, after the springs have moved (PaneDragPanel).
+    @ObservationIgnored var moved: (() -> Void)?
     /// 0 a card, 1 a sidebar row.
     private(set) var row: Double = 0
     /// Lifted off the panes: its shadow.
@@ -491,9 +505,11 @@ final class PaneCardMotion: NSObject {
         start()
     }
 
-    /// Takes the picture of a web-drawn pane: its page, as WebKit draws it.
+    /// Takes the picture of a web-drawn pane: its page, as WebKit draws it
+    /// (a files, editor or diff pane's, or an agent's conversation).
     private func snap(_ paneID: String, frame: CGRect) {
-        guard let window, let kind = PaneDrag.shared.model?.panes[paneID]?.kind, [.files, .editor, .diff].contains(kind),
+        guard let window, let model = PaneDrag.shared.model, let pane = model.panes[paneID],
+              [.files, .editor, .diff].contains(pane.kind) || PaneDragCard.showsAgent(model, pane),
               let content = window.contentView else { return }
         func webViews(_ v: NSView) -> [WKWebView] { (v as? WKWebView).map { [$0] } ?? v.subviews.flatMap(webViews) }
         let height = content.bounds.height
@@ -615,12 +631,18 @@ final class PaneCardMotion: NSObject {
 
     private func publish() {
         at = CGPoint(x: x.value, y: y.value)
-        size = CGSize(width: max(w.value, 1), height: max(h.value, 1))
         grab = CGPoint(x: gx.value, y: gy.value)
         angle = tilt.value
-        row = min(max(rowness.value, 0), 1)
-        lift = min(max(lifted.value, 0), 1.2)
-        opacity = min(max(alpha.value, 0), 1)
+        // Only what's changed: each one set, even to what it was, would
+        // lay the face out again.
+        func set<T: Equatable>(_ path: ReferenceWritableKeyPath<PaneCardMotion, T>, _ v: T) { if self[keyPath: path] != v { self[keyPath: path] = v } }
+        // Rounded: a spring never quite stops.
+        func r(_ v: Double, _ step: Double) -> Double { (v / step).rounded() * step }
+        set(\.size, CGSize(width: r(max(w.value, 1), 0.25), height: r(max(h.value, 1), 0.25)))
+        set(\.row, r(min(max(rowness.value, 0), 1), 0.002))
+        set(\.lift, r(min(max(lifted.value, 0), 1.2), 0.002))
+        set(\.opacity, r(min(max(alpha.value, 0), 1), 0.002))
+        moved?()
     }
 
     /// A damped spring: stiffness, and damping as a fraction of critical
@@ -678,10 +700,48 @@ final class PaneDragPanel {
         // (this window never is: it never takes the keyboard).
         let host = NSHostingView(rootView: PaneDragLayer(model: model).themeTint().environment(\.appearsActive, true))
         host.sizingOptions = []
-        p.contentView = host
+        host.wantsLayer = true
+        let space = FlippedView()
+        space.wantsLayer = true
+        space.addSubview(host)
+        p.contentView = space
+        self.host = host
+        PaneDrag.shared.card.moved = { [weak self] in self?.place() }
         panel = p
         return p
     }
+
+    private weak var host: NSView?
+
+    /// Room around the card for its shadow.
+    static let margin: CGFloat = 48
+
+    /// The card where its springs have it: its face moved and turned as a
+    /// layer, at each frame, without SwiftUI laying it out again.
+    private func place() {
+        let card = PaneDrag.shared.card
+        guard let host, let layer = host.layer else { return }
+        let m = Self.margin, size = card.size
+        let frame = CGRect(x: card.at.x - card.grab.x * size.width - m, y: card.at.y - card.grab.y * size.height - m,
+                           width: size.width + m * 2, height: size.height + m * 2)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.transform = CATransform3DIdentity
+        if host.frame.size != frame.size { host.frame = frame } else { host.setFrameOrigin(frame.origin) }
+        // Turned about where it's held, clockwise (y runs down here).
+        let pivot = CGPoint(x: m + card.grab.x * size.width, y: m + card.grab.y * size.height)
+        let anchor = CGPoint(x: layer.anchorPoint.x * layer.bounds.width, y: layer.anchorPoint.y * layer.bounds.height)
+        var t = CATransform3DMakeTranslation(pivot.x - anchor.x, pivot.y - anchor.y, 0)
+        t = CATransform3DRotate(t, card.angle * .pi / 180, 0, 0, 1)
+        t = CATransform3DTranslate(t, anchor.x - pivot.x, anchor.y - pivot.y, 0)
+        layer.transform = t
+        CATransaction.commit()
+    }
+}
+
+/// Top-left first, as the window's SwiftUI frames are.
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 /// The dragged card, in its window (PaneDragPanel), which lies exactly
@@ -694,19 +754,17 @@ private struct PaneDragLayer: View {
     private var drag: PaneDrag { .shared }
 
     var body: some View {
+        // Where it is and how it leans aren't read here: the panel moves
+        // and turns this view's layer (PaneDragPanel.place).
         let card = drag.card
-        ZStack(alignment: .topLeading) {
+        ZStack {
             Color.clear
             if card.shown, let id = card.paneID ?? drag.hidden ?? lastPane {
-                let rect = CGRect(x: card.at.x - card.grab.x * card.size.width, y: card.at.y - card.grab.y * card.size.height,
-                                  width: card.size.width, height: card.size.height)
-                PaneDragCard(model: model, paneID: id, row: card.row, size: rect.size, face: card.face,
+                PaneDragCard(model: model, paneID: id, row: card.row, size: card.size, face: card.face,
                              picture: card.picture, pictureRect: card.pictureRect)
-                    .frame(width: rect.width, height: rect.height)
-                    .rotationEffect(.degrees(card.angle), anchor: UnitPoint(x: card.grab.x, y: card.grab.y))
+                    .frame(width: card.size.width, height: card.size.height)
                     .shadow(color: .black.opacity(0.10 + 0.16 * card.lift), radius: 4 + 22 * card.lift, y: 2 + 12 * card.lift)
                     .opacity(card.opacity)
-                    .offset(x: rect.minX, y: rect.minY)
                     .onAppear { lastPane = id }
                     .onChange(of: id) { lastPane = id }
             }
@@ -737,6 +795,10 @@ private struct PaneDragCard: View {
         if let f = model.focusedPaneID { return f == paneID }
         return pane.flatMap { model.tabs[$0.tabID] }?.focusedPaneID == paneID
     }
+    static func showsAgent(_ model: AppModel, _ pane: Pane) -> Bool {
+        model.supportsAgentView(pane) && AgentModes.shared.showsAgent(pane.id)
+    }
+
     private var isTerminal: Bool { pane.map { ![.browser, .simulator, .editor, .diff, .files].contains($0.kind) } ?? false }
 
     var body: some View {
@@ -760,7 +822,14 @@ private struct PaneDragCard: View {
                     .background(focused ? Color.themeAccent.opacity(0.06) : .clear)
                     .environment(\.colorScheme, PaneLook.backgroundScheme(dark: scheme == .dark))
                 }
-                PaneTile(model: model, paneID: paneID, focused: false, open: nil, plain: true)
+                // An agent's conversation: only its picture (its page's
+                // clear, over the backdrop), not a tab preview's, laid out
+                // at another size, under it.
+                if pane.map({ Self.showsAgent(model, $0) }) == true {
+                    Color.clear
+                } else {
+                    PaneTile(model: model, paneID: paneID, focused: false, open: nil, plain: true)
+                }
             }
             // The page itself, where it was, over its sketch.
             .overlay(alignment: .topLeading) {

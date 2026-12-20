@@ -804,9 +804,10 @@ final class TerminalNSView: NSView {
             scene.rows.append((padding + CGFloat(y) * cellHeight, layout.line(row)))
         }
         for img in session.engine.images() {
-            let rect = CGRect(x: padding + CGFloat(img.col) * cellWidth + img.offsetX / scale,
-                              y: padding + CGFloat(img.row) * cellHeight + img.offsetY / scale,
-                              width: img.width / scale, height: img.height / scale)
+            let px = imagePixels
+            let rect = CGRect(x: padding + CGFloat(img.col) * cellWidth + img.offsetX / px,
+                              y: padding + CGFloat(img.row) * cellHeight + img.offsetY / px,
+                              width: img.width / px, height: img.height / px)
             scene.images.append(.init(key: img.key, source: img.source, sourceRect: img.sourceRect, rect: rect, layer: img.layer))
         }
         if let link = hoverLink {
@@ -884,9 +885,17 @@ final class TerminalNSView: NSView {
 
     /// Draws Kitty graphics images in one layer. Sizes are in device pixels
     /// (the cell size the engine reports to programs is too).
+    /// Pixels a point in Kitty images: measured in the cells' pixels the
+    /// pane reported (reportGrid), at its window's scale, whatever scale
+    /// this draws at (a card's or preview's picture, at 1, or off-window).
+    private var imagePixels: CGFloat {
+        if let w = session?.engine.cellPixels.w, w > 0, cellWidth > 0 { return CGFloat(w) / cellWidth }
+        return window?.backingScaleFactor ?? 2
+    }
+
     private func drawImages(_ images: [TerminalImage], _ layer: TerminalImage.Layer) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = imagePixels
         for img in images where img.layer == layer {
             let rect = CGRect(x: padding + CGFloat(img.col) * cellWidth + img.offsetX / scale,
                               y: padding + CGFloat(img.row) * cellHeight + img.offsetY / scale,

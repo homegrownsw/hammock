@@ -88,7 +88,9 @@ public final class TerminalEngine {
     var imageIter: GhosttyRenderStateImageIterator?
     var imageCache: [String: CGImage] = [:]
     /// Cell size in pixels, reported to programs (Kitty graphics, XTWINOPS).
-    private var cellPixels = (w: 0, h: 0)
+    /// A cell's size in pixels, as the pane last said (setCellPixels):
+    /// what Kitty images are measured in.
+    public private(set) var cellPixels = (w: 0, h: 0)
     private var rowIter: GhosttyRenderStateRowIterator?
     private var rowCells: GhosttyRenderStateRowCells?
     private var keyEncoder: GhosttyKeyEncoder?

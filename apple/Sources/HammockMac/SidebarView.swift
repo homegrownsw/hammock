@@ -580,7 +580,7 @@ struct SidebarView: View {
         .onChange(of: SidebarModeState.shared.showsSessions) { reportPaneDropArea() }
         .onChange(of: horizontal) { reportPaneDropArea() }
         .onDisappear { if let w = sidebarWindow { PaneDrag.shared.sidebars[ObjectIdentifier(w)] = nil } }
-        .onChange(of: PaneDrag.shared.point) { _, p in followPane(p) }
+        .onChange(of: PaneDrag.shared.sidebarPoint) { _, p in if let p { followPane(p) } }
         .onChange(of: PaneDrag.shared.overSidebar) { _, over in
             if over { followPane(PaneDrag.shared.point) } else if PaneDrag.shared.arriving == nil { withAnimation(PaneSlot.motion) { paneSlot = nil } }
         }

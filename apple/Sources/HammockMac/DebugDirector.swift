@@ -89,8 +89,12 @@ import HammockKit
         }
         PaneDrag.shared.start(ids[n - 1], model: m, at: start, in: w, following: false)
         let frames = max(Int(seconds * 60), 1), legs = points.count - 1
+        var last = CACurrentMediaTime(), gaps: [Double] = []
         for f in 1...frames {
             try? await Task.sleep(for: .seconds(1.0 / 60))
+            let now = CACurrentMediaTime()
+            gaps.append((now - last) * 1000)
+            last = now
             // Each leg eased in and out, as a hand moves.
             let t = Double(f) / Double(frames) * Double(legs)
             let i = min(Int(t), legs - 1), u = t - Double(i)
@@ -99,6 +103,13 @@ import HammockKit
             PaneDrag.shared.move(to: p)
         }
         if esc { PaneDrag.shared.cancel() } else { PaneDrag.shared.drop() }
+        // How the main thread kept up: a step every 1/60 s, or later.
+        let sorted = gaps.sorted()
+        let over = gaps.filter { $0 > 33 }.count
+        let late = gaps.reduce(0) { $0 + max(0, $1 - 1000.0 / 60) }
+        let line = String(format: "PaneDrag: %d steps, median %.1f ms, p95 %.1f, max %.1f, %d over 33 ms, %.0f ms late in all\n",
+                          gaps.count, sorted[sorted.count / 2], sorted[sorted.count * 95 / 100], sorted.last ?? 0, over, late)
+        FileHandle.standardError.write(Data(line.utf8))
     }
 
     private static func run(_ line: String) async {
