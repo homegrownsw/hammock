@@ -249,6 +249,9 @@ private struct DividerHandle: View {
     @State private var cursor = ResizeCursor()
     @State private var hovered = false
     @State private var dragging = false
+    /// The divider as it was when the drag began: the drag moves it from
+    /// there, so it stays under the pointer.
+    @State private var start: PanePlan.Divider?
 
     var body: some View {
         Rectangle()
@@ -274,11 +277,14 @@ private struct DividerHandle: View {
                     .onChanged { g in
                         dragging = true
                         cursor.drag(resizeCursor)
-                        let delta = d.horizontal ? g.translation.width : g.translation.height
-                        drag = d.dragged(by: delta)
+                        let from = start ?? d
+                        start = from
+                        let delta = from.horizontal ? g.translation.width : g.translation.height
+                        drag = from.dragged(by: delta)
                     }
                     .onEnded { _ in
                         dragging = false
+                        start = nil
                         cursor.ended()
                         if let drag {
                             var l = layout
