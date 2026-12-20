@@ -172,3 +172,84 @@ public enum SplitSizing {
         }
     }
 }
+
+/// What a pane shows, for what it wants along a split as the Mac draws it
+/// (SplitSizing.intent(_:horizontal:cross:cell:)).
+public enum PaneWants: Equatable, Sendable {
+    /// A terminal: nothing of its own, it takes what the others leave.
+    case terminal
+    /// An agent's conversation: as a terminal, and gives room up first.
+    case agentView
+    /// A file or a log, read as text.
+    case text
+    /// A web page: a narrow site's width.
+    case page
+    /// Two files side by side.
+    case diff
+    /// A sidebar's width, and no more.
+    case files
+    /// A simulator or device: its screen, framed (its size in points),
+    /// fitted to the pane's other side.
+    case device(CGSize)
+}
+
+extension SplitSizing {
+    /// A pane's header, over terminals, editors, simulators and the rest.
+    public static let paneHeader: CGFloat = 28
+    /// The margin a simulator pane keeps around its device, each side.
+    public static let deviceMargin: CGFloat = 16
+    /// A Mac window's content, about: for a picture of a tab drawn as the
+    /// Mac would, when its own window isn't known (on a phone).
+    public static let typicalWindow = CGSize(width: 1400, height: 900)
+
+    /// A column of terminal text across and a row high, in points, at a
+    /// text size (the Mac's is 13 unless set).
+    public static func cell(textSize: CGFloat = 13) -> CGSize {
+        CGSize(width: (textSize * 0.6).rounded(), height: (textSize * 1.25).rounded())
+    }
+
+    /// A device's screen and frame before its view has said: an iPhone,
+    /// or a TV.
+    public static func deviceShape(platform: String) -> CGSize {
+        platform.hasSuffix("TV") ? CGSize(width: 1964, height: 1124) : CGSize(width: 450, height: 902)
+    }
+
+    /// The order panes give room up in, short of it.
+    private enum Yields: Int {
+        case agentView, terminal, text, page, files, device
+    }
+
+    /// What a pane showing `wants` wants along a split running side by side
+    /// (horizontal) or stacked, cross long the other way, with terminal
+    /// text `cell` big.
+    public static func intent(_ wants: PaneWants, horizontal: Bool, cross: CGFloat, cell c: CGSize = cell()) -> PaneSizeIntent {
+        func cols(_ min: CGFloat, _ want: CGFloat, grows: Bool = true, _ y: Yields) -> PaneSizeIntent {
+            PaneSizeIntent(min: min * c.width, want: want * c.width, grows: grows, yields: y.rawValue)
+        }
+        func rows(_ min: CGFloat, _ want: CGFloat, _ y: Yields) -> PaneSizeIntent {
+            PaneSizeIntent(min: min * c.height + paneHeader, want: want * c.height + paneHeader, grows: true, yields: y.rawValue)
+        }
+        switch wants {
+        case .terminal:
+            return horizontal ? cols(40, 40, .terminal) : rows(8, 8, .terminal)
+        case .agentView:
+            return horizontal ? cols(32, 32, .agentView) : rows(8, 8, .agentView)
+        case .text:
+            return horizontal ? cols(50, 80, .text) : rows(8, 16, .text)
+        case .page:
+            return horizontal ? PaneSizeIntent(min: 375, want: 640, grows: true, yields: Yields.page.rawValue)
+                : PaneSizeIntent(min: 300, want: 600, grows: true, yields: Yields.page.rawValue)
+        case .diff:
+            return horizontal ? cols(100, 160, .page) : rows(12, 24, .page)
+        case .files:
+            return horizontal ? cols(20, 32, grows: false, .files) : rows(6, 12, .files)
+        case .device(let shape):
+            let margin = deviceMargin * 2
+            let y = Yields.device.rawValue
+            guard shape.width > 0, shape.height > 0 else { return PaneSizeIntent(min: 160, want: 400, grows: false, yields: y) }
+            let fit = horizontal ? max(cross - paneHeader - margin, 0) / shape.height * shape.width + margin
+                : max(cross - margin, 0) / shape.width * shape.height + margin + paneHeader
+            return PaneSizeIntent(min: 160, want: max(fit, 240), grows: false, yields: y, max: max(fit, 240))
+        }
+    }
+}

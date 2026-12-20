@@ -223,7 +223,7 @@ struct PaneStrip: View {
         let floats = listedFloats(tab)
         HStack(spacing: 8) {
             Button(action: expose) {
-                LayoutGlyph(layout: tab.layout, floating: tab.floating, current: current)
+                LayoutGlyph(model: model, layout: tab.layout, floating: tab.floating, current: current)
                     .frame(width: 20, height: 20)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(Color(.tertiarySystemFill)))
@@ -397,11 +397,14 @@ struct GradedFont: ViewModifier, Animatable {
 /// split pane, its floats over them, and its minimised panes as chips
 /// along the bottom, the current one filled.
 struct LayoutGlyph: View {
+    let model: AppModel
     let layout: PaneLayout
     var floating: [FloatingPane] = []
     let current: String
 
     var body: some View {
+        // Read here, not in the Canvas's drawing, so a pane changing kind redraws it.
+        let wants = Dictionary(AppModel.paneIDs(layout).map { ($0, model.paneWants($0)) }, uniquingKeysWith: { a, _ in a })
         Canvas { ctx, size in
             let line: CGFloat = 1.5, ink = GraphicsContext.Shading.color(.primary)
             let shelf = floating.filter(\.minimised)
@@ -418,7 +421,7 @@ struct LayoutGlyph: View {
                 if id == current { ctx.fill(path, with: ink) }
                 ctx.stroke(path, with: ink, lineWidth: line)
             }
-            for (id, r) in layout.rects(in: area, gap: 3) { box(r, id) }
+            for (id, r) in layout.macRects(in: area, gap: 3, wants: { wants[$0] ?? .terminal }) { box(r, id) }
             for f in floating where !f.minimised {
                 let r = f.zoomed ? area : CGRect(x: area.minX + CGFloat(f.frame.x) * area.width, y: area.minY + CGFloat(f.frame.y) * area.height,
                                                  width: max(5, CGFloat(f.frame.w) * area.width), height: max(5, CGFloat(f.frame.h) * area.height))
@@ -652,31 +655,21 @@ private struct ExposeLayout: View {
     let confirmClose: (Pane) -> Void
 
     var body: some View {
-        switch layout.node {
-        case .paneID(let id):
-            LiveTile(model: model, paneID: id, current: id == current)
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
-                .contentShape(RoundedRectangle(cornerRadius: 14))
-                .onTapGesture { pick(id) }
-                .contextMenu { PaneMenu(model: model, paneID: id, confirmClose: confirmClose) }
-                .accessibilityAddTraits(.isButton)
-        case .split(let s):
-            let side = s.direction != .vertical
-            let n = s.children.count
-            let w = s.weights.count == n ? s.weights.map(CGFloat.init) : Array(repeating: 1 / CGFloat(n), count: n)
-            GeometryReader { geo in
-                let gap: CGFloat = 8
-                let total = (side ? geo.size.width : geo.size.height) - gap * CGFloat(max(n - 1, 0))
-                let stack = side ? AnyLayout(HStackLayout(spacing: gap)) : AnyLayout(VStackLayout(spacing: gap))
-                stack {
-                    ForEach(Array(s.children.enumerated()), id: \.element.stableKey) { i, child in
-                        AnyView(ExposeLayout(model: model, layout: child, current: current, pick: pick, confirmClose: confirmClose))
-                            .frame(width: side ? w[i] * total : nil, height: side ? nil : w[i] * total)
-                    }
+        GeometryReader { geo in
+            // Each pane in the share of the tab it has on the Mac.
+            let placed = model.macRects(layout, in: CGRect(origin: .zero, size: geo.size), gap: 8)
+            ZStack(alignment: .topLeading) {
+                ForEach(placed, id: \.0) { id, r in
+                    LiveTile(model: model, paneID: id, current: id == current)
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
+                        .contentShape(RoundedRectangle(cornerRadius: 14))
+                        .onTapGesture { pick(id) }
+                        .contextMenu { PaneMenu(model: model, paneID: id, confirmClose: confirmClose) }
+                        .accessibilityAddTraits(.isButton)
+                        .frame(width: max(r.width, 1), height: max(r.height, 1))
+                        .offset(x: r.minX, y: r.minY)
                 }
             }
-        case nil:
-            Color.clear
         }
     }
 }

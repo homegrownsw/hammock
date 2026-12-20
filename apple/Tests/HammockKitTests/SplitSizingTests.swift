@@ -79,4 +79,35 @@ final class SplitSizingTests: XCTestCase {
         XCTAssertEqual(along.want, 631)
         XCTAssertEqual(along.min, 311)
     }
+
+    func testAnIPhoneSimulatorWantsItsScreenFittedToThePanesHeight() {
+        let phone = SplitSizing.intent(.device(SplitSizing.deviceShape(platform: "iOS")), horizontal: true, cross: 900)
+        // 900 high, less the header and margins: 840 of a 902-point-high device, 450 wide, and the margins back.
+        XCTAssertEqual(phone.want, 840.0 / 902 * 450 + 32, accuracy: 0.01)
+        XCTAssertEqual(phone.max, phone.want)
+        XCTAssertFalse(phone.grows)
+        XCTAssertEqual(SplitSizing.intent(.terminal, horizontal: true, cross: 900).want, 320)
+    }
+
+    func testAPictureOfATabHasTheSharesTheMacGivesItsPanes() {
+        let tree = PaneLayout.with {
+            $0.split = .with { s in
+                s.direction = .horizontal
+                s.children = [.with { $0.paneID = "term" }, .with { $0.paneID = "sim" }]
+                s.weights = [0.5, 0.5]
+            }
+        }
+        let leaf: (String, Bool, CGFloat) -> PaneSizeIntent = { id, horizontal, cross in
+            SplitSizing.intent(id == "sim" ? .device(SplitSizing.deviceShape(platform: "iOS")) : .terminal,
+                               horizontal: horizontal, cross: cross)
+        }
+        // At 1400 by 900, 6 apart, the simulator takes its screen's width and the terminal the rest; drawn 144 wide, 4 apart.
+        let rects = Dictionary(uniqueKeysWithValues: tree.rects(in: CGRect(x: 0, y: 0, width: 144, height: 90), gap: 4,
+                                                               sizedAt: CGSize(width: 1400, height: 900), fullGap: 6, leaf: leaf))
+        let sim: CGFloat = (840.0 / 902 * 450 + 32) / 1394 * 140
+        XCTAssertEqual(rects["sim"]!.width, sim, accuracy: 0.01)
+        XCTAssertEqual(rects["term"]!.width, 140 - sim, accuracy: 0.01)
+        XCTAssertEqual(rects["sim"]!.minX, 140 - sim + 4, accuracy: 0.01)
+        XCTAssertEqual(rects["sim"]!.height, 90)
+    }
 }

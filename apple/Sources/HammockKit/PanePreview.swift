@@ -34,18 +34,19 @@ extension PaneLayout {
 }
 
 extension PaneLayout {
-    /// Each pane's rectangle in `rect`, as the layout places them at `full`
-    /// size (SplitSizing, each pane's wants from `leaf`), scaled down.
-    public func rects(in rect: CGRect, gap: CGFloat, sizedAt full: CGSize,
+    /// Each pane's rectangle in `rect`, `gap` apart, in the proportions the
+    /// layout gives them at `full` size with panes `fullGap` apart
+    /// (SplitSizing, each pane's wants from `leaf`).
+    public func rects(in rect: CGRect, gap: CGFloat, sizedAt full: CGSize, fullGap: CGFloat = 6,
                       leaf: (String, Bool, CGFloat) -> PaneSizeIntent) -> [(String, CGRect)] {
         guard full.width > 0, full.height > 0 else { return rects(in: rect, gap: gap) }
-        let sx = rect.width / full.width, sy = rect.height / full.height
-        return sized(in: CGRect(origin: .zero, size: full), gap: gap / max(min(sx, sy), 0.01), leaf: leaf).map { id, r in
-            (id, CGRect(x: rect.minX + r.minX * sx, y: rect.minY + r.minY * sy, width: r.width * sx, height: r.height * sy))
-        }
+        return sized(in: rect, gap: gap, full: CGRect(origin: .zero, size: full), fullGap: fullGap, leaf: leaf)
     }
 
-    private func sized(in rect: CGRect, gap: CGFloat, leaf: (String, Bool, CGFloat) -> PaneSizeIntent) -> [(String, CGRect)] {
+    /// Solved in `full`, drawn in `rect`: each split's lengths at full size
+    /// are its shares of the room in rect.
+    private func sized(in rect: CGRect, gap: CGFloat, full: CGRect, fullGap: CGFloat,
+                       leaf: (String, Bool, CGFloat) -> PaneSizeIntent) -> [(String, CGRect)] {
         switch node {
         case .paneID(let id):
             return [(id, rect)]
@@ -53,23 +54,64 @@ extension PaneLayout {
             let n = s.children.count
             guard n > 0 else { return [] }
             let side = s.direction != .vertical
-            let span = (side ? rect.width : rect.height) - gap * CGFloat(n - 1)
+            let fullSpan = (side ? full.width : full.height) - fullGap * CGFloat(n - 1)
             let intents = s.children.map {
-                SplitSizing.intent(of: $0, horizontal: side, cross: side ? rect.height : rect.width, gap: gap, leaf: leaf)
+                SplitSizing.intent(of: $0, horizontal: side, cross: side ? full.height : full.width, gap: fullGap, leaf: leaf)
             }
             let lengths = SplitSizing.lengths(intents, weights: s.weights.map(CGFloat.init),
-                                              sizes: s.sizes.map(CGFloat.init), total: span)
-            var at = side ? rect.minX : rect.minY
+                                              sizes: s.sizes.map(CGFloat.init), total: fullSpan)
+            let sum = lengths.reduce(0, +)
+            let span = max((side ? rect.width : rect.height) - gap * CGFloat(n - 1), 0)
+            var at = side ? rect.minX : rect.minY, fullAt = side ? full.minX : full.minY
             var out: [(String, CGRect)] = []
             for (i, child) in s.children.enumerated() {
-                let r = side ? CGRect(x: at, y: rect.minY, width: lengths[i], height: rect.height)
-                    : CGRect(x: rect.minX, y: at, width: rect.width, height: lengths[i])
-                out += child.sized(in: r, gap: gap, leaf: leaf)
-                at += lengths[i] + gap
+                let len = span * (sum > 0 ? lengths[i] / sum : 1 / CGFloat(n))
+                let r = side ? CGRect(x: at, y: rect.minY, width: len, height: rect.height)
+                    : CGRect(x: rect.minX, y: at, width: rect.width, height: len)
+                let f = side ? CGRect(x: fullAt, y: full.minY, width: lengths[i], height: full.height)
+                    : CGRect(x: full.minX, y: fullAt, width: full.width, height: lengths[i])
+                out += child.sized(in: r, gap: gap, full: f, fullGap: fullGap, leaf: leaf)
+                at += len + gap
+                fullAt += lengths[i] + fullGap
             }
             return out
         case nil:
             return []
+        }
+    }
+}
+
+extension AppModel {
+    /// What a pane shows, as a Mac would size it (PaneWants): for a phone's
+    /// picture of a tab, which can't know the Mac's own (its text size, a
+    /// device's frame, a pane switched to its terminal).
+    public func paneWants(_ id: String) -> PaneWants {
+        guard let p = panes[id] else { return .terminal }
+        switch p.kind {
+        case .simulator: return .device(SplitSizing.deviceShape(platform: p.devicePlatform))
+        case .browser: return .page
+        case .diff: return .diff
+        case .files: return .files
+        case .editor: return .text
+        default:
+            if p.isLog { return .text }
+            return supportsAgentView(p) ? .agentView : .terminal
+        }
+    }
+
+    /// Each pane of a layout as a Mac's window of the typical size places
+    /// them (SplitSizing), scaled into `rect`: a phone's picture of a tab.
+    public func macRects(_ layout: PaneLayout, in rect: CGRect, gap: CGFloat) -> [(String, CGRect)] {
+        layout.macRects(in: rect, gap: gap, wants: paneWants)
+    }
+}
+
+extension PaneLayout {
+    /// Each pane as a Mac's window of the typical size places them, scaled
+    /// into `rect`, by what each shows (`wants`).
+    public func macRects(in rect: CGRect, gap: CGFloat, wants: (String) -> PaneWants) -> [(String, CGRect)] {
+        rects(in: rect, gap: gap, sizedAt: SplitSizing.typicalWindow) { id, horizontal, cross in
+            SplitSizing.intent(wants(id), horizontal: horizontal, cross: cross)
         }
     }
 }

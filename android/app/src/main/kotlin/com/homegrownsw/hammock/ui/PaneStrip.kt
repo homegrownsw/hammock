@@ -9,10 +9,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -96,7 +101,6 @@ import hammock.v1.Hammock.AgentState
 import hammock.v1.Hammock.Layout
 import hammock.v1.Hammock.Pane
 import hammock.v1.Hammock.PaneKind
-import hammock.v1.Hammock.Split
 import hammock.v1.Hammock.Tab
 
 // A tab of several panes, as on the iPhone (PaneStrip.swift): a strip of
@@ -141,7 +145,7 @@ fun PaneStrip(model: AppModel, w: Workspace, tab: Tab, current: String, nav: Nav
                     Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .clickable(onClick = expose).semantics { contentDescription = "Show All Panes" },
                     contentAlignment = Alignment.Center,
-                ) { LayoutGlyph(tab.layout, tab.floatingList, current, Modifier.size(20.dp)) }
+                ) { LayoutGlyph(w, tab.layout, tab.floatingList, current, Modifier.size(20.dp)) }
                 VerticalDivider(Modifier.height(26.dp).padding(horizontal = 8.dp))
                 LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 12.dp)) {
                     items(tiled, key = { it }) { id -> StripPill(model, w, id, id == current, null, nav, select) }
@@ -218,37 +222,12 @@ fun PanePill(p: Pane?, w: Workspace, current: Boolean, floating: Boolean, minimi
     }
 }
 
-/** Each pane's rectangle in [rect], splits divided by their weights (the iPhone's PaneLayout.rects). */
-fun Layout.rects(rect: Rect, gap: Float): List<Pair<String, Rect>> = when (nodeCase) {
-    Layout.NodeCase.PANE_ID -> listOf(paneId to rect)
-    Layout.NodeCase.SPLIT -> {
-        val s = split
-        val n = s.childrenCount
-        if (n == 0) emptyList() else {
-            val side = s.direction != Split.Direction.DIRECTION_VERTICAL
-            val w = if (s.weightsCount == n) s.weightsList else List(n) { 1f / n }
-            val total = w.sum()
-            val span = (if (side) rect.width else rect.height) - gap * (n - 1)
-            var at = if (side) rect.left else rect.top
-            val out = ArrayList<Pair<String, Rect>>()
-            s.childrenList.forEachIndexed { i, child ->
-                val len = span * (if (total > 0) w[i] / total else 1f / n)
-                val r = if (side) Rect(at, rect.top, at + len, rect.bottom) else Rect(rect.left, at, rect.right, at + len)
-                out += child.rects(r, gap)
-                at += len + gap
-            }
-            out
-        }
-    }
-    else -> emptyList()
-}
-
 /**
  * The tab in miniature (Exposé's button), as the computer shows it: a box per split pane, its floats over them, and its
  * minimised panes as chips along the bottom, the current one filled.
  */
 @Composable
-fun LayoutGlyph(layout: Layout, floating: List<Hammock.FloatingPane>, current: String, modifier: Modifier = Modifier) {
+fun LayoutGlyph(w: Workspace, layout: Layout, floating: List<Hammock.FloatingPane>, current: String, modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.onSurface
     // Offscreen, so a float's clearing stops at the glyph, not the button under it.
     Canvas(modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
@@ -262,7 +241,7 @@ fun LayoutGlyph(layout: Layout, floating: List<Hammock.FloatingPane>, current: S
             if (id == current) drawRoundRect(ink, r.topLeft, r.size, radius)
             drawRoundRect(ink, r.topLeft, r.size, radius, style = Stroke(line))
         }
-        for ((id, r) in layout.rects(area, 3.dp.toPx())) box(r, id)
+        for ((id, r) in w.macRects(layout, area, 3.dp.toPx())) box(r, id)
         val least = 5.dp.toPx()
         for (f in floating) {
             if (f.minimised) continue
@@ -348,25 +327,21 @@ fun ExposeScreen(model: AppModel, w: Workspace, tab: Tab, current: String, nav: 
     }
 }
 
+/** Exposé's splits: the computer's layout, each pane in the share of the tab it has there, a live tile each. */
 @Composable
 private fun ExposeLayout(model: AppModel, w: Workspace, layout: Layout, current: String, nav: Nav, pick: (String) -> Unit) {
-    when (layout.nodeCase) {
-        Layout.NodeCase.PANE_ID -> ExposeTile(model, w, layout.paneId, layout.paneId == current, null, nav, pick, Modifier.fillMaxSize())
-        Layout.NodeCase.SPLIT -> {
-            val s = layout.split
-            val n = s.childrenCount
-            val weights = if (s.weightsCount == n) s.weightsList else List(n) { 1f / n }
-            if (s.direction != Split.Direction.DIRECTION_VERTICAL) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    s.childrenList.forEachIndexed { i, c -> Box(Modifier.weight(weights[i].coerceAtLeast(0.01f)).fillMaxHeight()) { ExposeLayout(model, w, c, current, nav, pick) } }
-                }
-            } else {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    s.childrenList.forEachIndexed { i, c -> Box(Modifier.weight(weights[i].coerceAtLeast(0.01f)).fillMaxWidth()) { ExposeLayout(model, w, c, current, nav, pick) } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val placed = with(density) { w.macRects(layout, Rect(0f, 0f, maxWidth.toPx(), maxHeight.toPx()), 8.dp.toPx()) }
+        for ((id, r) in placed) {
+            key(id) {
+                with(density) {
+                    ExposeTile(model, w, id, id == current, null, nav, pick,
+                        Modifier.offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+                            .size(r.width.coerceAtLeast(1f).toDp(), r.height.coerceAtLeast(1f).toDp()))
                 }
             }
         }
-        else -> {}
     }
 }
 
