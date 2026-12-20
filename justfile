@@ -495,6 +495,7 @@ docs-comments:
 test-release:
     scripts/tests/release
     scripts/tests/gh-release
+    scripts/tests/prune-dist
     scripts/tests/homebrew-cask
     scripts/tests/privacy-check
 
@@ -525,6 +526,14 @@ beta-clean:
 # Remove β state dirs left by worktrees removed without beta-clean.
 beta-prune:
     ./scripts/beta.sh prune
+
+# Each worktree's size, and whether it's landed (a merged PR or squash too), has commits to land or uncommitted work.
+worktrees:
+    scripts/worktrees
+
+# Delete old release builds from dist/, keeping the last two of each; releases do it once published (scripts/prune-dist).
+prune-dist:
+    scripts/prune-dist
 
 # Land .claude/worktrees/NAME's branch on main (rebased, fast-forwarded, pushed) and tear the worktree down,
 # from any checkout; stops while a release runs (scripts/land). Run the tests first.

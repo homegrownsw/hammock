@@ -30,8 +30,9 @@
 # checks for updates, at homegrownsw.com/hammock/linux/hammock.plg, and the package it fetches is in the
 # release that made it. HMK_SKIP_LINUX=1 leaves them out.
 #
-# Every released zip is kept in dist/releases; build first fetches the last few releases' zips from GitHub
-# into it, so deltas can be made from them on any Mac. Each release's DMG (scripts/make-dmg.sh) is kept in
+# The last few released zips are kept in dist/releases; build first fetches any missing from GitHub into it,
+# so deltas can be made from them on any Mac, and upload deletes older ones and other old builds
+# (scripts/prune-dist). Each release's DMG (scripts/make-dmg.sh) is kept in
 # dist/release-dmgs instead: generate_appcast takes every archive in dist/releases, a DMG too, for an update.
 # Its debug symbols (dSYMs, which name this Mac's paths, so never published) go in dist/release-dsyms, and
 # upload sends them to HMK_DSYM_REMOTE (.release.env) and deletes them here (scripts/dsyms).
@@ -156,6 +157,7 @@ $(sed -E -e 's|<li>|- |' -e 's|<h[34]>(.*)</h[34]>|\1:|' -e 's|<[^>]+>||g' -e '/
       "$root/scripts/homebrew-cask" push "$n" ||
         echo "warning: the Homebrew cask is NOT updated; run \`just brew-cask $n\`." >&2
     fi
+    "$root/scripts/prune-dist" "$root" || echo "warning: couldn't prune old builds from dist (just prune-dist)." >&2
     echo "Hammock build $n: https://github.com/$repo/releases/tag/$tag ($site/download)"
     [ ! -d "$linux" ] || echo "Linux: $site/linux/hammock-linux-amd64.tar.gz (arm64 too); Unraid: $site/linux/hammock.plg"
     ;;

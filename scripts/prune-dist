@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Deletes old release builds from a checkout's dist/, keeping the last few of each: `just prune-dist`, and
+# each app's upload runs it once the release is published (scripts/mac-update, ios-testflight, android-apk).
+# Everything it deletes is on GitHub, TestFlight or (dSYMs) the backup server, or is remade by the next build:
+#
+#   dist/releases       the zips of the last $deltas Mac releases, which the next release makes its deltas
+#                       from (it fetches them from GitHub when missing); the newest release's deltas and
+#                       appcast; the last $keep releases' Linux builds; never old_updates, where Sparkle's
+#                       generate_appcast moves the archives it no longer needs
+#   dist/release-dmgs   the last $keep DMGs
+#   dist/testflight     the last $keep iPhone archives (their dSYMs went to App Store Connect with the upload);
+#                       DerivedData stays, for the next archive to build incrementally
+#   dist/android        the last $keep APKs and their notes
+#   dist/linux          the last $keep tarballs of each architecture
+#
+# dist/release-dsyms is scripts/dsyms's: upload sends them to the server and deletes them.
+#   HMK_KEEP_BUILDS=N  keep N of each instead of 2
+set -euo pipefail
+shopt -s nullglob
+root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
+dist="$root/dist"
+keep="${HMK_KEEP_BUILDS:-2}"
+deltas=5 # scripts/mac-update's
+[[ "$keep" =~ ^[1-9][0-9]*$ ]] || { echo "prune-dist: HMK_KEEP_BUILDS must be a number above 0." >&2; exit 2; }
+[ -d "$dist" ] || exit 0
+
+before="$(du -sk "$dist" | cut -f1)"
+
+# Reads paths, oldest first, one a line, and deletes all but the last KEEP.
+prune_keep() {
+  local n="$1" all total
+  all="$(sed '/^$/d')"
+  [ -n "$all" ] || return 0
+  total="$(wc -l <<<"$all")"
+  [ "$total" -gt "$n" ] || return 0
+  head -n "$((total - n))" <<<"$all" | while IFS= read -r p; do rm -rf -- "$p"; done
+}
+# The build number in a name such as Hammock-1987.zip or linux-1987.
+build_of() { basename "$1" | sed -E 's/^[^0-9]*([0-9]+).*$/\1/'; }
+by_build() { while IFS= read -r p; do [ -z "$p" ] || echo "$(build_of "$p") $p"; done | sort -n | cut -d' ' -f2-; }
+lines() { [ "$#" -eq 0 ] || printf '%s\n' "$@"; }
+
+r="$dist/releases"
+if [ -d "$r" ]; then
+  rm -rf "$r/old_updates"
+  lines "$r"/Hammock-[0-9]*.zip | by_build | prune_keep "$deltas"
+  lines "$r"/Hammock-[0-9]*.html | by_build | prune_keep "$deltas"
+  lines "$r"/linux-[0-9]* | by_build | prune_keep "$keep"
+  # Deltas are named Hammock<to>-<from>.delta: only the newest release's are still published.
+  newest="$(lines "$r"/Hammock-[0-9]*.zip | by_build | tail -1)"
+  if [ -n "$newest" ]; then
+    n="$(build_of "$newest")"
+    for d in "$r"/Hammock[0-9]*-[0-9]*.delta; do
+      case "$(basename "$d")" in "Hammock$n-"*) ;; *) rm -f "$d" ;; esac
+    done
+  fi
+fi
+
+lines "$dist/release-dmgs"/Hammock-[0-9]*.dmg | by_build | prune_keep "$keep"
+lines "$dist/testflight"/[0-9]* | by_build | prune_keep "$keep"
+
+# Each Android build n has Hammock-n.version (its version), .html and .release.html, and Hammock-<version>.apk.
+a="$dist/android"
+old="$(lines "$a"/Hammock-[0-9]*.version | by_build)"
+total="$(sed '/^$/d' <<<"$old" | wc -l | tr -d ' ')"
+if [ "$total" -gt "$keep" ]; then
+  head -n "$((total - keep))" <<<"$old" | while IFS= read -r v; do
+    n="$(build_of "$v")"
+    rm -f "$a/Hammock-$(cat "$v").apk" "$a/Hammock-$n.html" "$a/Hammock-$n.release.html" "$v"
+  done
+fi
+
+# Linux tarballs are named by version (a release's, or git describe's for a build of your own): the newest
+# by when they were made.
+for arch in amd64 arm64; do
+  tars=("$dist/linux"/hammock-*-linux-"$arch".tar.gz)
+  # shellcheck disable=SC2012 # (names are ours: no newlines)
+  [ "${#tars[@]}" -eq 0 ] || ls -tr "${tars[@]}" | prune_keep "$keep"
+done
+
+after="$(du -sk "$dist" | cut -f1)"
+freed=$(((before - after) / 1024))
+[ "$freed" -le 0 ] || echo "prune-dist: freed ${freed} MB of old builds in $dist (keeping the last $keep)."

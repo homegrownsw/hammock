@@ -42,6 +42,8 @@ release_tag() {
   [ -n "$t" ] && [ "$(wc -l <<<"$t")" -eq 1 ] || { echo "No single Android-v*-r$n tag (found: ${t:-none})." >&2; exit 1; }
   echo "$t"
 }
+# Once a build is published, older ones go (scripts/prune-dist).
+prune() { "$root/scripts/prune-dist" "$root" || echo "warning: couldn't prune old builds from dist (just prune-dist)." >&2; }
 version_of() { sed -E 's/^Android-v(.*)-r[0-9]+$/\1/' <<<"$1"; }
 build_tools() { { ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/* 2>/dev/null || true; } | sort -V | tail -1; }
 
@@ -108,6 +110,7 @@ case "$cmd" in
       { echo "<h2>Android</h2>"; cat "$out/Hammock-$n.html"; } >"$out/Hammock-$n.release.html"
       gh_release_section "$repo" "$home" android "$out/Hammock-$n.release.html"
       echo "Hammock for Android build $n: on https://github.com/$repo/releases/tag/$home"
+      prune
       exit 0
     fi
     # Otherwise a release of its own: a draft until the APK is up, then published, never as Latest (above).
@@ -116,6 +119,7 @@ case "$cmd" in
     gh_release_upload "$repo" "$tag" "$apk"
     gh_retry release edit "$tag" --repo "$repo" --draft=false --latest=false >/dev/null
     echo "Hammock for Android build $n: https://github.com/$repo/releases/tag/$tag"
+    prune
     ;;
   discard)
     if [ -f "$out/Hammock-$n.version" ]; then rm -f "$out/Hammock-$(cat "$out/Hammock-$n.version").apk"; fi

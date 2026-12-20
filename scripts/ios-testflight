@@ -122,6 +122,7 @@ EOF
       case "$f" in */WhatToTest.*.txt) git -C "$root" show "$tag:$f" >"$notes/$(basename "$f")" ;; esac
     done
     "$asc" ios upload_build "ipa:$ipa" "notes:$notes"
+    "$root/scripts/prune-dist" "$root" || echo "warning: couldn't prune old builds from dist (just prune-dist)." >&2
     ;;
   github)
     # Only Mac tags get a GitHub Release (scripts/mac-update), so the iPhone's notes go on the Mac's of the

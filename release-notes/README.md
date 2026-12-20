@@ -212,8 +212,9 @@ the zip (also as `Hammock.zip`) and its deltas, the DMG for first installs (as `
 `homegrownsw.com/hammock`, whose nginx (`nginx/hammock.conf` in `homegrownsw/homegrownsw-site`)
 redirects to the latest release: the feed is `https://homegrownsw.com/hammock/appcast.xml`, and
 `https://homegrownsw.com/hammock/download` is the link for someone's first install. Moving releases elsewhere
-means changing those redirects, not the app. Every released zip is also kept in `dist/releases/` (the last
-few fetched from GitHub when missing) so deltas can be made from them. Uploading needs `gh`, signed in with
+means changing those redirects, not the app. The last five released zips are kept in `dist/releases/` (fetched
+from GitHub when missing) so deltas can be made from them; each upload then deletes older builds from `dist/`
+(`scripts/prune-dist`, or `just prune-dist`), keeping the last two DMGs, TestFlight archives, APKs and Linux builds. Uploading needs `gh`, signed in with
 access to the repo.
 
 ### TestFlight builds

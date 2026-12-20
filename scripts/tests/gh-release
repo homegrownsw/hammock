@@ -224,7 +224,7 @@ check "…one refused (422) isn't tried again" "failed 1" "$(run gh_retry releas
 echo "scripts/android-apk and scripts/mac-update upload:"
 d="$tmp/repo"
 mkdir -p "$d/scripts/lib" "$d/dist/android" "$d/dist/releases" "$d/dist/release-dmgs"
-cp "$REPO"/scripts/{android-apk,mac-update} "$d/scripts/"
+cp "$REPO"/scripts/{android-apk,mac-update,prune-dist} "$d/scripts/"
 cp "$REPO/scripts/lib/gh-release.sh" "$d/scripts/lib/"
 git -C "$d" init -q -b main
 git -C "$d" -c user.email=t@example.com -c user.name=Test commit -q --allow-empty -m initial

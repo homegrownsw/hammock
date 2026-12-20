@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Each worktree in .claude/worktrees, for spotting ones to remove: `just worktrees`. `just land` removes a
+# worktree once its branch is on main, but a branch that got there another way (a pull request merged on
+# GitHub, a squash, a cherry-pick) leaves its worktree, and its gigabytes of builds, behind.
+#
+#   landed       every commit is on main (by content, or a commit of the same subject: a squash or a PR
+#                merge), and nothing uncommitted: `just worktree-remove NAME`
+#   N to land    N commits main doesn't have
+#   uncommitted  changes to tracked files, or untracked files
+#   running      processes run from its build (its β, say)
+set -euo pipefail
+main="$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
+git -C "$main" fetch -q origin main 2>/dev/null || echo "(couldn't fetch origin: comparing with the last fetched main)" >&2
+procs="$(ps -axww -o command=)"
+printf '%-24s %6s  %-24s %s\n' WORKTREE SIZE STATE "LAST COMMIT"
+for wt in "$main"/.claude/worktrees/*/ "$main"/.claude/worktrees/*/*/; do
+  wt="${wt%/}"
+  [ -e "$wt/.git" ] || continue
+  name="${wt#"$main"/.claude/worktrees/}"
+  size="$(du -sh "$wt" 2>/dev/null | cut -f1 | tr -d ' ')"
+  branch="$(git -C "$wt" symbolic-ref --short -q HEAD || true)"
+  if [ "$name" = release ]; then
+    state="release" # scripts/release-worktree's, kept between releases
+  elif [ -z "$branch" ]; then
+    state="detached"
+  else
+    left=0
+    while read -r mark sha; do
+      [ "$mark" = + ] || continue
+      subject="$(git -C "$main" log -1 --format=%s "$sha")"
+      [ -n "$(git -C "$main" log origin/main --since=6.months --format=%H -F --grep="$subject" -n 1)" ] ||
+        left=$((left + 1))
+    done < <(git -C "$main" cherry origin/main "$branch")
+    if [ "$left" -eq 0 ]; then state="landed"; else state="$left to land"; fi
+  fi
+  if [ -n "$(git -C "$wt" status --porcelain)" ]; then
+    case "$state" in landed) state="uncommitted" ;; *) state="$state, uncommitted" ;; esac
+  fi
+  case "$procs" in *"$wt/"*) state="$state, running" ;; esac
+  printf '%-24s %6s  %-24s %s\n' "$name" "$size" "$state" "$(git -C "$wt" log -1 --format='%cr: %s' | cut -c1-60)"
+done

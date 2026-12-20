@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Tests for scripts/prune-dist on a made-up dist/: `just test-release` runs it.
+set -euo pipefail
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+check() {
+  if [ "$2" = "$3" ]; then echo "  ok: $1"; else echo "  FAIL: $1"; echo "    want: $2"; echo "    got:  $3"; fails=$((fails + 1)); fi
+}
+# shellcheck disable=SC2012 # (made-up names: no newlines)
+left() { (cd "$tmp/dist/$1" && ls -1 | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'); }
+
+d="$tmp/dist"
+mkdir -p "$d"/{releases/old_updates,release-dmgs,testflight/DerivedData,android,linux}
+for n in 98 99 100 101 102 103; do
+  touch "$d/releases/Hammock-$n.zip" "$d/releases/Hammock-$n.html" "$d/release-dmgs/Hammock-$n.dmg"
+  mkdir -p "$d/releases/linux-$n" "$d/testflight/$n"
+  echo "1.$n.0" >"$d/android/Hammock-$n.version"
+  touch "$d/android/Hammock-$n.html" "$d/android/Hammock-$n.release.html" "$d/android/Hammock-1.$n.0.apk"
+done
+touch "$d/releases/appcast.xml" "$d/releases/Hammock103-102.delta" "$d/releases/Hammock103-98.delta" \
+  "$d/releases/Hammock102-101.delta" "$d/releases/old_updates/Hammock-90.zip"
+# Linux tarballs go by when they were made, whatever their names.
+for v in 1.0-r99 1.1-r100 v1-3-gabc+2026 1.2-r103; do
+  for a in amd64 arm64; do touch "$d/linux/hammock-$v-linux-$a.tar.gz"; done
+  sleep 1
+done
+touch "$d/linux/THIRD_PARTY_NOTICES.txt"
+
+echo "scripts/prune-dist:"
+"$REPO/scripts/prune-dist" "$tmp" >/dev/null
+check "the last 5 zips (the next release's deltas) and notes; the newest deltas; the last 2 Linux builds" \
+  "Hammock-100.html Hammock-100.zip Hammock-101.html Hammock-101.zip Hammock-102.html Hammock-102.zip Hammock-103.html Hammock-103.zip Hammock-99.html Hammock-99.zip Hammock103-102.delta Hammock103-98.delta appcast.xml linux-102 linux-103" \
+  "$(left releases)"
+check "the last 2 DMGs" "Hammock-102.dmg Hammock-103.dmg" "$(left release-dmgs)"
+check "the last 2 iPhone archives, and DerivedData" "102 103 DerivedData" "$(left testflight)"
+check "the last 2 APKs and their notes" \
+  "Hammock-1.102.0.apk Hammock-1.103.0.apk Hammock-102.html Hammock-102.release.html Hammock-102.version Hammock-103.html Hammock-103.release.html Hammock-103.version" \
+  "$(left android)"
+check "the 2 newest Linux tarballs of each architecture" \
+  "THIRD_PARTY_NOTICES.txt hammock-1.2-r103-linux-amd64.tar.gz hammock-1.2-r103-linux-arm64.tar.gz hammock-v1-3-gabc+2026-linux-amd64.tar.gz hammock-v1-3-gabc+2026-linux-arm64.tar.gz" \
+  "$(left linux)"
+
+HMK_KEEP_BUILDS=1 "$REPO/scripts/prune-dist" "$tmp" >/dev/null
+check "HMK_KEEP_BUILDS=1 keeps one" "Hammock-103.dmg" "$(left release-dmgs)"
+check "a dist with nothing to prune is left alone" "" "$(mkdir -p "$tmp/empty/dist" && "$REPO/scripts/prune-dist" "$tmp/empty" && ls -A "$tmp/empty/dist")"
+
+[ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }
