@@ -261,8 +261,9 @@ public struct AgentConversationView: View {
                 Color.clear
             }
         }
-        // On the terminal theme's background, light or dark as it is.
-        .background(backdrop.color)
+        // On the terminal theme's background, light or dark as it is: on
+        // the Mac, not up under the toolbar (underBars).
+        .background(backdrop.color, ignoresSafeAreaEdges: Self.backdropEdges)
         .environment(\.colorScheme, backdrop.scheme)
         .environment(\.agentFonts, AgentFonts.current)
         .environment(\.openURL, linkAction)
@@ -400,6 +401,18 @@ public struct AgentConversationView: View {
                       canOpenDiff: openDiff != nil, agentName: session?.agentName ?? "Claude", dark: backdrop.scheme == .dark)
     }
 
+    /// The bars the page and its backdrop run under: the iPhone's
+    /// navigation bar and the message box. Not the Mac's toolbar: a pane has
+    /// its header between it and the conversation, and with Hide Title Bar
+    /// the panes go up under the toolbar, where they'd cover the header.
+    #if os(macOS)
+    private static let underBars: Edge.Set = .bottom
+    private static let backdropEdges: Edge.Set = .bottom
+    #else
+    private static let underBars: Edge.Set = .vertical
+    private static let backdropEdges: Edge.Set = .all
+    #endif
+
     /// The conversation drawn by a web page (AgentWebView.swift), under the
     /// same bars: it runs under the navigation bar and the message box, and
     /// scrolls itself.
@@ -411,7 +424,7 @@ public struct AgentConversationView: View {
                 // The pane's own page, kept between showings (AgentWebPool).
                 AgentWebTranscript(bridge: web.bridge(s.paneID + "|" + s.subagentID), host: web)
                     .id(s.paneID + "|" + s.subagentID)
-                    .ignoresSafeArea(edges: .vertical)
+                    .ignoresSafeArea(edges: Self.underBars)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { web.page = $0; web.pushInsets() }
                 bottomBar(s)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { web.bar = $0; web.pushInsets() }
@@ -421,7 +434,7 @@ public struct AgentConversationView: View {
                 height = $0.height
                 web.pushInsets()
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { web.stackTop = $0; web.pushInsets() }
+            .onGeometryChange(for: CGFloat.self) { Self.underBars.contains(.top) ? $0.safeAreaInsets.top : 0 } action: { web.stackTop = $0; web.pushInsets() }
         }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("HammockDebugScroll"))) { n in
