@@ -276,7 +276,7 @@ final class PaneDrag {
             parked = place(of: d.paneID, in: preview ?? d.original, area: area)?.offsetBy(dx: -area.minX, dy: -area.minY)
         }
         bump()
-        PaneMotion.shared.animate(Self.shuffle) { preview = next == d.original ? nil : next }
+        PaneMotion.shared.animate(Self.shuffle, boxesOnly: true) { preview = next == d.original ? nil : next }
     }
 
     /// The panes making room: quick, with a little give.
@@ -330,7 +330,7 @@ final class PaneDrag {
         sidebarDrop = nil
         rowSlot = nil
         card.becomeRow(false, sidebar: nil)
-        PaneMotion.shared.animate(Self.shuffle) { preview = nil }
+        PaneMotion.shared.animate(Self.shuffle, boxesOnly: true) { preview = nil }
         guard let area = areas[d.tabID], let slot = place(of: d.paneID, in: d.original, area: area) else { return finish() }
         card.land(at: slot) { [weak self] in self?.finish() }
     }
@@ -722,20 +722,23 @@ final class PaneDragPanel {
         let card = PaneDrag.shared.card
         guard let host, let layer = host.layer else { return }
         let m = Self.margin, size = card.size
-        let frame = CGRect(x: card.at.x - card.grab.x * size.width - m, y: card.at.y - card.grab.y * size.height - m,
-                           width: size.width + m * 2, height: size.height + m * 2)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.transform = CATransform3DIdentity
-        if host.frame.size != frame.size { host.frame = frame } else { host.setFrameOrigin(frame.origin) }
+        let bounds = CGSize(width: size.width + m * 2, height: size.height + m * 2)
+        // Laid out again only when its size changes; it moves by its
+        // transform alone, in the frame's own transaction (a transaction of
+        // its own here was a second commit to the window server each frame,
+        // and a frame moved has AppKit work out the view's scale again).
+        if host.frame.size != bounds {
+            layer.transform = CATransform3DIdentity
+            host.frame = CGRect(origin: .zero, size: bounds)
+        }
+        let origin = CGPoint(x: card.at.x - card.grab.x * size.width - m, y: card.at.y - card.grab.y * size.height - m)
         // Turned about where it's held, clockwise (y runs down here).
         let pivot = CGPoint(x: m + card.grab.x * size.width, y: m + card.grab.y * size.height)
         let anchor = CGPoint(x: layer.anchorPoint.x * layer.bounds.width, y: layer.anchorPoint.y * layer.bounds.height)
-        var t = CATransform3DMakeTranslation(pivot.x - anchor.x, pivot.y - anchor.y, 0)
+        var t = CATransform3DMakeTranslation(origin.x + pivot.x - anchor.x, origin.y + pivot.y - anchor.y, 0)
         t = CATransform3DRotate(t, card.angle * .pi / 180, 0, 0, 1)
         t = CATransform3DTranslate(t, anchor.x - pivot.x, anchor.y - pivot.y, 0)
         layer.transform = t
-        CATransaction.commit()
     }
 }
 

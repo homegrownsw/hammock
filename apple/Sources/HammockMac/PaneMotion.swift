@@ -66,8 +66,9 @@ final class PaneMotion {
     var resizesAhead: Bool { running > 0 && holds == 0 }
 
     /// Runs a pane change in the pane animation (or a quicker one), or at
-    /// once with pane animations off.
-    func animate(_ animation: Animation = PaneMotion.animation, _ change: () -> Void) {
+    /// once with pane animations off. `boxesOnly`: only the panes' boxes
+    /// move (BoxesOnly).
+    func animate(_ animation: Animation = PaneMotion.animation, boxesOnly: Bool = false, _ change: () -> Void) {
         guard Self.enabled else {
             var t = Transaction()
             t.disablesAnimations = true
@@ -75,7 +76,20 @@ final class PaneMotion {
             return
         }
         begin()
-        withAnimation(animation, completionCriteria: .logicallyComplete, change) { [weak self] in self?.end() }
+        var t = Transaction(animation: animation)
+        t[BoxesOnly.self] = boxesOnly
+        t.addAnimationCompletion(criteria: .logicallyComplete) { [weak self] in self?.end() }
+        withTransaction(t, change)
+    }
+
+    /// Panes making room as one is dragged over them: each pane's box (its
+    /// place, size, clip and border) moves, while what's in it goes to its
+    /// new size at once, pinned to the box's top left, as a terminal's
+    /// drawing is. Animated, every view in every pane (each label, button
+    /// and line of an agent's conversation) ran a spring of its own at each
+    /// frame, and the window couldn't keep up.
+    struct BoxesOnly: TransactionKey {
+        static let defaultValue = false
     }
 
     /// Panes opening (a split, a new pane from hmk or an agent) or closing in

@@ -14,11 +14,7 @@ struct TabDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // A pane being dragged through the tab: the layout it would make.
-            LayoutView(model: model, layout: PaneDrag.shared.layout(for: tab.id) ?? tab.layout, focusedPaneID: currentFocus,
-                       zoomed: PaneZoom.shared.zoomed(in: tab)) { newLayout in
-                model.setLayout(tab.id, newLayout)
-            }
+            TabPanes(model: model, tab: tab, focusedPaneID: currentFocus)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PaneDrag.shared.areas[tab.id] = $0 }
             // Spacious spacing: the panes stand off the window's edges (right,
             // bottom, and left with the sidebar hidden), not the toolbar's or
@@ -132,6 +128,23 @@ struct TabDetailView: View {
     }
 }
 
+/// The tab's splits, as LayoutView draws them: a view of its own, so a
+/// pane dragged through the tab (the layout it would make, at each turn)
+/// and zooming are read here, not by the tab, whose toolbar's menus AppKit
+/// builds again each time the tab's body runs.
+private struct TabPanes: View {
+    let model: AppModel
+    let tab: WorkspaceTab
+    let focusedPaneID: String
+
+    var body: some View {
+        LayoutView(model: model, layout: PaneDrag.shared.layout(for: tab.id) ?? tab.layout, focusedPaneID: focusedPaneID,
+                   zoomed: PaneZoom.shared.zoomed(in: tab)) { newLayout in
+            model.setLayout(tab.id, newLayout)
+        }
+    }
+}
+
 /// Renders a tab's split tree, flat: every pane is one view, keyed by its
 /// id, put where the tree (`PanePlan`) places it. A pane keeps its view
 /// whatever happens to the tree around it (split beside, its neighbour
@@ -186,8 +199,10 @@ struct LayoutView: View {
                 }
                 ForEach(tiles) { t in
                     // Dragged, it's the card (PaneDragLayer): here, out of
-                    // sight, at the size it was picked up at.
-                    tile(t.id == dragged ? held(t) : t, in: area).opacity(t.id == dragged ? 0 : 1).allowsHitTesting(t.id != dragged).zIndex(1)
+                    // sight, at the size it was picked up at. While a pane's
+                    // dragged, none is hit (or hovered: each would work out
+                    // its hover again as the panes move under the pointer).
+                    tile(t.id == dragged ? held(t) : t, in: area).opacity(t.id == dragged ? 0 : 1).allowsHitTesting(dragged == nil).zIndex(1)
                 }
                 ForEach(tiles.filter { !$0.folded && $0.id != dragged }) { t in
                     PaneFocusRing(rect: t.clip, on: t.id == focusedPaneID && sharesTab(t.id) && AppConfig.shared.activePaneBorder,
@@ -243,6 +258,11 @@ struct LayoutView: View {
         let shape = shape(at: t.clip, in: area)
         return PaneView(model: model, paneID: t.id, isFocused: t.id == focusedPaneID)
             .environment(\.paneHeaderClearance, t.clip.minX <= area.minX + 0.5 && t.clip.minY <= area.minY + 0.5 ? clearance : 0)
+            // Panes making room for a dragged one: what's in it goes to its
+            // new size at once, its box moving (PaneMotion.BoxesOnly).
+            .transaction { if $0[PaneMotion.BoxesOnly.self] { $0.animation = nil } }
+            .frame(width: t.rect.width, height: t.rect.height, alignment: .topLeading)
+            .geometryGroup()
             .clipShape(shape.inset(by: PaneLook.contentInset))
             .modifier(PaneFocusLook(isFocused: t.id == focusedPaneID, among: sharesTab(t.id), shape: shape))
             .environment(\.paneFolded, t.folded)
