@@ -26,8 +26,10 @@ final class PaneDrag {
     static let shared = PaneDrag()
 
     /// Each split pane's place in its tab's pane area (paneSpace), for
-    /// floats docking (FloatDrag) and floating out (FloatMotion).
-    var frames: [String: CGRect] = [:]
+    /// floats docking (FloatDrag) and floating out (FloatMotion). Not
+    /// observed: each pane writes its own at every frame it moves, and
+    /// nothing draws from it (a dock's highlight follows `dock`).
+    @ObservationIgnored var frames: [String: CGRect] = [:]
     /// Each tab's pane area, in the window.
     @ObservationIgnored var areas: [String: CGRect] = [:]
     /// The sidebar's list, in the window it's in (SidebarView), when it
@@ -82,6 +84,16 @@ final class PaneDrag {
     /// sight, until it's let go, so its program isn't resized at each spot
     /// tried, nor the card's picture of it redrawn at that size.
     private(set) var heldSize: CGSize?
+    /// Each pane's content (under its header) as big as it is: kept as the
+    /// drag begins, for `heldContent`. Not observed: written as panes move.
+    @ObservationIgnored var contentSizes: [String: CGSize] = [:]
+    /// While a pane's dragged, what's in the others stays the size it was
+    /// (PaneContentHold): only their boxes and headers follow the layout
+    /// tried at each spot, and each lays out at its new size once, as the
+    /// pane's let go. Laid out again at every spot, their terminals, agents'
+    /// conversations and composers, all of them at once, took longer than
+    /// a frame.
+    private(set) var heldContent: [String: CGSize]?
     /// A split pane flying off the shelf as the card: hidden in its place
     /// until the card lands there.
     private(set) var flying: String?
@@ -171,6 +183,7 @@ final class PaneDrag {
         overSidebar = false
         parked = nil
         heldSize = from.size
+        heldContent = contentSizes
         card.lift(paneID, from: from, grab: grab, to: Self.cardSize(for: from.size), at: p, in: window)
         PaneDragPanel.shared.show(over: window, model: model)
         bump()
@@ -186,6 +199,10 @@ final class PaneDrag {
                 return nil
             case .leftMouseDragged:
                 if let q = Self.point(e) { self.move(to: q) }
+                // Kept from the window: the header's drag gesture has
+                // nothing more to do, and each event it saw laid the tab
+                // out again. Letting go still reaches it, and ends it.
+                return nil
             default: break
             }
             return e
@@ -309,6 +326,7 @@ final class PaneDrag {
         // Its own size there, now, under the card: the card lands drawn at
         // that shape, its terminal's picture redrawn to it.
         heldSize = nil
+        heldContent = nil
         card.land(at: slot) { [weak self] in
             guard let self else { return }
             if layout != d.original { self.model?.setLayout(d.tabID, layout) }
@@ -349,6 +367,7 @@ final class PaneDrag {
             preview = nil
             drag = nil
             sidebarPoint = nil
+            heldContent = nil
         }
         parked = nil
         overSidebar = false
@@ -367,6 +386,7 @@ final class PaneDrag {
             sidebarPoint = nil
             parked = nil
             heldSize = nil
+            heldContent = nil
         }
         overSidebar = false
         sidebarDrop = nil
@@ -979,6 +999,21 @@ private struct PaneHeaderHandle: ViewModifier {
                     Color.clear.frame(width: clearance).contentShape(Rectangle()).gesture(WindowDragGesture())
                 }
             }
+    }
+}
+
+/// A pane's content while another's dragged: the size it was, pinned to the
+/// top left and cut off at its box (PaneDrag.heldContent).
+struct PaneContentHold: ViewModifier {
+    let paneID: String
+
+    func body(content: Content) -> some View {
+        let held = PaneDrag.shared.heldContent?[paneID]
+        content
+            .frame(width: held?.width, height: held?.height, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { PaneDrag.shared.contentSizes[paneID] = $0 }
     }
 }
 

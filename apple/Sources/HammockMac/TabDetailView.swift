@@ -685,6 +685,7 @@ struct PaneView: View {
                     .animation(PaneMotion.when(.easeInOut(duration: 0.25)), value: asleep)
                     // The terminal and the agent view each find for themselves.
                     .onChange(of: showsAgent) { find.close() }
+                    .modifier(PaneContentHold(paneID: paneID))
                 }
             }
         }
@@ -767,11 +768,17 @@ struct PaneHeader: View {
             // As much as fits, after the name keeps headerTitleMin: in a thin
             // pane the agent's state becomes its icon, then Float and Zoom go
             // (they're in the pane's menu and the Pane menu), then the toggle.
-            ViewThatFits(in: .horizontal) {
+            FirstThatFits {
                 HStack(spacing: 8) { state(compact: false); viewToggle; ZoomButton(model: model, paneID: paneID); PaneCloseButton(model: model, paneID: paneID) }
-                HStack(spacing: 8) { state(compact: true); viewToggle; ZoomButton(model: model, paneID: paneID); PaneCloseButton(model: model, paneID: paneID) }
-                HStack(spacing: 8) { state(compact: true); viewToggle; PaneCloseButton(model: model, paneID: paneID) }
-                HStack(spacing: 8) { state(compact: true); PaneCloseButton(model: model, paneID: paneID) }
+                    .firstThatFitsChoice()
+                Group {
+                    HStack(spacing: 8) { state(compact: true); viewToggle; ZoomButton(model: model, paneID: paneID); PaneCloseButton(model: model, paneID: paneID) }
+                    HStack(spacing: 8) { state(compact: true); viewToggle; PaneCloseButton(model: model, paneID: paneID) }
+                    HStack(spacing: 8) { state(compact: true); PaneCloseButton(model: model, paneID: paneID) }
+                }
+                // VoiceOver finds the first's, whichever shows.
+                .firstThatFitsChoice()
+                .accessibilityHidden(true)
             }
             .layoutPriority(2)
         }
@@ -846,5 +853,46 @@ private struct SleepBadge: View {
         .onHover { hover = $0 }
         .tooltip("Asleep, to free its memory: click to wake it")
         .accessibilityLabel("Asleep")
+    }
+}
+
+/// ViewThatFits, for the pane header's buttons: the first child whose
+/// width fits, measured once (and again only when a child changes) rather
+/// than each time the header's width does, which while a pane's dragged is
+/// at every spot tried, for every header at once. The others are there at
+/// no size, cut off (firstThatFitsChoice).
+struct FirstThatFits: Layout {
+    struct Cache { var ideal: [CGSize] }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache(ideal: subviews.map { $0.sizeThatFits(.unspecified) })
+    }
+
+    private func choice(_ width: CGFloat?, _ cache: Cache) -> Int {
+        guard let width, !cache.ideal.isEmpty else { return 0 }
+        return cache.ideal.firstIndex { $0.width <= width + 0.5 } ?? cache.ideal.count - 1
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        guard !cache.ideal.isEmpty else { return .zero }
+        return cache.ideal[choice(proposal.width, cache)]
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        // What it's given, not what it was asked about: a stack asks its
+        // children about more room than it then gives them.
+        let c = choice(bounds.width, cache)
+        for (i, s) in subviews.enumerated() {
+            let size = i == c ? cache.ideal[i] : .zero
+            s.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
+        }
+    }
+}
+
+extension View {
+    /// A child of FirstThatFits: its own size when it's the one shown,
+    /// none (and cut off) when it isn't.
+    func firstThatFitsChoice() -> some View {
+        frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .leading).clipped()
     }
 }
