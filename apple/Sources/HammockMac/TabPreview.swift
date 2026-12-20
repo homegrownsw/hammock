@@ -655,7 +655,11 @@ private struct TabPicture: View {
     }
 
     private func placed(in area: CGRect) -> [Placed] {
-        var out = tab.layout.rects(in: area, gap: 3).map { Placed(id: $0.0, rect: $0.1, floating: false) }
+        // Sized as in the window, scaled down to the preview.
+        let full = NSApp.mainWindow?.contentLayoutRect.size ?? CGSize(width: 1400, height: 900)
+        var out = tab.layout.rects(in: area, gap: 3, sizedAt: full) { [model] id, horizontal, cross in
+            PaneSizing.intent(model, id, horizontal: horizontal, cross: cross)
+        }.map { Placed(id: $0.0, rect: $0.1, floating: false) }
         // Back to front, as the tab stacks them.
         for f in tab.floating where !f.minimised {
             let r = f.zoomed ? area : CGRect(x: area.minX + CGFloat(f.frame.x) * area.width, y: area.minY + CGFloat(f.frame.y) * area.height,

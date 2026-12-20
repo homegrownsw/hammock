@@ -160,10 +160,10 @@ final class OpenCloseMotion {
     /// The plan to draw for layout, and the panes opening or closing that
     /// it doesn't place (at no size). redraw draws again (LayoutView's state).
     func plan(_ layout: PaneLayout, in area: CGRect, zoomed: String?, gap: CGFloat, drag: PanePlan.Drag?,
-              redraw: @escaping () -> Void) -> (plan: PanePlan, ghosts: [PanePlan.Tile]) {
-        if let last, layout != last { changed(from: last, to: layout, in: area, zoomed: zoomed, gap: gap, redraw: redraw) }
+              intent: @escaping PanePlan.Intent, redraw: @escaping () -> Void) -> (plan: PanePlan, ghosts: [PanePlan.Tile]) {
+        if let last, layout != last { changed(from: last, to: layout, in: area, zoomed: zoomed, gap: gap, intent: intent, redraw: redraw) }
         last = layout
-        let plan = PanePlan(from ?? layout, in: area, zoomed: zoomed, gap: gap, drag: drag)
+        let plan = PanePlan(from ?? layout, in: area, zoomed: zoomed, gap: gap, drag: drag, intent: intent)
         let placed = Set(plan.tiles.map(\.id))
         let ghosts = (Array(opening.values) + Array(closing.values)).filter { !placed.contains($0.id) }.sorted { $0.id < $1.id }
         return (plan, ghosts)
@@ -176,7 +176,8 @@ final class OpenCloseMotion {
         return true
     }
 
-    private func changed(from old: PaneLayout, to layout: PaneLayout, in area: CGRect, zoomed: String?, gap: CGFloat, redraw: @escaping () -> Void) {
+    private func changed(from old: PaneLayout, to layout: PaneLayout, in area: CGRect, zoomed: String?, gap: CGFloat,
+                         intent: @escaping PanePlan.Intent, redraw: @escaping () -> Void) {
         let motion = PaneMotion.shared
         guard motion.openingOrClosing, zoomed == nil else {
             from = nil
@@ -185,8 +186,8 @@ final class OpenCloseMotion {
             return
         }
         let was = Set(AppModel.paneIDs(old)), now = Set(AppModel.paneIDs(layout))
-        let before = PanePlan(from ?? old, in: area, zoomed: nil, gap: gap)
-        let after = PanePlan(layout, in: area, zoomed: nil, gap: gap)
+        let before = PanePlan(from ?? old, in: area, zoomed: nil, gap: gap, intent: intent)
+        let after = PanePlan(layout, in: area, zoomed: nil, gap: gap, intent: intent)
         var opened: [String: PanePlan.Tile] = [:]
         for id in now.subtracting(was) {
             if let g = Self.ghost(id, in: layout, placedBy: before) { opened[id] = g } else { motion.fade(id) }

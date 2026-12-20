@@ -6,8 +6,9 @@ import (
 )
 
 // RotateSplit is Rotate Split: a copy of l with the split directly holding
-// paneID turned from side by side to stacked, or back, its panes' sizes
-// kept; nil when no split holds it (it floats, or is its tab's only pane).
+// paneID turned from side by side to stacked, or back, its panes' shares
+// kept (not their dragged sizes, which were widths or heights); nil when no
+// split holds it (it floats, or is its tab's only pane).
 // The Mac's is AppModel.rotatingSplit.
 func RotateSplit(l *pb.Layout, paneID string) *pb.Layout {
 	l = proto.CloneOf(l)
@@ -29,6 +30,7 @@ func rotateSplit(l *pb.Layout, paneID string) bool {
 			} else {
 				s.Direction = pb.Split_DIRECTION_VERTICAL
 			}
+			s.Sizes = nil // dragged widths aren't heights
 			return true
 		}
 	}

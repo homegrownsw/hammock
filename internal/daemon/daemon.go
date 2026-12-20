@@ -1579,10 +1579,20 @@ func (d *Daemon) setLayout(tabID string, l *pb.Layout) error {
 	return nil
 }
 
-// normaliseLayout fixes weights throughout a tree.
+// normaliseLayout fixes weights and dragged sizes throughout a tree: sizes
+// not one a child, or not a positive, finite length, are dropped.
 func normaliseLayout(l *pb.Layout) {
 	if s := l.GetSplit(); s != nil {
 		s.Weights = normalise(s.Weights, len(s.Children))
+		if len(s.Sizes) != len(s.Children) {
+			s.Sizes = nil
+		}
+		for i, v := range s.Sizes {
+			if !(v > 0 && v < maxDraggedSize) {
+				s.Sizes[i] = 0
+			}
+		}
+		s.Sizes = compactSizes(s.Sizes)
 		for _, c := range s.Children {
 			normaliseLayout(c)
 		}

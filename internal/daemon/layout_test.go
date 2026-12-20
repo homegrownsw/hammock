@@ -74,46 +74,74 @@ func TestSplitBefore(t *testing.T) {
 	}
 }
 
-func TestSplitKeepsOtherPanesAndCloseRestores(t *testing.T) {
-	near := func(got, want []float32) bool {
-		if len(got) != len(want) {
+func nearWeights(got, want []float32) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if d := got[i] - want[i]; d > 1e-5 || d < -1e-5 {
 			return false
 		}
-		for i := range got {
-			if d := got[i] - want[i]; d > 1e-5 || d < -1e-5 {
-				return false
-			}
-		}
-		return true
 	}
+	return true
+}
+
+func TestSplitShareEvenly(t *testing.T) {
+	// Splitting the newest pane again and again: quarters, not a half, a
+	// quarter and two eighths.
 	root := leaf("a")
 	splitLayout(root, "a", "b", pb.Split_DIRECTION_HORIZONTAL, false)
-	root.GetSplit().Weights = []float32{0.3, 0.7} // a narrow, b wide
-	// Splitting b halves b; a keeps its width.
 	splitLayout(root, "b", "c", pb.Split_DIRECTION_HORIZONTAL, false)
-	if w := root.GetSplit().Weights; !near(w, []float32{0.3, 0.35, 0.35}) {
-		t.Fatalf("after split: %v", w)
+	splitLayout(root, "c", "d", pb.Split_DIRECTION_HORIZONTAL, true)
+	if w := root.GetSplit().Weights; !nearWeights(w, []float32{0.25, 0.25, 0.25, 0.25}) {
+		t.Fatalf("after three splits: %v", w)
 	}
-	// Closing c gives b its width back.
-	root = removeFromLayout(root, "c")
-	if w := root.GetSplit().Weights; !near(w, []float32{0.3, 0.7}) {
+	// Closing one shares it out evenly again.
+	root = removeFromLayout(root, "a")
+	if w := root.GetSplit().Weights; !nearWeights(w, []float32{1. / 3, 1. / 3, 1. / 3}) {
 		t.Fatalf("after close: %v", w)
 	}
-	// Splitting before b, then closing the first pane: its share goes to the next.
-	splitLayout(root, "a", "d", pb.Split_DIRECTION_HORIZONTAL, true)
-	if w := root.GetSplit().Weights; !near(w, []float32{0.15, 0.15, 0.7}) {
-		t.Fatalf("split before: %v", w)
+}
+
+func TestSplitKeepsProportionsSomeoneSet(t *testing.T) {
+	root := leaf("a")
+	splitLayout(root, "a", "b", pb.Split_DIRECTION_HORIZONTAL, false)
+	root.GetSplit().Weights = []float32{0.2, 0.8} // dragged: a narrow, b wide
+	// The new pane takes an average share; a and b keep their proportions.
+	splitLayout(root, "b", "c", pb.Split_DIRECTION_HORIZONTAL, false)
+	if w := root.GetSplit().Weights; !nearWeights(w, []float32{0.2 * 2 / 3, 0.8 * 2 / 3, 1. / 3}) {
+		t.Fatalf("after split: %v", w)
 	}
-	root = removeFromLayout(root, "d")
-	if w := root.GetSplit().Weights; !near(w, []float32{0.3, 0.7}) {
-		t.Fatalf("after closing first: %v", w)
+	// Closing it gives them back what they had.
+	root = removeFromLayout(root, "c")
+	if w := root.GetSplit().Weights; !nearWeights(w, []float32{0.2, 0.8}) {
+		t.Fatalf("after close: %v", w)
 	}
-	// A spliced subtree shares half of its target by its own weights.
+	// A spliced subtree's panes take their average shares in its own proportions.
 	sub := leaf("e")
 	splitLayout(sub, "e", "f", pb.Split_DIRECTION_HORIZONTAL, false)
 	sub.GetSplit().Weights = []float32{0.25, 0.75}
 	insertLayout(root, "b", sub, pb.Split_DIRECTION_HORIZONTAL, false)
-	if w := root.GetSplit().Weights; !near(w, []float32{0.3, 0.35, 0.0875, 0.2625}) {
+	if w := root.GetSplit().Weights; !nearWeights(w, []float32{0.1, 0.4, 0.125, 0.375}) {
 		t.Fatalf("spliced: %v", w)
+	}
+}
+
+func TestDraggedSizesFollowTheirPanes(t *testing.T) {
+	root := leaf("a")
+	splitLayout(root, "a", "b", pb.Split_DIRECTION_HORIZONTAL, false)
+	root.GetSplit().Sizes = []float32{0, 400} // b dragged to 400 points
+	splitLayout(root, "a", "c", pb.Split_DIRECTION_HORIZONTAL, true)
+	if s := root.GetSplit(); !slices.Equal(s.Sizes, []float32{0, 0, 400}) {
+		t.Fatalf("after split: %v", s.Sizes)
+	}
+	root = removeFromLayout(root, "a")
+	if s := root.GetSplit(); !slices.Equal(s.Sizes, []float32{0, 400}) {
+		t.Fatalf("after close: %v", s.Sizes)
+	}
+	root = removeFromLayout(root, "b")
+	splitLayout(root, "c", "d", pb.Split_DIRECTION_HORIZONTAL, false)
+	if s := root.GetSplit(); s.Sizes != nil {
+		t.Fatalf("none left set: %v", s.Sizes)
 	}
 }

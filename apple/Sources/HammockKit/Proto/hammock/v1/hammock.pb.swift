@@ -518,6 +518,13 @@ public nonisolated struct Hammock_V1_FloatingPane: Sendable {
 
   public var originWeight: Float = 0
 
+  /// the size it was dragged to there (Split.sizes)
+  public var originSize: Float = 0
+
+  /// The size the part beside it was dragged to, when the two of them were
+  /// the whole split (which closed up around it).
+  public var originBesideSize: Float = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -588,8 +595,14 @@ public nonisolated struct Hammock_V1_Split: Sendable {
 
   public var children: [Hammock_V1_Layout] = []
 
-  /// same length as children, sums to 1
+  /// Same length as children, sums to 1. How the children that grow
+  /// (clients decide which, by what each pane is) share the room the others
+  /// leave: equal until someone drags a divider between two of them.
   public var weights: [Float] = []
+
+  /// The size, in points along the split, someone dragged a child to (0:
+  /// none, the child sizes itself). Empty, or the same length as children.
+  public var sizes: [Float] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -15296,7 +15309,7 @@ nonisolated extension Hammock_V1_Tab: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hammock_V1_FloatingPane: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".FloatingPane"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}frame\0\u{1}minimised\0\u{3}minimised_by_all\0\u{1}zoomed\0\u{3}origin_pane_id\0\u{3}origin_direction\0\u{3}origin_before\0\u{3}from_layout\0\u{3}origin_panes\0\u{3}origin_weight\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}frame\0\u{1}minimised\0\u{3}minimised_by_all\0\u{1}zoomed\0\u{3}origin_pane_id\0\u{3}origin_direction\0\u{3}origin_before\0\u{3}from_layout\0\u{3}origin_panes\0\u{3}origin_weight\0\u{3}origin_size\0\u{3}origin_beside_size\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -15315,6 +15328,8 @@ nonisolated extension Hammock_V1_FloatingPane: SwiftProtobuf.Message, SwiftProto
       case 9: try { try decoder.decodeSingularBoolField(value: &self.fromLayout) }()
       case 10: try { try decoder.decodeRepeatedStringField(value: &self.originPanes) }()
       case 11: try { try decoder.decodeSingularFloatField(value: &self.originWeight) }()
+      case 12: try { try decoder.decodeSingularFloatField(value: &self.originSize) }()
+      case 13: try { try decoder.decodeSingularFloatField(value: &self.originBesideSize) }()
       default: break
       }
     }
@@ -15358,6 +15373,12 @@ nonisolated extension Hammock_V1_FloatingPane: SwiftProtobuf.Message, SwiftProto
     if self.originWeight.bitPattern != 0 {
       try visitor.visitSingularFloatField(value: self.originWeight, fieldNumber: 11)
     }
+    if self.originSize.bitPattern != 0 {
+      try visitor.visitSingularFloatField(value: self.originSize, fieldNumber: 12)
+    }
+    if self.originBesideSize.bitPattern != 0 {
+      try visitor.visitSingularFloatField(value: self.originBesideSize, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -15373,6 +15394,8 @@ nonisolated extension Hammock_V1_FloatingPane: SwiftProtobuf.Message, SwiftProto
     if lhs.fromLayout != rhs.fromLayout {return false}
     if lhs.originPanes != rhs.originPanes {return false}
     if lhs.originWeight != rhs.originWeight {return false}
+    if lhs.originSize != rhs.originSize {return false}
+    if lhs.originBesideSize != rhs.originBesideSize {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -15487,7 +15510,7 @@ nonisolated extension Hammock_V1_Layout: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Hammock_V1_Split: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Split"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}direction\0\u{1}children\0\u{1}weights\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}direction\0\u{1}children\0\u{1}weights\0\u{1}sizes\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -15498,6 +15521,7 @@ nonisolated extension Hammock_V1_Split: SwiftProtobuf.Message, SwiftProtobuf._Me
       case 1: try { try decoder.decodeSingularEnumField(value: &self.direction) }()
       case 2: try { try decoder.decodeRepeatedMessageField(value: &self.children) }()
       case 3: try { try decoder.decodeRepeatedFloatField(value: &self.weights) }()
+      case 4: try { try decoder.decodeRepeatedFloatField(value: &self.sizes) }()
       default: break
       }
     }
@@ -15513,6 +15537,9 @@ nonisolated extension Hammock_V1_Split: SwiftProtobuf.Message, SwiftProtobuf._Me
     if !self.weights.isEmpty {
       try visitor.visitPackedFloatField(value: self.weights, fieldNumber: 3)
     }
+    if !self.sizes.isEmpty {
+      try visitor.visitPackedFloatField(value: self.sizes, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -15520,6 +15547,7 @@ nonisolated extension Hammock_V1_Split: SwiftProtobuf.Message, SwiftProtobuf._Me
     if lhs.direction != rhs.direction {return false}
     if lhs.children != rhs.children {return false}
     if lhs.weights != rhs.weights {return false}
+    if lhs.sizes != rhs.sizes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

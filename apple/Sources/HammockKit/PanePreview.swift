@@ -33,6 +33,47 @@ extension PaneLayout {
     }
 }
 
+extension PaneLayout {
+    /// Each pane's rectangle in `rect`, as the layout places them at `full`
+    /// size (SplitSizing, each pane's wants from `leaf`), scaled down.
+    public func rects(in rect: CGRect, gap: CGFloat, sizedAt full: CGSize,
+                      leaf: (String, Bool, CGFloat) -> PaneSizeIntent) -> [(String, CGRect)] {
+        guard full.width > 0, full.height > 0 else { return rects(in: rect, gap: gap) }
+        let sx = rect.width / full.width, sy = rect.height / full.height
+        return sized(in: CGRect(origin: .zero, size: full), gap: gap / max(min(sx, sy), 0.01), leaf: leaf).map { id, r in
+            (id, CGRect(x: rect.minX + r.minX * sx, y: rect.minY + r.minY * sy, width: r.width * sx, height: r.height * sy))
+        }
+    }
+
+    private func sized(in rect: CGRect, gap: CGFloat, leaf: (String, Bool, CGFloat) -> PaneSizeIntent) -> [(String, CGRect)] {
+        switch node {
+        case .paneID(let id):
+            return [(id, rect)]
+        case .split(let s):
+            let n = s.children.count
+            guard n > 0 else { return [] }
+            let side = s.direction != .vertical
+            let span = (side ? rect.width : rect.height) - gap * CGFloat(n - 1)
+            let intents = s.children.map {
+                SplitSizing.intent(of: $0, horizontal: side, cross: side ? rect.height : rect.width, gap: gap, leaf: leaf)
+            }
+            let lengths = SplitSizing.lengths(intents, weights: s.weights.map(CGFloat.init),
+                                              sizes: s.sizes.map(CGFloat.init), total: span)
+            var at = side ? rect.minX : rect.minY
+            var out: [(String, CGRect)] = []
+            for (i, child) in s.children.enumerated() {
+                let r = side ? CGRect(x: at, y: rect.minY, width: lengths[i], height: rect.height)
+                    : CGRect(x: rect.minX, y: at, width: rect.width, height: lengths[i])
+                out += child.sized(in: r, gap: gap, leaf: leaf)
+                at += lengths[i] + gap
+            }
+            return out
+        case nil:
+            return []
+        }
+    }
+}
+
 /// The latest of an agent's conversation, for a tile too small for it all.
 public enum AgentTail {
     /// What a tile shows of a conversation: your messages, the agent's

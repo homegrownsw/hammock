@@ -455,7 +455,8 @@ final class SimulatorPaneNSView: NSView {
 
     /// The scale that fits the device (and its buttons) in the view, with a margin.
     private var fit: CGFloat {
-        let avail = bounds.insetBy(dx: 16, dy: 16)
+        let m = SimulatorShapes.margin
+        let avail = bounds.insetBy(dx: m, dy: m)
         guard avail.width > 0, avail.height > 0 else { return 0 }
         return min(avail.width / (deviceSize.width + 2 * sides), avail.height / deviceSize.height)
     }
@@ -480,6 +481,12 @@ final class SimulatorPaneNSView: NSView {
 
     override func layout() {
         super.layout()
+        // Its shape, for the split it's in to make it as wide as it needs.
+        let framedSize = CGSize(width: deviceSize.width + 2 * sides, height: deviceSize.height)
+        if SimulatorShapes.shared.shape(paneID) != framedSize {
+            let id = paneID
+            DispatchQueue.main.async { SimulatorShapes.shared.set(id, framedSize) }
+        }
         let s = fit
         guard s > 0 else { return }
         // The screen's and the frame's real outlines (as the layers below

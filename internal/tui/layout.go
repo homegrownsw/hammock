@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 
@@ -102,12 +103,13 @@ type divider struct {
 	split      *pb.Split
 	index      int // between children index and index+1
 	horizontal bool
-	start      int   // the split's first cell along its axis
-	sizes      []int // children's sizes along the axis
+	start      int      // the split's first cell along its axis
+	sizes      []int    // children's sizes along the axis
+	intents    []intent // what each child wants (splitLengths)
 }
 
 // layoutPanes splits r according to l, leaving one cell between children,
-// and records the dividers.
+// each child sized by what it wants (splitLengths), and records the dividers.
 func (a *App) layoutPanes(l *pb.Layout, r rect, out map[string]rect, _ []int) {
 	if l == nil {
 		return
@@ -127,21 +129,16 @@ func (a *App) layoutPanes(l *pb.Layout, r rect, out map[string]rect, _ []int) {
 		total, start = r.w, r.x
 	}
 	avail := total - (n - 1)
-	sizes := make([]int, n)
-	pos := 0
-	for i := range s.Children {
-		wgt := 1 / float32(n)
-		if len(s.Weights) == n {
-			wgt = s.Weights[i]
-		}
-		size := int(float32(avail)*wgt + 0.5)
-		if i == n-1 {
-			size = total - pos // last child takes the rounding remainder
-		}
-		sizes[i] = max(size, 1)
-		pos += size + 1
+	intents := make([]intent, n)
+	for i, c := range s.Children {
+		intents[i] = a.layoutIntent(c, horizontal)
 	}
-	pos = 0
+	weights := make([]float64, len(s.Weights))
+	for i, w := range s.Weights {
+		weights[i] = float64(w)
+	}
+	sizes := cellsOf(splitLengths(intents, weights, cellSizes(s, horizontal), float64(avail)), avail)
+	pos := 0
 	for i, c := range s.Children {
 		size := sizes[i]
 		if horizontal {
@@ -150,7 +147,7 @@ func (a *App) layoutPanes(l *pb.Layout, r rect, out map[string]rect, _ []int) {
 			a.layoutPanes(c, rect{r.x, r.y + pos, r.w, size}, out, nil)
 		}
 		if i < n-1 {
-			d := divider{split: s, index: i, horizontal: horizontal, start: start, sizes: sizes}
+			d := divider{split: s, index: i, horizontal: horizontal, start: start, sizes: sizes, intents: intents}
 			if horizontal {
 				d.r = rect{r.x + pos + size, r.y, 1, r.h}
 			} else {
@@ -163,23 +160,68 @@ func (a *App) layoutPanes(l *pb.Layout, r rect, out map[string]rect, _ []int) {
 }
 
 // dragDivider moves divider d so its gap sits at cell p, resizing the two
-// children either side of it.
+// children either side of it, as the Mac's PanePlan.Divider.dragged does:
+// between two that grow, every grower's share is set to its size; a side
+// that doesn't grow is dragged to its new size.
 func (a *App) dragDivider(d divider, p int) {
-	sizes := append([]int(nil), d.sizes...)
+	lens := append([]int(nil), d.sizes...)
+	i, j := d.index, d.index+1
 	off := d.start
-	for i := 0; i < d.index; i++ {
-		off += sizes[i] + 1
+	for k := 0; k < i; k++ {
+		off += lens[k] + 1
 	}
-	pair := sizes[d.index] + sizes[d.index+1]
-	left := max(4, min(p-off, pair-4))
-	sizes[d.index], sizes[d.index+1] = left, pair-left
-	avail := 0
-	for _, s := range sizes {
-		avail += s
+	pair := lens[i] + lens[j]
+	lo, hi := max(2, d.intents[i].min), float64(pair)-max(2, d.intents[j].min)
+	if m := d.intents[j].max; m != nil {
+		lo = max(lo, float64(pair)-*m)
 	}
-	w := make([]float32, len(sizes))
-	for i, s := range sizes {
-		w[i] = float32(s) / float32(avail)
+	if m := d.intents[i].max; m != nil {
+		hi = min(hi, *m)
 	}
-	d.split.Weights = w
+	if lo > hi { // can't keep both: as before, two cells each at least
+		lo, hi = 2, float64(pair-2)
+	}
+	lens[i] = int(math.Round(min(max(float64(p-off), lo), hi)))
+	lens[j] = pair - lens[i]
+	s := d.split
+	n := len(s.Children)
+	per := pointsPerCol
+	if !d.horizontal {
+		per = pointsPerRow
+	}
+	sizes := make([]float32, n)
+	if len(s.Sizes) == n {
+		copy(sizes, s.Sizes)
+	}
+	grows := func(k int) bool { return d.intents[k].grows && sizes[k] <= 0 }
+	if grows(i) && grows(j) {
+		w := make([]float32, n)
+		for k := range w {
+			w[k] = 1 / float32(n)
+			if len(s.Weights) == n {
+				w[k] = s.Weights[k]
+			}
+		}
+		var had float32
+		long := 0
+		for k := range n {
+			if grows(k) {
+				had += w[k]
+				long += lens[k]
+			}
+		}
+		for k := range n {
+			if grows(k) && long > 0 {
+				w[k] = had * float32(lens[k]) / float32(long)
+			}
+		}
+		s.Weights = w
+		return
+	}
+	for _, k := range []int{i, j} {
+		if !grows(k) {
+			sizes[k] = float32(math.Round(float64(lens[k]) * per))
+		}
+	}
+	s.Sizes = sizes
 }

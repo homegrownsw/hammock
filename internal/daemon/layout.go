@@ -32,11 +32,10 @@ func validID(id, prefix string) bool {
 func leaf(paneID string) *pb.Layout { return &pb.Layout{Node: &pb.Layout_PaneId{PaneId: paneID}} }
 
 // splitLayout inserts newPane next to target. If target's parent is already a
-// split in the same direction the new pane becomes a sibling and takes half of
-// target's share, leaving the other panes as they were; otherwise target is
-// replaced by a two-way split.
-// before puts newPane ahead of target (left of it, or above). Reports
-// whether target was found.
+// split in the same direction the new pane joins it, and the split's panes
+// share it out evenly (see spread); otherwise target is replaced by a
+// two-way split of equal halves. before puts newPane ahead of target (left
+// of it, or above). Reports whether target was found.
 func splitLayout(root *pb.Layout, target, newPane string, dir pb.Split_Direction, before bool) bool {
 	return insertLayout(root, target, leaf(newPane), dir, before)
 }
@@ -66,8 +65,11 @@ func insertLayout(root *pb.Layout, target string, node *pb.Layout, dir pb.Split_
 					if before {
 						at = i
 					}
-					s.Weights = splitWeight(s.Weights, len(s.Children), i, at, node, len(nodes))
-					s.Children = slices.Insert(s.Children, at, nodes...)
+					add, sizes := equalWeights(len(nodes)), []float32(nil)
+					if ns := node.GetSplit(); ns != nil && len(ns.Children) == len(nodes) {
+						add, sizes = normalise(slices.Clone(ns.Weights), len(nodes)), ns.Sizes
+					}
+					spliceChildren(s, at, nodes, add, sizes)
 				} else {
 					s.Children[i] = &pb.Layout{Node: &pb.Layout_Split{Split: pair()}}
 				}
@@ -86,28 +88,53 @@ func insertLayout(root *pb.Layout, target string, node *pb.Layout, dir pb.Split_
 	return false
 }
 
-// splitWeight is weights (of n children) once target, at index i, gives half
-// its share to k new children inserted at index at: shared among them by the
-// subtree's own weights when it's a split of the same direction spliced in,
-// equally otherwise. The other children keep theirs.
-func splitWeight(weights []float32, n, i, at int, node *pb.Layout, k int) []float32 {
-	w := normalise(slices.Clone(weights), n)
-	half := w[i] / 2
-	w[i] = half
-	add := equalWeights(k)
-	if s := node.GetSplit(); s != nil && len(s.Children) == k {
-		add = normalise(slices.Clone(s.Weights), k)
+// spliceChildren inserts nodes into s at index at, sharing their weights
+// (add, summing to 1) as k of n+k equal shares: the children already there
+// keep their proportions among themselves, scaled down to make room. So a
+// row split evenly stays even (three splits of one pane are quarters, not a
+// half, a quarter and two eighths), and one someone has resized keeps their
+// proportions, its newcomers taking an average share each. sizes, when not
+// empty, are the dragged sizes (Split.sizes) of nodes.
+func spliceChildren(s *pb.Split, at int, nodes []*pb.Layout, add, sizes []float32) {
+	n, k := len(s.Children), len(nodes)
+	w := normalise(slices.Clone(s.Weights), n)
+	keep := float32(n) / float32(n+k)
+	for i := range w {
+		w[i] *= keep
 	}
-	for j := range add {
-		add[j] *= half
+	add = slices.Clone(add)
+	for i := range add {
+		add[i] *= 1 - keep
 	}
-	return slices.Insert(w, at, add...)
+	s.Weights = slices.Insert(w, at, add...)
+	s.Children = slices.Insert(s.Children, at, nodes...)
+	s.Sizes = insertSizes(s.Sizes, n, at, k, sizes)
+}
+
+// insertSizes is a split's dragged sizes (of n children) with k more at
+// index at: sizes, when it's k long, else none. Empty when none is set.
+func insertSizes(have []float32, n, at, k int, sizes []float32) []float32 {
+	if len(have) != n {
+		have = make([]float32, n)
+	}
+	if len(sizes) != k {
+		sizes = make([]float32, k)
+	}
+	return compactSizes(slices.Insert(slices.Clone(have), at, sizes...))
+}
+
+// compactSizes is sizes, or nil when none is set.
+func compactSizes(sizes []float32) []float32 {
+	if slices.ContainsFunc(sizes, func(v float32) bool { return v > 0 }) {
+		return sizes
+	}
+	return nil
 }
 
 // removeFromLayout removes paneID, collapsing single-child splits. It returns
-// the new root (nil when the layout is now empty). The pane's share goes to
-// the one before it (or after, when it was first), so closing a pane just
-// split off returns its neighbour to the size it had before.
+// the new root (nil when the layout is now empty). The pane's share is spread
+// over the rest of its split in their proportions (an even split stays even),
+// which inserting it again with that share (dockHome) undoes exactly.
 func removeFromLayout(root *pb.Layout, paneID string) *pb.Layout {
 	if root == nil {
 		return nil
@@ -121,15 +148,12 @@ func removeFromLayout(root *pb.Layout, paneID string) *pb.Layout {
 	}
 	w := normalise(slices.Clone(s.Weights), len(s.Children))
 	var kept []*pb.Layout
-	var weights []float32
+	var weights, sizes []float32
 	for i, child := range s.Children {
 		if c := removeFromLayout(child, paneID); c != nil {
 			kept = append(kept, c)
 			weights = append(weights, w[i])
-		} else if len(weights) > 0 {
-			weights[len(weights)-1] += w[i]
-		} else if i+1 < len(w) {
-			w[i+1] += w[i]
+			sizes = append(sizes, sizeAt(s, i))
 		}
 	}
 	switch len(kept) {
@@ -140,7 +164,16 @@ func removeFromLayout(root *pb.Layout, paneID string) *pb.Layout {
 	}
 	s.Children = kept
 	s.Weights = normalise(weights, len(kept))
+	s.Sizes = compactSizes(sizes)
 	return root
+}
+
+// sizeAt is child i's dragged size in s (0: none).
+func sizeAt(s *pb.Split, i int) float32 {
+	if len(s.Sizes) == len(s.Children) {
+		return s.Sizes[i]
+	}
+	return 0
 }
 
 // layoutWellFormed reports whether every node in a layout is a pane or a
@@ -222,3 +255,7 @@ func replaceLeaf(root *pb.Layout, oldPane, newPane string) bool {
 	}
 	return false
 }
+
+// maxDraggedSize bounds a dragged size (Split.sizes), in points: past any
+// screen, and short of what a float can't hold.
+const maxDraggedSize = 100_000

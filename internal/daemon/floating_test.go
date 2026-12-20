@@ -264,6 +264,8 @@ func TestFloatOrigin(t *testing.T) {
 		split(h, []float32{0.2, 0.5, 0.3}, leaf("a"), leaf("b"), leaf("c")),
 		split(v, []float32{0.75, 0.25}, split(h, []float32{0.6, 0.4}, leaf("a"), leaf("b")), leaf("c")),
 		split(h, []float32{0.1, 0.8, 0.1}, leaf("a"), split(v, []float32{0.5, 0.5}, leaf("b"), split(h, []float32{0.3, 0.7}, leaf("c"), leaf("d"))), leaf("e")),
+		dragged(split(h, []float32{0.4, 0.3, 0.3}, leaf("a"), leaf("b"), leaf("c")), 0, 380, 0),
+		dragged(split(h, []float32{0.5, 0.5}, leaf("a"), leaf("b")), 260, 0),
 	}
 	for _, l := range layouts {
 		for _, id := range layoutPanes(l) {
@@ -284,8 +286,14 @@ func TestFloatOrigin(t *testing.T) {
 	}
 }
 
+// dragged sets a split's dragged sizes (Split.sizes).
+func dragged(l *pb.Layout, sizes ...float32) *pb.Layout {
+	l.GetSplit().Sizes = sizes
+	return l
+}
+
 // layoutsClose reports whether two layouts have the same shape and panes,
-// and weights within rounding.
+// weights within rounding and dragged sizes.
 func layoutsClose(a, b *pb.Layout) bool {
 	if a.GetPaneId() != "" || b.GetPaneId() != "" {
 		return a.GetPaneId() == b.GetPaneId()
@@ -296,7 +304,7 @@ func layoutsClose(a, b *pb.Layout) bool {
 	}
 	wx, wy := normalise(x.Weights, len(x.Children)), normalise(y.Weights, len(y.Children))
 	for i := range x.Children {
-		if math.Abs(float64(wx[i]-wy[i])) > 1e-4 || !layoutsClose(x.Children[i], y.Children[i]) {
+		if math.Abs(float64(wx[i]-wy[i])) > 1e-4 || sizeAt(x, i) != sizeAt(y, i) || !layoutsClose(x.Children[i], y.Children[i]) {
 			return false
 		}
 	}

@@ -67,12 +67,14 @@ type place struct {
 	before bool               // it comes before them (left, or above)
 	panes  []string           // every pane of the part of the layout beside it
 	weight float32            // its share of that split
+	size   float32            // the size it was dragged to there (Split.sizes)
+	beside float32            // the panes beside it's, when theirs was the split's only other place
 }
 
 // origin is where id sits in layout: beside its split's child before it
 // (or, when it's first, the one after it). Empty when id is the whole
-// layout. Taking id out gives its share to that same child
-// (removeFromLayout), so docking it back there (dockHome) undoes it.
+// layout. Taking id out spreads its share over the rest of the split
+// (removeFromLayout), so docking it back there with it (dockHome) undoes it.
 func origin(l *pb.Layout, id string) place {
 	s := l.GetSplit()
 	if s == nil {
@@ -83,11 +85,11 @@ func origin(l *pb.Layout, id string) place {
 		if c.GetPaneId() == id {
 			if i > 0 {
 				ids := layoutPanes(s.Children[i-1])
-				return place{pane: ids[len(ids)-1], dir: s.Direction, panes: ids, weight: w[i]}
+				return place{pane: ids[len(ids)-1], dir: s.Direction, panes: ids, weight: w[i], size: sizeAt(s, i), beside: pairSize(s, i-1)}
 			}
 			if len(s.Children) > 1 {
 				ids := layoutPanes(s.Children[1])
-				return place{pane: ids[0], dir: s.Direction, before: true, panes: ids, weight: w[i]}
+				return place{pane: ids[0], dir: s.Direction, before: true, panes: ids, weight: w[i], size: sizeAt(s, i), beside: pairSize(s, 1)}
 			}
 			return place{}
 		}
@@ -96,6 +98,15 @@ func origin(l *pb.Layout, id string) place {
 		}
 	}
 	return place{}
+}
+
+// pairSize is child i's dragged size in s when s has only two children
+// (taking the other out closes s up around child i, losing it).
+func pairSize(s *pb.Split, i int) float32 {
+	if len(s.Children) != 2 {
+		return 0
+	}
+	return sizeAt(s, i)
 }
 
 // remapOrigin renames the panes f's origin names (a pane replaced, a tab
@@ -131,7 +142,7 @@ func withShelved(t *pb.Tab, panes []string) []string {
 // setOrigin records in f where its pane was, for docking it back.
 func setOrigin(f *pb.FloatingPane, p place) {
 	f.OriginPaneId, f.OriginDirection, f.OriginBefore = p.pane, p.dir, p.before
-	f.OriginPanes, f.OriginWeight = p.panes, p.weight
+	f.OriginPanes, f.OriginWeight, f.OriginSize, f.OriginBesideSize = p.panes, p.weight, p.size, p.beside
 }
 
 // dockHome puts float f back in t's layout where it came from: beside the
@@ -161,25 +172,31 @@ func dockHome(t *pb.Tab, f *pb.FloatingPane) bool {
 	if !(share > 0 && share < 1) {
 		share = 0.5
 	}
+	size := max(f.OriginSize, 0)
 	if parent != nil && parent.Direction == dir {
-		// Beside it in the split it's still in: it gives back the share it took.
+		// Beside it in the split it's still in: it takes back the share it
+		// gave the others, and they go back to what they had.
 		w := normalise(slices.Clone(parent.Weights), len(parent.Children))
-		mine := min(share, w[at]*0.9)
-		w[at] -= mine
+		for j := range w {
+			w[j] *= 1 - share
+		}
 		i := at + 1
 		if f.OriginBefore {
 			i = at
 		}
+		n := len(parent.Children)
 		parent.Children = slices.Insert(parent.Children, i, leaf(f.PaneId))
-		parent.Weights = slices.Insert(w, i, mine)
+		parent.Weights = slices.Insert(w, i, share)
+		parent.Sizes = insertSizes(parent.Sizes, n, i, 1, []float32{size})
 	} else {
 		// Its split closed up around it when it left: the two of them again.
 		share = min(max(share, 0.1), 0.9)
-		children, weights := []*pb.Layout{{Node: node.Node}, leaf(f.PaneId)}, []float32{1 - share, share}
+		beside := max(f.OriginBesideSize, 0)
+		children, weights, sizes := []*pb.Layout{{Node: node.Node}, leaf(f.PaneId)}, []float32{1 - share, share}, []float32{beside, size}
 		if f.OriginBefore {
-			children, weights = []*pb.Layout{children[1], children[0]}, []float32{share, 1 - share}
+			children, weights, sizes = []*pb.Layout{children[1], children[0]}, []float32{share, 1 - share}, []float32{size, beside}
 		}
-		node.Node = &pb.Layout_Split{Split: &pb.Split{Direction: dir, Children: children, Weights: weights}}
+		node.Node = &pb.Layout_Split{Split: &pb.Split{Direction: dir, Children: children, Weights: weights, Sizes: compactSizes(sizes)}}
 	}
 	t.Floating = slices.DeleteFunc(t.Floating, func(x *pb.FloatingPane) bool { return x == f })
 	return true

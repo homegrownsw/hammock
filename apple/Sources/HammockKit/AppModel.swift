@@ -2243,6 +2243,7 @@ extension AppModel {
         var l = l
         if s.children.contains(where: { $0.paneID == paneID }) {
             s.direction = s.direction == .vertical ? .horizontal : .vertical
+            s.sizes = [] // dragged widths aren't heights
             l.split = s
             return l
         }

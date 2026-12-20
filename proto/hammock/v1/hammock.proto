@@ -120,6 +120,10 @@ message FloatingPane {
   // they were in.
   repeated string origin_panes = 10;
   float origin_weight = 11;
+  float origin_size = 12;  // the size it was dragged to there (Split.sizes)
+  // The size the part beside it was dragged to, when the two of them were
+  // the whole split (which closed up around it).
+  float origin_beside_size = 13;
 }
 
 // A rectangle in fractions (0–1) of a tab's area, from its top left.
@@ -146,7 +150,13 @@ message Split {
   }
   Direction direction = 1;
   repeated Layout children = 2;
-  repeated float weights = 3;  // same length as children, sums to 1
+  // Same length as children, sums to 1. How the children that grow
+  // (clients decide which, by what each pane is) share the room the others
+  // leave: equal until someone drags a divider between two of them.
+  repeated float weights = 3;
+  // The size, in points along the split, someone dragged a child to (0:
+  // none, the child sizes itself). Empty, or the same length as children.
+  repeated float sizes = 4;
 }
 
 enum PaneKind {

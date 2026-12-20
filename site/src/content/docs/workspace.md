@@ -60,8 +60,9 @@ At the bottom of Groups, **Needs You** lists agents waiting on you, and **Finish
 
 ## Splits
 
-- **Split Right** (⌘D) and **Split Down** (⇧⌘D). The toolbar's split buttons split with other kinds of pane.
-- Move between panes with ⌘] and ⌘[, and drag the line between them to resize; double-click it to make both sides the same size.
+- **Split Right** (⌘D) and **Split Down** (⇧⌘D). The toolbar's split buttons split with other kinds of pane. Panes split the same way share the space evenly: split three times and you have quarters.
+- Each pane takes the size that suits it. A simulator gets its screen's width and a files pane a sidebar's, and a diff gets two files' width side by side. Terminals and agents take the rest, and give way first when there isn't enough room. An agent can get narrower than a plain terminal.
+- Move between panes with ⌘] and ⌘[, and drag the line between them to resize. A pane you drag keeps its size until keeping it would squeeze its neighbours, and gets it back when there's room again. Double-click the line to let the panes size themselves again.
 - **Rotate Split** (⌥⇧⌘D) turns the split the focused pane is in from side by side to stacked, or back.
 - **Zoom Pane** (⇧⌘↩) fills the tab with the focused pane, and puts it back.
 - View ▸ **Bigger** (⌘+), **Smaller** (⌘−) and **Actual Size** (⌘0) change the text size of every pane of the focused pane's kind: terminals; agent views; or editors, diffs, files and logs, which share Settings ▸ Editor's size. In a browser pane they zoom the page.

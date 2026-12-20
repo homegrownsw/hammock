@@ -3014,10 +3014,14 @@ type FloatingPane struct {
 	// Where it was, exactly: the panes of the part of the layout beside it
 	// (origin_pane_id is the nearest of them), and its share of the split
 	// they were in.
-	OriginPanes   []string `protobuf:"bytes,10,rep,name=origin_panes,json=originPanes,proto3" json:"origin_panes,omitempty"`
-	OriginWeight  float32  `protobuf:"fixed32,11,opt,name=origin_weight,json=originWeight,proto3" json:"origin_weight,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OriginPanes  []string `protobuf:"bytes,10,rep,name=origin_panes,json=originPanes,proto3" json:"origin_panes,omitempty"`
+	OriginWeight float32  `protobuf:"fixed32,11,opt,name=origin_weight,json=originWeight,proto3" json:"origin_weight,omitempty"`
+	OriginSize   float32  `protobuf:"fixed32,12,opt,name=origin_size,json=originSize,proto3" json:"origin_size,omitempty"` // the size it was dragged to there (Split.sizes)
+	// The size the part beside it was dragged to, when the two of them were
+	// the whole split (which closed up around it).
+	OriginBesideSize float32 `protobuf:"fixed32,13,opt,name=origin_beside_size,json=originBesideSize,proto3" json:"origin_beside_size,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *FloatingPane) Reset() {
@@ -3123,6 +3127,20 @@ func (x *FloatingPane) GetOriginPanes() []string {
 func (x *FloatingPane) GetOriginWeight() float32 {
 	if x != nil {
 		return x.OriginWeight
+	}
+	return 0
+}
+
+func (x *FloatingPane) GetOriginSize() float32 {
+	if x != nil {
+		return x.OriginSize
+	}
+	return 0
+}
+
+func (x *FloatingPane) GetOriginBesideSize() float32 {
+	if x != nil {
+		return x.OriginBesideSize
 	}
 	return 0
 }
@@ -3280,10 +3298,16 @@ func (*Layout_PaneId) isLayout_Node() {}
 func (*Layout_Split) isLayout_Node() {}
 
 type Split struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Direction     Split_Direction        `protobuf:"varint,1,opt,name=direction,proto3,enum=hammock.v1.Split_Direction" json:"direction,omitempty"`
-	Children      []*Layout              `protobuf:"bytes,2,rep,name=children,proto3" json:"children,omitempty"`
-	Weights       []float32              `protobuf:"fixed32,3,rep,packed,name=weights,proto3" json:"weights,omitempty"` // same length as children, sums to 1
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Direction Split_Direction        `protobuf:"varint,1,opt,name=direction,proto3,enum=hammock.v1.Split_Direction" json:"direction,omitempty"`
+	Children  []*Layout              `protobuf:"bytes,2,rep,name=children,proto3" json:"children,omitempty"`
+	// Same length as children, sums to 1. How the children that grow
+	// (clients decide which, by what each pane is) share the room the others
+	// leave: equal until someone drags a divider between two of them.
+	Weights []float32 `protobuf:"fixed32,3,rep,packed,name=weights,proto3" json:"weights,omitempty"`
+	// The size, in points along the split, someone dragged a child to (0:
+	// none, the child sizes itself). Empty, or the same length as children.
+	Sizes         []float32 `protobuf:"fixed32,4,rep,packed,name=sizes,proto3" json:"sizes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3335,6 +3359,13 @@ func (x *Split) GetChildren() []*Layout {
 func (x *Split) GetWeights() []float32 {
 	if x != nil {
 		return x.Weights
+	}
+	return nil
+}
+
+func (x *Split) GetSizes() []float32 {
+	if x != nil {
+		return x.Sizes
 	}
 	return nil
 }
@@ -33216,7 +33247,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\tauto_name\x18\x06 \x01(\tR\bautoName\x12\x19\n" +
 	"\bauto_key\x18\a \x01(\tR\aautoKey\x124\n" +
 	"\bfloating\x18\b \x03(\v2\x18.hammock.v1.FloatingPaneR\bfloating\x12$\n" +
-	"\x03git\x18\x14 \x01(\v2\x12.hammock.v1.TabGitR\x03git\"\xac\x03\n" +
+	"\x03git\x18\x14 \x01(\v2\x12.hammock.v1.TabGitR\x03git\"\xfb\x03\n" +
 	"\fFloatingPane\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12'\n" +
 	"\x05frame\x18\x02 \x01(\v2\x11.hammock.v1.FrameR\x05frame\x12\x1c\n" +
@@ -33230,7 +33261,10 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"fromLayout\x12!\n" +
 	"\forigin_panes\x18\n" +
 	" \x03(\tR\voriginPanes\x12#\n" +
-	"\rorigin_weight\x18\v \x01(\x02R\foriginWeight\"?\n" +
+	"\rorigin_weight\x18\v \x01(\x02R\foriginWeight\x12\x1f\n" +
+	"\vorigin_size\x18\f \x01(\x02R\n" +
+	"originSize\x12,\n" +
+	"\x12origin_beside_size\x18\r \x01(\x02R\x10originBesideSize\"?\n" +
 	"\x05Frame\x12\f\n" +
 	"\x01x\x18\x01 \x01(\x02R\x01x\x12\f\n" +
 	"\x01y\x18\x02 \x01(\x02R\x01y\x12\f\n" +
@@ -33239,11 +33273,12 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x06Layout\x12\x19\n" +
 	"\apane_id\x18\x01 \x01(\tH\x00R\x06paneId\x12)\n" +
 	"\x05split\x18\x02 \x01(\v2\x11.hammock.v1.SplitH\x00R\x05splitB\x06\n" +
-	"\x04node\"\xe6\x01\n" +
+	"\x04node\"\xfc\x01\n" +
 	"\x05Split\x129\n" +
 	"\tdirection\x18\x01 \x01(\x0e2\x1b.hammock.v1.Split.DirectionR\tdirection\x12.\n" +
 	"\bchildren\x18\x02 \x03(\v2\x12.hammock.v1.LayoutR\bchildren\x12\x18\n" +
-	"\aweights\x18\x03 \x03(\x02R\aweights\"X\n" +
+	"\aweights\x18\x03 \x03(\x02R\aweights\x12\x14\n" +
+	"\x05sizes\x18\x04 \x03(\x02R\x05sizes\"X\n" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14DIRECTION_HORIZONTAL\x10\x01\x12\x16\n" +

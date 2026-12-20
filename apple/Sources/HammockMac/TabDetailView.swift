@@ -146,7 +146,7 @@ struct LayoutView: View {
         GeometryReader { geo in
             let area = CGRect(origin: .zero, size: geo.size)
             let _ = redraws
-            let (plan, ghosts) = openClose.plan(layout, in: area, zoomed: zoomed, gap: PaneLook.gap, drag: drag) { redraws &+= 1 }
+            let (plan, ghosts) = openClose.plan(layout, in: area, zoomed: zoomed, gap: PaneLook.gap, drag: drag, intent: intent) { redraws &+= 1 }
             let tiles = plan.tiles + ghosts
             ZStack(alignment: .topLeading) {
                 // Compact: the panes' own background under them, and the
@@ -182,6 +182,11 @@ struct LayoutView: View {
         .onReceive(NotificationCenter.default.publisher(for: PaneMotion.settled)) { _ in
             if openClose.settled() { redraws &+= 1 }
         }
+    }
+
+    /// What each pane wants along a split (PaneSizing).
+    private var intent: PanePlan.Intent {
+        { [model] id, horizontal, cross in PaneSizing.intent(model, id, horizontal: horizontal, cross: cross) }
     }
 
     /// A pane against the sidebar, which would cut off the outer half of a
@@ -269,24 +274,15 @@ private struct DividerHandle: View {
                     .onChanged { g in
                         dragging = true
                         cursor.drag(resizeCursor)
-                        if drag?.path != d.path || drag?.base.count != d.weights.count {
-                            drag = PanePlan.Drag(path: d.path, base: d.weights, weights: d.weights)
-                        }
-                        guard var current = drag, d.index + 1 < current.base.count else { return }
-                        let base = current.base, i = d.index
-                        let delta = (d.horizontal ? g.translation.width : g.translation.height) / max(d.total, 1)
-                        let pair = base[i] + base[i + 1]
-                        let minW = min(0.08, pair / 2)
-                        current.weights[i] = min(max(base[i] + delta, minW), pair - minW)
-                        current.weights[i + 1] = pair - current.weights[i]
-                        drag = current
+                        let delta = d.horizontal ? g.translation.width : g.translation.height
+                        drag = d.dragged(by: delta)
                     }
                     .onEnded { _ in
                         dragging = false
                         cursor.ended()
                         if let drag {
                             var l = layout
-                            PanePlan.setWeights(&l, at: drag.path[...], drag.weights)
+                            PanePlan.setSizing(&l, at: drag.path[...], weights: drag.weights, sizes: drag.sizes)
                             update(l)
                         }
                         drag = nil
@@ -299,12 +295,13 @@ private struct DividerHandle: View {
 
     private var resizeCursor: NSCursor { d.horizontal ? .resizeLeftRight : .resizeUpDown }
 
-    /// The two sides the same size, sharing what they had between them.
+    /// The split sized by its panes again: the sizes either side was dragged
+    /// to let go, and the panes that grow sharing evenly.
     private func equalise() {
-        guard let w = PanePlan.equalised(d.weights, at: d.index) else { return }
+        guard let (w, sizes) = d.automatic() else { return }
         var l = layout
         withAnimation(PaneMotion.when(.snappy(duration: 0.2))) {
-            PanePlan.setWeights(&l, at: d.path[...], w)
+            PanePlan.setSizing(&l, at: d.path[...], weights: w, sizes: sizes)
             update(l)
         }
     }
@@ -348,17 +345,63 @@ struct PanePlan {
         /// The split's length along it, less its gaps.
         let total: CGFloat
         let weights: [CGFloat]
+        /// Its children's dragged sizes (0: none), one each.
+        let sizes: [CGFloat]
+        /// Its children's lengths, as placed, and what each wants.
+        let lengths: [CGFloat]
+        let intents: [PaneSizeIntent]
+
+        /// The split with this divider moved by delta points, within what
+        /// the two sides can be: between two panes that grow, their shares
+        /// change (every grower's set to its length, so the others stay
+        /// put); a side that doesn't grow is dragged to its new size.
+        func dragged(by delta: CGFloat) -> Drag {
+            let i = index, j = index + 1
+            var len = lengths, w = weights, sz = sizes
+            guard j < len.count else { return Drag(path: path, weights: w, sizes: sz) }
+            let pair = len[i] + len[j]
+            let lo = max(intents[i].min, pair - (intents[j].max ?? .infinity))
+            let hi = min(intents[i].max ?? .infinity, pair - intents[j].min)
+            if lo <= hi {
+                len[i] = min(max(len[i] + delta, lo), hi)
+                len[j] = pair - len[i]
+            }
+            let grows = intents.indices.map { intents[$0].grows && sz[$0] <= 0 }
+            if grows[i], grows[j] {
+                let growers = intents.indices.filter { grows[$0] }
+                let had = growers.reduce(0) { $0 + w[$1] }, long = growers.reduce(0) { $0 + len[$1] }
+                for g in growers where long > 0 { w[g] = had * len[g] / long }
+            } else {
+                if !grows[i] { sz[i] = len[i] }
+                if !grows[j] { sz[j] = len[j] }
+            }
+            return Drag(path: path, weights: w, sizes: sz)
+        }
+
+        /// Its split sized by its panes again (a double-click): no dragged
+        /// sizes either side, and equal weights; nil when it already is.
+        func automatic() -> ([CGFloat], [CGFloat])? {
+            var sz = sizes
+            if index + 1 < sz.count { sz[index] = 0; sz[index + 1] = 0 }
+            let w = Array(repeating: 1 / CGFloat(weights.count), count: weights.count)
+            let same = zip(w, weights).allSatisfy { abs($0 - $1) < 0.0005 } && sz == sizes
+            return same ? nil : (w, sz)
+        }
     }
     /// The gap between two children of a split.
     struct Line: Identifiable {
         let id: String
         let rect: CGRect
     }
+    /// A divider being dragged: its split's weights and sizes, as they'd be.
     struct Drag: Equatable {
         let path: [Int]
-        let base: [CGFloat]
         var weights: [CGFloat]
+        var sizes: [CGFloat]
     }
+    /// What a pane wants along a split running side by side (true) or
+    /// stacked, the given length the other way (PaneSizing).
+    typealias Intent = (String, Bool, CGFloat) -> PaneSizeIntent
 
     private(set) var tiles: [Tile] = []
     private(set) var bars: [Bar] = []
@@ -366,11 +409,13 @@ struct PanePlan {
     private let zoomed: String?
     private let gap: CGFloat
     private let drag: Drag?
+    private let intent: Intent
 
-    init(_ layout: PaneLayout, in rect: CGRect, zoomed: String?, gap: CGFloat, drag: Drag? = nil) {
+    init(_ layout: PaneLayout, in rect: CGRect, zoomed: String?, gap: CGFloat, drag: Drag? = nil, intent: @escaping Intent) {
         self.zoomed = zoomed
         self.gap = gap
         self.drag = drag
+        self.intent = intent
         place(layout, in: rect, clip: nil, path: [])
     }
 
@@ -384,12 +429,17 @@ struct PanePlan {
             guard n > 0 else { return }
             let horizontal = s.direction != .vertical
             let total = (horizontal ? r.width : r.height) - gap * CGFloat(n - 1)
-            let w = weights(s, path)
+            let w = weights(s, path), sizes = sizes(s, path)
+            let cross = horizontal ? r.height : r.width
+            let intents = s.children.map {
+                SplitSizing.intent(of: $0, horizontal: horizontal, cross: cross, gap: gap, leaf: intent)
+            }
+            let lengths = SplitSizing.lengths(intents, weights: w, sizes: sizes, total: total)
             let zi = zoomed.flatMap { z in s.children.firstIndex { AppModel.paneIDs($0).contains(z) } }
             let barLength: CGFloat = horizontal ? 28 : 24
             var at = horizontal ? r.minX : r.minY
             for (i, child) in s.children.enumerated() {
-                let natural = max(w[i] * total, 40)
+                let natural = lengths[i]
                 let length = zi.map { $0 == i ? total - barLength * CGFloat(n - 1) : barLength } ?? natural
                 let slot = horizontal ? CGRect(x: at, y: r.minY, width: length, height: r.height)
                     : CGRect(x: r.minX, y: at, width: r.width, height: length)
@@ -417,7 +467,8 @@ struct PanePlan {
                     let mid = at + length + gap / 2
                     let rect = horizontal ? CGRect(x: mid - hit / 2, y: r.minY, width: hit, height: r.height)
                         : CGRect(x: r.minX, y: mid - hit / 2, width: r.width, height: hit)
-                    dividers.append(Divider(path: path, index: i, rect: rect, horizontal: horizontal, total: total, weights: w))
+                    dividers.append(Divider(path: path, index: i, rect: rect, horizontal: horizontal, total: total, weights: w,
+                                            sizes: sizes, lengths: lengths, intents: intents))
                 }
                 at += length + gap
             }
@@ -426,22 +477,17 @@ struct PanePlan {
         }
     }
 
-    /// A split's weights with children index and index + 1 the same size,
-    /// sharing what they had (a divider's double-click); nil if they are already.
-    static func equalised(_ weights: [CGFloat], at index: Int) -> [CGFloat]? {
-        guard index >= 0, index + 1 < weights.count else { return nil }
-        var w = weights
-        let half = (w[index] + w[index + 1]) / 2
-        guard abs(w[index] - half) > 0.0005 else { return nil }
-        w[index] = half
-        w[index + 1] = half
-        return w
-    }
-
     private func weights(_ s: Hammock_V1_Split, _ path: [Int]) -> [CGFloat] {
         let n = s.children.count
         if let drag, drag.path == path, drag.weights.count == n { return drag.weights }
         return s.weights.count == n ? s.weights.map(CGFloat.init) : Array(repeating: 1 / CGFloat(n), count: n)
+    }
+
+    /// A split's dragged sizes, one a child (0: none).
+    private func sizes(_ s: Hammock_V1_Split, _ path: [Int]) -> [CGFloat] {
+        let n = s.children.count
+        if let drag, drag.path == path, drag.sizes.count == n { return drag.sizes }
+        return s.sizes.count == n ? s.sizes.map(CGFloat.init) : Array(repeating: 0, count: n)
     }
 
     /// The hairlines between panes (compact): each pane's and bar's along
@@ -463,15 +509,16 @@ struct PanePlan {
         return lines
     }
 
-    /// Sets the weights of the split at path.
-    static func setWeights(_ layout: inout PaneLayout, at path: ArraySlice<Int>, _ weights: [CGFloat]) {
+    /// Sets the weights and dragged sizes of the split at path.
+    static func setSizing(_ layout: inout PaneLayout, at path: ArraySlice<Int>, weights: [CGFloat], sizes: [CGFloat]) {
         guard case .split(var s) = layout.node else { return }
         if let i = path.first {
             guard s.children.indices.contains(i) else { return }
-            setWeights(&s.children[i], at: path.dropFirst(), weights)
+            setSizing(&s.children[i], at: path.dropFirst(), weights: weights, sizes: sizes)
         } else {
-            guard weights.count == s.children.count else { return }
+            guard weights.count == s.children.count, sizes.count == s.children.count else { return }
             s.weights = weights.map(Float.init)
+            s.sizes = sizes.contains { $0 > 0 } ? sizes.map { Float(($0).rounded()) } : []
         }
         layout.split = s
     }
