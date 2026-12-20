@@ -4,8 +4,9 @@ import Observation
 
 /// What each kind of pane wants along a split on the Mac (SplitSizing):
 /// a simulator its screen's width at the pane's height and no more, a files
-/// pane a sidebar's, a diff two files' side by side, a terminal a hundred
-/// columns; the agent view does with little, and gives room up first.
+/// pane a sidebar's, a diff two files' side by side, a page a narrow
+/// site's. Terminals and the agent view want nothing of their own: they take
+/// what the others leave, down to a usable width, and give room up first.
 @MainActor
 enum PaneSizing {
     /// How many points across a column of terminal text is, and a row high.
@@ -32,25 +33,25 @@ enum PaneSizing {
         func rows(_ min: CGFloat, _ want: CGFloat, _ y: Yields) -> PaneSizeIntent {
             PaneSizeIntent(min: min * c.height + header, want: want * c.height + header, grows: true, yields: y.rawValue)
         }
-        guard let p = model.panes[id] else { return horizontal ? cols(40, 100, .terminal) : rows(8, 24, .terminal) }
+        guard let p = model.panes[id] else { return horizontal ? cols(40, 40, .terminal) : rows(8, 8, .terminal) }
         switch p.kind {
         case .simulator:
             return device(id, p, horizontal: horizontal, cross: cross)
         case .browser:
-            return horizontal ? PaneSizeIntent(min: 375, want: 1024, grows: true, yields: Yields.page.rawValue)
+            return horizontal ? PaneSizeIntent(min: 375, want: 640, grows: true, yields: Yields.page.rawValue)
                 : PaneSizeIntent(min: 300, want: 600, grows: true, yields: Yields.page.rawValue)
         case .diff:
-            return horizontal ? cols(100, 180, .page) : rows(12, 30, .page)
+            return horizontal ? cols(100, 160, .page) : rows(12, 24, .page)
         case .files:
             return horizontal ? cols(20, 32, grows: false, .files) : rows(6, 12, .files)
         case .editor:
-            return horizontal ? cols(50, 100, .text) : rows(8, 20, .text)
+            return horizontal ? cols(50, 80, .text) : rows(8, 16, .text)
         default:
-            if p.isLog, !LogUI.shared.showsRaw(id) { return horizontal ? cols(50, 120, .text) : rows(8, 20, .text) }
+            if p.isLog, !LogUI.shared.showsRaw(id) { return horizontal ? cols(50, 80, .text) : rows(8, 16, .text) }
             if model.supportsAgentView(p), AgentModes.shared.showsAgent(id) {
-                return horizontal ? cols(40, 90, .agentView) : rows(10, 20, .agentView)
+                return horizontal ? cols(32, 32, .agentView) : rows(8, 8, .agentView)
             }
-            return horizontal ? cols(80, 100, .terminal) : rows(12, 24, .terminal)
+            return horizontal ? cols(40, 40, .terminal) : rows(8, 8, .terminal)
         }
     }
 

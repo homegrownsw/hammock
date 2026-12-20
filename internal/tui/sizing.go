@@ -55,9 +55,9 @@ func (a *App) paneIntent(id string, horizontal bool) intent {
 		case pb.PaneKind_PANE_KIND_DIFF, pb.PaneKind_PANE_KIND_BROWSER:
 			return newIntent(8, 24, true, 3)
 		case pb.PaneKind_PANE_KIND_EDITOR:
-			return newIntent(6, 20, true, 2)
+			return newIntent(6, 16, true, 2)
 		}
-		return newIntent(8, 24, true, 1)
+		return newIntent(8, 8, true, 1)
 	}
 	switch kind {
 	case pb.PaneKind_PANE_KIND_SIMULATOR:
@@ -66,13 +66,14 @@ func (a *App) paneIntent(id string, horizontal bool) intent {
 	case pb.PaneKind_PANE_KIND_FILES:
 		return newIntent(20, 32, false, 4)
 	case pb.PaneKind_PANE_KIND_DIFF:
-		return newIntent(100, 180, true, 3)
+		return newIntent(100, 160, true, 3)
 	case pb.PaneKind_PANE_KIND_BROWSER:
 		return newIntent(40, 80, true, 3)
 	case pb.PaneKind_PANE_KIND_EDITOR:
-		return newIntent(50, 100, true, 2)
+		return newIntent(50, 80, true, 2)
 	}
-	return newIntent(80, 100, true, 1)
+	// A terminal wants nothing of its own: it takes what the others leave.
+	return newIntent(40, 40, true, 1)
 }
 
 // layoutIntent is what l wants along a split running across (horizontal) or down.

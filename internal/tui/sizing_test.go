@@ -68,3 +68,19 @@ func TestLayoutGivesASimulatorItsWidth(t *testing.T) {
 		t.Fatalf("after drag: %v %v", s.Sizes, s.Weights)
 	}
 }
+
+func TestTerminalsLeaveAFilesPaneItsWidth(t *testing.T) {
+	a := &App{panes: map[string]*pb.Pane{
+		"a": {Id: "a", Kind: pb.PaneKind_PANE_KIND_TERMINAL},
+		"b": {Id: "b", Kind: pb.PaneKind_PANE_KIND_TERMINAL},
+		"f": {Id: "f", Kind: pb.PaneKind_PANE_KIND_FILES},
+	}}
+	leaf := func(id string) *pb.Layout { return &pb.Layout{Node: &pb.Layout_PaneId{PaneId: id}} }
+	l := &pb.Layout{Node: &pb.Layout_Split{Split: &pb.Split{Direction: pb.Split_DIRECTION_HORIZONTAL,
+		Children: []*pb.Layout{leaf("a"), leaf("b"), leaf("f")}, Weights: []float32{1. / 3, 1. / 3, 1. / 3}}}}
+	out := map[string]rect{}
+	a.layoutPanes(l, rect{0, 0, 146, 40}, out, nil)
+	if out["f"].w != 32 || out["a"].w != 56 || out["b"].w != 56 {
+		t.Fatalf("got %+v", out)
+	}
+}
