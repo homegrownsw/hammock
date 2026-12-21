@@ -407,11 +407,20 @@ func (k *hammockKeyHub) statusRules(st *pb.HammockKeyStatus) {
 	}
 }
 
+// othersType: someone else can type in g's panes (a Drive member of a
+// shared Group), so its programs aren't only yours or its agents': no rule
+// is used or offered there.
+func othersType(g *pb.Group) bool {
+	return slices.ContainsFunc(g.GetMembers(), func(m *pb.Member) bool {
+		return m.Role == pb.Role_ROLE_DRIVER // (an owner is a computer of yours)
+	})
+}
+
 // rule is the rule covering a signature of data for pane's agent (or its
 // programs), if one is running. Callers hold d.mu.
 func (k *hammockKeyHub) rule(pane string, agent bool, data []byte) (keyRule, bool) {
 	kind, group := ruleKind(data), k.d.groupOfPane(pane)
-	if kind == "" || group == "" || !windowable(pane) {
+	if kind == "" || group == "" || !windowable(pane) || othersType(k.d.groups[group]) {
 		return keyRule{}, false
 	}
 	now := time.Now().UnixMilli()
@@ -681,7 +690,8 @@ func (k *hammockKeyHub) sign(pane string, agent bool, pid int, data []byte) (*ss
 			"group": rule.group, "rule": rule.id})
 		cancel()
 		if err == nil {
-			if sig, err := keySignature(res); err == nil {
+			var sig *ssh.Signature
+			if sig, err = keySignature(res); err == nil {
 				d.mu.Lock()
 				d.audit(actor, "hmk-key-sign", pane, what+" ("+firstNonBlank(command, "a program")+"), by a rule you allowed on "+firstNonBlank(rule.by, "a device"))
 				d.mu.Unlock()
@@ -715,7 +725,7 @@ func (k *hammockKeyHub) sign(pane string, agent bool, pid int, data []byte) (*ss
 	// What a rule allowing this could make: its Group, and its kind.
 	var groupID, groupName, ruleWhat string
 	var ruleAlways bool
-	if g := d.groups[d.groupOfPane(pane)]; g != nil && windowable(pane) {
+	if g := d.groups[d.groupOfPane(pane)]; g != nil && windowable(pane) && !othersType(g) {
 		if kind := ruleKind(data); kind != "" {
 			groupID, groupName, ruleWhat, ruleAlways = g.Id, g.Name, ruleWords(kind), canAlways(kind)
 		}
@@ -890,6 +900,13 @@ func (k *hammockKeyHub) finish(id string, res keyResult) {
 	defer d.mu.Unlock()
 	r := k.reqs[id]
 	if r == nil {
+		// Answered already (Touch ID here, or it timed out) as a phone's
+		// approval made a rule in the helper: it's yours all the same, so
+		// it's audited and listed.
+		if res.err == nil && res.rule != "" {
+			d.audit("user", "hmk-key-rule", "", "allowed a rule "+ruleEnds(res.ruleUntil)+" (on "+firstNonBlank(res.by, "a device")+")")
+			go k.refresh()
+		}
 		return
 	}
 	delete(k.reqs, id)
@@ -1067,27 +1084,30 @@ func describeSigning(data []byte, pid int) (what, command string) {
 
 // ruleKind is what a rule names data as (the helper's ruleKind): an SSH
 // login's user ("login:git") or an ssh-keygen -Y signature's namespace
-// ("sign:git"); "" when no rule can cover it.
+// ("sign:git"); "" when no rule can cover it, as when the name isn't plain
+// (ruleName).
 func ruleKind(data []byte) string {
-	if ns, ok := sshsigNamespace(data); ok {
-		return "sign:" + helperPrintable(ns)
+	if ns, ok := sshsigNamespace(data); ok && ruleName(ns) {
+		return "sign:" + ns
 	}
-	if user, ok := userauthUser(data); ok {
-		return "login:" + helperPrintable(user)
+	if user, ok := userauthUser(data); ok && ruleName(user) {
+		return "login:" + user
 	}
 	return ""
 }
 
-// helperPrintable is a name as the helper prints it: ASCII, no line
-// breaks, at most 40 characters.
-func helperPrintable(s string) string {
-	var b []byte
-	for i := 0; i < len(s) && len(b) < 40; i++ {
-		if c := s[i]; c < 0x80 && (c < 0x0a || c > 0x0d) {
-			b = append(b, c)
+// ruleName: a name a rule can match exactly (the helper's): printable
+// ASCII, 1 to 40 characters, so what a rule names is what it covers.
+func ruleName(b string) bool {
+	if len(b) == 0 || len(b) > 40 {
+		return false
+	}
+	for i := range len(b) {
+		if c := b[i]; c < 0x20 || c > 0x7e {
+			return false
 		}
 	}
-	return string(b)
+	return true
 }
 
 // ruleWords is a rule's kind in words (the helper's ruleWords).

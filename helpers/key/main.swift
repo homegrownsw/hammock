@@ -192,7 +192,11 @@ func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Scope {
         prompt?.remember(choice.scope)
         return choice.scope
     case .declined: throw Fail(message: "not allowed", code: 2)
-    case .password, .unavailable: break
+    case .password: break // you saw the panel, and chose there
+    case .unavailable:
+        // No panel, so no choice: not what you chose last time, which the
+        // sheet's reason alone would offer without a way to change it.
+        choice.scope = prompt?.defaultScope ?? .once
     }
     // Chosen, then "Use Password…": the sheet says so too.
     var reason = reason
@@ -223,6 +227,7 @@ func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Scope {
     prompt?.remember(choice.scope)
     return choice.scope // chosen before "Use Password…"; the default, if the panel wasn't shown
 }
+
 
 // MARK: - Phone approvals
 
@@ -276,14 +281,20 @@ func checkApproval(_ a: [String: Any], data: Data, pane: String, stored: Stored,
 // MARK: - Rules
 
 /// What a rule matches, from the data: an SSH login's user ("login:git") or
-/// an ssh-keygen -Y signature's namespace ("sign:git"). nil: nothing a rule
-/// can cover.
+/// an ssh-keygen -Y signature's namespace ("sign:git"), exactly. nil:
+/// nothing a rule can cover, as when the name isn't plain (printable ASCII,
+/// 1 to 40 characters), so a rule covers only what it names.
 func ruleKind(_ data: Data) -> String? {
-    switch parse(data) {
-    case let .sshsig(ns)?: return "sign:" + ns
-    case let .login(user)?: return "login:" + user
+    switch parse(data, raw: true) {
+    case let .sshsig(ns)?: return ruleName(ns) ? "sign:" + ns : nil
+    case let .login(user)?: return ruleName(user) ? "login:" + user : nil
     case nil: return nil
     }
+}
+
+func ruleName(_ s: String) -> Bool {
+    let b = Array(s.utf8)
+    return !b.isEmpty && b.count <= 40 && b.allSatisfy { $0 >= 0x20 && $0 <= 0x7e }
 }
 
 /// A rule's kind in words: "logins as git", "signing for git".
@@ -319,15 +330,18 @@ func describe(_ data: Data) -> String {
 enum Signing { case sshsig(String), login(String) }
 
 /// The data's kind: an ssh-keygen -Y signature's namespace, or an SSH
-/// login's user, each printable and at most 40 characters.
-func parse(_ data: Data) -> Signing? {
+/// login's user, each printable and at most 40 characters (raw: as they
+/// are, bytes that aren't UTF-8 replaced, for ruleKind to check).
+func parse(_ data: Data, raw: Bool = false) -> Signing? {
     func string(_ b: Data, at i: Int) -> (Data, Int)? {
         guard b.count >= i + 4 else { return nil }
         let n = b[b.startIndex + i ..< b.startIndex + i + 4].reduce(0) { $0 << 8 | Int($1) }
         guard b.count >= i + 4 + n else { return nil }
         return (b[b.startIndex + i + 4 ..< b.startIndex + i + 4 + n], i + 4 + n)
     }
-    let printable = { (d: Data) in String(String(decoding: d, as: UTF8.self).filter { !$0.isNewline && $0.isASCII }.prefix(40)) }
+    let printable = { (d: Data) in
+        raw ? String(decoding: d, as: UTF8.self) : String(String(decoding: d, as: UTF8.self).filter { !$0.isNewline && $0.isASCII }.prefix(40))
+    }
     if data.starts(with: Data("SSHSIG".utf8)), let (ns, _) = string(data, at: 6) {
         return .sshsig(printable(ns))
     }
@@ -594,7 +608,7 @@ func run() throws {
         output(try status(s))
 
     case "sign":
-        guard var s = try load() else { throw Fail(message: "there's no Hammock Key") }
+        guard let s = try load() else { throw Fail(message: "there's no Hammock Key") }
         guard let dataB64 = req["data"] as? String, let data = Data(base64Encoded: dataB64) else {
             throw Fail(message: "nothing to sign")
         }
@@ -656,8 +670,13 @@ func run() throws {
         if let r = newRule, let kind {
             let rule = Rule(id: "kr_" + UUID().uuidString.prefix(8).lowercased(), group: group, groupName: groupName, agent: agent,
                             kind: kind, until: r.until == 0 ? 0 : min(r.until, nowMs() + maxRuleMs), created: nowMs(), by: r.by)
-            s.rules = liveRules(s).filter { !($0.group == group && $0.agent == agent && $0.kind == kind) } + [rule]
-            try save(s)
+            // As it is now, not as it was when this request came: the panel
+            // may have been open for minutes while an approver was removed, a
+            // rule ended or another made. Only the rules change; a key that's
+            // gone or been replaced since gets none.
+            guard var now = try load(), now.key == s.key else { throw Fail(message: "the Hammock Key changed while you were asked") }
+            now.rules = liveRules(now).filter { !($0.group == group && $0.agent == agent && $0.kind == kind) } + [rule]
+            try save(now)
             out["rule"] = rule.id
             out["rule_until"] = rule.until
         }

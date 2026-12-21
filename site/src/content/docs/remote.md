@@ -140,7 +140,7 @@ Settings ▸ SSH also has **Add to GitHub…** and **Copy to a Server…**. You 
 
 ### Approving for longer
 
-When the same kind of request keeps coming, say an agent's `git fetch` and `git push`, approve it for longer: choose a length (1, 8 or 24 hours) from **Allow** on the Mac's prompt, or tap **Approve for 1 Hour** on your phone (its arrow picks 8 or 24 hours). Until then the Hammock Key signs that kind of request without asking, for the agents in that Group (or your own programs there, if one of them asked). A kind is an SSH login as one user (`git`, say), or git signing. For logins as `git` and git signing you can also choose **Always**, which lasts until you end it. The length you choose last is the one offered next time.
+When the same kind of request keeps coming, say an agent's `git fetch` and `git push`, approve it for longer: choose a length (1, 8 or 24 hours) from **Allow** on the Mac's prompt, or tap **Approve for 1 Hour** on your phone (its arrow picks 8 or 24 hours). Until then the Hammock Key signs that kind of request without asking, for the agents in that Group (or your own programs there, if one of them asked). A kind is an SSH login as one user (`git`, say), or git signing. For logins as `git` and git signing you can also choose **Always**, which lasts until you end it. The length you choose last is the one offered next time. In a Group shared with someone who can drive it, every request asks.
 
 A login is all the key signs, not what's done after it: allowing SSH logins as `git` lets those agents push, too, to any repository the key can reach. Each signature is still in [Activity](#activity).
 

@@ -54,18 +54,20 @@ struct KeyPrompt {
     /// What allowing does as the panel opens: what you chose last time, if
     /// it's on offer, else the default.
     var initialScope: Scope {
-        guard !scopes.isEmpty, let last = UserDefaults.standard.string(forKey: Self.lastKey),
+        guard !scopes.isEmpty, let last = UserDefaults.standard.string(forKey: lastKey),
               let s = scopes.first(where: { Self.name($0) == last }) else { return defaultScope }
         return s
     }
 
-    /// Keeps what you chose, for next time (only where there was a choice).
+    /// Keeps what you chose, for next time (only where there was a choice):
+    /// for each kind of request on its own, so Always for git's logins
+    /// isn't 24 hours for a server's.
     func remember(_ s: Scope) {
         guard !scopes.isEmpty else { return }
-        UserDefaults.standard.set(Self.name(s), forKey: Self.lastKey)
+        UserDefaults.standard.set(Self.name(s), forKey: lastKey)
     }
 
-    private static let lastKey = "LastScope"
+    private var lastKey: String { "LastScope " + (rule?.what ?? "") }
     private static func name(_ s: Scope) -> String {
         switch s {
         case .once: "once"

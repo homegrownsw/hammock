@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -1183,6 +1184,40 @@ func TestHammockKeyRules(t *testing.T) {
 		t.Fatalf("under the rule made here: %v", err)
 	}
 
+	// Someone else who can type in the Group (a Drive member) turns its
+	// rules off, and none is offered there.
+	d.mu.Lock()
+	d.groups["gp_2"].Members = []*pb.Member{{UserId: "us_guest", Role: pb.Role_ROLE_DRIVER}}
+	d.mu.Unlock()
+	if err := <-sign("pn_2", false, git); err == nil {
+		t.Fatal("a rule signed in a Group a guest can type in")
+	}
+	t.Setenv("HMK_TEST_TOUCH", "wait")
+	done = sign("pn_2", false, git)
+	if req := waitKeyRequest(t, d); req.RuleWhat != "" {
+		t.Fatalf("a rule offered in a Group a guest can type in: %v", req)
+	}
+	d.mu.Lock()
+	for id := range d.hammockKey.reqs {
+		d.mu.Unlock()
+		d.hammockKey.finish(id, keyResult{err: errKeyDeclined})
+		d.mu.Lock()
+	}
+	d.groups["gp_2"].Members = nil
+	d.mu.Unlock()
+	<-done
+
+	// A phone's rule the helper made as the request was answered here: audited all the same.
+	d.hammockKey.finish("fk_gone", keyResult{rule: "kr_late", by: "Test iPhone"})
+	d.mu.Lock()
+	evs, _ := d.store.RecentAudit(20)
+	d.mu.Unlock()
+	if !slices.ContainsFunc(evs, func(e state.AuditEvent) bool {
+		return e.Action == "hmk-key-rule" && strings.Contains(e.Detail, "Test iPhone")
+	}) {
+		t.Fatal("a rule made late wasn't audited")
+	}
+
 	// A request no rule can cover (outside a Group) can't be approved with one.
 	t.Setenv("HMK_TEST_TOUCH", "wait")
 	done = sign("pn_none", true, git)
@@ -1214,10 +1249,11 @@ func keyStatusRule(t *testing.T, d *Daemon, id string) *pb.HammockKeyStatus {
 func TestRuleKind(t *testing.T) {
 	for data, want := range map[string]string{
 		string(loginData("git")):                   "login:git",
-		string(loginData("ro\not\u00e9")):          "login:root",
+		string(loginData("ro\not\u00e9")):          "",
 		"SSHSIG\x00\x00\x00\x03git":                "sign:git",
 		"hello":                                    "",
-		string(loginData(strings.Repeat("a", 50))): "login:" + strings.Repeat("a", 40),
+		string(loginData(strings.Repeat("a", 50))): "",
+		string(loginData("")):                      "",
 	} {
 		if got := ruleKind([]byte(data)); got != want {
 			t.Errorf("%q: %q, want %q", data, got, want)

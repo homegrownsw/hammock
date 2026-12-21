@@ -40,7 +40,8 @@ Hammock runs as you, and so do your panes and agents. Its boundaries:
   key's fingerprint. You can also approve for longer: a rule, made with Touch ID or a phone's approval, for one
   kind of signature (an SSH login as one user, or git signing) from the agents or your own programs in one
   Group, for at most a day, or, for git's logins and signing, until you end it. The helper keeps each rule
-  and checks the kind from what's signed; which Group a pane is in is the daemon's word. A rule for logins
+  and checks the kind from what's signed; which Group a pane is in is the daemon's word, and it neither offers nor
+  uses rules in a Group shared with Drive members, who can type in its panes. A rule for logins
   lets what it covers do anything that login allows, as what's done once logged in isn't part of what's
   signed.
 - **Screen sharing.** Its helper holds Screen Recording and Accessibility, so it serves only the daemon that
