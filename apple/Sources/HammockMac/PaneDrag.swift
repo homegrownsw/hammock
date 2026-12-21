@@ -56,6 +56,10 @@ final class PaneDrag {
     /// The pointer, in the window. Not watched: it changes at each move,
     /// and the window would lay itself out again each time.
     @ObservationIgnored private(set) var point: CGPoint = .zero
+    /// The tab's edges the drag began beside (a header along the top is in
+    /// the top one): they don't count until the pointer has left them, or
+    /// picking a pane up would put it beside everything there at once.
+    @ObservationIgnored private var startedBeside: Set<Edge> = []
     /// The pointer while the card's over the sidebar, as a row (SidebarView
     /// follows it to open the gap it'd go in).
     private(set) var sidebarPoint: CGPoint?
@@ -184,6 +188,7 @@ final class PaneDrag {
         parked = nil
         heldSize = from.size
         heldContent = contentSizes
+        startedBeside = Set(Self.edges(near: p, in: area).map(\.0))
         card.lift(paneID, from: from, grab: grab, to: Self.cardSize(for: from.size), at: p, in: window)
         PaneDragPanel.shared.show(over: window, model: model)
         bump()
@@ -252,12 +257,11 @@ final class PaneDrag {
         let plan = plan(d.original, in: area)
         let local = CGPoint(x: p.x - area.minX, y: p.y - area.minY)
         // Along the tab's own edges: beside everything, the whole height or
-        // width of the tab.
-        let band = min(48, area.width * 0.06, area.height * 0.06)
-        let outer: [(Edge, CGFloat)] = [
-            (.leading, local.x), (.trailing, area.width - local.x), (.top, local.y), (.bottom, area.height - local.y),
-        ]
-        if let (edge, _) = outer.filter({ $0.1 < band }).min(by: { $0.1 < $1.1 }), let base = d.original.removing(d.paneID) {
+        // width of the tab. Not one it started beside until it's left it.
+        let near = Self.edges(near: p, in: area)
+        startedBeside.formIntersection(near.map(\.0))
+        if let (edge, _) = near.filter({ !startedBeside.contains($0.0) }).min(by: { $0.1 < $1.1 }),
+           let base = d.original.removing(d.paneID) {
             return show(base.inserting(d.paneID, along: edge == .leading || edge == .trailing ? .horizontal : .vertical,
                                        before: edge == .leading || edge == .top), parking: false)
         }
@@ -284,6 +288,15 @@ final class PaneDrag {
             next = d.original.swapping(d.paneID, over.id)
         }
         show(next, parking: false)
+    }
+
+    /// The tab's edges p is near enough to go beside everything along, and
+    /// how near (area and p in the window).
+    private static func edges(near p: CGPoint, in area: CGRect) -> [(Edge, CGFloat)] {
+        let band = min(48, area.width * 0.06, area.height * 0.06)
+        let x = p.x - area.minX, y = p.y - area.minY
+        let all: [(Edge, CGFloat)] = [(.leading, x), (.trailing, area.width - x), (.top, y), (.bottom, area.height - y)]
+        return all.filter { $0.1 < band }
     }
 
     /// Shows the layout the pane would make, the panes moving to it.
