@@ -188,24 +188,29 @@ struct HammockKeyApprovalSheet: View {
     /// Approve for an hour (or as many as the arrow picked): one button, its
     /// arrow a menu of the lengths.
     private var approveForHours: some View {
-        HStack(spacing: 0) {
-            Button { approve(window: false, ruleHours: ruleHours) } label: {
-                Text("Approve for \(HammockKeyApproval.ruleTitle(hours: ruleHours))")
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .contentShape(Rectangle())
-            }
-            Divider().frame(height: 24)
-            Menu {
-                Picker("How Long", selection: $ruleHours) {
-                    ForEach(HammockKeyApproval.ruleHours, id: \.self) { Text(HammockKeyApproval.ruleTitle(hours: $0)).tag($0) }
+        // The title centred on the whole button, as Approve's is; the
+        // arrow over its right end.
+        Button { approve(window: false, ruleHours: ruleHours) } label: {
+            Text("Approve for \(HammockKeyApproval.ruleTitle(hours: ruleHours))")
+                .padding(.horizontal, 60)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(Rectangle())
+        }
+        .overlay(alignment: .trailing) {
+            HStack(spacing: 0) {
+                Divider().frame(height: 24)
+                Menu {
+                    Picker("How Long", selection: $ruleHours) {
+                        ForEach(HammockKeyApproval.ruleHours, id: \.self) { Text(HammockKeyApproval.ruleTitle(hours: $0)).tag($0) }
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .fontWeight(.semibold)
+                        .frame(width: 56, height: 50)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "chevron.down")
-                    .fontWeight(.semibold)
-                    .frame(width: 56, height: 50)
-                    .contentShape(Rectangle())
+                .accessibilityLabel("How Long")
             }
-            .accessibilityLabel("How Long")
         }
         .buttonStyle(.plain)
         .foregroundStyle(.tint)
