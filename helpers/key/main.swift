@@ -16,7 +16,8 @@
 //     daemon keeps in memory and hands back;
 //   - a rule you made with one of those (a standing approval: this kind of
 //     signature, from the agents, or your own programs, in one Group,
-//     until a time at most a day off). The helper keeps it, in the keychain
+//     until a time at most a day off, or, for git's logins and signing,
+//     until you end it). The helper keeps it, in the keychain
 //     item, and checks what's signed against it: the SSH login's user or
 //     the signature's namespace, from the data. Which Group a pane is in
 //     is the daemon's word, as the pane is.
@@ -85,7 +86,7 @@ struct Rule: Codable {
     var groupName: String // its name then, for the panel and Settings
     var agent: Bool // its agents; else your own programs there
     var kind: String // ruleKind: "login:git", "sign:git"
-    var until: Int64
+    var until: Int64 // 0: until you end it
     var created: Int64
     var by: String // "this Mac", a phone's name
 }
@@ -105,6 +106,10 @@ let agentKeyWindowMs: Int64 = 5 * 60 * 1000
 /// The longest a rule may last, and the lengths offered.
 let maxRuleMs: Int64 = 24 * 60 * 60 * 1000
 let ruleHours = [1, 8, 24]
+
+/// A rule of this kind may last until you end it: git's logins and signing.
+/// Anything else (a login to a server) ends within a day.
+func canAlways(_ kind: String) -> Bool { kind == "login:git" || kind == "sign:git" }
 /// β's key, not the real one: from the daemon's request.
 var beta = false
 var service: String { beta ? "com.homegrownsw.hammock.key.beta" : "com.homegrownsw.hammock.key" }
@@ -181,9 +186,11 @@ var current: LAContext?
 /// sheet has no choice: shown on its own, it allows the prompt's default.
 @discardableResult
 func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Scope {
-    let choice = ScopeChoice(prompt?.defaultScope ?? .once)
+    let choice = ScopeChoice(prompt?.initialScope ?? .once)
     switch askInPanel(prompt ?? KeyPrompt(headline: reason), reason: reason, choice: choice) {
-    case .allowed: return choice.scope
+    case .allowed:
+        prompt?.remember(choice.scope)
+        return choice.scope
     case .declined: throw Fail(message: "not allowed", code: 2)
     case .password, .unavailable: break
     }
@@ -213,6 +220,7 @@ func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Scope {
         let said = (failure as? LAError)?.code == .userCancel
         throw Fail(message: failure?.localizedDescription ?? "not allowed", code: said ? 2 : 1)
     }
+    prompt?.remember(choice.scope)
     return choice.scope // chosen before "Use Password…"; the default, if the panel wasn't shown
 }
 
@@ -224,7 +232,7 @@ func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Scope {
 func approvalMessage(key: String, request: String, dataHash: String, scope: String, pane: String, expires: Int64,
                      group: String = "", until: Int64 = 0) -> Data {
     var s = "hmk-key-approval-v2\n\(key)\n\(request)\n\(dataHash)\n\(scope)\n\(pane)\n\(expires)"
-    if scope == "rule" { s += "\n\(group)\n\(until)" }
+    if scope == "rule" { s += "\n\(group)\n" + (until == 0 ? "always" : "\(until)") }
     return Data(s.utf8)
 }
 
@@ -245,9 +253,13 @@ func checkApproval(_ a: [String: Any], data: Data, pane: String, stored: Stored,
     guard expires > now, expires - now <= 5 * 60 * 1000 else { throw Fail(message: "the approval has expired") }
     guard scope == "once" || scope == "window" || scope == "rule" else { throw Fail(message: "an approval of an unknown kind") }
     let group = a["group"] as? String ?? ""
-    let until = (a["until"] as? NSNumber)?.int64Value ?? 0
+    // until 0: a rule until you end it ("always"), which sign checks the
+    // kind may have.
+    let until = a["always"] as? Bool == true ? 0 : (a["until"] as? NSNumber)?.int64Value ?? -1
     if scope == "rule" {
-        guard !group.isEmpty, until > now, until - now <= maxRuleMs + 5 * 60 * 1000 else { throw Fail(message: "a rule must end within a day") }
+        guard !group.isEmpty, until == 0 || (until > now && until - now <= maxRuleMs + 5 * 60 * 1000) else {
+            throw Fail(message: "a rule must end within a day")
+        }
     }
     guard let who = stored.approvers.first(where: { $0.id == approver }),
           let keyData = Data(base64Encoded: who.key),
@@ -283,7 +295,7 @@ func ruleWords(_ kind: String) -> String {
 func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
 /// The rules still running.
-func liveRules(_ s: Stored) -> [Rule] { (s.rules ?? []).filter { $0.until > nowMs() } }
+func liveRules(_ s: Stored) -> [Rule] { (s.rules ?? []).filter { $0.until == 0 || $0.until > nowMs() } }
 
 /// Who a rule covers, in words: "agents in Web", "your programs in Web".
 func ruleWho(agent: Bool, group: String) -> String {
@@ -615,7 +627,7 @@ func run() throws {
             let ok = try checkApproval(a, data: data, pane: pane, stored: s, key: keyID(key.publicKey.x963Representation))
             window = ok.scope == "window"
             if ok.scope == "rule" {
-                guard kind != nil, ok.group == group else { throw Fail(message: "no rule can cover that") }
+                guard let kind, ok.group == group, ok.until != 0 || canAlways(kind) else { throw Fail(message: "no rule can cover that") }
                 newRule = (ok.until, ok.by)
             }
         } else {
@@ -629,11 +641,13 @@ func run() throws {
             // own, which has none, never opens one.)
             var prompt = KeyPrompt(headline: describe(data), from: req["prompt"] as? [String: Any], window: askWindow, agent: agent)
             if let kind {
-                prompt.rule = (ruleWords(kind), groupName)
+                prompt.rule = (ruleWords(kind), groupName, canAlways(kind))
             }
             switch try touchID(reason, prompt: prompt) {
             case .once: break
             case .window: window = askWindow
+            case .rule(0) where kind.map(canAlways) == true: newRule = (0, "this Mac")
+            case .rule(0): throw Fail(message: "only git's logins and signing can be allowed until you end it")
             case let .rule(hours): newRule = (nowMs() + Int64(hours) * 3_600_000, "this Mac")
             }
         }
@@ -641,7 +655,7 @@ func run() throws {
         var out: [String: Any] = ["signature": sig.rawRepresentation.base64EncodedString()]
         if let r = newRule, let kind {
             let rule = Rule(id: "kr_" + UUID().uuidString.prefix(8).lowercased(), group: group, groupName: groupName, agent: agent,
-                            kind: kind, until: min(r.until, nowMs() + maxRuleMs), created: nowMs(), by: r.by)
+                            kind: kind, until: r.until == 0 ? 0 : min(r.until, nowMs() + maxRuleMs), created: nowMs(), by: r.by)
             s.rules = liveRules(s).filter { !($0.group == group && $0.agent == agent && $0.kind == kind) } + [rule]
             try save(s)
             out["rule"] = rule.id

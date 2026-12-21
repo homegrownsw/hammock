@@ -3013,7 +3013,7 @@ message HammockKeyRule {
   string group_name = 3;      // as the daemon names it now
   bool agent = 4;             // agents in the Group; else your own programs
   string what = 5;            // what it lets sign, in the helper's words: "logins as git"
-  int64 until_unix_ms = 6;
+  int64 until_unix_ms = 6;    // 0: until you end it
   int64 created_unix_ms = 7;
   string by = 8;              // where it was approved: "this Mac", a phone's name
 }
@@ -3059,12 +3059,16 @@ message HammockKeyRequest {
   string group_id = 13;
   string group_name = 14;
   string rule_what = 15;
+  // A rule for it may last until you end it (RespondHammockKey.rule_always):
+  // git's logins and signing only.
+  bool rule_can_always = 16;
 }
 
 // signature: the phone's approval key's ECDSA signature (DER) over
 // "hmk-key-approval-v2\n<key_id>\n<id>\n<data_hash>\n<once|window>\n<pane_id>\n<expires_unix_ms>",
 // or, with rule_until_unix_ms, over the same with scope "rule" and
-// "\n<group_id>\n<rule_until_unix_ms>" after it.
+// "\n<group_id>\n<rule_until_unix_ms>" after it ("\n<group_id>\nalways" with
+// rule_always).
 // Replies Ok once the Hammock Key helper has checked it (an error if not).
 message RespondHammockKey {
   string id = 1;
@@ -3075,6 +3079,9 @@ message RespondHammockKey {
   // Also allow requests like this one from its Group until then (at most
   // a day): a HammockKeyRule. Needs the request's rule_what.
   int64 rule_until_unix_ms = 6;
+  // Also allow them until you end it: a rule with no end. Needs the
+  // request's rule_can_always.
+  bool rule_always = 7;
 }
 
 message SetApprovalKey {

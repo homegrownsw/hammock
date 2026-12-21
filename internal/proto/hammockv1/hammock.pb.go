@@ -26229,10 +26229,10 @@ type HammockKeyRule struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	GroupId       string                 `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	GroupName     string                 `protobuf:"bytes,3,opt,name=group_name,json=groupName,proto3" json:"group_name,omitempty"` // as the daemon names it now
-	Agent         bool                   `protobuf:"varint,4,opt,name=agent,proto3" json:"agent,omitempty"`                         // agents in the Group; else your own programs
-	What          string                 `protobuf:"bytes,5,opt,name=what,proto3" json:"what,omitempty"`                            // what it lets sign, in the helper's words: "logins as git"
-	UntilUnixMs   int64                  `protobuf:"varint,6,opt,name=until_unix_ms,json=untilUnixMs,proto3" json:"until_unix_ms,omitempty"`
+	GroupName     string                 `protobuf:"bytes,3,opt,name=group_name,json=groupName,proto3" json:"group_name,omitempty"`          // as the daemon names it now
+	Agent         bool                   `protobuf:"varint,4,opt,name=agent,proto3" json:"agent,omitempty"`                                  // agents in the Group; else your own programs
+	What          string                 `protobuf:"bytes,5,opt,name=what,proto3" json:"what,omitempty"`                                     // what it lets sign, in the helper's words: "logins as git"
+	UntilUnixMs   int64                  `protobuf:"varint,6,opt,name=until_unix_ms,json=untilUnixMs,proto3" json:"until_unix_ms,omitempty"` // 0: until you end it
 	CreatedUnixMs int64                  `protobuf:"varint,7,opt,name=created_unix_ms,json=createdUnixMs,proto3" json:"created_unix_ms,omitempty"`
 	By            string                 `protobuf:"bytes,8,opt,name=by,proto3" json:"by,omitempty"` // where it was approved: "this Mac", a phone's name
 	unknownFields protoimpl.UnknownFields
@@ -26456,9 +26456,12 @@ type HammockKeyRequest struct {
 	// Approving can also allow this kind of request from the Group for a few
 	// hours (HammockKeyRule): its Group, and what such a rule would let sign
 	// ("logins as git"). Empty: no rule can cover it.
-	GroupId       string `protobuf:"bytes,13,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	GroupName     string `protobuf:"bytes,14,opt,name=group_name,json=groupName,proto3" json:"group_name,omitempty"`
-	RuleWhat      string `protobuf:"bytes,15,opt,name=rule_what,json=ruleWhat,proto3" json:"rule_what,omitempty"`
+	GroupId   string `protobuf:"bytes,13,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	GroupName string `protobuf:"bytes,14,opt,name=group_name,json=groupName,proto3" json:"group_name,omitempty"`
+	RuleWhat  string `protobuf:"bytes,15,opt,name=rule_what,json=ruleWhat,proto3" json:"rule_what,omitempty"`
+	// A rule for it may last until you end it (RespondHammockKey.rule_always):
+	// git's logins and signing only.
+	RuleCanAlways bool `protobuf:"varint,16,opt,name=rule_can_always,json=ruleCanAlways,proto3" json:"rule_can_always,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -26598,10 +26601,18 @@ func (x *HammockKeyRequest) GetRuleWhat() string {
 	return ""
 }
 
+func (x *HammockKeyRequest) GetRuleCanAlways() bool {
+	if x != nil {
+		return x.RuleCanAlways
+	}
+	return false
+}
+
 // signature: the phone's approval key's ECDSA signature (DER) over
 // "hmk-key-approval-v2\n<key_id>\n<id>\n<data_hash>\n<once|window>\n<pane_id>\n<expires_unix_ms>",
 // or, with rule_until_unix_ms, over the same with scope "rule" and
-// "\n<group_id>\n<rule_until_unix_ms>" after it.
+// "\n<group_id>\n<rule_until_unix_ms>" after it ("\n<group_id>\nalways" with
+// rule_always).
 // Replies Ok once the Hammock Key helper has checked it (an error if not).
 type RespondHammockKey struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -26613,8 +26624,11 @@ type RespondHammockKey struct {
 	// Also allow requests like this one from its Group until then (at most
 	// a day): a HammockKeyRule. Needs the request's rule_what.
 	RuleUntilUnixMs int64 `protobuf:"varint,6,opt,name=rule_until_unix_ms,json=ruleUntilUnixMs,proto3" json:"rule_until_unix_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Also allow them until you end it: a rule with no end. Needs the
+	// request's rule_can_always.
+	RuleAlways    bool `protobuf:"varint,7,opt,name=rule_always,json=ruleAlways,proto3" json:"rule_always,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RespondHammockKey) Reset() {
@@ -26687,6 +26701,13 @@ func (x *RespondHammockKey) GetRuleUntilUnixMs() int64 {
 		return x.RuleUntilUnixMs
 	}
 	return 0
+}
+
+func (x *RespondHammockKey) GetRuleAlways() bool {
+	if x != nil {
+		return x.RuleAlways
+	}
+	return false
 }
 
 type SetApprovalKey struct {
@@ -35456,7 +35477,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\tOP_DELETE\x10\x03\x12\x13\n" +
 	"\x0fOP_ADD_APPROVER\x10\x04\x12\x16\n" +
 	"\x12OP_REMOVE_APPROVER\x10\x05\x12\x12\n" +
-	"\x0eOP_REMOVE_RULE\x10\x06\"\xb3\x03\n" +
+	"\x0eOP_REMOVE_RULE\x10\x06\"\xdb\x03\n" +
 	"\x11HammockKeyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04what\x18\x02 \x01(\tR\x04what\x12\x1a\n" +
@@ -35475,14 +35496,17 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\bgroup_id\x18\r \x01(\tR\agroupId\x12\x1d\n" +
 	"\n" +
 	"group_name\x18\x0e \x01(\tR\tgroupName\x12\x1b\n" +
-	"\trule_what\x18\x0f \x01(\tR\bruleWhat\"\xc4\x01\n" +
+	"\trule_what\x18\x0f \x01(\tR\bruleWhat\x12&\n" +
+	"\x0frule_can_always\x18\x10 \x01(\bR\rruleCanAlways\"\xe5\x01\n" +
 	"\x11RespondHammockKey\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05allow\x18\x02 \x01(\bR\x05allow\x12\x16\n" +
 	"\x06window\x18\x03 \x01(\bR\x06window\x12\x1c\n" +
 	"\tsignature\x18\x04 \x01(\fR\tsignature\x12&\n" +
 	"\x0fexpires_unix_ms\x18\x05 \x01(\x03R\rexpiresUnixMs\x12+\n" +
-	"\x12rule_until_unix_ms\x18\x06 \x01(\x03R\x0fruleUntilUnixMs\"/\n" +
+	"\x12rule_until_unix_ms\x18\x06 \x01(\x03R\x0fruleUntilUnixMs\x12\x1f\n" +
+	"\vrule_always\x18\a \x01(\bR\n" +
+	"ruleAlways\"/\n" +
 	"\x0eSetApprovalKey\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\fR\tpublicKey\";\n" +

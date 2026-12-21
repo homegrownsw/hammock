@@ -10799,6 +10799,7 @@ public nonisolated struct Hammock_V1_HammockKeyRule: Sendable {
   /// what it lets sign, in the helper's words: "logins as git"
   public var what: String = String()
 
+  /// 0: until you end it
   public var untilUnixMs: Int64 = 0
 
   public var createdUnixMs: Int64 = 0
@@ -10953,6 +10954,10 @@ public nonisolated struct Hammock_V1_HammockKeyRequest: Sendable {
 
   public var ruleWhat: String = String()
 
+  /// A rule for it may last until you end it (RespondHammockKey.rule_always):
+  /// git's logins and signing only.
+  public var ruleCanAlways: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -10961,7 +10966,8 @@ public nonisolated struct Hammock_V1_HammockKeyRequest: Sendable {
 /// signature: the phone's approval key's ECDSA signature (DER) over
 /// "hmk-key-approval-v2\n<key_id>\n<id>\n<data_hash>\n<once|window>\n<pane_id>\n<expires_unix_ms>",
 /// or, with rule_until_unix_ms, over the same with scope "rule" and
-/// "\n<group_id>\n<rule_until_unix_ms>" after it.
+/// "\n<group_id>\n<rule_until_unix_ms>" after it ("\n<group_id>\nalways" with
+/// rule_always).
 /// Replies Ok once the Hammock Key helper has checked it (an error if not).
 public nonisolated struct Hammock_V1_RespondHammockKey: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -10983,6 +10989,10 @@ public nonisolated struct Hammock_V1_RespondHammockKey: Sendable {
   /// Also allow requests like this one from its Group until then (at most
   /// a day): a HammockKeyRule. Needs the request's rule_what.
   public var ruleUntilUnixMs: Int64 = 0
+
+  /// Also allow them until you end it: a rule with no end. Needs the
+  /// request's rule_can_always.
+  public var ruleAlways: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -32548,7 +32558,7 @@ nonisolated extension Hammock_V1_HammockKeyCommand.Op: SwiftProtobuf._ProtoNameP
 
 nonisolated extension Hammock_V1_HammockKeyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HammockKeyRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}what\0\u{1}headline\0\u{1}command\0\u{3}pane_id\0\u{3}pane_label\0\u{1}agent\0\u{3}data_hash\0\u{3}created_unix_ms\0\u{3}expires_unix_ms\0\u{3}window_ms\0\u{3}key_id\0\u{3}group_id\0\u{3}group_name\0\u{3}rule_what\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}what\0\u{1}headline\0\u{1}command\0\u{3}pane_id\0\u{3}pane_label\0\u{1}agent\0\u{3}data_hash\0\u{3}created_unix_ms\0\u{3}expires_unix_ms\0\u{3}window_ms\0\u{3}key_id\0\u{3}group_id\0\u{3}group_name\0\u{3}rule_what\0\u{3}rule_can_always\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -32571,6 +32581,7 @@ nonisolated extension Hammock_V1_HammockKeyRequest: SwiftProtobuf.Message, Swift
       case 13: try { try decoder.decodeSingularStringField(value: &self.groupID) }()
       case 14: try { try decoder.decodeSingularStringField(value: &self.groupName) }()
       case 15: try { try decoder.decodeSingularStringField(value: &self.ruleWhat) }()
+      case 16: try { try decoder.decodeSingularBoolField(value: &self.ruleCanAlways) }()
       default: break
       }
     }
@@ -32622,6 +32633,9 @@ nonisolated extension Hammock_V1_HammockKeyRequest: SwiftProtobuf.Message, Swift
     if !self.ruleWhat.isEmpty {
       try visitor.visitSingularStringField(value: self.ruleWhat, fieldNumber: 15)
     }
+    if self.ruleCanAlways != false {
+      try visitor.visitSingularBoolField(value: self.ruleCanAlways, fieldNumber: 16)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -32641,6 +32655,7 @@ nonisolated extension Hammock_V1_HammockKeyRequest: SwiftProtobuf.Message, Swift
     if lhs.groupID != rhs.groupID {return false}
     if lhs.groupName != rhs.groupName {return false}
     if lhs.ruleWhat != rhs.ruleWhat {return false}
+    if lhs.ruleCanAlways != rhs.ruleCanAlways {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -32648,7 +32663,7 @@ nonisolated extension Hammock_V1_HammockKeyRequest: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hammock_V1_RespondHammockKey: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RespondHammockKey"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}allow\0\u{1}window\0\u{1}signature\0\u{3}expires_unix_ms\0\u{3}rule_until_unix_ms\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}allow\0\u{1}window\0\u{1}signature\0\u{3}expires_unix_ms\0\u{3}rule_until_unix_ms\0\u{3}rule_always\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -32662,6 +32677,7 @@ nonisolated extension Hammock_V1_RespondHammockKey: SwiftProtobuf.Message, Swift
       case 4: try { try decoder.decodeSingularBytesField(value: &self.signature) }()
       case 5: try { try decoder.decodeSingularInt64Field(value: &self.expiresUnixMs) }()
       case 6: try { try decoder.decodeSingularInt64Field(value: &self.ruleUntilUnixMs) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.ruleAlways) }()
       default: break
       }
     }
@@ -32686,6 +32702,9 @@ nonisolated extension Hammock_V1_RespondHammockKey: SwiftProtobuf.Message, Swift
     if self.ruleUntilUnixMs != 0 {
       try visitor.visitSingularInt64Field(value: self.ruleUntilUnixMs, fieldNumber: 6)
     }
+    if self.ruleAlways != false {
+      try visitor.visitSingularBoolField(value: self.ruleAlways, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -32696,6 +32715,7 @@ nonisolated extension Hammock_V1_RespondHammockKey: SwiftProtobuf.Message, Swift
     if lhs.signature != rhs.signature {return false}
     if lhs.expiresUnixMs != rhs.expiresUnixMs {return false}
     if lhs.ruleUntilUnixMs != rhs.ruleUntilUnixMs {return false}
+    if lhs.ruleAlways != rhs.ruleAlways {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

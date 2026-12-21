@@ -47,7 +47,10 @@ struct SSHSettings: View {
             key.canAdd = [.with { $0.deviceID = "dv_2"; $0.name = "iPad" }]
             key.rules = [.with {
                 $0.id = "kr_1"; $0.groupID = "gp_1"; $0.groupName = "Website"; $0.agent = true; $0.what = "SSH logins as git"
-                $0.untilUnixMs = Int64(Date().addingTimeInterval(6 * 3600).timeIntervalSince1970 * 1000); $0.by = "Sam's iPhone"
+                $0.untilUnixMs = 0; $0.by = "Sam's iPhone"
+            }, .with {
+                $0.id = "kr_2"; $0.groupID = "gp_2"; $0.groupName = "Homelab"; $0.agent = true; $0.what = "SSH logins as root"
+                $0.untilUnixMs = Int64(Date().addingTimeInterval(6 * 3600).timeIntervalSince1970 * 1000); $0.by = "this Mac"
             }]
         }
     }
@@ -137,7 +140,7 @@ struct SSHSettings: View {
             Text("Hammock Key")
         } footer: {
             if key.exists {
-                Text("Your own programs can be allowed for 10 minutes, and agents for 5 if you choose, or a Group's for up to a day.")
+                Text("Your own programs can be allowed for 10 minutes, and agents for 5 if you choose, or a Group's for longer.")
             }
         }
     }
@@ -178,7 +181,7 @@ struct SSHSettings: View {
                         .disabled(busy)
                 } label: {
                     Text(sentence(r.what))
-                    Text("\(HammockKeyApproval.ruleWho(agent: r.agent, group: r.groupName)), until \(until(r.untilUnixMs)). Allowed on \(r.by).")
+                    Text("\(HammockKeyApproval.ruleWho(agent: r.agent, group: r.groupName)), \(r.untilUnixMs == 0 ? "until you end it" : "until " + until(r.untilUnixMs)). Allowed on \(r.by).")
                 }
             }
         } header: {

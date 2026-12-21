@@ -70,6 +70,8 @@ class VectorsTest {
     @Test fun ruleApprovalMessage() {
         assertEquals("hmk-key-approval-v2\nk1\nfk_1\nab\nrule\npn_1\n123\ngp_1\n456",
             String(HammockKeyApproval.ruleMessage("k1", "fk_1", "ab", "pn_1", 123, "gp_1", 456)))
+        assertEquals("hmk-key-approval-v2\nk1\nfk_1\nab\nrule\npn_1\n123\ngp_1\nalways",
+            String(HammockKeyApproval.ruleMessage("k1", "fk_1", "ab", "pn_1", 123, "gp_1", 0)))
     }
 
     /** The number on the Sessions tab and with notifications, as the daemon counts it for pushes. */

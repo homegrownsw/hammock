@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.google.protobuf.ByteString
 import com.homegrownsw.hammock.ApprovalKey
+import com.homegrownsw.hammock.Prefs
+import com.homegrownsw.hammock.rememberPref
 import com.homegrownsw.hammock.client.AgentCatalog
 import com.homegrownsw.hammock.client.AppModel
 import com.homegrownsw.hammock.client.HammockKeyApproval
@@ -90,10 +92,15 @@ fun HammockKeySheet(model: AppModel, w: Workspace, request: HammockKeyRequest, h
     val canRule = request.ruleWhat.isNotEmpty() && request.groupId.isNotEmpty()
     val ruleGroup = request.groupName.ifEmpty { groupName.ifEmpty { "this Group" } }
     var lengths by remember { mutableStateOf(false) }
-    var ruleHours by remember { mutableStateOf(HammockKeyApproval.ruleHours.first()) }
+    // What you picked last time, if this request offers it, else an hour.
+    var lastHours by rememberPref(Prefs.KEY_RULE_HOURS, "1")
+    var picked by remember { mutableStateOf<Int?>(null) }
+    val choices = HammockKeyApproval.ruleChoices(request)
+    val ruleHours = (picked ?: lastHours.toIntOrNull() ?: 1).takeIf { it in choices } ?: 1
 
-    /** hours as words: "an hour", "8 hours"; on a button "1 Hour", "8 Hours". */
+    /** hours as words: "an hour", "8 hours", "until you end it"; on a button "1 Hour", "8 Hours", "Always". */
     fun span(hours: Int, title: Boolean = false) = when {
+        hours == 0 -> if (title) "Always" else "until you end it"
         hours == 1 -> if (title) "1 Hour" else "an hour"
         else -> "$hours ${if (title) "Hours" else "hours"}"
     }
@@ -104,16 +111,18 @@ fun HammockKeySheet(model: AppModel, w: Workspace, request: HammockKeyRequest, h
         scope.launch {
             try {
                 val expires = ApprovalKey.expiry()
-                val until = if (rule) System.currentTimeMillis() + ruleHours * 3_600_000L else 0L
+                val until = if (rule && ruleHours > 0) System.currentTimeMillis() + ruleHours * 3_600_000L else 0L
                 val message = if (rule) ApprovalKey.ruleMessage(request, expires, until) else ApprovalKey.message(request, window, expires)
-                val reason = if (rule) "Approve: ${request.what}, and allow ${request.ruleWhat} in $ruleGroup for ${span(ruleHours)}" else "Approve: ${request.what}"
+                val reason = if (rule) "Approve: ${request.what}, and allow ${request.ruleWhat} in $ruleGroup ${if (ruleHours == 0) span(0) else "for " + span(ruleHours)}" else "Approve: ${request.what}"
                 val sig = ApprovalKey.sign(activity, message, reason,
                     // A key Android invalidated is renewed: the computer has the new one before you approve again.
                     onReplaced = { key -> model.send { setSetApprovalKey(Hammock.SetApprovalKey.newBuilder().setPublicKey(ByteString.copyFrom(key)).build()) } })
                 model.call {
                     setRespondHammockKey(Hammock.RespondHammockKey.newBuilder().setId(request.id).setAllow(true).setWindow(window)
-                        .setSignature(ByteString.copyFrom(sig)).setExpiresUnixMs(expires).setRuleUntilUnixMs(until).build())
+                        .setSignature(ByteString.copyFrom(sig)).setExpiresUnixMs(expires).setRuleUntilUnixMs(until)
+                        .setRuleAlways(rule && ruleHours == 0).build())
                 }
+                if (rule) lastHours = ruleHours.toString() // the button's length next time
                 onDone()
             } catch (e: Exception) {
                 error = e.message
@@ -155,7 +164,9 @@ fun HammockKeySheet(model: AppModel, w: Workspace, request: HammockKeyRequest, h
                 val who = if (request.agent) "agents" else "your own programs"
                 val login = if (request.ruleWhat.startsWith("SSH logins"))
                     " A login lets them do anything it allows" + (if (request.ruleWhat.endsWith(" as git")) ", such as push." else ".") else ""
-                Text("Approving for ${span(ruleHours)} also lets $who in $ruleGroup use your Hammock Key for ${request.ruleWhat} without asking.$login",
+                val length = if (ruleHours == 0) "always" else "for ${span(ruleHours)}"
+                val end = if (ruleHours == 0) ", until you end it on your computer" else ""
+                Text("Approving $length also lets $who in $ruleGroup use your Hammock Key for ${request.ruleWhat} without asking$end.$login",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else if (minutes > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -178,15 +189,15 @@ fun HammockKeySheet(model: AppModel, w: Workspace, request: HammockKeyRequest, h
                 // Approve for an hour (or as many as the arrow picked): one button, its arrow a menu of the lengths.
                 OutlinedButton(onClick = { approve(false, rule = true) }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(start = 24.dp, end = 0.dp)) {
-                    Text("Approve for ${span(ruleHours, title = true)}", Modifier.weight(1f), textAlign = TextAlign.Center)
+                    Text(if (ruleHours == 0) "Approve Always" else "Approve for ${span(ruleHours, title = true)}", Modifier.weight(1f), textAlign = TextAlign.Center)
                     VerticalDivider(Modifier.height(24.dp))
                     Box {
                         IconButton(onClick = { lengths = true }, enabled = !busy) {
                             Icon(Icons.Default.ArrowDropDown, "How long")
                         }
                         DropdownMenu(expanded = lengths, onDismissRequest = { lengths = false }) {
-                            HammockKeyApproval.ruleHours.forEach { h ->
-                                DropdownMenuItem(text = { Text(span(h, title = true)) }, onClick = { ruleHours = h; lengths = false },
+                            choices.forEach { h ->
+                                DropdownMenuItem(text = { Text(span(h, title = true)) }, onClick = { picked = h; lengths = false },
                                     leadingIcon = { if (h == ruleHours) Icon(Icons.Default.Check, null) else Spacer(Modifier.size(24.dp)) })
                             }
                         }

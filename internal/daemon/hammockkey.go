@@ -60,7 +60,8 @@ import (
 //
 // A rule is a standing approval, for when that's still too often: one kind
 // of signature (SSH logins as git, git signing), for the agents (or your
-// own programs) in one Group, for an hour to a day. Allowing a request,
+// own programs) in one Group, for an hour to a day, or (git's logins and
+// signing only) until you end it. Allowing a request,
 // here or on a phone, can make one. The helper keeps it and checks each
 // signature against it: the kind from the data, as it words its prompts.
 // Which Group the pane is in is the daemon's word, as the pane is. A login
@@ -118,10 +119,13 @@ type keyRule struct {
 	id, group, groupName string
 	agent                bool
 	kind                 string // ruleKind
-	until                int64
+	until                int64  // 0: until you end it
 	created              int64
 	by                   string
 }
+
+// live: the rule hasn't ended.
+func (r keyRule) live(now int64) bool { return r.until == 0 || r.until > now }
 
 type keyWindow struct {
 	token string
@@ -375,7 +379,7 @@ func (k *hammockKeyHub) keyComment() string {
 func (k *hammockKeyHub) statusRules(st *pb.HammockKeyStatus) {
 	d := k.d
 	now := time.Now().UnixMilli()
-	k.rules = slices.DeleteFunc(k.rules, func(r keyRule) bool { return r.until <= now })
+	k.rules = slices.DeleteFunc(k.rules, func(r keyRule) bool { return !r.live(now) })
 	st.Rules = nil
 	first := int64(0)
 	for _, r := range k.rules {
@@ -385,7 +389,7 @@ func (k *hammockKeyHub) statusRules(st *pb.HammockKeyStatus) {
 		}
 		st.Rules = append(st.Rules, &pb.HammockKeyRule{Id: r.id, GroupId: r.group, GroupName: name, Agent: r.agent,
 			What: ruleWords(r.kind), UntilUnixMs: r.until, CreatedUnixMs: r.created, By: r.by})
-		if first == 0 || r.until < first {
+		if r.until > 0 && (first == 0 || r.until < first) {
 			first = r.until
 		}
 	}
@@ -412,7 +416,7 @@ func (k *hammockKeyHub) rule(pane string, agent bool, data []byte) (keyRule, boo
 	}
 	now := time.Now().UnixMilli()
 	for _, r := range k.rules {
-		if r.group == group && r.agent == agent && r.kind == kind && r.until > now {
+		if r.group == group && r.agent == agent && r.kind == kind && r.live(now) {
 			return r, true
 		}
 	}
@@ -710,9 +714,10 @@ func (k *hammockKeyHub) sign(pane string, agent bool, pid int, data []byte) (*ss
 	}
 	// What a rule allowing this could make: its Group, and its kind.
 	var groupID, groupName, ruleWhat string
+	var ruleAlways bool
 	if g := d.groups[d.groupOfPane(pane)]; g != nil && windowable(pane) {
 		if kind := ruleKind(data); kind != "" {
-			groupID, groupName, ruleWhat = g.Id, g.Name, ruleWords(kind)
+			groupID, groupName, ruleWhat, ruleAlways = g.Id, g.Name, ruleWords(kind), canAlways(kind)
 		}
 	}
 	who := "A program"
@@ -730,7 +735,7 @@ func (k *hammockKeyHub) sign(pane string, agent bool, pid int, data []byte) (*ss
 			Id: newID("fk"), What: what, Headline: headline, Command: command, PaneId: pane, PaneLabel: label,
 			Agent: agent, DataHash: hex.EncodeToString(sum[:]), CreatedUnixMs: now.UnixMilli(),
 			ExpiresUnixMs: now.Add(hammockKeyTimeout).UnixMilli(), WindowMs: window, KeyId: k.keyID,
-			GroupId: groupID, GroupName: groupName, RuleWhat: ruleWhat,
+			GroupId: groupID, GroupName: groupName, RuleWhat: ruleWhat, RuleCanAlways: ruleAlways,
 		},
 		data: data, actor: actor, done: make(chan keyResult, 1),
 	}
@@ -906,7 +911,7 @@ func (k *hammockKeyHub) finish(id string, res keyResult) {
 			k.statusRules(k.status)
 			d.publish(&pb.StateUpdate{HammockKey: proto.CloneOf(k.status)})
 			d.audit("user", "hmk-key-rule", r.req.PaneId, "allowed "+r.req.RuleWhat+" for "+ruleWho(r.req.Agent, r.req.GroupName)+
-				" until "+time.UnixMilli(res.ruleUntil).Format("Mon 15:04")+" (on "+firstNonBlank(res.by, "a device")+")")
+				" "+ruleEnds(res.ruleUntil)+" (on "+firstNonBlank(res.by, "a device")+")")
 		}
 		d.audit(r.actor, "hmk-key-sign", r.req.PaneId, detail+" (approved on "+firstNonBlank(res.by, "a device")+")")
 	case errors.Is(res.err, errKeyDeclined):
@@ -942,7 +947,9 @@ func (k *hammockKeyHub) respond(c *conn, m *pb.RespondHammockKey, reply func(err
 	}
 	scope := "once"
 	switch {
-	case m.RuleUntilUnixMs > 0:
+	case m.RuleAlways && !r.req.RuleCanAlways:
+		return errors.New("only git's logins and signing can be allowed until you end it")
+	case m.RuleUntilUnixMs > 0 || m.RuleAlways:
 		if r.req.RuleWhat == "" {
 			return errors.New("no rule can cover this request")
 		}
@@ -958,7 +965,7 @@ func (k *hammockKeyHub) respond(c *conn, m *pb.RespondHammockKey, reply func(err
 		"signature": base64.StdEncoding.EncodeToString(m.Signature), "expires": m.ExpiresUnixMs,
 	}
 	if scope == "rule" {
-		approval["group"], approval["until"] = r.req.GroupId, m.RuleUntilUnixMs
+		approval["group"], approval["until"], approval["always"] = r.req.GroupId, m.RuleUntilUnixMs, m.RuleAlways
 	}
 	in := map[string]any{
 		"data": base64.StdEncoding.EncodeToString(r.data), "pane": r.req.PaneId, "agent": r.req.Agent,
@@ -1092,6 +1099,18 @@ func ruleWords(kind string) string {
 		return "git signing (commits and tags)"
 	}
 	return "signing for " + strings.TrimPrefix(kind, "sign:")
+}
+
+// canAlways: a rule of this kind may last until you end it (the
+// helper's canAlways): git's logins and signing.
+func canAlways(kind string) bool { return kind == "login:git" || kind == "sign:git" }
+
+// ruleEnds is when a rule ends, in words.
+func ruleEnds(until int64) string {
+	if until == 0 {
+		return "until you end it"
+	}
+	return "until " + time.UnixMilli(until).Format("Mon 15:04")
 }
 
 // ruleWho is who a rule covers (the helper's ruleWho).

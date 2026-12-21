@@ -103,8 +103,14 @@ struct HammockKeyApprovalSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
     @State private var error: String?
-    /// How long Approve for… makes a rule for: an hour unless you pick more.
-    @State private var ruleHours = HammockKeyApproval.ruleHours[0]
+    /// How long Approve for… makes a rule for (0: until you end it): what
+    /// you picked last time (if this request offers it), else an hour.
+    @AppStorage("hammockKeyRuleHours") private var lastRuleHours = 1
+    @State private var pickedHours: Int?
+    private var ruleHours: Int {
+        let h = pickedHours ?? lastRuleHours
+        return HammockKeyApproval.ruleChoices(request).contains(h) ? h : 1
+    }
     private var unlockSymbol: String { AppLock.symbol }
 
     var body: some View {
@@ -179,8 +185,10 @@ struct HammockKeyApprovalSheet: View {
     /// What Approve for… also allows, as the length now picked.
     private var ruleNote: String {
         let who = HammockKeyApproval.ruleWho(agent: request.agent, group: request.groupName)
-        return "Approving \(HammockKeyApproval.ruleLength(hours: ruleHours)) also lets \(who.prefix(1).lowercased() + who.dropFirst()) "
-            + "use your Hammock Key for \(request.ruleWhat) without asking." + HammockKeyApproval.loginNote(request.ruleWhat)
+        let length = ruleHours == 0 ? "always" : HammockKeyApproval.ruleLength(hours: ruleHours)
+        return "Approving \(length) also lets \(who.prefix(1).lowercased() + who.dropFirst()) "
+            + "use your Hammock Key for \(request.ruleWhat) without asking\(ruleHours == 0 ? ", until you end it on your Mac" : "")."
+            + HammockKeyApproval.loginNote(request.ruleWhat)
     }
 
     private var canRule: Bool { !request.ruleWhat.isEmpty && !request.groupID.isEmpty }
@@ -191,7 +199,7 @@ struct HammockKeyApprovalSheet: View {
         // The title centred on the whole button, as Approve's is; the
         // arrow over its right end.
         Button { approve(window: false, ruleHours: ruleHours) } label: {
-            Text("Approve for \(HammockKeyApproval.ruleTitle(hours: ruleHours))")
+            Text(ruleHours == 0 ? "Approve Always" : "Approve for \(HammockKeyApproval.ruleTitle(hours: ruleHours))")
                 .padding(.horizontal, 60)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .contentShape(Rectangle())
@@ -200,8 +208,8 @@ struct HammockKeyApprovalSheet: View {
             HStack(spacing: 0) {
                 Divider().frame(height: 24)
                 Menu {
-                    Picker("How Long", selection: $ruleHours) {
-                        ForEach(HammockKeyApproval.ruleHours, id: \.self) { Text(HammockKeyApproval.ruleTitle(hours: $0)).tag($0) }
+                    Picker("How Long", selection: Binding(get: { ruleHours }, set: { pickedHours = $0 })) {
+                        ForEach(HammockKeyApproval.ruleChoices(request), id: \.self) { Text(HammockKeyApproval.ruleTitle(hours: $0)).tag($0) }
                     }
                 } label: {
                     Image(systemName: "chevron.down")
@@ -209,6 +217,8 @@ struct HammockKeyApprovalSheet: View {
                         .frame(width: 56, height: 50)
                         .contentShape(Rectangle())
                 }
+                // Least first, from the top, though it opens upwards.
+                .menuOrder(.fixed)
                 .accessibilityLabel("How Long")
             }
         }
@@ -335,7 +345,9 @@ struct HammockKeyApprovalSheet: View {
                     reason = HammockKeyApproval.ruleNote(request, hours: ruleHours)
                 }
                 let sig = try await ApprovalKey.sign(msg, reason: reason)
-                try await model.approveHammockKey(request, window: window, signature: sig, expires: expires, ruleUntil: until)
+                try await model.approveHammockKey(request, window: window, signature: sig, expires: expires, ruleUntil: until,
+                                                  ruleAlways: ruleHours == 0)
+                if let ruleHours { lastRuleHours = ruleHours } // the button's length next time
                 Haptics.success()
                 dismiss()
             } catch {

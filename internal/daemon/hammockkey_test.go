@@ -104,7 +104,7 @@ func fakeKeyHelper() int {
 	live := func() []any {
 		var l []any
 		for _, r := range rules {
-			if int64(r["until"].(float64)) > time.Now().UnixMilli() {
+			if u := int64(r["until"].(float64)); u == 0 || u > time.Now().UnixMilli() {
 				l = append(l, r)
 			}
 		}
@@ -180,6 +180,7 @@ func fakeKeyHelper() int {
 			kind = ruleKind(data)
 		}
 		var ruleUntil int64
+		ruleMade := false
 		ruleBy := ""
 		tok := "tok:" + pane
 		if agent {
@@ -219,11 +220,16 @@ func fakeKeyHelper() int {
 			msg := approvalMessage(hex.EncodeToString(id[:]), a["request"].(string), hex.EncodeToString(sum[:]), a["scope"].(string), pane, int64(a["expires"].(float64)))
 			if a["scope"] == "rule" {
 				until := int64(a["until"].(float64))
-				if a["group"] != group || kind == "" || until-time.Now().UnixMilli() > (24*time.Hour+5*time.Minute).Milliseconds() {
+				always := a["always"] == true
+				if always {
+					until = 0
+				}
+				if a["group"] != group || kind == "" || (!always && until-time.Now().UnixMilli() > (24*time.Hour+5*time.Minute).Milliseconds()) ||
+					(always && !canAlways(kind)) {
 					return fail(1, "no rule can cover that")
 				}
 				msg = ruleApprovalMessage(hex.EncodeToString(id[:]), a["request"].(string), hex.EncodeToString(sum[:]), pane, int64(a["expires"].(float64)), group, until)
-				ruleUntil = until
+				ruleUntil, ruleMade = until, true
 			}
 			sig, _ := base64.StdEncoding.DecodeString(a["signature"].(string))
 			h := sha256.Sum256(msg)
@@ -238,7 +244,7 @@ func fakeKeyHelper() int {
 			// An agent's window only with its box ticked.
 			window = in["window"] == true && (!agent || os.Getenv("HMK_TEST_TOUCH") == "allow-window")
 			if os.Getenv("HMK_TEST_TOUCH") == "allow-rule" && kind != "" {
-				window, ruleUntil, ruleBy = false, time.Now().Add(8*time.Hour).UnixMilli(), "this Mac"
+				window, ruleUntil, ruleMade, ruleBy = false, time.Now().Add(8*time.Hour).UnixMilli(), true, "this Mac"
 			}
 		}
 		h := sha256.Sum256(data)
@@ -254,7 +260,7 @@ func fakeKeyHelper() int {
 			}
 			res["token"], res["until"] = tok, time.Now().Add(length).UnixMilli()
 		}
-		if ruleUntil > 0 {
+		if ruleMade {
 			id := fmt.Sprintf("kr_%d", time.Now().UnixNano())
 			saveRules(append(live(), map[string]any{"id": id, "group": group, "group_name": in["group_name"], "agent": agent, "kind": kind,
 				"until": ruleUntil, "created": time.Now().UnixMilli(), "by": ruleBy}))
@@ -274,7 +280,11 @@ func approvalMessage(key, request, dataHash, scope, pane string, expires int64) 
 
 // ruleApprovalMessage is what a phone signs to approve a request and make
 // a rule for its Group until then.
+// until 0: until you end it ("always").
 func ruleApprovalMessage(key, request, dataHash, pane string, expires int64, group string, until int64) []byte {
+	if until == 0 {
+		return fmt.Appendf(approvalMessage(key, request, dataHash, "rule", pane, expires), "\n%s\nalways", group)
+	}
 	return fmt.Appendf(approvalMessage(key, request, dataHash, "rule", pane, expires), "\n%s\n%d", group, until)
 }
 
@@ -285,6 +295,10 @@ func TestApprovalMessageVector(t *testing.T) {
 	}
 	want = "hmk-key-approval-v2\nk1\nfk_1\nab\nrule\npn_1\n123\ngp_1\n456"
 	if got := string(ruleApprovalMessage("k1", "fk_1", "ab", "pn_1", 123, "gp_1", 456)); got != want {
+		t.Fatalf("%q", got)
+	}
+	want = "hmk-key-approval-v2\nk1\nfk_1\nab\nrule\npn_1\n123\ngp_1\nalways"
+	if got := string(ruleApprovalMessage("k1", "fk_1", "ab", "pn_1", 123, "gp_1", 0)); got != want {
 		t.Fatalf("%q", got)
 	}
 }
@@ -1036,7 +1050,7 @@ func TestHammockKeyRules(t *testing.T) {
 	git := loginData("git")
 
 	// approve answers the request waiting, from the phone, making a rule
-	// until then.
+	// until then (0: until you end it).
 	approve := func(until int64) error {
 		t.Helper()
 		req := waitKeyRequest(t, d)
@@ -1046,7 +1060,7 @@ func TestHammockKeyRules(t *testing.T) {
 		verdict := make(chan error, 1)
 		d.mu.Lock()
 		err := d.hammockKey.respond(&conn{deviceID: "dv_phone"}, &pb.RespondHammockKey{Id: req.Id, Allow: true, Signature: asn,
-			ExpiresUnixMs: expires, RuleUntilUnixMs: until}, func(err error) { verdict <- err })
+			ExpiresUnixMs: expires, RuleUntilUnixMs: until, RuleAlways: until == 0}, func(err error) { verdict <- err })
 		d.mu.Unlock()
 		if err != nil {
 			return err
@@ -1119,6 +1133,45 @@ func TestHammockKeyRules(t *testing.T) {
 	if err := <-sign("pn_1", true, git); err == nil {
 		t.Fatal("signed after the rule ended")
 	}
+
+	// Until you end it: for git's logins, not a server's.
+	t.Setenv("HMK_TEST_TOUCH", "wait")
+	done = sign("pn_1", true, loginData("root"))
+	if req := waitKeyRequest(t, d); req.RuleCanAlways {
+		t.Fatalf("always offered for a login as root: %v", req)
+	}
+	if err := approve(0); err == nil {
+		t.Fatal("a rule until you end it, for a login as root")
+	}
+	d.mu.Lock()
+	for id := range d.hammockKey.reqs {
+		d.mu.Unlock()
+		d.hammockKey.finish(id, keyResult{err: errKeyDeclined})
+		d.mu.Lock()
+	}
+	d.mu.Unlock()
+	<-done
+	done = sign("pn_1", true, git)
+	if req := waitKeyRequest(t, d); !req.RuleCanAlways {
+		t.Fatalf("always not offered for git: %v", req)
+	}
+	if err := approve(0); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HMK_TEST_TOUCH", "deny")
+	if err := <-sign("pn_1", true, git); err != nil {
+		t.Fatalf("under the rule until you end it: %v", err)
+	}
+	d.mu.Lock()
+	st = proto.CloneOf(d.hammockKey.status)
+	d.mu.Unlock()
+	if len(st.Rules) != 1 || st.Rules[0].UntilUnixMs != 0 {
+		t.Fatalf("rules: %v", st.Rules)
+	}
+	keyStatusRule(t, d, st.Rules[0].Id)
 
 	// Touch ID here makes one too.
 	t.Setenv("HMK_TEST_TOUCH", "allow-rule")

@@ -208,8 +208,11 @@ func printKey(st *pb.HammockKeyStatus) {
 		if r.Agent {
 			who = "agents"
 		}
-		printfSafe("Without asking: %s for %s in %s, until %s (allowed on %s; hmk key end %s)\n", r.What, who, r.GroupName,
-			time.UnixMilli(r.UntilUnixMs).Format("Mon 15:04"), r.By, r.Id)
+		until := "until you end it"
+		if r.UntilUnixMs > 0 {
+			until = "until " + time.UnixMilli(r.UntilUnixMs).Format("Mon 15:04")
+		}
+		printfSafe("Without asking: %s for %s in %s, %s (allowed on %s; hmk key end %s)\n", r.What, who, r.GroupName, until, r.By, r.Id)
 	}
 }
 

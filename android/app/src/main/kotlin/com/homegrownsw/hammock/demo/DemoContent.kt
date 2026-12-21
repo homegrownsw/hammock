@@ -195,11 +195,11 @@ internal object DemoContent {
                 if (agent) {
                     what = "Log in as git"; command = "git push origin main"
                     headline = "Claude in Hammock ▸ Triage: Log in as git (git push origin main)"
-                    windowMs = 300_000; ruleWhat = "SSH logins as git"
+                    windowMs = 300_000; ruleWhat = "SSH logins as git"; ruleCanAlways = true
                 } else {
                     what = "Sign for git (a commit or tag)"; command = "git commit -m Fix the release notes"
                     headline = "A program in Hammock ▸ Triage: Sign for git (a commit or tag) (git commit -m Fix the release notes)"
-                    windowMs = 600_000; ruleWhat = "git signing (commits and tags)"
+                    windowMs = 600_000; ruleWhat = "git signing (commits and tags)"; ruleCanAlways = true
                 }
                 // Approving can also allow requests like it from the Group for a few hours.
                 groupId = "g_hammock"; groupName = "Hammock"

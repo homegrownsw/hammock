@@ -757,8 +757,8 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
             u.hammockKeyRequests = [.with {
                 $0.id = "fk_sample"; $0.paneID = "p_triage"; $0.paneLabel = "Hammock ▸ Triage"; $0.agent = agent
                 if agent {
-                    $0.what = "Log in as me with SSH"; $0.command = "ssh build-box just test"
-                    $0.headline = "Claude in Hammock ▸ Triage: Log in as me with SSH (ssh build-box just test)"
+                    $0.what = "Log in as git with SSH"; $0.command = "git push origin triage-labels"
+                    $0.headline = "Claude in Hammock ▸ Triage: Log in as git with SSH (git push origin triage-labels)"
                     $0.windowMs = 300_000
                 } else {
                     $0.what = "Sign for git (a commit or tag)"; $0.command = "git commit -m Fix the release notes"
@@ -767,7 +767,8 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
                 }
                 $0.dataHash = String(repeating: "ab", count: 32); $0.createdUnixMs = ago(0); $0.expiresUnixMs = ms(now.addingTimeInterval(120))
                 $0.groupID = "g_hammock"; $0.groupName = "Hammock"
-                $0.ruleWhat = agent ? "SSH logins as me" : "git signing (commits and tags)"
+                $0.ruleWhat = agent ? "SSH logins as git" : "git signing (commits and tags)"
+                $0.ruleCanAlways = true
             }]
         }
         #endif

@@ -17,28 +17,41 @@ public enum HammockKeyApproval {
     }
 
     /// What a phone signs to approve a request and make a rule for its Group
-    /// until ruleUntil: the same, scope "rule", then the Group and the end.
+    /// until ruleUntil (0: until you end it): the same, scope "rule", then
+    /// the Group and the end ("always").
     public static func message(_ r: HammockKeyRequest, ruleUntil: Int64, expires: Int64) -> Data {
-        Data("hmk-key-approval-v2\n\(r.keyID)\n\(r.id)\n\(r.dataHash)\nrule\n\(r.paneID)\n\(expires)\n\(r.groupID)\n\(ruleUntil)".utf8)
+        let end = ruleUntil == 0 ? "always" : "\(ruleUntil)"
+        return Data("hmk-key-approval-v2\n\(r.keyID)\n\(r.id)\n\(r.dataHash)\nrule\n\(r.paneID)\n\(expires)\n\(r.groupID)\n\(end)".utf8)
     }
 
     /// The lengths a rule can be made for, in hours (at most a day: the
-    /// helper refuses longer).
+    /// helper refuses longer), least first; 0 is until you end it.
     public static let ruleHours = [1, 8, 24]
 
-    /// When a rule made now for so many hours ends.
+    /// The lengths a request offers: Always too, for git's.
+    public static func ruleChoices(_ r: HammockKeyRequest) -> [Int] { ruleHours + (r.ruleCanAlways ? [0] : []) }
+
+    /// When a rule made now for so many hours ends (0: never).
     public static func ruleUntil(hours: Int, now: Date = Date()) -> Int64 {
-        Int64(now.addingTimeInterval(TimeInterval(hours) * 3600).timeIntervalSince1970 * 1000)
+        hours == 0 ? 0 : Int64(now.addingTimeInterval(TimeInterval(hours) * 3600).timeIntervalSince1970 * 1000)
     }
 
-    /// "for an hour", "for 8 hours".
+    /// "for an hour", "for 8 hours", "until you end it".
     public static func ruleLength(hours: Int) -> String {
-        hours == 1 ? "for an hour" : "for \(hours) hours"
+        switch hours {
+        case 0: "until you end it"
+        case 1: "for an hour"
+        default: "for \(hours) hours"
+        }
     }
 
-    /// A length on a button: "1 Hour", "8 Hours".
+    /// A length on a button: "1 Hour", "8 Hours", "Always".
     public static func ruleTitle(hours: Int) -> String {
-        hours == 1 ? "1 Hour" : "\(hours) Hours"
+        switch hours {
+        case 0: "Always"
+        case 1: "1 Hour"
+        default: "\(hours) Hours"
+        }
     }
 
     /// Who a rule covers: "Agents in Web", "Your own programs in Web".
@@ -48,7 +61,7 @@ public enum HammockKeyApproval {
 
     /// What making a rule allows, in a sentence.
     public static func ruleNote(_ r: HammockKeyRequest, hours: Int) -> String {
-        "\(ruleWho(agent: r.agent, group: r.groupName)) will be able to use your Hammock Key for \(r.ruleWhat) \(ruleLength(hours: hours)) without asking."
+        "\(ruleWho(agent: r.agent, group: r.groupName)) will be able to use your Hammock Key for \(r.ruleWhat) without asking, \(ruleLength(hours: hours))."
             + loginNote(r.ruleWhat)
     }
 
@@ -93,13 +106,16 @@ extension AppModel {
     /// HammockKeyApproval.message.
     /// ruleUntil: also make a rule for the request's Group until then
     /// (the signature is over HammockKeyApproval.message(_:ruleUntil:expires:)).
-    public func approveHammockKey(_ r: HammockKeyRequest, window: Bool, signature: Data, expires: Int64, ruleUntil: Int64 = 0) async throws {
+    /// ruleAlways: a rule until you end it (ruleUntil 0).
+    public func approveHammockKey(_ r: HammockKeyRequest, window: Bool, signature: Data, expires: Int64, ruleUntil: Int64 = 0,
+                                  ruleAlways: Bool = false) async throws {
         guard let conn = connection else { throw DaemonError.notConnected }
         try await conn.call {
             $0.respondHammockKey = .with {
                 $0.id = r.id; $0.allow = true; $0.window = window
                 $0.signature = signature; $0.expiresUnixMs = expires
                 $0.ruleUntilUnixMs = ruleUntil
+                $0.ruleAlways = ruleAlways
             }
         }
     }

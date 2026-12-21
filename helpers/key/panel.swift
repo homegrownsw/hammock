@@ -34,8 +34,9 @@ struct KeyPrompt {
     var windowIsChoice = false
     var isAgent = false
     /// A rule allowing could make (the helper's words for what it lets
-    /// sign; the Group's name, the daemon's): then you choose how long.
-    var rule: (what: String, group: String)?
+    /// sign; the Group's name, the daemon's; whether it may last until you
+    /// end it): then you choose how long.
+    var rule: (what: String, group: String, always: Bool)?
 
     /// What allowing does unless you choose otherwise.
     var defaultScope: Scope { windowMinutes > 0 && !windowIsChoice ? .window : .once }
@@ -46,15 +47,47 @@ struct KeyPrompt {
         guard rule != nil else { return [] }
         var list: [Scope] = windowIsChoice ? [.once, .window] : windowMinutes > 0 ? [.window] : [.once]
         list += ruleHours.map { .rule($0) }
+        if rule?.always == true { list.append(.rule(0)) }
         return list
+    }
+
+    /// What allowing does as the panel opens: what you chose last time, if
+    /// it's on offer, else the default.
+    var initialScope: Scope {
+        guard !scopes.isEmpty, let last = UserDefaults.standard.string(forKey: Self.lastKey),
+              let s = scopes.first(where: { Self.name($0) == last }) else { return defaultScope }
+        return s
+    }
+
+    /// Keeps what you chose, for next time (only where there was a choice).
+    func remember(_ s: Scope) {
+        guard !scopes.isEmpty else { return }
+        UserDefaults.standard.set(Self.name(s), forKey: Self.lastKey)
+    }
+
+    private static let lastKey = "LastScope"
+    private static func name(_ s: Scope) -> String {
+        switch s {
+        case .once: "once"
+        case .window: "window"
+        case let .rule(h): "rule:\(h)"
+        }
     }
 
     func label(_ s: Scope) -> String {
         switch s {
         case .once: "Just this once"
         case .window: "For \(windowMinutes) minutes in this pane"
-        case let .rule(h): "For \(hours(h)) in \(rule?.group.isEmpty == false ? rule!.group : "this Group")"
+        case .rule(0): "Always in \(groupName)"
+        case let .rule(h): "For \(hours(h)) in \(groupName)"
         }
+    }
+
+    private var groupName: String { rule?.group.isEmpty == false ? rule!.group : "this Group" }
+
+    /// How long a rule lasts, in a sentence: "for the next 8 hours", "until you end it in Settings ▸ SSH".
+    func length(_ h: Int) -> String {
+        h == 0 ? "until you end it in Settings ▸ SSH" : "for the next \(hours(h))"
     }
 
     /// What a scope also allows, in the system sheet's reason: nil for once.
@@ -65,7 +98,7 @@ struct KeyPrompt {
             let who = isAgent ? (agent.isEmpty ? "the agent" : agent) + " in that pane" : "programs in that pane"
             return "let \(who) sign for the next \(windowMinutes) minutes without asking"
         case let .rule(h):
-            return "let \(ruleWho(agent: isAgent, group: rule?.group ?? "")) use it for \(rule?.what ?? "this") for the next \(hours(h)) without asking"
+            return "let \(ruleWho(agent: isAgent, group: rule?.group ?? "")) use it for \(rule?.what ?? "this") without asking, \(length(h))"
         }
     }
 
@@ -175,7 +208,7 @@ struct KeyPromptView: View {
         .fixedSize()
         if case let .rule(h) = choice.scope, let rule = prompt.rule {
             Label("\(sentence(ruleWho(agent: prompt.isAgent, group: rule.group))) will be able to use your Hammock Key for \(rule.what) "
-                  + "for the next \(hours(h)) without asking." + loginNote(rule.what),
+                  + "without asking, \(prompt.length(h))." + loginNote(rule.what),
                   systemImage: "clock.badge.checkmark")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -426,9 +459,9 @@ func askInPanel(_ prompt: KeyPrompt, reason: String, choice: ScopeChoice = Scope
 /// `hmk-key preview`: the panel for a made-up request (or the one on stdin),
 /// signing nothing: {"command": "create"|"delete"|"add-approver", "approvers"}
 /// for the helper's own prompts for those, else {"headline", "window",
-/// "agent", "prompt", "rule": {"what", "group", "chosen"}} as the daemon
+/// "agent", "prompt", "rule": {"what", "group", "always", "chosen"}} as the daemon
 /// sends a signature's (rule: the rule allowing could make; chosen: its
-/// hours, picked). With --snapshot <prefix>,
+/// hours, picked; 0 for always). With --snapshot <prefix>,
 /// renders it to <prefix>-light.png and -dark.png instead of showing it. A
 /// live one only from a development (ad hoc) build: a signed helper showing
 /// any words anyone gives it would make the real panel worth less.
@@ -444,7 +477,7 @@ func preview(_ args: [String]) {
                            agent: req["agent"] as? Bool ?? false)
     let choice = ScopeChoice(prompt.defaultScope)
     if let r = req["rule"] as? [String: Any] {
-        prompt.rule = (r["what"] as? String ?? "SSH logins as git", r["group"] as? String ?? "")
+        prompt.rule = (r["what"] as? String ?? "SSH logins as git", r["group"] as? String ?? "", r["always"] as? Bool ?? true)
         if let h = r["chosen"] as? Int { choice.scope = .rule(h) }
     }
     if let command = req["command"] as? String, ["create", "delete", "add-approver"].contains(command) {

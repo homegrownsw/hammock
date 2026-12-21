@@ -41,6 +41,7 @@ object Prefs {
     const val APP_LOCK = "appLock"
     const val LOCK_AFTER = "lockAfter"          // seconds; 0 immediately
     const val USAGE_SHOWN = "usageShown"        // comma-separated agent ids; "-" none chosen yet
+    const val KEY_RULE_HOURS = "hammockKeyRuleHours" // not a setting: the length last picked on a Hammock Key request (0: Always)
 }
 
 /** A setting as Compose state, kept in step with the preferences file. */
