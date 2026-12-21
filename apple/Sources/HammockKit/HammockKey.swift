@@ -5,6 +5,7 @@ import Foundation
 /// let approve (hammockkey.go in the daemon, helpers/key on the Mac).
 public typealias HammockKeyStatus = Hammock_V1_HammockKeyStatus
 public typealias HammockKeyRequest = Hammock_V1_HammockKeyRequest
+public typealias HammockKeyRule = Hammock_V1_HammockKeyRule
 public typealias SSHSetup = Hammock_V1_SshSetupReply
 
 public enum HammockKeyApproval {
@@ -13,6 +14,47 @@ public enum HammockKeyApproval {
     /// helpers/key/main.swift; hammockkey_test.go has the same test vector).
     public static func message(_ r: HammockKeyRequest, window: Bool, expires: Int64) -> Data {
         Data("hmk-key-approval-v2\n\(r.keyID)\n\(r.id)\n\(r.dataHash)\n\(window ? "window" : "once")\n\(r.paneID)\n\(expires)".utf8)
+    }
+
+    /// What a phone signs to approve a request and make a rule for its Group
+    /// until ruleUntil: the same, scope "rule", then the Group and the end.
+    public static func message(_ r: HammockKeyRequest, ruleUntil: Int64, expires: Int64) -> Data {
+        Data("hmk-key-approval-v2\n\(r.keyID)\n\(r.id)\n\(r.dataHash)\nrule\n\(r.paneID)\n\(expires)\n\(r.groupID)\n\(ruleUntil)".utf8)
+    }
+
+    /// The lengths a rule can be made for, in hours (at most a day: the
+    /// helper refuses longer).
+    public static let ruleHours = [1, 8, 24]
+
+    /// When a rule made now for so many hours ends.
+    public static func ruleUntil(hours: Int, now: Date = Date()) -> Int64 {
+        Int64(now.addingTimeInterval(TimeInterval(hours) * 3600).timeIntervalSince1970 * 1000)
+    }
+
+    /// "for an hour", "for 8 hours", "for a day".
+    public static func ruleLength(hours: Int) -> String {
+        switch hours {
+        case 1: "for an hour"
+        case 24: "for a day"
+        default: "for \(hours) hours"
+        }
+    }
+
+    /// Who a rule covers: "Agents in Web", "Your own programs in Web".
+    public static func ruleWho(agent: Bool, group: String) -> String {
+        (agent ? "Agents" : "Your own programs") + " in " + (group.isEmpty ? "this Group" : group)
+    }
+
+    /// What making a rule allows, in a sentence.
+    public static func ruleNote(_ r: HammockKeyRequest, hours: Int) -> String {
+        "\(ruleWho(agent: r.agent, group: r.groupName)) will be able to use your Hammock Key for \(r.ruleWhat) \(ruleLength(hours: hours)) without asking."
+            + loginNote(r.ruleWhat)
+    }
+
+    /// What a login rule also allows: the login, not what's done after it, is signed.
+    public static func loginNote(_ what: String) -> String {
+        guard what.hasPrefix("SSH logins") else { return "" }
+        return what == "SSH logins as git" ? " A login lets them do anything it allows, such as push." : " A login lets them do anything it allows."
     }
 
     /// How long a phone's approval lasts: it signs the request as it is now.
@@ -48,14 +90,25 @@ extension AppModel {
 
     /// A phone's approval: its approval key's signature over
     /// HammockKeyApproval.message.
-    public func approveHammockKey(_ r: HammockKeyRequest, window: Bool, signature: Data, expires: Int64) async throws {
+    /// ruleUntil: also make a rule for the request's Group until then
+    /// (the signature is over HammockKeyApproval.message(_:ruleUntil:expires:)).
+    public func approveHammockKey(_ r: HammockKeyRequest, window: Bool, signature: Data, expires: Int64, ruleUntil: Int64 = 0) async throws {
         guard let conn = connection else { throw DaemonError.notConnected }
         try await conn.call {
             $0.respondHammockKey = .with {
                 $0.id = r.id; $0.allow = true; $0.window = window
                 $0.signature = signature; $0.expiresUnixMs = expires
+                $0.ruleUntilUnixMs = ruleUntil
             }
         }
+    }
+
+    /// Ends a rule: the Hammock Key asks again for what it covered (this
+    /// Mac's own clients only).
+    public func endHammockKeyRule(_ id: String) async throws {
+        guard let conn = connection else { throw DaemonError.notConnected }
+        let st = try await conn.call { $0.hammockKeyCommand = .with { $0.op = .removeRule; $0.ruleID = id } }.hammockKeyStatus
+        hammockKey = st
     }
 
     /// Sends this phone's approval key (its Secure Enclave's), so the Mac

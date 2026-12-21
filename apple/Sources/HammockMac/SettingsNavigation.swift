@@ -566,6 +566,7 @@ enum SettingsIndex {
 
             e(.ssh, "Hammock Key", "Hammock Key", nil, "secure enclave touch id signing github"),
             e(.ssh, "Hammock Key", "Use the Hammock Key", "ssh.hammockKey", "turn off disable enable first before after order priority secure enclave", keys: ["hammock-key"]),
+            e(.ssh, "Allowed Without Asking", "Allowed Without Asking", "ssh.rules", "rules standing approval auto approve automatic hammock key push fetch git logins group end revoke"),
             e(.ssh, "Your Computers", "Use the SSH keys of the computer you're at", "ssh.forwarding", "agent forwarding 1password", keys: ["ssh-agent-forwarding"]),
         ]
     }()

@@ -87,7 +87,9 @@ enum ApprovalKey {
 }
 
 /// A Mac asks to sign with its Hammock Key: approve once, for a while in that
-/// pane (10 minutes for your own programs, 5 for an agent's), or say no. Shown while the request waits,
+/// pane (10 minutes for your own programs, 5 for an agent's), for an hour to
+/// a day in its Group (a rule: requests like it then sign without asking),
+/// or say no. Shown while the request waits,
 /// on a phone that may approve. Drawn like the Mac's own prompt
 /// (helpers/key/panel.swift): what's signed, then which tab in which Group
 /// is asking, and by what.
@@ -117,6 +119,9 @@ struct HammockKeyApprovalSheet: View {
                         note("Approving for \(minutes) minutes also lets programs in this pane sign without asking again.",
                              systemImage: "clock")
                     }
+                    if !request.ruleWhat.isEmpty {
+                        note(ruleNote, systemImage: "clock.badge.checkmark")
+                    }
                     if let error {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)
@@ -144,6 +149,16 @@ struct HammockKeyApprovalSheet: View {
                         }
                         .buttonStyle(.glass)
                     }
+                    if !request.ruleWhat.isEmpty {
+                        Menu {
+                            ForEach(HammockKeyApproval.ruleHours, id: \.self) { h in
+                                Button(sentence(HammockKeyApproval.ruleLength(hours: h))) { approve(window: false, ruleHours: h) }
+                            }
+                        } label: {
+                            Text("Approve for Longer in \(groupLabel)…").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                    }
                     Button("Don't Allow", role: .destructive) {
                         Haptics.refuse()
                         model.denyHammockKey(request)
@@ -166,6 +181,15 @@ struct HammockKeyApprovalSheet: View {
     }
 
     private var minutes: Int64 { request.windowMs / 60000 }
+
+    private var groupLabel: String { request.groupName.isEmpty ? "This Group" : request.groupName }
+
+    /// What approving in the Group allows, before you choose how long.
+    private var ruleNote: String {
+        let who = HammockKeyApproval.ruleWho(agent: request.agent, group: request.groupName)
+        return "Approving for longer lets \(who.prefix(1).lowercased() + who.dropFirst()) use your Hammock Key for \(request.ruleWhat) without asking, for up to a day."
+            + HammockKeyApproval.loginNote(request.ruleWhat)
+    }
 
     /// What's asked, on which Mac, as the sheet's headline.
     private var header: some View {
@@ -269,15 +293,23 @@ struct HammockKeyApprovalSheet: View {
     /// The first letter up: the daemon's words start a sentence here.
     private func sentence(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
-    private func approve(window: Bool) {
+    /// ruleHours: also make a rule for the Group for that long.
+    private func approve(window: Bool, ruleHours: Int? = nil) {
         busy = true
         error = nil
         Task {
             do {
                 let expires = HammockKeyApproval.expiry()
-                let msg = HammockKeyApproval.message(request, window: window, expires: expires)
-                let sig = try await ApprovalKey.sign(msg, reason: "Approve: \(request.what)")
-                try await model.approveHammockKey(request, window: window, signature: sig, expires: expires)
+                var msg = HammockKeyApproval.message(request, window: window, expires: expires)
+                var reason = "Approve: \(request.what)"
+                var until: Int64 = 0
+                if let ruleHours {
+                    until = HammockKeyApproval.ruleUntil(hours: ruleHours)
+                    msg = HammockKeyApproval.message(request, ruleUntil: until, expires: expires)
+                    reason = HammockKeyApproval.ruleNote(request, hours: ruleHours)
+                }
+                let sig = try await ApprovalKey.sign(msg, reason: reason)
+                try await model.approveHammockKey(request, window: window, signature: sig, expires: expires, ruleUntil: until)
                 Haptics.success()
                 dismiss()
             } catch {

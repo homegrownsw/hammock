@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -26,6 +27,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 	"github.com/homegrownsw/hammock/internal/state"
@@ -34,9 +36,11 @@ import (
 // fakeKeyHelper stands in for helpers/key (the Secure Enclave and Touch
 // ID) when the test binary runs as it: the key is a P-256 key in a file,
 // Touch ID answers as HMK_TEST_TOUCH says (allow, allow-window: allow with
-// an agent's window box ticked, deny, or wait to be withdrawn), and a
-// phone's approval is checked as the real helper does. A window's token
-// is "tok:<pane>", with ":agent" for an agent's.
+// an agent's window box ticked, allow-rule: allow for 8 hours in the
+// Group, deny, or wait to be withdrawn), and a phone's approval is checked
+// as the real helper does. A window's token is "tok:<pane>", with ":agent"
+// for an agent's. Rules are kept in a file, and checked as the real
+// helper does.
 // Like the real one, it takes its request from the daemon that ran it
 // (--daemon: keyHelperFetch), never from its arguments or stdin.
 func fakeKeyHelper() int {
@@ -62,10 +66,10 @@ func fakeKeyHelper() int {
 	}
 	cmd, in := req.Command, req.Input
 	_ = os.WriteFile(filepath.Join(dir, "last-"+cmd), b, 0o600)
-	keyPath, apprPath := filepath.Join(dir, "key.pem"), filepath.Join(dir, "approvers.json")
+	keyPath, apprPath, rulesPath := filepath.Join(dir, "key.pem"), filepath.Join(dir, "approvers.json"), filepath.Join(dir, "rules.json")
 	touch := func() int {
 		switch os.Getenv("HMK_TEST_TOUCH") {
-		case "allow", "allow-window":
+		case "allow", "allow-window", "allow-rule":
 			return 0
 		case "wait":
 			ch := make(chan os.Signal, 1)
@@ -93,6 +97,23 @@ func fakeKeyHelper() int {
 	if b, err := os.ReadFile(apprPath); err == nil {
 		_ = json.Unmarshal(b, &approvers)
 	}
+	var rules []map[string]any
+	if b, err := os.ReadFile(rulesPath); err == nil {
+		_ = json.Unmarshal(b, &rules)
+	}
+	live := func() []any {
+		var l []any
+		for _, r := range rules {
+			if int64(r["until"].(float64)) > time.Now().UnixMilli() {
+				l = append(l, r)
+			}
+		}
+		return l
+	}
+	saveRules := func(l []any) {
+		b, _ := json.Marshal(l)
+		_ = os.WriteFile(rulesPath, b, 0o600)
+	}
 	status := func() map[string]any {
 		k := loadKey()
 		if k == nil {
@@ -105,7 +126,7 @@ func fakeKeyHelper() int {
 		}
 		id := sha256.Sum256(raw.Bytes())
 		return map[string]any{"exists": true, "enclave": true, "public_key": base64.StdEncoding.EncodeToString(raw.Bytes()),
-			"key_id": hex.EncodeToString(id[:]), "approvers": list, "created": 1}
+			"key_id": hex.EncodeToString(id[:]), "approvers": list, "created": 1, "rules": live()}
 	}
 	out := func(m map[string]any) int { _ = json.NewEncoder(os.Stdout).Encode(m); return 0 }
 	switch cmd {
@@ -132,6 +153,19 @@ func fakeKeyHelper() int {
 		b, _ := json.Marshal(approvers)
 		_ = os.WriteFile(apprPath, b, 0o600)
 		return out(status())
+	case "remove-rule":
+		var l []any
+		for _, r := range live() {
+			if r.(map[string]any)["id"] != in["id"] {
+				l = append(l, r)
+			}
+		}
+		saveRules(l)
+		rules = nil
+		for _, r := range l {
+			rules = append(rules, r.(map[string]any))
+		}
+		return out(status())
 	case "sign":
 		k := loadKey()
 		if k == nil {
@@ -140,6 +174,13 @@ func fakeKeyHelper() int {
 		data, _ := base64.StdEncoding.DecodeString(in["data"].(string))
 		pane, _ := in["pane"].(string)
 		agent := in["agent"] == true
+		group, _ := in["group"].(string)
+		kind := ""
+		if group != "" {
+			kind = ruleKind(data)
+		}
+		var ruleUntil int64
+		ruleBy := ""
 		tok := "tok:" + pane
 		if agent {
 			tok += ":agent"
@@ -150,6 +191,15 @@ func fakeKeyHelper() int {
 			if in["token"] != tok {
 				return fail(2, "that approval has run out")
 			}
+		case in["rule"] != nil:
+			ok := false
+			for _, r := range live() {
+				r := r.(map[string]any)
+				ok = ok || (r["id"] == in["rule"] && r["group"] == group && r["agent"] == agent && r["kind"] == kind && kind != "")
+			}
+			if !ok {
+				return fail(2, "no rule covers that")
+			}
 		case in["approval"] != nil:
 			a := in["approval"].(map[string]any)
 			var key *ecdsa.PublicKey
@@ -157,6 +207,7 @@ func fakeKeyHelper() int {
 				if ap["id"] == a["approver"] {
 					raw, _ := base64.StdEncoding.DecodeString(ap["key"].(string))
 					key, _ = ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
+					ruleBy, _ = ap["name"].(string)
 				}
 			}
 			if key == nil {
@@ -166,6 +217,14 @@ func fakeKeyHelper() int {
 			raw, _ := k.PublicKey.ECDH()
 			id := sha256.Sum256(raw.Bytes())
 			msg := approvalMessage(hex.EncodeToString(id[:]), a["request"].(string), hex.EncodeToString(sum[:]), a["scope"].(string), pane, int64(a["expires"].(float64)))
+			if a["scope"] == "rule" {
+				until := int64(a["until"].(float64))
+				if a["group"] != group || kind == "" || until-time.Now().UnixMilli() > (24*time.Hour+5*time.Minute).Milliseconds() {
+					return fail(1, "no rule can cover that")
+				}
+				msg = ruleApprovalMessage(hex.EncodeToString(id[:]), a["request"].(string), hex.EncodeToString(sum[:]), pane, int64(a["expires"].(float64)), group, until)
+				ruleUntil = until
+			}
 			sig, _ := base64.StdEncoding.DecodeString(a["signature"].(string))
 			h := sha256.Sum256(msg)
 			if !ecdsa.VerifyASN1(key, h[:], sig) {
@@ -178,6 +237,9 @@ func fakeKeyHelper() int {
 			}
 			// An agent's window only with its box ticked.
 			window = in["window"] == true && (!agent || os.Getenv("HMK_TEST_TOUCH") == "allow-window")
+			if os.Getenv("HMK_TEST_TOUCH") == "allow-rule" && kind != "" {
+				window, ruleUntil, ruleBy = false, time.Now().Add(8*time.Hour).UnixMilli(), "this Mac"
+			}
 		}
 		h := sha256.Sum256(data)
 		r, s, _ := ecdsa.Sign(rand.Reader, k, h[:])
@@ -192,6 +254,12 @@ func fakeKeyHelper() int {
 			}
 			res["token"], res["until"] = tok, time.Now().Add(length).UnixMilli()
 		}
+		if ruleUntil > 0 {
+			id := fmt.Sprintf("kr_%d", time.Now().UnixNano())
+			saveRules(append(live(), map[string]any{"id": id, "group": group, "group_name": in["group_name"], "agent": agent, "kind": kind,
+				"until": ruleUntil, "created": time.Now().UnixMilli(), "by": ruleBy}))
+			res["rule"], res["rule_until"] = id, ruleUntil
+		}
 		return out(res)
 	}
 	return fail(1, "unknown command "+cmd)
@@ -204,9 +272,19 @@ func approvalMessage(key, request, dataHash, scope, pane string, expires int64) 
 	return fmt.Appendf(nil, "hmk-key-approval-v2\n%s\n%s\n%s\n%s\n%s\n%d", key, request, dataHash, scope, pane, expires)
 }
 
+// ruleApprovalMessage is what a phone signs to approve a request and make
+// a rule for its Group until then.
+func ruleApprovalMessage(key, request, dataHash, pane string, expires int64, group string, until int64) []byte {
+	return fmt.Appendf(approvalMessage(key, request, dataHash, "rule", pane, expires), "\n%s\n%d", group, until)
+}
+
 func TestApprovalMessageVector(t *testing.T) {
 	want := "hmk-key-approval-v2\nk1\nfk_1\nab\nwindow\npn_1\n123"
 	if got := string(approvalMessage("k1", "fk_1", "ab", "window", "pn_1", 123)); got != want {
+		t.Fatalf("%q", got)
+	}
+	want = "hmk-key-approval-v2\nk1\nfk_1\nab\nrule\npn_1\n123\ngp_1\n456"
+	if got := string(ruleApprovalMessage("k1", "fk_1", "ab", "pn_1", 123, "gp_1", 456)); got != want {
 		t.Fatalf("%q", got)
 	}
 }
@@ -926,5 +1004,170 @@ func TestPhoneActionAgentView(t *testing.T) {
 	}
 	if phoneAction(&pb.ClientMessage{Msg: &pb.ClientMessage_WatchAgent{WatchAgent: &pb.WatchAgent{}}}) {
 		t.Error("watching an agent (sent on reconnect) counts as using the phone")
+	}
+}
+
+// loginData is what an SSH login as user signs (RFC 4252).
+func loginData(user string) []byte {
+	str := func(s string) []byte { return append(binary.BigEndian.AppendUint32(nil, uint32(len(s))), s...) }
+	b := append(str("session-id"), 50)
+	b = append(b, str(user)...)
+	return append(b, str("ssh-connection")...)
+}
+
+// A rule: a phone approves an agent's login as git and allows it for the
+// Group for a while; the next signs without asking, for that kind, that
+// Group and agents only; ending it asks again. Touch ID here can make one
+// too, and none lasts more than a day.
+func TestHammockKeyRules(t *testing.T) {
+	sshConfig(t, "ssh-agent-forwarding = true\n")
+	useFakeKeyHelper(t, "wait")
+	d := startDaemon(t, shortDir(t))
+	phone := addPhone(t, d, "dv_phone")
+	t.Setenv("HMK_TEST_TOUCH", "allow")
+	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
+	d.mu.Lock()
+	for _, g := range []string{"1", "2"} {
+		d.groups["gp_"+g] = &pb.Group{Id: "gp_" + g, Name: "Web " + g, TabIds: []string{"tb_" + g}}
+		d.tabs["tb_"+g] = &pb.Tab{Id: "tb_" + g, GroupId: "gp_" + g, Name: "api", Layout: leaf("pn_" + g)}
+		d.panes["pn_"+g] = newPane(d, &pb.Pane{Id: "pn_" + g, TabId: "tb_" + g})
+	}
+	d.mu.Unlock()
+	git := loginData("git")
+
+	// approve answers the request waiting, from the phone, making a rule
+	// until then.
+	approve := func(until int64) error {
+		t.Helper()
+		req := waitKeyRequest(t, d)
+		expires := time.Now().Add(time.Minute).UnixMilli()
+		h := sha256.Sum256(ruleApprovalMessage(req.KeyId, req.Id, req.DataHash, req.PaneId, expires, req.GroupId, until))
+		asn, _ := ecdsa.SignASN1(rand.Reader, phone, h[:])
+		verdict := make(chan error, 1)
+		d.mu.Lock()
+		err := d.hammockKey.respond(&conn{deviceID: "dv_phone"}, &pb.RespondHammockKey{Id: req.Id, Allow: true, Signature: asn,
+			ExpiresUnixMs: expires, RuleUntilUnixMs: until}, func(err error) { verdict <- err })
+		d.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		return <-verdict
+	}
+	sign := func(pane string, agent bool, data []byte) chan error {
+		done := make(chan error, 1)
+		go func() { _, err := d.hammockKey.sign(pane, agent, 0, data); done <- err }()
+		return done
+	}
+
+	t.Setenv("HMK_TEST_TOUCH", "wait")
+	done := sign("pn_1", true, git)
+	req := waitKeyRequest(t, d)
+	if req.GroupId != "gp_1" || req.GroupName != "Web 1" || req.RuleWhat != "SSH logins as git" {
+		t.Fatalf("request: %v", req)
+	}
+	// More than a day: refused.
+	if err := approve(time.Now().Add(25 * time.Hour).UnixMilli()); err == nil {
+		t.Fatal("a rule for more than a day")
+	}
+	if err := approve(time.Now().Add(8 * time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	d.mu.Lock()
+	st := proto.CloneOf(d.hammockKey.status)
+	d.mu.Unlock()
+	if len(st.Rules) != 1 || st.Rules[0].GroupName != "Web 1" || !st.Rules[0].Agent || st.Rules[0].What != "SSH logins as git" || st.Rules[0].By != "Test iPhone" {
+		t.Fatalf("rules: %v", st.Rules)
+	}
+
+	// Covered: no asking (Touch ID would say no).
+	t.Setenv("HMK_TEST_TOUCH", "deny")
+	if err := <-sign("pn_1", true, git); err != nil {
+		t.Fatalf("under the rule: %v", err)
+	}
+	// Not covered: your own programs, another user, git signing, another Group.
+	for _, c := range []struct {
+		pane  string
+		agent bool
+		data  []byte
+	}{{"pn_1", false, git}, {"pn_1", true, loginData("root")}, {"pn_1", true, []byte("SSHSIG\x00\x00\x00\x03git")}, {"pn_2", true, git}} {
+		if err := <-sign(c.pane, c.agent, c.data); err == nil {
+			t.Fatalf("signed without asking: %+v", c)
+		}
+	}
+	// A rule the helper doesn't have (ended there) asks, and goes.
+	d.mu.Lock()
+	d.hammockKey.rules = append(d.hammockKey.rules, keyRule{id: "kr_gone", group: "gp_2", agent: true, kind: "login:git", until: time.Now().Add(time.Hour).UnixMilli()})
+	d.mu.Unlock()
+	if err := <-sign("pn_2", true, git); err == nil {
+		t.Fatal("signed by a rule the helper doesn't have")
+	}
+	d.mu.Lock()
+	_, stale := d.hammockKey.rule("pn_2", true, git)
+	d.mu.Unlock()
+	if stale {
+		t.Fatal("the stale rule stayed")
+	}
+
+	// Ending it: asked again.
+	st = keyStatusRule(t, d, st.Rules[0].Id)
+	if len(st.Rules) != 0 {
+		t.Fatalf("after ending: %v", st.Rules)
+	}
+	if err := <-sign("pn_1", true, git); err == nil {
+		t.Fatal("signed after the rule ended")
+	}
+
+	// Touch ID here makes one too.
+	t.Setenv("HMK_TEST_TOUCH", "allow-rule")
+	if err := <-sign("pn_2", false, git); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HMK_TEST_TOUCH", "deny")
+	if err := <-sign("pn_2", false, git); err != nil {
+		t.Fatalf("under the rule made here: %v", err)
+	}
+
+	// A request no rule can cover (outside a Group) can't be approved with one.
+	t.Setenv("HMK_TEST_TOUCH", "wait")
+	done = sign("pn_none", true, git)
+	if req := waitKeyRequest(t, d); req.RuleWhat != "" {
+		t.Fatalf("a rule offered outside a Group: %v", req)
+	}
+	if err := approve(time.Now().Add(time.Hour).UnixMilli()); err == nil {
+		t.Fatal("a rule for a request outside a Group")
+	}
+	d.mu.Lock()
+	for id := range d.hammockKey.reqs {
+		d.mu.Unlock()
+		d.hammockKey.finish(id, keyResult{err: errKeyDeclined})
+		d.mu.Lock()
+	}
+	d.mu.Unlock()
+	<-done
+}
+
+func keyStatusRule(t *testing.T, d *Daemon, id string) *pb.HammockKeyStatus {
+	t.Helper()
+	st, err := d.hammockKey.command(&pb.HammockKeyCommand{Op: pb.HammockKeyCommand_OP_REMOVE_RULE, RuleId: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func TestRuleKind(t *testing.T) {
+	for data, want := range map[string]string{
+		string(loginData("git")):                   "login:git",
+		string(loginData("ro\not\u00e9")):          "login:root",
+		"SSHSIG\x00\x00\x00\x03git":                "sign:git",
+		"hello":                                    "",
+		string(loginData(strings.Repeat("a", 50))): "login:" + strings.Repeat("a", 40),
+	} {
+		if got := ruleKind([]byte(data)); got != want {
+			t.Errorf("%q: %q, want %q", data, got, want)
+		}
 	}
 }

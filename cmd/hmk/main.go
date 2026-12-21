@@ -55,6 +55,7 @@ Usage:
   hmk key create|delete                    make or delete it (Touch ID)
   hmk key use after|first|off              when Hammock's panes use it: after your own keys, before them, or not
   hmk key allow|disallow DEVICE            let a paired phone approve it (Touch ID), or stop it
+  hmk key end RULE|all                     end a rule that lets it sign without asking (hmk key lists them)
   hmk key copy-id [USER@]HOST              add it to a server's authorized_keys (ssh-copy-id)
   hmk ssh setup [--apply] [--apply-jj]     how ssh, git and jj signing in Hammock's panes reach Hammock's agent
                                             (--apply: add Hammock's block to ~/.ssh/config; --apply-jj: add

@@ -193,14 +193,16 @@ internal object DemoContent {
                 .addApprovers(HammockKeyApprover.newBuilder().setDeviceId("sample").setName("Phone")).build()
             u.addHammockKeyRequests(HammockKeyRequest.newBuilder().setId("fk_sample").setPaneId("p_triage").setPaneLabel("Hammock ▸ Triage").setAgent(agent).apply {
                 if (agent) {
-                    what = "Log in as me with SSH"; command = "ssh build-box just test"
-                    headline = "Claude in Hammock ▸ Triage: Log in as me with SSH (ssh build-box just test)"
-                    windowMs = 300_000
+                    what = "Log in as git"; command = "git push origin main"
+                    headline = "Claude in Hammock ▸ Triage: Log in as git (git push origin main)"
+                    windowMs = 300_000; ruleWhat = "SSH logins as git"
                 } else {
                     what = "Sign for git (a commit or tag)"; command = "git commit -m Fix the release notes"
                     headline = "A program in Hammock ▸ Triage: Sign for git (a commit or tag) (git commit -m Fix the release notes)"
-                    windowMs = 600_000
+                    windowMs = 600_000; ruleWhat = "git signing (commits and tags)"
                 }
+                // Approving can also allow requests like it from the Group for a few hours.
+                groupId = "g_hammock"; groupName = "Hammock"
             }.setDataHash("ab".repeat(32)).setCreatedUnixMs(ago(0.0)).setExpiresUnixMs(now + 120_000))
         }
         return u.build()

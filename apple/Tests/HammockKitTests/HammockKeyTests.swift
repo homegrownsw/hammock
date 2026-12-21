@@ -12,5 +12,9 @@ final class HammockKeyTests: XCTestCase {
                        "hmk-key-approval-v2\nk1\nfk_1\nab\nwindow\npn_1\n123")
         XCTAssertEqual(String(decoding: HammockKeyApproval.message(r, window: false, expires: 123), as: UTF8.self),
                        "hmk-key-approval-v2\nk1\nfk_1\nab\nonce\npn_1\n123")
+        var rule = r
+        rule.groupID = "gp_1"
+        XCTAssertEqual(String(decoding: HammockKeyApproval.message(rule, ruleUntil: 456, expires: 123), as: UTF8.self),
+                       "hmk-key-approval-v2\nk1\nfk_1\nab\nrule\npn_1\n123\ngp_1\n456")
     }
 }

@@ -766,6 +766,8 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
                     $0.windowMs = 600_000
                 }
                 $0.dataHash = String(repeating: "ab", count: 32); $0.createdUnixMs = ago(0); $0.expiresUnixMs = ms(now.addingTimeInterval(120))
+                $0.groupID = "g_hammock"; $0.groupName = "Hammock"
+                $0.ruleWhat = agent ? "SSH logins as me" : "git signing (commits and tags)"
             }]
         }
         #endif

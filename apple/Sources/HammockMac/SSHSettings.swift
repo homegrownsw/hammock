@@ -3,7 +3,8 @@ import HammockKit
 import SwiftUI
 
 /// Settings ▸ SSH: the Hammock Key (this Mac's SSH key in its Secure
-/// Enclave, which signs only once you approve), who may approve it, how
+/// Enclave, which signs only once you approve), who may approve it, what
+/// it signs without asking (rules, made as you approve a request), how
 /// your own SSH setup reaches Hammock's agent, and lending keys between your
 /// computers.
 struct SSHSettings: View {
@@ -44,6 +45,10 @@ struct SSHSettings: View {
             key.publicKeyPath = NSHomeDirectory() + "/Library/Application Support/Hammock/hmk-key.pub"
             key.approvers = [.with { $0.deviceID = "dv_1"; $0.name = "Sam's iPhone" }]
             key.canAdd = [.with { $0.deviceID = "dv_2"; $0.name = "iPad" }]
+            key.rules = [.with {
+                $0.id = "kr_1"; $0.groupID = "gp_1"; $0.groupName = "Website"; $0.agent = true; $0.what = "SSH logins as git"
+                $0.untilUnixMs = Int64(Date().addingTimeInterval(6 * 3600).timeIntervalSince1970 * 1000); $0.by = "Sam's iPhone"
+            }]
         }
     }
 
@@ -51,7 +56,10 @@ struct SSHSettings: View {
         Form {
             SettingsPaneHeader(tab: .ssh)
             keySection
-            if key.exists { approversSection }
+            if key.exists {
+                approversSection
+                rulesSection
+            }
             setupSection
             Section {
                 Toggle("Use the SSH keys of the computer you're at", isOn: Binding(
@@ -129,7 +137,7 @@ struct SSHSettings: View {
             Text("Hammock Key")
         } footer: {
             if key.exists {
-                Text("Your own programs can be allowed for 10 minutes, and agents for 5 if you choose.")
+                Text("Your own programs can be allowed for 10 minutes, and agents for 5 if you choose, or a Group's for up to a day.")
             }
         }
     }
@@ -155,6 +163,38 @@ struct SSHSettings: View {
         } footer: {
             Text("Paired phones appear here once Hammock has been opened on them.")
         }
+    }
+
+    /// Rules: what the key signs without asking, for whom, in which Group,
+    /// until when. Made as you approve a request; ended here.
+    @ViewBuilder private var rulesSection: some View {
+        Section {
+            if key.rules.isEmpty {
+                Text("None").foregroundStyle(.secondary)
+            }
+            ForEach(key.rules, id: \.id) { r in
+                LabeledContent {
+                    Button("End") { run { try await model.endHammockKeyRule(r.id) } }
+                        .disabled(busy)
+                } label: {
+                    Text(sentence(r.what))
+                    Text("\(HammockKeyApproval.ruleWho(agent: r.agent, group: r.groupName)), until \(until(r.untilUnixMs)). Allowed on \(r.by).")
+                }
+            }
+        } header: {
+            Text("Allowed Without Asking")
+        }
+        .settingAnchor("ssh.rules")
+    }
+
+    private func sentence(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
+    /// When a rule ends: a time today, else the day too.
+    private func until(_ ms: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
+        return Calendar.current.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }
 
     // MARK: Your setup

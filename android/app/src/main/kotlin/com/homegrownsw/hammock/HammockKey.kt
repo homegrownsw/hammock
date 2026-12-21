@@ -70,6 +70,9 @@ object ApprovalKey {
     /** What the phone signs to approve a request (testdata/client/vectors.json). */
     fun message(r: HammockKeyRequest, window: Boolean, expires: Long): ByteArray = HammockKeyApproval.message(r, window, expires)
 
+    /** The same, also allowing requests like it from its Group until ruleUntil. */
+    fun ruleMessage(r: HammockKeyRequest, expires: Long, ruleUntil: Long): ByteArray = HammockKeyApproval.ruleMessage(r, expires, ruleUntil)
+
     fun expiry(): Long = HammockKeyApproval.expiry()
 
     /**

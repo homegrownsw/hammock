@@ -67,6 +67,31 @@ func runKey(args []string) error {
 		c := exec.Command("ssh-copy-id", append([]string{"-f", "-i", st.PublicKeyPath}, args[1:]...)...)
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 		return c.Run()
+	case "end":
+		// End a rule (a standing approval): by id, or all of them.
+		if len(args) < 2 {
+			return errors.New("usage: hmk key end RULE|all (a rule's id: hmk key)")
+		}
+		st, err := keyCommand(&pb.HammockKeyCommand{Op: pb.HammockKeyCommand_OP_STATUS})
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for _, r := range st.Rules {
+			if args[1] == "all" || r.Id == args[1] {
+				ids = append(ids, r.Id)
+			}
+		}
+		if len(ids) == 0 {
+			return fmt.Errorf("no rule %q running (hmk key lists them)", args[1])
+		}
+		for _, id := range ids {
+			if st, err = keyCommand(&pb.HammockKeyCommand{Op: pb.HammockKeyCommand_OP_REMOVE_RULE, RuleId: id}); err != nil {
+				return err
+			}
+		}
+		printKey(st)
+		return nil
 	case "pub":
 		st, err := keyCommand(&pb.HammockKeyCommand{Op: pb.HammockKeyCommand_OP_STATUS})
 		if err != nil {
@@ -80,7 +105,7 @@ func runKey(args []string) error {
 	}
 	o, ok := op[sub]
 	if !ok {
-		return errors.New("usage: hmk key [show|pub|create|delete|allow DEVICE|disallow DEVICE|copy-id HOST]")
+		return errors.New("usage: hmk key [show|pub|create|delete|allow DEVICE|disallow DEVICE|end RULE|copy-id HOST]")
 	}
 	m := &pb.HammockKeyCommand{Op: o}
 	if o == pb.HammockKeyCommand_OP_ADD_APPROVER || o == pb.HammockKeyCommand_OP_REMOVE_APPROVER {
@@ -177,6 +202,14 @@ func printKey(st *pb.HammockKeyStatus) {
 	}
 	for _, a := range st.CanAdd {
 		printfSafe("Can be allowed to approve: %s (hmk key allow %s)\n", a.Name, a.DeviceId)
+	}
+	for _, r := range st.Rules {
+		who := "your own programs"
+		if r.Agent {
+			who = "agents"
+		}
+		printfSafe("Without asking: %s for %s in %s, until %s (allowed on %s; hmk key end %s)\n", r.What, who, r.GroupName,
+			time.UnixMilli(r.UntilUnixMs).Format("Mon 15:04"), r.By, r.Id)
 	}
 }
 

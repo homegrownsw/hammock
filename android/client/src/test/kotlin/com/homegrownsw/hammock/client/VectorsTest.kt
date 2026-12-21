@@ -67,6 +67,11 @@ class VectorsTest {
             assertEquals(o.getString("message"), String(got))
         }
     }
+    @Test fun ruleApprovalMessage() {
+        assertEquals("hmk-key-approval-v2\nk1\nfk_1\nab\nrule\npn_1\n123\ngp_1\n456",
+            String(HammockKeyApproval.ruleMessage("k1", "fk_1", "ab", "pn_1", 123, "gp_1", 456)))
+    }
+
     /** The number on the Sessions tab and with notifications, as the daemon counts it for pushes. */
     @Test fun badgeCount() {
         val states = mapOf(

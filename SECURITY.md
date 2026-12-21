@@ -37,7 +37,11 @@ Hammock runs as you, and so do your panes and agents. Its boundaries:
   and its helper takes requests only from Hammock's daemon (checked by the kernel's audit token for the
   message, not by a pid), so an agent can't run it to skip the daemon's rules. Its prompts say in its own
   words what will be signed, created, deleted or allowed, and name each device it would let approve by its
-  key's fingerprint.
+  key's fingerprint. You can also approve for longer: a rule, made with Touch ID or a phone's approval, for one
+  kind of signature (an SSH login as one user, or git signing) from the agents or your own programs in one
+  Group, for at most a day. The helper keeps each rule and checks the kind from what's signed; which Group a
+  pane is in is the daemon's word. A rule for logins lets what it covers do anything that login allows, as
+  what's done once logged in isn't part of what's signed.
 - **Screen sharing.** Its helper holds Screen Recording and Accessibility, so it serves only the daemon that
   started it: it gets a secret from that daemon over Mach (checked by the kernel's audit token for the message,
   not by a pid or the socket's peer, which a process can fake by exec'ing a signed program in its place), and

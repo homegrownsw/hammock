@@ -30,8 +30,44 @@ struct KeyPrompt {
     var agent = "" // "Claude", "An agent", or "" for a program of yours
     var command = ""
     var windowMinutes: Int64 = 0
-    /// An agent's window: a box you tick, not what allowing always does.
+    /// An agent's window: a choice, not what allowing always does.
     var windowIsChoice = false
+    var isAgent = false
+    /// A rule allowing could make (the helper's words for what it lets
+    /// sign; the Group's name, the daemon's): then you choose how long.
+    var rule: (what: String, group: String)?
+
+    /// What allowing does unless you choose otherwise.
+    var defaultScope: Scope { windowMinutes > 0 && !windowIsChoice ? .window : .once }
+
+    /// What you can choose allowing does: none to choose from without a rule
+    /// to offer (then the window note, or the agent's box, as before).
+    var scopes: [Scope] {
+        guard rule != nil else { return [] }
+        var list: [Scope] = windowIsChoice ? [.once, .window] : windowMinutes > 0 ? [.window] : [.once]
+        list += ruleHours.map { .rule($0) }
+        return list
+    }
+
+    func label(_ s: Scope) -> String {
+        switch s {
+        case .once: "Just this once"
+        case .window: "For \(windowMinutes) minutes in this pane"
+        case let .rule(h): "For \(hours(h)) in \(rule?.group.isEmpty == false ? rule!.group : "this Group")"
+        }
+    }
+
+    /// What a scope also allows, in the system sheet's reason: nil for once.
+    func also(_ s: Scope) -> String? {
+        switch s {
+        case .once: return nil
+        case .window:
+            let who = isAgent ? (agent.isEmpty ? "the agent" : agent) + " in that pane" : "programs in that pane"
+            return "let \(who) sign for the next \(windowMinutes) minutes without asking"
+        case let .rule(h):
+            return "let \(ruleWho(agent: isAgent, group: rule?.group ?? "")) use it for \(rule?.what ?? "this") for the next \(hours(h)) without asking"
+        }
+    }
 
     /// From the daemon's "prompt" (keyPrompt in hammockkey.go).
     init(headline: String, from p: [String: Any]?, window: Bool = false, agent: Bool = false) {
@@ -39,6 +75,7 @@ struct KeyPrompt {
         // As long as this helper lets a token last (sign in main.swift).
         windowMinutes = window ? (agent ? agentKeyWindowMs : keyWindowMs) / 60000 : 0
         windowIsChoice = window && agent
+        isAgent = agent
         guard let p else { return }
         group = p["group"] as? String ?? ""
         groupIcon = p["group_icon"] as? String ?? ""
@@ -55,9 +92,31 @@ struct KeyPrompt {
 
 enum PanelOutcome { case allowed, declined, password, unavailable }
 
-/// Whether you ticked an agent's window box: kept across the panel's
-/// re-arming (each Touch ID evaluation draws the view afresh).
-@Observable final class WindowChoice { var on = false }
+/// What allowing does: signs just this once, opens a window in the pane,
+/// or makes a rule for its Group lasting so many hours.
+enum Scope: Hashable { case once, window, rule(Int) }
+
+/// What a login rule also allows: the login is what's signed, not what's
+/// done once logged in.
+func loginNote(_ what: String) -> String {
+    guard what.hasPrefix("SSH logins") else { return "" }
+    return what == "SSH logins as git" ? " A login lets them do anything it allows, such as push to any repository the key reaches."
+        : " A login lets them do anything it allows on any server that takes the key."
+}
+
+func hours(_ h: Int) -> String { h == 1 ? "an hour" : "\(h) hours" }
+
+/// What you chose allowing does: kept across the panel's re-arming (each
+/// Touch ID evaluation draws the view afresh).
+@Observable final class ScopeChoice {
+    var scope: Scope
+    init(_ scope: Scope) { self.scope = scope }
+    /// An agent's window box, as a Bool.
+    var window: Bool {
+        get { scope == .window }
+        set { scope = newValue ? .window : .once }
+    }
+}
 
 /// The first letter up: describe's words start a sentence here.
 func sentence(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
@@ -67,7 +126,7 @@ func sentence(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() 
 struct KeyPromptView: View {
     let prompt: KeyPrompt
     let touchID: AnyView
-    var choice = WindowChoice()
+    var choice = ScopeChoice(.once)
     var onDeny: () -> Void = {}
     var onPassword: () -> Void = {}
 
@@ -82,9 +141,11 @@ struct KeyPromptView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if prompt.windowMinutes > 0, prompt.windowIsChoice {
+            if !prompt.scopes.isEmpty {
+                scopePicker
+            } else if prompt.windowMinutes > 0, prompt.windowIsChoice {
                 @Bindable var choice = choice
-                Toggle(isOn: $choice.on) {
+                Toggle(isOn: $choice.window) {
                     Text("Also let \(prompt.agent.isEmpty ? "the agent" : prompt.agent) in this pane sign for the next \(prompt.windowMinutes) minutes without asking again")
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -101,6 +162,25 @@ struct KeyPromptView: View {
         }
         .padding(20)
         .frame(width: 440)
+    }
+
+    /// How long allowing lasts, and where: this once, the pane's window, or
+    /// a rule for the Group, with what that rule lets sign when it's chosen.
+    @ViewBuilder private var scopePicker: some View {
+        @Bindable var choice = choice
+        Picker("Allow", selection: $choice.scope) {
+            ForEach(prompt.scopes, id: \.self) { Text(prompt.label($0)).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .fixedSize()
+        if case let .rule(h) = choice.scope, let rule = prompt.rule {
+            Label("\(sentence(ruleWho(agent: prompt.isAgent, group: rule.group))) will be able to use your Hammock Key for \(rule.what) "
+                  + "for the next \(hours(h)) without asking." + loginNote(rule.what),
+                  systemImage: "clock.badge.checkmark")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var header: some View {
@@ -277,9 +357,8 @@ func screenLocked() -> Bool {
 
 /// Asks with the panel and Touch ID in it. .unavailable when there's no
 /// Touch ID to ask with; .password when you'd rather type it (or Touch ID
-/// gave up): the system sheet asks then. choice: whether you ticked an
-/// agent's window box.
-func askInPanel(_ prompt: KeyPrompt, reason: String, choice: WindowChoice = WindowChoice()) -> PanelOutcome {
+/// gave up): the system sheet asks then. choice: what you chose allowing does.
+func askInPanel(_ prompt: KeyPrompt, reason: String, choice: ScopeChoice = ScopeChoice(.once)) -> PanelOutcome {
     guard !screenLocked(), LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
         return .unavailable
     }
@@ -347,7 +426,9 @@ func askInPanel(_ prompt: KeyPrompt, reason: String, choice: WindowChoice = Wind
 /// `hmk-key preview`: the panel for a made-up request (or the one on stdin),
 /// signing nothing: {"command": "create"|"delete"|"add-approver", "approvers"}
 /// for the helper's own prompts for those, else {"headline", "window",
-/// "prompt"} as the daemon sends a signature's. With --snapshot <prefix>,
+/// "agent", "prompt", "rule": {"what", "group", "chosen"}} as the daemon
+/// sends a signature's (rule: the rule allowing could make; chosen: its
+/// hours, picked). With --snapshot <prefix>,
 /// renders it to <prefix>-light.png and -dark.png instead of showing it. A
 /// live one only from a development (ad hoc) build: a signed helper showing
 /// any words anyone gives it would make the real panel worth less.
@@ -361,6 +442,11 @@ func preview(_ args: [String]) {
     var prompt = KeyPrompt(headline: req["headline"] as? String ?? "sign with your Hammock Key",
                            from: req["prompt"] as? [String: Any], window: req["window"] as? Bool ?? false,
                            agent: req["agent"] as? Bool ?? false)
+    let choice = ScopeChoice(prompt.defaultScope)
+    if let r = req["rule"] as? [String: Any] {
+        prompt.rule = (r["what"] as? String ?? "SSH logins as git", r["group"] as? String ?? "")
+        if let h = r["chosen"] as? Int { choice.scope = .rule(h) }
+    }
     if let command = req["command"] as? String, ["create", "delete", "add-approver"].contains(command) {
         let approvers = (req["approvers"] as? [Any] ?? []).compactMap { try? parseApprover($0) }
         prompt = changePrompt(command, approvers: approvers).0
@@ -369,7 +455,7 @@ func preview(_ args: [String]) {
         let prefix = args[i + 1]
         NSApplication.shared.setActivationPolicy(.prohibited)
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let panel = makePanel(KeyPromptView(prompt: prompt, touchID: AnyView(TouchIDGlyph()))
+            let panel = makePanel(KeyPromptView(prompt: prompt, touchID: AnyView(TouchIDGlyph()), choice: choice)
                 .background(Color(nsColor: .windowBackgroundColor)))
             panel.appearance = NSAppearance(named: look)
             guard let v = panel.contentView else { continue }
@@ -387,5 +473,5 @@ func preview(_ args: [String]) {
         FileHandle.standardError.write(Data("hmk-key: a live preview is only for development builds (use --snapshot)\n".utf8))
         exit(1)
     }
-    print(askInPanel(prompt, reason: prompt.headline))
+    print(askInPanel(prompt, reason: prompt.headline, choice: choice))
 }

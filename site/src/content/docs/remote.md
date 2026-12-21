@@ -138,6 +138,14 @@ hmk key copy-id me@mac.example.net   # add it to a server's authorized_keys
 
 Settings ▸ SSH also has **Add to GitHub…** and **Copy to a Server…**. You can approve a signature once, or for a while in that pane (up to 10 minutes, or 5 for an agent).
 
+### Approving for longer
+
+When the same kind of request keeps coming, say an agent's `git fetch` and `git push`, approve it for longer: choose a length (an hour, 8 hours or a day) from **Allow** on the Mac's prompt, or **Approve for Longer in** the Group on your phone. Until then the Hammock Key signs that kind of request without asking, for the agents in that Group (or your own programs there, if one of them asked). A kind is an SSH login as one user (`git`, say), or git signing.
+
+A login is all the key signs, not what's done after it: allowing SSH logins as `git` lets those agents push, too, to any repository the key can reach. Each signature is still in [Activity](#activity).
+
+Settings ▸ SSH ▸ **Allowed Without Asking** lists what's allowed and until when; **End** stops it. Or run `hmk key` to list them and `hmk key end RULE` (or `all`).
+
 To approve from your phone, allow it under **Who Can Approve**, or with `hmk key allow DEVICE`. Requests then reach it as a notification.
 
 `ssh` and `git` in Hammock's panes go through Hammock's own SSH agent. It passes requests on to your usual agent (1Password's, say) and adds the Hammock Key: at your Mac, your usual keys come first and the Hammock Key last; while you're away, the Hammock Key comes first, so you can approve it on your phone. Git signs commits with your usual key, and with the Hammock Key when that can't sign. If your `~/.ssh/config` sends ssh straight to another agent, run `hmk ssh setup` to check, and `hmk ssh setup --apply` to fix it for Hammock's panes only. Settings ▸ SSH ▸ SSH in Hammock's Panes does the same.

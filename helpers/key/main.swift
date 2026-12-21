@@ -13,7 +13,13 @@
 //     phone you let approve, with Touch ID here;
 //   - a window you opened with one of those: a token (an HMAC with a key
 //     only this helper knows) naming the pane and when it ends, which the
-//     daemon keeps in memory and hands back.
+//     daemon keeps in memory and hands back;
+//   - a rule you made with one of those (a standing approval: this kind of
+//     signature, from the agents, or your own programs, in one Group,
+//     until a time at most a day off). The helper keeps it, in the keychain
+//     item, and checks what's signed against it: the SSH login's user or
+//     the signature's namespace, from the data. Which Group a pane is in
+//     is the daemon's word, as the pane is.
 //
 // Only Hammock's daemon may ask it anything. Whatever runs this helper
 // chooses its arguments, stdin and environment, so it takes none of those
@@ -42,8 +48,9 @@
 //   delete          {}
 //   add-approver    {"approver"}
 //   remove-approver {"id"}
+//   remove-rule     {"id"}
 //   sign            {"data", "pane", "agent", "window", "context", "prompt": {...},
-//                    "approval": {...}, "token"}
+//                    "group", "group_name", "approval": {...}, "token", "rule"}
 // ("prompt": where it's from, for the panel: keyPrompt in hammockkey.go.)
 // Out on stdout: exit 0 with JSON, or 1 with a message on stderr; 2 when
 // you said no (or the daemon withdrew the prompt: SIGTERM). "beta" keeps
@@ -68,6 +75,19 @@ struct Stored: Codable {
     var hmac: String // base64 32 bytes: window tokens
     var approvers: [Approver]
     var created: Int64
+    var rules: [Rule]? // (none before rules were)
+}
+
+/// A standing approval (RULES below).
+struct Rule: Codable {
+    var id: String
+    var group: String // the Group's id
+    var groupName: String // its name then, for the panel and Settings
+    var agent: Bool // its agents; else your own programs there
+    var kind: String // ruleKind: "login:git", "sign:git"
+    var until: Int64
+    var created: Int64
+    var by: String // "this Mac", a phone's name
 }
 
 struct Fail: Error { var message: String; var code: Int32 = 1 }
@@ -82,6 +102,9 @@ let keyWindowMs: Int64 = 10 * 60 * 1000
 /// choose it (the prompt's box, the phone's button): a script's few
 /// commits, a burst of ssh to a remote machine.
 let agentKeyWindowMs: Int64 = 5 * 60 * 1000
+/// The longest a rule may last, and the lengths offered.
+let maxRuleMs: Int64 = 24 * 60 * 60 * 1000
+let ruleHours = [1, 8, 24]
 /// β's key, not the real one: from the daemon's request.
 var beta = false
 var service: String { beta ? "com.homegrownsw.hammock.key.beta" : "com.homegrownsw.hammock.key" }
@@ -153,21 +176,21 @@ var current: LAContext?
 /// Asks you here: in Hammock's own panel (panel.swift) when there's Touch ID,
 /// else (or when you'd rather type your password) the system sheet. Only
 /// your "Don't Allow" is a no (exit 2): anything else (the screen locked,
-/// nobody to ask) leaves the answer to your phone. Returns whether you
-/// ticked the panel's box for an agent's window (the system sheet has none:
-/// shown on its own, it opens none).
+/// nobody to ask) leaves the answer to your phone. Returns what you chose
+/// allowing does (Scope): a window, a rule, or just this once. The system
+/// sheet has no choice: shown on its own, it allows the prompt's default.
 @discardableResult
-func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Bool {
-    let choice = WindowChoice()
+func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Scope {
+    let choice = ScopeChoice(prompt?.defaultScope ?? .once)
     switch askInPanel(prompt ?? KeyPrompt(headline: reason), reason: reason, choice: choice) {
-    case .allowed: return choice.on
+    case .allowed: return choice.scope
     case .declined: throw Fail(message: "not allowed", code: 2)
     case .password, .unavailable: break
     }
-    // Ticked, then "Use Password…": the sheet says so too.
+    // Chosen, then "Use Password…": the sheet says so too.
     var reason = reason
-    if choice.on, let p = prompt, p.windowIsChoice {
-        reason += ", and let \(p.agent.isEmpty ? "the agent" : p.agent) in that pane sign for the next \(p.windowMinutes) minutes without asking"
+    if let p = prompt, let also = p.also(choice.scope) {
+        reason += ", and " + also
     }
     let ctx = LAContext()
     ctx.localizedCancelTitle = "Don't Allow"
@@ -190,7 +213,7 @@ func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Bool {
         let said = (failure as? LAError)?.code == .userCancel
         throw Fail(message: failure?.localizedDescription ?? "not allowed", code: said ? 2 : 1)
     }
-    return choice.on // ticked before "Use Password…"; never, if the panel wasn't shown
+    return choice.scope // chosen before "Use Password…"; the default, if the panel wasn't shown
 }
 
 // MARK: - Phone approvals
@@ -198,8 +221,11 @@ func touchID(_ reason: String, prompt: KeyPrompt? = nil) throws -> Bool {
 /// What a phone signs to approve a request (the phone builds the same
 /// bytes: HammockKeyApproval.message in HammockKit), naming the key it's for: an
 /// approval for one Mac's key (or β's) is no use with another's.
-func approvalMessage(key: String, request: String, dataHash: String, scope: String, pane: String, expires: Int64) -> Data {
-    Data("hmk-key-approval-v2\n\(key)\n\(request)\n\(dataHash)\n\(scope)\n\(pane)\n\(expires)".utf8)
+func approvalMessage(key: String, request: String, dataHash: String, scope: String, pane: String, expires: Int64,
+                     group: String = "", until: Int64 = 0) -> Data {
+    var s = "hmk-key-approval-v2\n\(key)\n\(request)\n\(dataHash)\n\(scope)\n\(pane)\n\(expires)"
+    if scope == "rule" { s += "\n\(group)\n\(until)" }
+    return Data(s.utf8)
 }
 
 /// The key's id: the hex SHA-256 of its public key (x9.63).
@@ -207,7 +233,9 @@ func keyID(_ publicKey: Data) -> String { hex(SHA256.hash(data: publicKey)) }
 
 func hex<D: Sequence>(_ d: D) -> String where D.Element == UInt8 { d.map { String(format: "%02x", $0) }.joined() }
 
-func checkApproval(_ a: [String: Any], data: Data, pane: String, stored: Stored, key: String) throws -> String {
+/// A phone's approval, checked: its scope ("once", "window", or "rule", with
+/// the rule's Group and end, which it signed too).
+func checkApproval(_ a: [String: Any], data: Data, pane: String, stored: Stored, key: String) throws -> (scope: String, by: String, group: String, until: Int64) {
     guard let request = a["request"] as? String, let approver = a["approver"] as? String,
           let scope = a["scope"] as? String, let sigB64 = a["signature"] as? String,
           let sigData = Data(base64Encoded: sigB64)
@@ -215,17 +243,53 @@ func checkApproval(_ a: [String: Any], data: Data, pane: String, stored: Stored,
     let expires = (a["expires"] as? NSNumber)?.int64Value ?? 0
     let now = Int64(Date().timeIntervalSince1970 * 1000)
     guard expires > now, expires - now <= 5 * 60 * 1000 else { throw Fail(message: "the approval has expired") }
-    guard scope == "once" || scope == "window" else { throw Fail(message: "an approval of an unknown kind") }
+    guard scope == "once" || scope == "window" || scope == "rule" else { throw Fail(message: "an approval of an unknown kind") }
+    let group = a["group"] as? String ?? ""
+    let until = (a["until"] as? NSNumber)?.int64Value ?? 0
+    if scope == "rule" {
+        guard !group.isEmpty, until > now, until - now <= maxRuleMs + 5 * 60 * 1000 else { throw Fail(message: "a rule must end within a day") }
+    }
     guard let who = stored.approvers.first(where: { $0.id == approver }),
           let keyData = Data(base64Encoded: who.key),
           let phone = try? P256.Signing.PublicKey(x963Representation: keyData)
     else { throw Fail(message: "that device can't approve the Hammock Key") }
-    let msg = approvalMessage(key: key, request: request, dataHash: hex(SHA256.hash(data: data)), scope: scope, pane: pane, expires: expires)
+    let msg = approvalMessage(key: key, request: request, dataHash: hex(SHA256.hash(data: data)), scope: scope, pane: pane, expires: expires,
+                              group: group, until: until)
     guard let sig = try? P256.Signing.ECDSASignature(derRepresentation: sigData), phone.isValidSignature(sig, for: msg) else {
         throw Fail(message: "the approval's signature doesn't check out")
     }
-    return scope
+    return (scope, deviceName(who.name), group, until)
 }
+
+// MARK: - Rules
+
+/// What a rule matches, from the data: an SSH login's user ("login:git") or
+/// an ssh-keygen -Y signature's namespace ("sign:git"). nil: nothing a rule
+/// can cover.
+func ruleKind(_ data: Data) -> String? {
+    switch parse(data) {
+    case let .sshsig(ns)?: return "sign:" + ns
+    case let .login(user)?: return "login:" + user
+    case nil: return nil
+    }
+}
+
+/// A rule's kind in words: "logins as git", "signing for git".
+func ruleWords(_ kind: String) -> String {
+    if kind.hasPrefix("login:") { return "SSH logins as \(kind.dropFirst(6))" }
+    return kind == "sign:git" ? "git signing (commits and tags)" : "signing for \(kind.dropFirst(5))"
+}
+
+func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+/// The rules still running.
+func liveRules(_ s: Stored) -> [Rule] { (s.rules ?? []).filter { $0.until > nowMs() } }
+
+/// Who a rule covers, in words: "agents in Web", "your programs in Web".
+func ruleWho(agent: Bool, group: String) -> String {
+    (agent ? "agents" : "your own programs") + " in " + (group.isEmpty ? "that Group" : group)
+}
+
 
 // MARK: - What's signed, in the helper's own words
 
@@ -233,21 +297,32 @@ func checkApproval(_ a: [String: Any], data: Data, pane: String, stored: Stored,
 /// SSH_MSG_USERAUTH_REQUEST and the user) or an ssh-keygen -Y signature
 /// ("SSHSIG", then the namespace).
 func describe(_ data: Data) -> String {
+    switch parse(data) {
+    case let .sshsig(ns)?: return ns == "git" ? "sign for git (a commit or tag)" : "sign for \(ns)"
+    case let .login(user)?: return "log in as \(user) with SSH"
+    case nil: return "sign with your Hammock Key"
+    }
+}
+
+enum Signing { case sshsig(String), login(String) }
+
+/// The data's kind: an ssh-keygen -Y signature's namespace, or an SSH
+/// login's user, each printable and at most 40 characters.
+func parse(_ data: Data) -> Signing? {
     func string(_ b: Data, at i: Int) -> (Data, Int)? {
         guard b.count >= i + 4 else { return nil }
         let n = b[b.startIndex + i ..< b.startIndex + i + 4].reduce(0) { $0 << 8 | Int($1) }
         guard b.count >= i + 4 + n else { return nil }
         return (b[b.startIndex + i + 4 ..< b.startIndex + i + 4 + n], i + 4 + n)
     }
-    let printable = { (d: Data) in String(decoding: d, as: UTF8.self).filter { !$0.isNewline && $0.isASCII }.prefix(40) }
+    let printable = { (d: Data) in String(String(decoding: d, as: UTF8.self).filter { !$0.isNewline && $0.isASCII }.prefix(40)) }
     if data.starts(with: Data("SSHSIG".utf8)), let (ns, _) = string(data, at: 6) {
-        let n = printable(ns)
-        return n == "git" ? "sign for git (a commit or tag)" : "sign for \(n)"
+        return .sshsig(printable(ns))
     }
     if let (_, i) = string(data, at: 0), data.count > i, data[data.startIndex + i] == 50, let (user, _) = string(data, at: i + 1) {
-        return "log in as \(printable(user)) with SSH"
+        return .login(printable(user))
     }
-    return "sign with your Hammock Key"
+    return nil
 }
 
 // MARK: - Who's asking
@@ -348,8 +423,13 @@ func fingerprint(_ key: String) -> String {
 /// A device's name as the daemon has it (the name the phone gave when it
 /// paired), on one line and not too long.
 func deviceName(_ name: String) -> String {
-    let s = String(name.filter { !$0.isNewline && !($0.unicodeScalars.first?.properties.generalCategory == .control) }.prefix(60))
+    let s = oneLine(name)
     return s.isEmpty ? "A device" : s
+}
+
+/// A name from the daemon on one line, without control characters, and not too long.
+func oneLine(_ name: String) -> String {
+    String(name.filter { !$0.isNewline && !($0.unicodeScalars.first?.properties.generalCategory == .control) }.prefix(60))
 }
 
 /// What creating or deleting the key, or letting a device approve it,
@@ -418,6 +498,10 @@ func status(_ s: Stored?) throws -> [String: Any] {
         "public_key": key.publicKey.x963Representation.base64EncodedString(),
         "key_id": keyID(key.publicKey.x963Representation),
         "approvers": s.approvers.map { ["id": $0.id, "name": $0.name, "key": $0.key] },
+        "rules": liveRules(s).map {
+            ["id": $0.id, "group": $0.group, "group_name": $0.groupName, "agent": $0.agent, "kind": $0.kind,
+             "what": ruleWords($0.kind), "until": $0.until, "created": $0.created, "by": $0.by] as [String: Any]
+        },
     ]
 }
 
@@ -488,8 +572,17 @@ func run() throws {
         try save(s)
         output(try status(s))
 
+    case "remove-rule":
+        // Ending a rule needs no approval: it only ever narrows what signs
+        // without asking.
+        guard var s = try load() else { throw Fail(message: "there's no Hammock Key") }
+        let id = req["id"] as? String ?? ""
+        s.rules = liveRules(s).filter { $0.id != id }
+        try save(s)
+        output(try status(s))
+
     case "sign":
-        guard let s = try load() else { throw Fail(message: "there's no Hammock Key") }
+        guard var s = try load() else { throw Fail(message: "there's no Hammock Key") }
         guard let dataB64 = req["data"] as? String, let data = Data(base64Encoded: dataB64) else {
             throw Fail(message: "nothing to sign")
         }
@@ -504,13 +597,27 @@ func run() throws {
         let askWindow = (req["window"] as? Bool ?? false) && inPane
         let agent = req["agent"] as? Bool ?? false
         let key = try enclaveKey(s)
+        // A rule can cover it: a pane in a Group, and data a rule can name.
+        let group = inPane ? req["group"] as? String ?? "" : ""
+        let groupName = oneLine(req["group_name"] as? String ?? "")
+        let kind = group.isEmpty ? nil : ruleKind(data)
         var window = false
+        var newRule: (until: Int64, by: String)?
         if let t = req["token"] as? String {
             guard !pane.isEmpty, checkToken(t, pane: pane, agent: agent, stored: s) else {
                 throw Fail(message: "that approval has run out", code: 2)
             }
+        } else if let id = req["rule"] as? String {
+            guard let kind, liveRules(s).contains(where: { $0.id == id && $0.group == group && $0.agent == agent && $0.kind == kind }) else {
+                throw Fail(message: "no rule covers that", code: 2)
+            }
         } else if let a = req["approval"] as? [String: Any] {
-            window = try checkApproval(a, data: data, pane: pane, stored: s, key: keyID(key.publicKey.x963Representation)) == "window"
+            let ok = try checkApproval(a, data: data, pane: pane, stored: s, key: keyID(key.publicKey.x963Representation))
+            window = ok.scope == "window"
+            if ok.scope == "rule" {
+                guard kind != nil, ok.group == group else { throw Fail(message: "no rule can cover that") }
+                newRule = (ok.until, ok.by)
+            }
         } else {
             // In the helper's words what's signed; the daemon's (where, who,
             // which program) after it.
@@ -520,15 +627,26 @@ func run() throws {
             }
             // (An agent's window is the panel's box: the system sheet on its
             // own, which has none, never opens one.)
-            if askWindow, !agent {
-                reason += ", and let programs in that pane sign for the next \(keyWindowMs / 60000) minutes without asking"
+            var prompt = KeyPrompt(headline: describe(data), from: req["prompt"] as? [String: Any], window: askWindow, agent: agent)
+            if let kind {
+                prompt.rule = (ruleWords(kind), groupName)
             }
-            let ticked = try touchID(reason, prompt: KeyPrompt(headline: describe(data), from: req["prompt"] as? [String: Any],
-                                                               window: askWindow, agent: agent))
-            window = askWindow && (!agent || ticked)
+            switch try touchID(reason, prompt: prompt) {
+            case .once: break
+            case .window: window = askWindow
+            case let .rule(hours): newRule = (nowMs() + Int64(hours) * 3_600_000, "this Mac")
+            }
         }
         let sig = try key.signature(for: data)
         var out: [String: Any] = ["signature": sig.rawRepresentation.base64EncodedString()]
+        if let r = newRule, let kind {
+            let rule = Rule(id: "kr_" + UUID().uuidString.prefix(8).lowercased(), group: group, groupName: groupName, agent: agent,
+                            kind: kind, until: min(r.until, nowMs() + maxRuleMs), created: nowMs(), by: r.by)
+            s.rules = liveRules(s).filter { !($0.group == group && $0.agent == agent && $0.kind == kind) } + [rule]
+            try save(s)
+            out["rule"] = rule.id
+            out["rule_until"] = rule.until
+        }
         if window, inPane {
             let until = Int64(Date().timeIntervalSince1970 * 1000) + (agent ? agentKeyWindowMs : keyWindowMs)
             out["token"] = try token(pane: pane, agent: agent, until: until, stored: s)
