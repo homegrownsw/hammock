@@ -7,6 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import com.homegrownsw.hammock.terminal.TerminalTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -114,7 +121,7 @@ fun SettingsScreen(session: Session, model: AppModel) {
     }
     if (pickingTheme) {
         androidx.activity.compose.BackHandler { pickingTheme = false }
-        ThemePicker(themePref, computerTheme, HammockTheme.wallpaper(ctx), onBack = { pickingTheme = false }) { themePref = it }
+        ThemePicker(themePref, computerTheme, HammockTheme.wallpaper(ctx), rememberTerminalTheme(model), onBack = { pickingTheme = false }) { themePref = it }
         return
     }
 
@@ -311,43 +318,115 @@ fun SettingsScreen(session: Session, model: AppModel) {
     }
 }
 
-/** Settings ▸ Theme: Same as Computer, the wallpaper's colours (Android 12 and later), then every theme, each with its swatch. */
+/** Settings ▸ Theme: Same as Computer, the wallpaper's colours (Android 12 and later), then every theme, each drawn as it looks. */
 @Composable
-private fun ThemePicker(pref: String, computer: HammockTheme, wallpaper: HammockTheme?, onBack: () -> Unit, set: (String) -> Unit) {
+private fun ThemePicker(pref: String, computer: HammockTheme, wallpaper: HammockTheme?, terminal: TerminalTheme, onBack: () -> Unit, set: (String) -> Unit) {
+    val pick = { name: String -> set(name); onBack() }
     DetailScaffold("Theme", onBack = onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 24.dp)) {
             item {
                 GroupedCard {
-                    ThemeChoice("Same as Computer", computer.name, computer, pref.isEmpty()) { set(""); onBack() }
+                    ThemeGrid(buildList {
+                        add(ThemeOption(HammockTheme.SAME_AS_COMPUTER, "Same as Computer", computer.name, computer))
+                        if (wallpaper != null) add(ThemeOption(HammockTheme.WALLPAPER, wallpaper.name, null, wallpaper))
+                    }, pref, terminal, pick)
                 }
                 Footer("Your computer's theme, from Settings ▸ Appearance there.")
                 Spacer(Modifier.size(12.dp))
-                if (wallpaper != null) {
-                    GroupedCard {
-                        ThemeChoice(wallpaper.name, null, wallpaper, pref == HammockTheme.WALLPAPER) { set(HammockTheme.WALLPAPER); onBack() }
-                    }
-                    Spacer(Modifier.size(12.dp))
+                GroupedCard {
+                    ThemeGrid(HammockTheme.all.map { ThemeOption(it.name, it.name, null, it) }, pref, terminal, pick)
                 }
             }
-            cardItems(HammockTheme.all, key = { it.name }, dividerStart = 72.dp) { t ->
-                ThemeChoice(t.name, null, t, pref == t.name) { set(t.name); onBack() }
+        }
+    }
+}
+
+private data class ThemeOption(val pref: String, val title: String, val detail: String?, val theme: HammockTheme)
+
+/** Choices as rows of cards, as many a row as fit (three on a phone). */
+@Composable
+private fun ThemeGrid(options: List<ThemeOption>, pref: String, terminal: TerminalTheme, pick: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)) {
+        val columns = (maxWidth / 104.dp).toInt().coerceIn(3, 8)
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            for (row in options.chunked(columns)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (o in row) ThemeCard(o, pref == o.pref, terminal, Modifier.weight(1f)) { pick(o.pref) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ThemeChoice(name: String, detail: String?, t: HammockTheme, on: Boolean, pick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = pick).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Swatch(t)
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ThemeCard(o: ThemeOption, on: Boolean, terminal: TerminalTheme, modifier: Modifier, pick: () -> Unit) {
+    val ring = if (on) MaterialTheme.colorScheme.primary else Color.Transparent
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).selectable(on, onClick = pick, role = Role.RadioButton)
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.border(2.5.dp, ring, RoundedCornerShape(16.dp)).padding(4.dp)) {
+            ThemePreview(o.theme, terminal, Modifier.fillMaxWidth().aspectRatio(0.66f))
         }
-        if (on) Icon(Icons.Default.Check, "Chosen", tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.size(6.dp))
+        Text(o.title, style = MaterialTheme.typography.bodySmall, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (o.detail != null) Text(o.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/**
+ * A theme as the phone draws it, small (the iPhone's ThemePreview): the top bar in its tint, then a conversation on
+ * the terminal's background (your message in its bubble, the agent's reply, some terminal output in its colours)
+ * and the composer's send button in its accent.
+ */
+@Composable
+private fun ThemePreview(t: HammockTheme, terminal: TerminalTheme, modifier: Modifier = Modifier) {
+    val appDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val bg = rgb(terminal.background)
+    val dark = isDarkBackground(bg)
+    val ink = if (dark) Color.White else Color.Black
+    val barInk = if (appDark) Color.White else Color.Black
+    val shape = RoundedCornerShape(12.dp)
+    // Terminal output: an ANSI colour's index (-1: the foreground) and a width.
+    val output = listOf(listOf(2 to 8, -1 to 22), listOf(4 to 12, -1 to 10, 5 to 8), listOf(1 to 10, -1 to 16), listOf(3 to 6, -1 to 20))
+    Column(modifier.clip(shape).background(bg).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
+        Row(Modifier.fillMaxWidth().height(18.dp).background(t.sidebar(appDark)).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(5.dp).clip(CircleShape).background(t.accent(appDark)))
+            Spacer(Modifier.weight(1f))
+            Bar(barInk.copy(alpha = 0.6f), 28.dp, 3.dp)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(5.dp))
+        }
+        Column(Modifier.fillMaxWidth().weight(1f).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.align(Alignment.End).size(46.dp, 12.dp).clip(RoundedCornerShape(5.dp)).background(t.bubble(dark)), contentAlignment = Alignment.Center) {
+                Bar(Color.White.copy(alpha = 0.85f), 30.dp)
+            }
+            Bar(ink.copy(alpha = 0.55f), 54.dp)
+            Bar(ink.copy(alpha = 0.4f), 40.dp)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(ink.copy(alpha = 0.07f)).padding(5.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (line in output) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for ((n, w) in line) Bar(if (n < 0) rgb(terminal.foreground).copy(alpha = 0.75f) else rgb(terminal.ansi[n]), w.dp)
+                }
+            }
+            Bar(ink.copy(alpha = 0.4f), 46.dp)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth().height(12.dp).border(0.5.dp, ink.copy(alpha = 0.25f), CircleShape).padding(2.dp), contentAlignment = Alignment.CenterEnd) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(t.accent(dark)))
+            }
+        }
+    }
+}
+
+/** A line of text, drawn as a capsule. */
+@Composable
+private fun Bar(color: Color, width: Dp, height: Dp = 2.5.dp) = Box(Modifier.size(width, height).clip(CircleShape).background(color))
+
+private fun rgb(v: Int) = Color(0xFF000000 or (v.toLong() and 0xFFFFFF))
 
 /** A theme as the iPhone draws it: its sidebar's colour, with its accent as a dot. */
 @Composable

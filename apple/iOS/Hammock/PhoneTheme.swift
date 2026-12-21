@@ -248,22 +248,106 @@ struct ThemeSwatch: View {
     }
 }
 
-/// Settings ▸ Theme: the Mac's, or one of the curated ones.
+
+/// A theme as the iPhone draws it, small: a screen's bar in its tint, then
+/// a conversation on its terminal's background (your message in its bubble,
+/// the agent's reply, some terminal output in its colours) and the
+/// composer's send button in its accent. In the appearance it's shown in.
+struct ThemePreview: View {
+    let theme: PhoneTheme
+    @Environment(\.colorScheme) private var scheme
+
+    private let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
+    var body: some View {
+        let t = theme.terminal(dark: scheme == .dark)
+        VStack(spacing: 0) {
+            bar
+            conversation(t)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(AppTheme.color(AppTheme.hex(t.background)))
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(.separator, lineWidth: 0.5))
+        .accessibilityHidden(true)
+    }
+
+    /// The top of a screen: the grouped screens' wash, a back button and a title.
+    private var bar: some View {
+        HStack(spacing: 0) {
+            Image(systemName: "chevron.left").font(.system(size: 7, weight: .bold)).foregroundStyle(theme.accent)
+            Spacer(minLength: 0)
+            Capsule().fill(Color.primary.opacity(0.6)).frame(width: 28, height: 3)
+            Spacer(minLength: 0)
+            Circle().fill(theme.accent).frame(width: 5, height: 5)
+        }
+        .padding(.horizontal, 7)
+        .frame(height: 18)
+        .background {
+            ZStack {
+                Color(.systemGroupedBackground)
+                if let sidebar = theme.sidebar { sidebar.opacity(0.55) }
+            }
+        }
+    }
+
+    private func conversation(_ t: TerminalTheme) -> some View {
+        // Its text light or dark as the terminal's background is (AgentBackdrop).
+        let ink: Color = AgentBackground.isDark(t.background) ? .white : .black
+        func c(_ rgb: RGB) -> Color { AppTheme.color(AppTheme.hex(rgb)) }
+        // Terminal output: an ANSI colour's index (-1: the foreground) and a width.
+        let output: [[(Int, CGFloat)]] = [[(2, 8), (-1, 22)], [(4, 12), (-1, 10), (5, 8)], [(1, 10), (-1, 16)], [(3, 6), (-1, 20)]]
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Spacer(minLength: 0)
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(theme.bubble)
+                    .frame(width: 46, height: 12)
+                    .overlay(Capsule().fill(.white.opacity(0.85)).frame(width: 30, height: 2.5))
+            }
+            Capsule().fill(ink.opacity(0.55)).frame(width: 54, height: 2.5)
+            Capsule().fill(ink.opacity(0.4)).frame(width: 40, height: 2.5)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(output.indices, id: \.self) { i in
+                    HStack(spacing: 2) {
+                        ForEach(output[i].indices, id: \.self) { j in
+                            let (n, w) = output[i][j]
+                            Capsule().fill(n < 0 ? c(t.foreground).opacity(0.75) : c(t.ansi[n])).frame(width: w, height: 2.5)
+                        }
+                    }
+                }
+            }
+            .padding(5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            Capsule().fill(ink.opacity(0.4)).frame(width: 46, height: 2.5)
+            Spacer(minLength: 0)
+            Capsule().strokeBorder(ink.opacity(0.25), lineWidth: 0.5)
+                .frame(height: 12)
+                .overlay(alignment: .trailing) { Circle().fill(theme.accent).frame(width: 8, height: 8).padding(2) }
+        }
+        .padding(6)
+    }
+}
+
+/// Settings ▸ Theme: the Mac's, or one of the curated ones, each drawn as
+/// it looks.
 struct ThemePicker: View {
     @Binding var selection: String
     /// The Mac's theme (Hammock's until it says).
     let mac: PhoneTheme
     @Environment(\.phoneTheme) private var theme
 
+    private let columns = [GridItem(.adaptive(minimum: 80, maximum: 120), spacing: 12)]
+
     var body: some View {
         List {
             Section {
-                row("Same as Mac", detail: mac.name, theme: mac, tag: "")
+                grid([(tag: "", title: "Same as Mac", detail: mac.name, theme: mac)])
             } footer: {
                 Text("Your Mac's theme, from Settings ▸ Appearance there.")
             }
             Section {
-                ForEach(AppTheme.all) { t in row(t.name, detail: nil, theme: PhoneTheme.curated(t), tag: t.name) }
+                grid(AppTheme.all.map { (tag: $0.name, title: $0.name, detail: nil, theme: PhoneTheme.curated($0)) })
             }
         }
         .themedScreenBackground()
@@ -271,22 +355,49 @@ struct ThemePicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func row(_ title: String, detail: String?, theme: PhoneTheme, tag: String) -> some View {
-        Button {
-            selection = tag
-        } label: {
-            HStack(spacing: 12) {
-                ThemeSwatch(theme: theme)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).foregroundStyle(.primary)
-                    if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
-                }
-                Spacer()
-                if selection == tag || (tag.isEmpty && AppTheme.named(selection) == nil) {
-                    Image(systemName: "checkmark").foregroundStyle(theme.accent).fontWeight(.semibold)
-                }
-            }
+    private func grid(_ choices: [(tag: String, title: String, detail: String?, theme: PhoneTheme)]) -> some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+            ForEach(choices, id: \.tag) { card($0.tag, title: $0.title, detail: $0.detail, theme: $0.theme) }
         }
-        .tint(.primary) // the names in black or white, as Settings' rows
+        .padding(.vertical, 10)
+    }
+
+    private func isSelected(_ tag: String) -> Bool {
+        selection == tag || (tag.isEmpty && AppTheme.named(selection) == nil)
+    }
+
+    /// How far the selection ring's outer edge is from the picture's.
+    private let ring: CGFloat = 4
+
+    private func card(_ tag: String, title: String, detail: String?, theme: PhoneTheme) -> some View {
+        let selected = isSelected(tag)
+        return Button {
+            withAnimation(.snappy) { selection = tag }
+        } label: {
+            VStack(spacing: 6) {
+                ThemePreview(theme: theme)
+                    .aspectRatio(0.66, contentMode: .fit)
+                    .overlay {
+                        // Concentric with the picture: its radius plus the gap.
+                        RoundedRectangle(cornerRadius: 12 + ring, style: .continuous)
+                            .strokeBorder(self.theme.accent, lineWidth: 2.5)
+                            .padding(-ring)
+                            .opacity(selected ? 1 : 0)
+                    }
+                    .padding(ring)
+                VStack(spacing: 1) {
+                    Text(title)
+                        .font(.footnote.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                    if let detail { Text(detail).font(.caption2).foregroundStyle(.secondary) }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
