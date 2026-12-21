@@ -75,7 +75,7 @@ save trust
 send --key down --key enter
 wait_for "$idle" 60
 send 'This is a UI test. Make exactly one AskUserQuestion call with these three questions, word for word, and do nothing else. (1) Header "Seasons", question "Which seasons do you like?", multiSelect true, options "Spring" (description "Mild weather and new growth"), "Summer" (description "Long days and warm evenings"), "Autumn" (description "Cooler air and changing leaves"). (2) Header "Layout", question "Which layout?", multiSelect false, options "Sidebar" (description "Navigation down the left"), "Stacked" (description "Header above the content"). (3) Header "Colour", question "Pick a colour", multiSelect false, options "Red" (description "Bold and warm"), "Green" (description "Calm and natural").' --enter
-wait_for 'Which seasons do you like\?'
+wait_for '❯ 1\. \[ \] Spring' # its first option: the question's words are in the prompt too
 save multi
 send --key down --key space # tick Summer
 wait_for '✔\] Summer|✓\] Summer|x\] Summer'
@@ -92,7 +92,7 @@ send 1
 wait_for "$idle"
 # One multi-select question: no tab bar, and → moves to its Submit row, where Enter submits.
 send 'This is a UI test. Make exactly one AskUserQuestion call with one question, word for word, and do nothing else: header "Fruits", question "Which fruits do you like?", multiSelect true, options "Apple" (description "Crisp and sweet"), "Banana" (description "Soft and easy"), "Cherry" (description "Small stone fruit").' --enter
-wait_for 'Which fruits do you like\?'
+wait_for '❯ 1\. \[ \] Apple'
 save multi-one
 send 2 --key right
 wait_for '❯ +Submit$'
