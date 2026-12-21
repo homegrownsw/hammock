@@ -29,6 +29,7 @@ import HammockKit
 ///	panel PATH                    β's floating panel (a tab's preview) as drawn, to PATH.png
 ///	screen PATH                   the whole display (floating panels too), to PATH.png
 ///	burst PATH SECONDS [COMMAND]  frames for SECONDS, to PATH-NN.png, running COMMAND after the first
+///	hit X,Y PATH                  what a click at (X, Y) in the window (from its top left) lands on, and whether it'd move the window, to PATH
 ///	responder PATH                the key window's first responder (its class), to PATH
 ///	pins on|off PANE              Pin Notes on or off there, as Pane ▸ Pin Notes does
 ///	pins point PANE X Y           a pointer at (X, Y) (fractions of the page), hovering as the mouse does; "pins point PANE" hides it
@@ -117,6 +118,20 @@ import HammockKit
         guard let verb = parts.first, let m = AppModelRegistry.shared else { return }
         let arg = parts.count > 1 ? parts[1] : ""
         switch verb {
+        case "hit":
+            // hit X,Y PATH: what a click there (window, from the top left)
+            // lands on, and whether each view up from it moves the window.
+            let a = arg.split(separator: " ").map(String.init)
+            let xy = a[0].split(separator: ",").compactMap { Double($0) }
+            guard a.count == 2, xy.count == 2, let w = mainWindow, let frame = w.contentView?.superview else { return failed(line) }
+            let p = NSPoint(x: xy[0], y: frame.bounds.height - xy[1])
+            var text = ""
+            var v = frame.hitTest(p)
+            while let view = v {
+                text += "\(type(of: view)) movesWindow=\(view.mouseDownCanMoveWindow) opaque=\(view.isOpaque)\n"
+                v = view.superview
+            }
+            try? text.write(toFile: a[1], atomically: true, encoding: .utf8)
         case "collapse", "expand":
             guard let g = m.groups.first(where: { $0.name == arg }) else { return }
             GroupCollapse.set([g.id], collapsed: verb == "collapse")

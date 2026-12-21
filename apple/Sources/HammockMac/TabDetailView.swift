@@ -690,6 +690,7 @@ struct PaneView: View {
             }
         }
         .background(themeBackground)
+        .modifier(ToolbarPassThrough.Region())
         .panePlace(paneID)
         .overlay {
             if needsInput {
