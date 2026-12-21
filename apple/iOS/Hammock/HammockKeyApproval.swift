@@ -86,10 +86,11 @@ enum ApprovalKey {
     }
 }
 
-/// A Mac asks to sign with its Hammock Key: approve once, for a while in that
-/// pane (10 minutes for your own programs, 5 for an agent's), for an hour to
-/// a day in its Group (a rule: requests like it then sign without asking),
-/// or say no. Shown while the request waits,
+/// A Mac asks to sign with its Hammock Key: approve once, for some hours in
+/// its Group (a rule: requests like it then sign without asking; the
+/// button's arrow picks how many), or say no. A request no rule can cover
+/// offers a while in its pane instead (10 minutes for your own programs, 5
+/// for an agent's). Shown while the request waits,
 /// on a phone that may approve. Drawn like the Mac's own prompt
 /// (helpers/key/panel.swift): what's signed, then which tab in which Group
 /// is asking, and by what.
@@ -102,6 +103,8 @@ struct HammockKeyApprovalSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
     @State private var error: String?
+    /// How long Approve for… makes a rule for: an hour unless you pick more.
+    @State private var ruleHours = HammockKeyApproval.ruleHours[0]
     private var unlockSymbol: String { AppLock.symbol }
 
     var body: some View {
@@ -110,7 +113,9 @@ struct HammockKeyApprovalSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     source
-                    if request.windowMs > 0, request.agent {
+                    if canRule {
+                        note(ruleNote, systemImage: "clock.badge.checkmark")
+                    } else if request.windowMs > 0, request.agent {
                         let name = Place(model: model, request: request).agent
                         let agent = name == "An agent" ? "the agent" : name
                         note("Approving for \(minutes) minutes also lets \(agent) in this pane sign without asking again.",
@@ -118,9 +123,6 @@ struct HammockKeyApprovalSheet: View {
                     } else if request.windowMs > 0 {
                         note("Approving for \(minutes) minutes also lets programs in this pane sign without asking again.",
                              systemImage: "clock")
-                    }
-                    if !request.ruleWhat.isEmpty {
-                        note(ruleNote, systemImage: "clock.badge.checkmark")
                     }
                     if let error {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -143,19 +145,11 @@ struct HammockKeyApprovalSheet: View {
                         Label("Approve", systemImage: unlockSymbol).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glassProminent)
-                    if request.windowMs > 0 {
+                    if canRule {
+                        approveForHours
+                    } else if request.windowMs > 0 {
                         Button { approve(window: true) } label: {
                             Text("Approve for \(minutes) Minutes").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass)
-                    }
-                    if !request.ruleWhat.isEmpty {
-                        Menu {
-                            ForEach(HammockKeyApproval.ruleHours, id: \.self) { h in
-                                Button(sentence(HammockKeyApproval.ruleLength(hours: h))) { approve(window: false, ruleHours: h) }
-                            }
-                        } label: {
-                            Text("Approve for Longer in \(groupLabel)…").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.glass)
                     }
@@ -182,13 +176,40 @@ struct HammockKeyApprovalSheet: View {
 
     private var minutes: Int64 { request.windowMs / 60000 }
 
-    private var groupLabel: String { request.groupName.isEmpty ? "This Group" : request.groupName }
-
-    /// What approving in the Group allows, before you choose how long.
+    /// What Approve for… also allows, as the length now picked.
     private var ruleNote: String {
         let who = HammockKeyApproval.ruleWho(agent: request.agent, group: request.groupName)
-        return "Approving for longer lets \(who.prefix(1).lowercased() + who.dropFirst()) use your Hammock Key for \(request.ruleWhat) without asking, for up to a day."
-            + HammockKeyApproval.loginNote(request.ruleWhat)
+        return "Approving \(HammockKeyApproval.ruleLength(hours: ruleHours)) also lets \(who.prefix(1).lowercased() + who.dropFirst()) "
+            + "use your Hammock Key for \(request.ruleWhat) without asking." + HammockKeyApproval.loginNote(request.ruleWhat)
+    }
+
+    private var canRule: Bool { !request.ruleWhat.isEmpty && !request.groupID.isEmpty }
+
+    /// Approve for an hour (or as many as the arrow picked): one button, its
+    /// arrow a menu of the lengths.
+    private var approveForHours: some View {
+        HStack(spacing: 0) {
+            Button { approve(window: false, ruleHours: ruleHours) } label: {
+                Text("Approve for \(HammockKeyApproval.ruleTitle(hours: ruleHours))")
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(Rectangle())
+            }
+            Divider().frame(height: 24)
+            Menu {
+                Picker("How Long", selection: $ruleHours) {
+                    ForEach(HammockKeyApproval.ruleHours, id: \.self) { Text(HammockKeyApproval.ruleTitle(hours: $0)).tag($0) }
+                }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .fontWeight(.semibold)
+                    .frame(width: 56, height: 50)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("How Long")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 
     /// What's asked, on which Mac, as the sheet's headline.

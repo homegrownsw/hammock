@@ -4,6 +4,8 @@ import com.homegrownsw.hammock.LocalAppLocked
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,18 +19,21 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -44,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
@@ -60,9 +66,9 @@ import kotlinx.coroutines.launch
 /**
  * A request to sign with the computer's Hammock Key, shown on this phone
  * when it's one the computer lets approve: what's asking, from where, and
- * Approve (with your fingerprint, face or screen lock), Approve for a few
- * minutes, Approve for longer in its Group (a rule: an hour, 8 or a day),
- * or Don't Allow.
+ * Approve (with your fingerprint, face or screen lock), Approve for some
+ * hours in its Group (a rule; the button's arrow picks 1, 8 or 24), or Don't
+ * Allow. A request no rule can cover offers a few minutes in its pane instead.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,13 +89,12 @@ fun HammockKeySheet(model: AppModel, w: Workspace, request: HammockKeyRequest, h
     // A rule: requests like this one from its Group sign without asking for a few hours.
     val canRule = request.ruleWhat.isNotEmpty() && request.groupId.isNotEmpty()
     val ruleGroup = request.groupName.ifEmpty { groupName.ifEmpty { "this Group" } }
-    var ruleOpen by remember { mutableStateOf(false) }
-    var ruleHours by remember { mutableStateOf(8) }
+    var lengths by remember { mutableStateOf(false) }
+    var ruleHours by remember { mutableStateOf(HammockKeyApproval.ruleHours.first()) }
 
-    /** hours as words: "1 hour", "8 hours", "a day". */
+    /** hours as words: "an hour", "8 hours"; on a button "1 Hour", "8 Hours". */
     fun span(hours: Int, title: Boolean = false) = when {
-        hours == 24 -> if (title) "a Day" else "a day"
-        hours == 1 -> if (title) "1 Hour" else "1 hour"
+        hours == 1 -> if (title) "1 Hour" else "an hour"
         else -> "$hours ${if (title) "Hours" else "hours"}"
     }
 
@@ -145,23 +150,13 @@ fun HammockKeySheet(model: AppModel, w: Workspace, request: HammockKeyRequest, h
                     modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), RoundedCornerShape(8.dp)).padding(10.dp),
                 )
             }
-            if (ruleOpen) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    val options = HammockKeyApproval.ruleHours
-                    options.forEachIndexed { i, h ->
-                        SegmentedButton(ruleHours == h, { ruleHours = h }, SegmentedButtonDefaults.itemShape(i, options.size), enabled = !busy, icon = {}) {
-                            Text(if (h == 24) "1 Day" else span(h, title = true))
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Update, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                    val who = if (request.agent) "Agents" else "Your own programs"
-                    val login = if (request.ruleWhat.startsWith("SSH logins"))
-                        " A login lets them do anything it allows" + (if (request.ruleWhat.endsWith(" as git")) ", such as push." else ".") else ""
-                    Text("$who in $ruleGroup will be able to use your Hammock Key for ${request.ruleWhat} without asking for ${span(ruleHours)}.$login",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                }
+            if (canRule) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Update, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                val who = if (request.agent) "agents" else "your own programs"
+                val login = if (request.ruleWhat.startsWith("SSH logins"))
+                    " A login lets them do anything it allows" + (if (request.ruleWhat.endsWith(" as git")) ", such as push." else ".") else ""
+                Text("Approving for ${span(ruleHours)} also lets $who in $ruleGroup use your Hammock Key for ${request.ruleWhat} without asking.$login",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else if (minutes > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 val who = if (request.agent) (if (agent == "An agent") "the agent" else agent) else "programs"
@@ -174,25 +169,31 @@ fun HammockKeySheet(model: AppModel, w: Workspace, request: HammockKeyRequest, h
                     Text(it, color = ErrorColor)
                 }
             }
-            if (ruleOpen) {
-                Button(onClick = { approve(false, rule = true) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Fingerprint, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Approve for ${span(ruleHours, title = true)}")
+            Button(onClick = { approve(false) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Fingerprint, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Approve")
+            }
+            if (canRule) {
+                // Approve for an hour (or as many as the arrow picked): one button, its arrow a menu of the lengths.
+                OutlinedButton(onClick = { approve(false, rule = true) }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 24.dp, end = 0.dp)) {
+                    Text("Approve for ${span(ruleHours, title = true)}", Modifier.weight(1f), textAlign = TextAlign.Center)
+                    VerticalDivider(Modifier.height(24.dp))
+                    Box {
+                        IconButton(onClick = { lengths = true }, enabled = !busy) {
+                            Icon(Icons.Default.ArrowDropDown, "How long")
+                        }
+                        DropdownMenu(expanded = lengths, onDismissRequest = { lengths = false }) {
+                            HammockKeyApproval.ruleHours.forEach { h ->
+                                DropdownMenuItem(text = { Text(span(h, title = true)) }, onClick = { ruleHours = h; lengths = false },
+                                    leadingIcon = { if (h == ruleHours) Icon(Icons.Default.Check, null) else Spacer(Modifier.size(24.dp)) })
+                            }
+                        }
+                    }
                 }
-                OutlinedButton(onClick = { ruleOpen = false }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Back") }
-            } else {
-                Button(onClick = { approve(false) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Fingerprint, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Approve")
-                }
-                if (minutes > 0) OutlinedButton(onClick = { approve(true) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Approve for $minutes Minutes")
-                }
-                if (canRule) OutlinedButton(onClick = { ruleOpen = true; error = null }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Approve for Longer in $ruleGroup…", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            } else if (minutes > 0) OutlinedButton(onClick = { approve(true) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Approve for $minutes Minutes")
             }
             TextButton(onClick = {
                 model.send { setRespondHammockKey(Hammock.RespondHammockKey.newBuilder().setId(request.id).setAllow(false).build()) }

@@ -31,13 +31,14 @@ public enum HammockKeyApproval {
         Int64(now.addingTimeInterval(TimeInterval(hours) * 3600).timeIntervalSince1970 * 1000)
     }
 
-    /// "for an hour", "for 8 hours", "for a day".
+    /// "for an hour", "for 8 hours".
     public static func ruleLength(hours: Int) -> String {
-        switch hours {
-        case 1: "for an hour"
-        case 24: "for a day"
-        default: "for \(hours) hours"
-        }
+        hours == 1 ? "for an hour" : "for \(hours) hours"
+    }
+
+    /// A length on a button: "1 Hour", "8 Hours".
+    public static func ruleTitle(hours: Int) -> String {
+        hours == 1 ? "1 Hour" : "\(hours) Hours"
     }
 
     /// Who a rule covers: "Agents in Web", "Your own programs in Web".
