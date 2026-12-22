@@ -74,6 +74,14 @@ strong, b, .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { letter-spacing: var(
 .bubble::selection, .bubble ::selection { background: rgba(255, 255, 255, 0.4); color: #fff; }
 .bubble a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.55); text-underline-offset: 2px; }
 .bubble code { font-family: var(--code); font-size: 0.92em; }
+/* A message another agent sent: your colour, greyed, under its name. */
+.bubble.agent { position: relative; isolation: isolate; background: none; }
+.bubble.agent::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--bubble-fill); filter: saturate(0.45); }
+.from { display: flex; align-items: center; gap: 7px; margin: 0 -15px 8px; padding: 0 15px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 0.88em; line-height: 20px; white-space: nowrap; }
+.from.alone { margin-bottom: 0; padding-bottom: 0; border: 0; }
+.from img { flex: none; width: 18px; height: 18px; }
+.from span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .user.pending { opacity: 0.7; }
 .user.arriving { animation: sent 0.42s cubic-bezier(0.32, 1.32, 0.52, 1) both; transform-origin: 100% 100%; }
 @keyframes sent { from { transform: translateY(80px) scale(0.6); opacity: 0; } }

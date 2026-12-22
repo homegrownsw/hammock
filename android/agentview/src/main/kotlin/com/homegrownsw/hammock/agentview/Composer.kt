@@ -157,7 +157,7 @@ private object History {
 /** Your messages in the conversation, oldest first, and "!" commands as you typed them. */
 private fun sentMessages(state: ComposerState): List<String> = state.blocks.mapNotNull { b ->
     when {
-        b.kind == hammock.v1.Hammock.AgentBlock.Kind.KIND_USER -> b.text
+        b.kind == hammock.v1.Hammock.AgentBlock.Kind.KIND_USER -> b.text.takeUnless { b.hasFrom() }
         b.sentByYou() -> "!" + b.input
         else -> null
     }

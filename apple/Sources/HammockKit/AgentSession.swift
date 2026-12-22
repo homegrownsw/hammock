@@ -485,7 +485,7 @@ public final class AgentSession {
     /// and "!" commands as you typed them (the composer's history).
     var sentMessages: [String] {
         blocks.compactMap { b in
-            if b.kind == .user { return b.text }
+            if b.kind == .user { return b.hasFrom ? nil : b.text }
             return Self.sentByYou(b) ? "!" + b.input : nil
         }
     }

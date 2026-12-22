@@ -64,7 +64,7 @@ func main() {
 		if n == *from {
 			all := c.Blocks()
 			start := max(0, len(all)-*page)
-			emit(0, &pb.AgentView{Replace: true, Blocks: all[start:len(all)-len(blocks)], HasMore: start > 0})
+			emit(0, &pb.AgentView{Replace: true, Blocks: agentview.WithSenders(all[start : len(all)-len(blocks)]), HasMore: start > 0})
 		}
 		if len(blocks) == 0 {
 			continue
@@ -76,7 +76,7 @@ func main() {
 		if !ts.Timestamp.IsZero() {
 			last = ts.Timestamp
 		}
-		emit(gap.Milliseconds(), &pb.AgentView{Blocks: blocks, Working: true})
+		emit(gap.Milliseconds(), &pb.AgentView{Blocks: agentview.WithSenders(blocks), Working: true})
 	}
 	if err := sc.Err(); err != nil {
 		log.Fatal(err)

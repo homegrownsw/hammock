@@ -1467,7 +1467,14 @@ message AgentBlock {
   // images sits, in order (images past the last one have no place). Text
   // is the same without them, for clients from before.
   string rich_text = 18;
+  // KIND_USER: another agent sent it (message_agent), not you. What says so
+  // at the start of the message is cut from text and rich_text.
+  AgentSender from = 19;
 }
+
+// The agent a message came from: its pane, which may have closed since, and
+// what that was called when it was sent ("" when not known).
+message AgentSender { string pane_id = 1; string name = 2; }
 
 message AgentQuestion {
   string question = 1;

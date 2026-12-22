@@ -464,7 +464,12 @@ function userRow(r, pending = false) {
   // Markdown makes of each too, a break isn't two.
   body = body.replace(/<br>\n/g, "\n")
   return `<div class="user${pending ? " pending" : ""}">${pics(refs, 200, true)}` +
-    (body ? `<div class="bubble${pending ? "" : " sel"}">${body}</div>` : "") + `</div>`
+    (body || r.from ? `<div class="bubble${pending ? "" : " sel"}${r.from ? " agent" : ""}">${r.from ? sender(r.from, !body) : ""}${body}</div>` : "") + `</div>`
+}
+
+/** Who sent a message that isn't yours, at its bubble's top: the other agent's icon and its pane's name. */
+function sender(f, alone) {
+  return `<div class="from${alone ? " alone" : ""}">${f.icon ? `<img src="${esc(f.icon)}" alt="">` : sym("terminal")}<span>Message from <b>${esc(f.name)}</b></span></div>`
 }
 
 /** An attachment's chip in a sent message: its thumbnail and number (ChipLabel). */

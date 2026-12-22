@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -306,6 +307,13 @@ func (w *world) groupOfPane(id string) string {
 		}
 	}
 	return ""
+}
+
+// nameOfPane is what pane id is called, by you or an agent, else its tab ("": neither is named).
+func (w *world) nameOfPane(id string) string {
+	p := w.panes[id]
+	t := w.tabs[p.GetTabId()]
+	return cmp.Or(p.GetName(), t.GetName(), t.GetAutoName())
 }
 
 // inScope reports whether pane id is one the caller may read and work

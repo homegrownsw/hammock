@@ -100,6 +100,7 @@ internal fun WebConversation(session: AgentSession, state: AgentViewState, modif
     val cs = MaterialTheme.colorScheme
     val links = rememberUpdatedState(LocalUriHandler.current)
     val openImage = rememberUpdatedState(LocalOpenImage.current)
+    val agentIcon = rememberUpdatedState(LocalAgentIcon.current)
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -110,6 +111,7 @@ internal fun WebConversation(session: AgentSession, state: AgentViewState, modif
             onLink = { links.value.openUri(it) }
             onCopy = { clipboard.setText(AnnotatedString(it)) }
             onOpenImage = { openImage.value(it.asImageBitmap()) }
+            this.agentIcon = { agentIcon.value(it) }
             onDismissKeyboard = { keyboard?.hide(); focus.clearFocus() }
         }
     }
@@ -147,6 +149,7 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
     var onCopy: (String) -> Unit = {}
     var onOpenImage: (Bitmap) -> Unit = {}
     var onDismissKeyboard: () -> Unit = {}
+    var agentIcon: (String) -> String = { "" }
 
     // Transparent: the conversation's own background shows through, as it does
     // behind the native rows.
@@ -164,6 +167,11 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
      * one changes).
      */
     private var sentTools = HashMap<String, AgentBlock>()
+    /**
+     * Who the messages from other agents were shown as from, by row: a pane
+     * renamed since (or closed) has its messages sent again.
+     */
+    private var sentSenders = HashMap<String, SenderLabel>()
     private var sentTail: String? = null
     private var sentMeta: String? = null
     private var sentPending = 0
@@ -186,11 +194,16 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         val u = JSONObject()
         if (replace) {
             u.put("replace", true)
-            sentItems.clear(); sentOrder = emptyList(); sentTools.clear(); sentTail = null; sentMeta = null
+            sentItems.clear(); sentOrder = emptyList(); sentTools.clear(); sentSenders.clear(); sentTail = null; sentMeta = null
         }
         val order = s.items.map { it.id }
         val rows = JSONArray()
-        for (it in s.items) if (sentItems[it.id] != it) rows.put(row(it))
+        val senders = HashMap<String, SenderLabel>()
+        for (it in s.items) {
+            it.block?.takeIf { b -> b.hasFrom() }?.let { b -> senders[it.id] = SenderLabel.of(b.from, session.model.workspace.value) }
+            if (sentItems[it.id] != it || sentSenders[it.id] != senders[it.id]) rows.put(row(it, senders[it.id]))
+        }
+        sentSenders = senders
         // Only when rows changed: the status line changes several times a second.
         if (replace || order != sentOrder || rows.length() > 0) {
             u.put("order", JSONArray(order))
@@ -216,7 +229,7 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         if (u.length() > 0) page.call("update", u)
     }
 
-    private fun row(it: AgentItem): JSONObject {
+    private fun row(it: AgentItem, from: SenderLabel?): JSONObject {
         val r = JSONObject().put("id", it.id)
         val b = it.block
         if (b == null) {
@@ -231,7 +244,10 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
             return r
         }
         when (b.kind) {
-            AgentBlock.Kind.KIND_USER -> r.put("kind", "user").put("text", b.text).put("rich", b.richText).put("images", JSONArray(b.imagesList.map { i -> i.ref }))
+            AgentBlock.Kind.KIND_USER -> {
+                r.put("kind", "user").put("text", b.text).put("rich", b.richText).put("images", JSONArray(b.imagesList.map { i -> i.ref }))
+                from?.let { f -> r.put("from", JSONObject().put("name", f.name).put("icon", if (f.harness.isEmpty()) "" else agentIcon(f.harness))) }
+            }
             AgentBlock.Kind.KIND_TEXT -> {
                 r.put("kind", "text").put("text", b.text)
                 // Arrived while watched: shown from the top down.

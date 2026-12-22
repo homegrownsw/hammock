@@ -44,6 +44,9 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     /// goes as its id alone (a long run otherwise sends every call it has
     /// each time one changes).
     private var sentTools: [String: AgentBlock] = [:]
+    /// Who the messages from other agents were shown as from, by row: a pane
+    /// renamed since (or closed) has its messages sent again.
+    private var sentSenders: [String: AgentSenderLabel] = [:]
     private var sentTail: NSDictionary?
     private var sentMeta: NSDictionary?
     private var sentPending = 0
@@ -285,6 +288,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         sentItems = [:]
         sentOrder = []
         sentTools = [:]
+        sentSenders = [:]
         sentTail = nil
         sentMeta = nil
         sentPending = session?.pendingSends.count ?? 0
@@ -329,7 +333,12 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if replace { u["replace"] = true; resetSent() }
         let order = s.items.map(\.id)
         var rows: [[String: Any]] = []
-        for it in s.items where sentItems[it.id] != it { rows.append(row(it, s)) }
+        var senders: [String: AgentSenderLabel] = [:]
+        for it in s.items {
+            if let b = it.block, b.hasFrom { senders[it.id] = AgentSenderLabel(b.from, in: s.model) }
+            if sentItems[it.id] != it || sentSenders[it.id] != senders[it.id] { rows.append(row(it, s, from: senders[it.id])) }
+        }
+        sentSenders = senders
         // Only when rows changed: the status line changes several times a second.
         if replace || order != sentOrder || !rows.isEmpty {
             u["order"] = order
@@ -355,7 +364,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if !u.isEmpty { call("hammock.update(u)", ["u": u]) }
     }
 
-    private func row(_ it: AgentItem, _ s: AgentSession) -> [String: Any] {
+    private func row(_ it: AgentItem, _ s: AgentSession, from: AgentSenderLabel?) -> [String: Any] {
         var r: [String: Any] = ["id": it.id]
         guard let b = it.block else {
             if it.tools.count == 1, let only = it.tools.first {
@@ -376,6 +385,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             // With a mark where each attachment sat, for its chip.
             r["rich"] = b.richText
             r["images"] = b.images.map(\.ref)
+            if let from { r["from"] = ["name": from.name, "icon": from.harness.isEmpty ? "" : Self.agentIcon(from.harness)] }
         case .text:
             r["kind"] = "text"
             r["text"] = b.text
@@ -881,6 +891,22 @@ extension AgentWebBridge {
         func v(_ x: CGFloat) -> Int { Int((min(max(x, 0), 1) * 255).rounded()) }
         return String(format: "rgba(%d, %d, %d, %.3f)", v(r), v(g), v(b), min(max(a, 0), 1))
     }
+
+    /// An agent's logo on its colours (they read on any bubble), as a data: URL.
+    private static func agentIcon(_ harness: String) -> String {
+        if let url = agentIcons[harness] { return url }
+        let r = ImageRenderer(content: ProgramIcon(agent: harness, size: 18, style: .colorful).environment(\.programSquircleScale, 1))
+        r.scale = 3
+        guard let img = r.cgImage else { return "" }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else { return "" }
+        CGImageDestinationAddImage(dest, img, nil)
+        guard CGImageDestinationFinalize(dest) else { return "" }
+        let url = dataURL(out as Data)
+        agentIcons[harness] = url
+        return url
+    }
+    private static var agentIcons: [String: String] = [:]
 
     /// The SF Symbols the rows use, rendered once as images the page masks
     /// in its text's colour: w and h are their size at a point size of 1.

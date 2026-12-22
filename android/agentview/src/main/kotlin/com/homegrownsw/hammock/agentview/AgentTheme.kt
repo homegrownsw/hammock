@@ -40,6 +40,9 @@ data class AgentColors(
 
 internal val LocalAgentColors = staticCompositionLocalOf<AgentColors> { error("AgentColors not provided") }
 
+/** An agent's logo as an image URL for the page, by its harness ("": none). */
+internal val LocalAgentIcon = compositionLocalOf<(String) -> String> { { "" } }
+
 /** Opens a picture in the viewer (the conversation's, which outlives the row). */
 internal val LocalOpenImage = compositionLocalOf<(androidx.compose.ui.graphics.ImageBitmap) -> Unit> { {} }
 

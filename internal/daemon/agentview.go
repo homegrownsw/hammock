@@ -531,7 +531,7 @@ func (w *agentWatch) refresh() *pb.AgentView {
 		return nil
 	}
 	w.prompt, w.working, w.status, w.ctx = prompt, working, sc.Status, ctx
-	u.Blocks, u.Prompt, u.Working, u.Status = changed, prompt, working, sc.Status
+	u.Blocks, u.Prompt, u.Working, u.Status = agentview.WithSenders(changed), prompt, working, sc.Status
 	w.draft, u.Draft, w.suggest, u.Suggestion = draft, draft, suggest, suggest
 	w.bang, u.BangOutput = bang, bang
 	ctx.set(u)
@@ -815,7 +815,7 @@ func (w *agentWatch) snapshot() *pb.AgentView {
 	}
 	blocks := w.parser.Blocks()
 	from := windowStart(blocks, len(blocks))
-	v.Blocks, v.HasMore = blocks[from:], from > 0
+	v.Blocks, v.HasMore = agentview.WithSenders(blocks[from:]), from > 0
 	if t, l, ok := w.extras(); ok {
 		w.tasks, w.links = t, l
 		v.Tasks = cmp.Or(t, &pb.AgentTaskList{})
@@ -855,7 +855,7 @@ func (w *agentWatch) page(before string) *pb.ServerMessage {
 			}
 		}
 		from := windowStart(blocks, to)
-		v.Blocks, v.HasMore = blocks[from:to], from > 0
+		v.Blocks, v.HasMore = agentview.WithSenders(blocks[from:to]), from > 0
 	}
 	return &pb.ServerMessage{Msg: &pb.ServerMessage_AgentView{AgentView: v}}
 }

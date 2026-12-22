@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/homegrownsw/hammock/internal/agentview"
 	"github.com/homegrownsw/hammock/internal/client"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
@@ -125,7 +126,8 @@ func (s *mcpServer) registerAgents(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "message_agent",
 		Description: "Send a message to another agent's session, as if typed at its prompt: one you started with start_agent, or the one that started you " +
-			"(to say what you found or did, or ask it something). Other agents' sessions ask the user first. Its replies come to you as messages the same way.",
+			"(to say what you found or did, or ask it something). Other agents' sessions ask the user first. Its replies come to you as messages the same way. " +
+			"It's told which pane the message is from, so don't start by saying who you are.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a messageAgentArgs) (*mcp.CallToolResult, any, error) {
 		if strings.TrimSpace(a.Text) == "" {
 			return nil, nil, errors.New("give the message's text")
@@ -150,7 +152,7 @@ func (s *mcpServer) registerAgents(server *mcp.Server) {
 		}
 		text := a.Text
 		if s.self != "" {
-			text = fmt.Sprintf("[From the agent in Hammock pane %s; answer with message_agent] %s", s.self, a.Text)
+			text = agentview.FromAgent(s.self, w.nameOfPane(s.self), a.Text)
 		}
 		if _, err := s.call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_AgentSend{AgentSend: &pb.AgentSend{PaneId: a.PaneID, Text: text}}}); err != nil {
 			return nil, nil, err

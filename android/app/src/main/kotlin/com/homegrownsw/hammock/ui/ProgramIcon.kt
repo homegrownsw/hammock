@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -140,6 +141,31 @@ private fun monogramTint(harness: String): Color {
     var h = 5381L
     for (c in harness) h = (h * 33 + c.code) and 0xFFFFFFFFL
     return palette[(h % palette.size).toInt()]
+}
+
+/**
+ * An agent's logo in white on a rounded square of its colour, as an SVG data
+ * URL for the agent view's page (the iPhone's colourful ProgramIcon).
+ */
+fun agentIconURL(harness: String): String {
+    val own = when (harness) {
+        "claude" -> claudeOrange
+        "codex" -> codexGradient[1]
+        "gemini", "antigravity" -> Color(0xFF3186FF)
+        "qwen" -> Color(0xFF615CED)
+        "kiro" -> Color(0xFF9046FF)
+        in agentMarkPaths -> Color(0xFF48484A)
+        else -> monogramTint(harness)
+    }
+    val fill = "#%06X".format(java.util.Locale.ROOT, own.toArgb() and 0xFFFFFF)
+    val mark = agentMarkPaths[harness]?.let {
+        // The marks are 24×24: at 0.64 of the square, in its middle.
+        """<path transform="translate(4.32 4.32) scale(0.64)" fill="#fff" fill-rule="evenodd" d="$it"/>"""
+    } ?: AgentCatalog.shortName(harness, emptyList()).take(1).uppercase().filter { it.isLetterOrDigit() }.let {
+        """<text x="12" y="17" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="14" fill="#fff">$it</text>"""
+    }
+    val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6.5" fill="$fill"/>$mark</svg>"""
+    return "data:image/svg+xml;base64," + android.util.Base64.encodeToString(svg.toByteArray(), android.util.Base64.NO_WRAP)
 }
 
 /** The Material stand-in for each SF Symbol the program icons use. */

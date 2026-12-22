@@ -86,6 +86,7 @@ fun AgentContent(model: AppModel, pane: Pane, drive: Boolean, active: Boolean = 
             },
             fonts = rememberAgentFonts(),
             active = active,
+            agentIcon = ::agentIconURL,
         )
     }
 }

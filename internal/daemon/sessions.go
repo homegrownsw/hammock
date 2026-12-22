@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/homegrownsw/hammock/internal/agents"
+	"github.com/homegrownsw/hammock/internal/agentview"
 	"github.com/homegrownsw/hammock/internal/holder"
 	"github.com/homegrownsw/hammock/internal/procinfo"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
@@ -417,7 +418,7 @@ func (d *Daemon) readSession(m *pb.ReadSession) (*pb.AgentView, error) {
 		}
 	}
 	from := windowStart(blocks, to)
-	v := &pb.AgentView{SessionId: s.ID, Blocks: blocks[from:to], HasMore: from > 0, Older: m.BeforeBlockId != "", Replace: m.BeforeBlockId == ""}
+	v := &pb.AgentView{SessionId: s.ID, Blocks: agentview.WithSenders(blocks[from:to]), HasMore: from > 0, Older: m.BeforeBlockId != "", Replace: m.BeforeBlockId == ""}
 	v.Model, v.ContextTokens, v.ContextWindow = parser.Context()
 	v.Effort = parserEffort(parser)
 	return v, nil

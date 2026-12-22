@@ -104,11 +104,13 @@ fun AgentConversation(
     onOpenFile: ((String) -> Unit)? = null,
     /** The pane on screen (not a neighbouring page): its prompt card may take a hardware keyboard's keys by itself. */
     active: Boolean = true,
+    /** An agent's logo as an image URL, by its harness: beside its name on messages it sent this one. */
+    agentIcon: (String) -> String = { "" },
 ) {
     val base = MaterialTheme.typography
     val typography = remember(base, fonts) { base.forAgent(fonts) }
     MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = typography) {
-        CompositionLocalProvider(LocalAgentFonts provides fonts) {
+        CompositionLocalProvider(LocalAgentFonts provides fonts, LocalAgentIcon provides agentIcon) {
             Conversation(session, canDrive, onOpenTerminal, modifier, agentAccent, bubble, imageSize, onOpenFile, active)
         }
     }
