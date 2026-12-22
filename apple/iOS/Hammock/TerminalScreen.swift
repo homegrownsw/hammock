@@ -170,15 +170,25 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
     /// Its program ended: the keyboard goes (and a tap doesn't bring it
     /// back), the bar over it (ExitedPaneBar) where the key bar was.
     var exited = false {
-        didSet { if exited, isFirstResponder { _ = resignFirstResponder() } }
+        didSet { if exited { letGoOfKeyboard() } }
     }
     /// Showing on screen: fit the PTY to the view, now and whenever the
     /// view changes size (the keyboard opening or closing).
     var active = false {
         didSet {
             if active, !oldValue { reportGrid(force: true) }
-            // Hidden behind the agent view: let go of the keyboard.
-            if !active, isFirstResponder { _ = resignFirstResponder() }
+            // Hidden behind the agent view.
+            if !active { letGoOfKeyboard() }
+        }
+    }
+    /// After SwiftUI's update, which sets `exited` and `active`: giving up
+    /// first responder has UIKit ask SwiftUI's own view whether it can take
+    /// it, and asking that inside the update is a cycle it never leaves.
+    private func letGoOfKeyboard() {
+        guard isFirstResponder else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, exited || !active, isFirstResponder else { return }
+            _ = resignFirstResponder()
         }
     }
 
