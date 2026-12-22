@@ -97,8 +97,9 @@ public final class AppModel {
     public private(set) var hasFullState = false
     /// The link's history, for LinkStatus: whether it's connected since this
     /// model started, when this try at connecting began (nil while
-    /// connected), when what's shown was last live (nil before the first
-    /// drop), and why the last try failed, in a person's words.
+    /// connected, or with the app away: setAway), when what's shown was last
+    /// live (nil before the first drop), and why the last try failed, in a
+    /// person's words.
     public private(set) var everConnected = false
     public private(set) var downSince: Date? = Date()
     public private(set) var lastLive: Date?
@@ -274,6 +275,8 @@ public final class AppModel {
     @ObservationIgnored private var retryDelay: Double = 0.2
     /// The next try at connecting, waiting out retryDelay.
     @ObservationIgnored private var retry: DispatchWorkItem?
+    /// The phone app is in the background (setAway).
+    @ObservationIgnored private var away = false
     @ObservationIgnored private var knownAttention = Set<String>()
     @ObservationIgnored private let clientKind: String
 
@@ -362,7 +365,7 @@ public final class AppModel {
         if connected {
             // Dropped: what's shown was live until now.
             lastLive = Date()
-            downSince = Date()
+            downSince = away ? nil : Date()
         }
         connected = false
         conn = nil
@@ -380,13 +383,27 @@ public final class AppModel {
     /// Dials again at once, without waiting out the pause between tries
     /// (Try Again, pulling to refresh). Nothing while connected.
     public func reconnectNow() {
+        // Shown at once as trying again (not hidden, as a blip is), and
+        // given its time again before it says it can't reach it.
+        redial(downSince: Date().addingTimeInterval(-LinkStatus.showAfter))
+    }
+
+    /// The phone app went to the background, or came back. iOS drops the
+    /// link while it's away, so that time doesn't count as being down: back,
+    /// it dials at once, and says so only if that takes more than a moment.
+    public func setAway(_ on: Bool) {
+        guard on != away else { return }
+        away = on
+        guard !stopped, !connected else { return }
+        if on { downSince = nil } else { redial(downSince: Date()) }
+    }
+
+    private func redial(downSince since: Date) {
         guard !stopped, !connected else { return }
         retry?.cancel()
         retry = nil
         retryDelay = 0.2
-        // Shown at once as trying again (not hidden, as a blip is), and
-        // given its time again before it says it can't reach it.
-        downSince = Date().addingTimeInterval(-LinkStatus.showAfter)
+        downSince = since
         if let old = conn {
             conn = nil
             old.disconnect()

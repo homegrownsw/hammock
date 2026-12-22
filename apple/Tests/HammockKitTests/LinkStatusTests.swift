@@ -118,6 +118,27 @@ struct LinkStatusTests {
         m.stop()
     }
 
+    @Test func timeAwayIsNotTimeDown() async {
+        let d = Daemon()
+        let m = AppModel(standIn: d, clientKind: "test")
+        m.start()
+        await wait(m.connected)
+
+        m.setAway(true)
+        d.setAway(true)
+        m.dropLink()
+        await wait(!m.connected)
+        #expect(m.downSince == nil && m.lastLive != nil)
+
+        let back = Date()
+        m.setAway(false)
+        #expect(m.downSince.map { $0 >= back } == true)
+        d.setAway(false)
+        await wait(m.connected)
+        #expect(m.connected && m.downSince == nil)
+        m.stop()
+    }
+
     @Test func refreshReturnsOnceConnected() async {
         let d = Daemon()
         d.setAway(true)
