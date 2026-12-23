@@ -104,7 +104,6 @@ strong, b, .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { letter-spacing: var(
 .md ul > li::before { content: "•"; }
 .md ol { counter-reset: n; } .md ol > li { counter-increment: n; }
 .md ol > li::before { content: counter(n) "."; }
-.md ol[start] > li::before { content: attr(data-n) "."; }
 .md li.task::before { content: none; }
 .md li.task { padding-left: 1.35em; }
 .md .box { position: absolute; left: 0; color: var(--fg2); } .md .box.on { color: var(--fg); }

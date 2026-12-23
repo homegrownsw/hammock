@@ -8,6 +8,7 @@
 
 import MarkdownIt from "markdown-it"
 import { fold, matchesIn, rangesIn, textIn, paint, findCSS } from "./find.js"
+import { copyLists } from "./copylists.js"
 
 const post = (m) => { try { window.webkit.messageHandlers.hammock.postMessage(m) } catch (e) { /* not in the app */ } }
 const $ = (id) => document.getElementById(id)
@@ -1307,6 +1308,8 @@ function setFront(front) {
   document.documentElement.classList.toggle("parked", !front)
   if (front) for (const t of timers) t.textContent = elapsed(Number(t.dataset.since))
 }
+
+document.addEventListener("copy", copyLists)
 
 // ---- find (the Mac's find bar) ----
 

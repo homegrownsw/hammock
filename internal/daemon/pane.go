@@ -202,7 +202,7 @@ var keepEnv = map[string]bool{
 	"LANG": true, "SSH_AUTH_SOCK": true, "__CF_USER_TEXT_ENCODING": true,
 }
 
-// baseEnv is the daemon's environment filtered by keepEnv.
+// baseEnv is the daemon's environment filtered by keepEnv, with a locale if it has none.
 func baseEnv() []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -211,7 +211,7 @@ func baseEnv() []string {
 			env = append(env, kv)
 		}
 	}
-	return env
+	return append(env, localeEnv(env)...)
 }
 
 // env builds the child environment.
