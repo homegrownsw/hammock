@@ -113,8 +113,8 @@ func (a *App) startInWorktree(m *pb.ClientMessage) {
 
 // worktreeCommandFor asks how a worktree would be made from dir for
 // harness (the command, as it'll run), and hands it to then on the UI's
-// loop: "" outside a git repository.
-func (a *App) worktreeCommandFor(group, dir, harness string, then func(how string)) {
+// loop: "" outside a repository; jj, it makes a jj workspace.
+func (a *App) worktreeCommandFor(group, dir, harness string, then func(how string, jj bool)) {
 	if a.c == nil || dir == "" {
 		return
 	}
@@ -122,7 +122,7 @@ func (a *App) worktreeCommandFor(group, dir, harness string, then func(how strin
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		r, _ := a.c.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_ListFolders{ListFolders: &pb.ListFolders{Path: dir, GroupId: group, Harness: harness}}})
-		how := r.GetFolderList().GetWorktreeCommand()
-		a.do(func() { then(how) })
+		l := r.GetFolderList()
+		a.do(func() { then(l.GetWorktreeCommand(), l.GetWorktreeJj()) })
 	}()
 }

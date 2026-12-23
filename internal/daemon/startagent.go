@@ -268,7 +268,7 @@ func (d *Daemon) listFolders(m *pb.ListFolders) *pb.FolderList {
 			out.Error = fmt.Sprintf("can't read %s", dir)
 			return out
 		}
-		out.WorktreeCommand = worktreeCommand(dir, m.Harness)
+		out.WorktreeCommand, out.WorktreeJj = worktreeCommand(dir, m.Harness)
 		for _, e := range ents {
 			name := e.Name()
 			if strings.HasPrefix(name, ".") {

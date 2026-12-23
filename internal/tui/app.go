@@ -1511,12 +1511,16 @@ func (a *App) openStartAgent(group string) {
 		}}
 	a.openDialog(d)
 	// In a git repository, a worktree can be made: offered, with how.
-	a.worktreeCommandFor(group, dir, harness, func(how string) {
+	a.worktreeCommandFor(group, dir, harness, func(how string, jj bool) {
 		if how == "" || a.overlay != d || len(d.fields) > 3 {
 			return
 		}
-		d.fields = append(d.fields, &field{label: "In a new worktree (optional: its name)"})
-		d.lines = []string{"A new worktree is made with: " + how}
+		what := "worktree"
+		if jj {
+			what = "workspace"
+		}
+		d.fields = append(d.fields, &field{label: "In a new " + what + " (optional: its name)"})
+		d.lines = []string{"A new " + what + " is made with: " + how}
 	})
 }
 

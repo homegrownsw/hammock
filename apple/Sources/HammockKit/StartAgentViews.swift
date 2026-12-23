@@ -30,6 +30,8 @@ public struct StartAgentView: View {
     /// The command that would make a worktree from the folder, {name} for
     /// its name: "" when it isn't in a git repository (or its computer can't say).
     @State private var worktreeCommand = ""
+    /// The folder's repository is jj's: a jj workspace, not a git worktree.
+    @State private var worktreeJJ = false
 
     /// harness nil: the default agent of the computer it starts on, else Claude Code.
     public init(model: AppModel, groupID: String?, computerID: String? = nil, harness: String? = nil, split: AgentSplit? = nil, chooseLocal: (() -> String?)? = nil, onDone: @escaping (String?) -> Void, onStarted: ((String) -> Void)? = nil) {
@@ -173,9 +175,9 @@ public struct StartAgentView: View {
 
                 if split == nil, !worktreeCommand.isEmpty {
                     Section {
-                        Toggle("In a New Worktree", isOn: $inWorktree)
+                        Toggle(worktreeJJ ? "In a New Workspace" : "In a New Worktree", isOn: $inWorktree)
                         if inWorktree {
-                            TextField("Branch", text: $worktreeName, prompt: Text("fix-login"))
+                            TextField(worktreeJJ ? "Name" : "Branch", text: $worktreeName, prompt: Text("fix-login"))
                                 .font(.system(.body, design: .monospaced))
                                 #if os(iOS)
                                 .textInputAutocapitalization(.never)
@@ -228,12 +230,14 @@ public struct StartAgentView: View {
             if !l.agents.isEmpty, !l.agents.contains(harness), let other = l.agents.first { harness = other }
         }
         .task(id: "\(groupID)|\(computerID)|\(cwd)|\(harness)") {
-            // Whether the folder's in a git repository, and how a worktree's made there.
+            // Whether the folder's in a repository, and how a worktree's made there.
             guard split == nil else { return }
             try? await Task.sleep(for: .milliseconds(300))
             let dir = cwd.trimmingCharacters(in: .whitespaces)
             guard !Task.isCancelled, !dir.isEmpty else { return }
-            worktreeCommand = await model.listFolders(dir, groupID: groupID, computerID: computerID, harness: harness)?.worktreeCommand ?? ""
+            let l = await model.listFolders(dir, groupID: groupID, computerID: computerID, harness: harness)
+            worktreeCommand = l?.worktreeCommand ?? ""
+            worktreeJJ = l?.worktreeJj ?? false
         }
     }
 
@@ -285,7 +289,7 @@ public struct StartAgentView: View {
     private func start() {
         starting = true
         let (h, dir, gid, text, cid) = (harness, expand(cwd), groupID, prompt.trimmingCharacters(in: .whitespacesAndNewlines), computerID)
-        let worktree = usesWorktree ? worktreeBranch : ""
+        let (worktree, jj) = (usesWorktree ? worktreeBranch : "", worktreeJJ)
         // The tab shows at once; this closes as it does.
         onDone(nil)
         Task {
@@ -293,7 +297,7 @@ public struct StartAgentView: View {
                 if let id = await model.startAgent(h, beside: split, cwd: dir, prompt: text) { onStarted?(id) }
                 return
             }
-            if let id = await model.startAgent(h, cwd: dir, groupID: gid, prompt: text, computerID: cid, worktree: worktree) { onStarted?(id) }
+            if let id = await model.startAgent(h, cwd: dir, groupID: gid, prompt: text, computerID: cid, worktree: worktree, jj: jj) { onStarted?(id) }
         }
     }
 }

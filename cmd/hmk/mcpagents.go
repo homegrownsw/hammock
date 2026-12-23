@@ -32,7 +32,7 @@ type startAgentArgs struct {
 	Group    string `json:"group,omitempty" jsonschema:"the Group (name or id) whose project the work belongs to, e.g. another repository's; by default yours"`
 	Cwd      string `json:"cwd,omitempty" jsonschema:"folder to start in (absolute); by default the Group's folder, or yours"`
 	Agent    string `json:"agent,omitempty" jsonschema:"'claude' or 'codex'; by default the user's default agent"`
-	Worktree string `json:"worktree,omitempty" jsonschema:"start it in a new git worktree of that folder's repository, by this name (made the repository's own way)"`
+	Worktree string `json:"worktree,omitempty" jsonschema:"start it in a new git worktree (in a jj repository, a jj workspace) of that folder's repository, by this name (made the repository's own way)"`
 }
 
 type messageAgentArgs struct {

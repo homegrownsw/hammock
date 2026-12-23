@@ -1346,13 +1346,14 @@ public final class AppModel {
 
     /// Starts an agent (claude or codex) in a new tab in folder cwd, shown
     /// at once as a new tab is. worktree: in a new git worktree of cwd's
-    /// repository, on that branch (made first, the repository's own way).
+    /// repository, on that branch (made first, the repository's own way);
+    /// jj: it's a jj repository, so a jj workspace by that name.
     @discardableResult
-    public func startAgent(_ harness: String, cwd: String, groupID: String, prompt: String = "", computerID: String = "", worktree: String = "") async -> String? {
+    public func startAgent(_ harness: String, cwd: String, groupID: String, prompt: String = "", computerID: String = "", worktree: String = "", jj: Bool = false) async -> String? {
         if groupID.isEmpty {
             // No Group chosen: the computer's own (by folder), or a new one
             // there. Its tab comes once the worktree's made: say so meanwhile.
-            if !worktree.isEmpty { showToast("Making the worktree “\(worktree)”…") }
+            if !worktree.isEmpty { showToast("Making the \(jj ? "workspace" : "worktree") “\(worktree)”…") }
             let id = await run {
                 $0.startAgent = .with {
                     $0.harness = harness

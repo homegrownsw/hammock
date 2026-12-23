@@ -53,7 +53,11 @@ extension Hammock_V1_TabGit {
     /// "Worktree on pricing · Pull request #42, merged".
     public var summary: String {
         var parts: [String] = []
-        if !branch.isEmpty { parts.append((worktree.isEmpty ? "On " : "Worktree on ") + branch) }
+        if !branch.isEmpty {
+            parts.append((worktree.isEmpty ? "On " : jj ? "Workspace on " : "Worktree on ") + branch)
+        } else if !worktree.isEmpty {
+            parts.append((jj ? "Workspace " : "Worktree ") + worktreeName) // (a jj workspace is on no branch)
+        }
         if hasPr, pr.number > 0 {
             parts.append("Pull request #\(pr.number), \(pr.state)" + (pr.title.isEmpty ? "" : ": \(pr.title)"))
         }

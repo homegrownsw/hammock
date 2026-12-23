@@ -20,6 +20,9 @@ package daemon
 //  4. git worktree add -b NAME .claude/worktrees/NAME, then the git-ignored
 //     files .worktreeinclude names copied in.
 //
+// In a jj repository, with jj installed, it's a jj workspace instead
+// (jjworkspaces.go): 1, else jj workspace add. 2 to 4 make git worktrees.
+//
 // Removing one (RemoveWorktree): .hammock/config's worktree-remove, a
 // recipe (worktree-remove, …), else git worktree remove and the branch
 // deleted if it's merged; then the tabs in it close.
@@ -72,63 +75,81 @@ var (
 type checkout struct {
 	top    string // this checkout's folder
 	repo   string // the repository's main folder
-	gitDir string // its own git dir
+	gitDir string // its own git dir ("": a jj repository without a .git)
 	branch string // "" when detached
-	linked bool   // a linked worktree (git worktree add), not the main folder
+	linked bool   // a linked worktree (git worktree add) or jj workspace, not the main folder
+	jj     bool   // it's jj's too (or only)
 }
 
-// gitCheckoutOf is the checkout dir is in, read from git's files (no git
-// run): false outside one.
+// gitCheckoutOf is the checkout dir is in, read from git's files and jj's
+// (neither run): false outside one.
 func gitCheckoutOf(dir string) (checkout, bool) {
 	if dir == "" || !filepath.IsAbs(dir) {
 		return checkout{}, false
 	}
 	for d := filepath.Clean(dir); d != "/" && d != "."; d = filepath.Dir(d) {
-		g := filepath.Join(d, ".git")
-		st, err := os.Stat(g)
-		if err != nil {
-			continue
+		_, err := os.Stat(filepath.Join(d, ".git"))
+		co, ok := checkout{}, false
+		if err == nil {
+			co, ok = gitCheckoutAt(d)
 		}
-		co := checkout{top: d, repo: d, gitDir: g}
-		if !st.IsDir() {
-			// A worktree (or a submodule): ".git" names its git dir, and a
-			// worktree's names the repository's (commondir).
-			b, err := regfile.ReadFile(g, 4096) // not a FIFO in some folder the shell's in
-			if err != nil {
-				return checkout{}, false
-			}
-			gd, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
-			if !ok {
-				return checkout{}, false
-			}
-			if !filepath.IsAbs(gd) {
-				gd = filepath.Join(d, gd)
-			}
-			co.gitDir = filepath.Clean(gd)
-			if b, err := regfile.ReadFile(filepath.Join(co.gitDir, "commondir"), 4096); err == nil {
-				common := strings.TrimSpace(string(b))
-				if !filepath.IsAbs(common) {
-					common = filepath.Join(co.gitDir, common)
-				}
-				common = filepath.Clean(common)
-				co.linked = true
-				if filepath.Base(common) == ".git" {
-					co.repo = filepath.Dir(common)
-				} else {
-					co.repo = common // a bare repository's worktree
-				}
-			}
+		if j, isJJ := jjCheckoutAt(d); isJJ {
+			j.gitDir, j.branch = co.gitDir, co.branch
+			return j, true
 		}
-		head, err := regfile.ReadFile(filepath.Join(co.gitDir, "HEAD"), 4096)
+		if err == nil {
+			return co, ok
+		}
+	}
+	return checkout{}, false
+}
+
+// gitCheckoutAt is the git checkout whose folder is d: false when git's
+// files there don't say.
+func gitCheckoutAt(d string) (checkout, bool) {
+	g := filepath.Join(d, ".git")
+	st, err := os.Stat(g)
+	if err != nil {
+		return checkout{}, false
+	}
+	co := checkout{top: d, repo: d, gitDir: g}
+	if !st.IsDir() {
+		// A worktree (or a submodule): ".git" names its git dir, and a
+		// worktree's names the repository's (commondir).
+		b, err := regfile.ReadFile(g, 4096) // not a FIFO in some folder the shell's in
 		if err != nil {
 			return checkout{}, false
 		}
-		if b, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/"); ok {
-			co.branch = b // else detached
+		gd, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+		if !ok {
+			return checkout{}, false
 		}
-		return co, true
+		if !filepath.IsAbs(gd) {
+			gd = filepath.Join(d, gd)
+		}
+		co.gitDir = filepath.Clean(gd)
+		if b, err := regfile.ReadFile(filepath.Join(co.gitDir, "commondir"), 4096); err == nil {
+			common := strings.TrimSpace(string(b))
+			if !filepath.IsAbs(common) {
+				common = filepath.Join(co.gitDir, common)
+			}
+			common = filepath.Clean(common)
+			co.linked = true
+			if filepath.Base(common) == ".git" {
+				co.repo = filepath.Dir(common)
+			} else {
+				co.repo = common // a bare repository's worktree
+			}
+		}
 	}
-	return checkout{}, false
+	head, err := regfile.ReadFile(filepath.Join(co.gitDir, "HEAD"), 4096)
+	if err != nil {
+		return checkout{}, false
+	}
+	if b, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/"); ok {
+		co.branch = b // else detached
+	}
+	return co, true
 }
 
 // ── Tabs' checkouts ─────────────────────────────────────────────────────
@@ -339,7 +360,7 @@ func (d *Daemon) tabGit(dirs []string, seen map[string]*checkout, now time.Time)
 	if co == nil {
 		return nil
 	}
-	g := &pb.TabGit{Repo: co.repo, Branch: co.branch}
+	g := &pb.TabGit{Repo: co.repo, Branch: co.branch, Jj: co.jj}
 	if co.linked {
 		g.Worktree = co.top
 	}
@@ -735,6 +756,11 @@ func (c repoConfig) worktreeDir(repo string) string {
 	return filepath.Clean(dir)
 }
 
+// removeCommand is worktree-remove, for the worktree at path called name.
+func (c repoConfig) removeCommand(name, path, branch string) string {
+	return strings.NewReplacer("{name}", shellQuote(name), "{path}", shellQuote(path), "{branch}", shellQuote(branch)).Replace(c.remove)
+}
+
 // Recipes' names, most likely first.
 var (
 	createRecipes = []string{"worktree", "worktree-add", "worktree-new", "worktree-create", "new-worktree", "add-worktree", "create-worktree", "worktree:add", "worktree:new", "worktree:create"}
@@ -865,41 +891,60 @@ func packageScripts(repo string) map[string]bool {
 	return out
 }
 
-// createCommand is the command that makes a worktree called name in repo
+// createWay is how a worktree is made.
+type createWay int
+
+const (
+	byCommand createWay = iota // the repository's own command, in your shell
+	byAgent                    // the agent's own option, as it starts
+	byGit                      // git worktree add, which Hammock runs itself
+	byJJ                       // jj workspace add, likewise
+)
+
+// createCommand is the command that makes a worktree called name from co
 // for agent ag, as it's shown and run: the first way that applies (the
-// file's comment). path is where it's expected; agentOwn: the agent's own
-// option makes it as the agent starts ("" run, then: it's the agent's
-// command line). gitAdd: git worktree add, which Hammock runs itself.
-func createCommand(repo, name string, ag *agents.Agent) (run, path string, agentOwn, gitAdd bool) {
+// file's comment). path is where it's expected.
+func createCommand(co checkout, name string, ag *agents.Agent) (run, path string, way createWay) {
+	repo := co.repo
 	cfg := readRepoConfig(repo)
 	path = filepath.Join(cfg.worktreeDir(repo), strings.ReplaceAll(name, "/", "-"))
 	if cfg.create != "" {
-		return strings.NewReplacer("{name}", shellQuote(name), "{path}", shellQuote(path)).Replace(cfg.create), path, false, false
-	}
-	if r, ok := findRecipe(repo, createRecipes); ok {
-		return r.command(name), path, false, false
-	}
-	if ag != nil && ag.Worktree != "" && cfg.dir == "" {
-		return ag.Command + " " + ag.Worktree + " " + shellQuote(name), filepath.Join(repo, ".claude", "worktrees", name), true, false
+		return strings.NewReplacer("{name}", shellQuote(name), "{path}", shellQuote(path)).Replace(cfg.create), path, byCommand
 	}
 	rel := path
 	if r, err := filepath.Rel(repo, path); err == nil && !strings.HasPrefix(r, "..") {
 		rel = r
 	}
-	return "git worktree add -b " + shellQuote(name) + " " + rel, path, false, true // (shown: git is run by Hammock)
+	if co.usesJJ() {
+		return "jj " + strings.Join(jjAddArgs(jjBase(co.top), shellQuote(name), rel), " "), path, byJJ
+	}
+	if r, ok := findRecipe(repo, createRecipes); ok {
+		return r.command(name), path, byCommand
+	}
+	if ag != nil && ag.Worktree != "" && cfg.dir == "" {
+		return ag.Command + " " + ag.Worktree + " " + shellQuote(name), filepath.Join(repo, ".claude", "worktrees", name), byAgent
+	}
+	return "git worktree add -b " + shellQuote(name) + " " + rel, path, byGit // (shown: git is run by Hammock)
 }
 
 // worktreeCommand is the command that would make a worktree from dir for
 // agent harness, with {name} where its name goes, for showing before it
-// runs; "" when dir isn't in a git repository.
-func worktreeCommand(dir, harness string) string {
-	co, ok := gitCheckoutOf(dir)
+// runs; "" when dir isn't in a repository. jj: it makes a jj workspace.
+func worktreeCommand(dir, harness string) (command string, jj bool) {
+	co, ok := repoCheckoutOf(dir)
 	if !ok {
-		return ""
+		return "", false
 	}
 	const mark = "hmkworktreename"
-	run, _, _, _ := createCommand(co.repo, mark, agents.Get(harness))
-	return strings.ReplaceAll(strings.ReplaceAll(run, shellQuote(mark), "{name}"), mark, "{name}")
+	run, _, _ := createCommand(co, mark, agents.Get(harness))
+	return strings.ReplaceAll(strings.ReplaceAll(run, shellQuote(mark), "{name}"), mark, "{name}"), co.usesJJ()
+}
+
+// repoCheckoutOf is gitCheckoutOf for making worktrees: false too in a jj
+// repository without a .git when jj isn't installed, as nothing here can.
+func repoCheckoutOf(dir string) (checkout, bool) {
+	co, ok := gitCheckoutOf(dir)
+	return co, ok && (co.gitDir != "" || co.usesJJ())
 }
 
 // madeWorktree is a new worktree: its folder, or (made by the agent as it
@@ -920,36 +965,42 @@ func makeWorktree(dir, name string, ag *agents.Agent) (madeWorktree, error) {
 	if err := checkWorktreeName(name); err != nil {
 		return madeWorktree{}, err
 	}
-	co, ok := gitCheckoutOf(dir)
+	co, ok := repoCheckoutOf(dir)
 	if !ok {
 		return madeWorktree{}, fmt.Errorf("%s isn't in a git repository", dir)
 	}
 	repo := co.repo
-	run, path, agentOwn, gitAdd := createCommand(repo, name, ag)
-	before, err := worktreeList(repo)
-	if err != nil {
+	run, path, way := createCommand(co, name, ag)
+	before, err := co.worktrees()
+	if err != nil && way != byJJ { // (jj refuses a name it has already)
 		return madeWorktree{}, err
 	}
 	for _, w := range before {
 		if w.path != evalPath(repo) && w.path != repo && (w.branch == name || evalPath(w.path) == evalPath(path) ||
-			agentOwn && w.branch == "worktree-"+name) {
-			return madeWorktree{path: w.path, reused: true}, nil
+			way == byAgent && w.branch == "worktree-"+name) {
+			if _, err := os.Stat(w.path); err == nil { // (listed still once its folder's deleted)
+				return madeWorktree{path: w.path, reused: true}, nil
+			}
 		}
 	}
-	switch {
-	case agentOwn:
+	switch way {
+	case byAgent:
 		return madeWorktree{agentFlag: ag.Worktree + " " + shellQuote(name), startIn: repo, path: path}, nil
-	case gitAdd:
-		if err := gitAddWorktree(co, path, name); err != nil {
+	case byGit, byJJ:
+		add := gitAddWorktree
+		if way == byJJ {
+			add = jjAddWorkspace
+		}
+		if err := add(co, path, name); err != nil {
 			return madeWorktree{}, err
 		}
-		copyWorktreeIncludes(repo, path)
+		copyWorktreeIncludes(co, path)
 		return madeWorktree{path: path}, nil
 	}
 	if _, err := runInRepo(repo, run); err != nil {
 		return madeWorktree{}, err
 	}
-	after, err := worktreeList(repo)
+	after, err := co.worktrees()
 	if err != nil {
 		return madeWorktree{}, err
 	}
@@ -961,6 +1012,25 @@ func makeWorktree(dir, name string, ag *agents.Agent) (madeWorktree, error) {
 
 // worktreeEntry is one of git worktree list's.
 type worktreeEntry struct{ path, branch string }
+
+// worktrees are the repository's: jj's workspaces and git's worktrees, as
+// its own command may make either.
+func (co checkout) worktrees() ([]worktreeEntry, error) {
+	if !co.usesJJ() {
+		return worktreeList(co.repo)
+	}
+	list, err := jjWorkspaces(co.top)
+	if err != nil || co.gitDir == "" {
+		return list, err
+	}
+	gits, err := worktreeList(co.repo)
+	for _, w := range gits {
+		if !slices.ContainsFunc(list, func(o worktreeEntry) bool { return evalPath(o.path) == evalPath(w.path) }) {
+			list = append(list, w)
+		}
+	}
+	return list, err
+}
 
 // worktreeList is repo's worktrees (git worktree list --porcelain).
 func worktreeList(repo string) ([]worktreeEntry, error) {
@@ -1059,16 +1129,17 @@ func excludeWorktrees(repo, path string) {
 	fmt.Fprintf(f, "\n# Worktrees Hammock made\n/%s/\n", filepath.ToSlash(rel))
 }
 
-// copyWorktreeIncludes copies into a new worktree the files in repo that
+// copyWorktreeIncludes copies into a new worktree the files in co's repository that
 // are git-ignored and match .worktreeinclude's patterns (gitignore's
 // syntax), as Claude Code does: .env files and the like, which a fresh
 // checkout lacks.
-func copyWorktreeIncludes(repo, path string) {
+func copyWorktreeIncludes(co checkout, path string) {
+	repo, at := co.repo, co.jjGitArgs()
 	inc := filepath.Join(repo, ".worktreeinclude")
 	if _, err := os.Stat(inc); err != nil {
 		return
 	}
-	out, err := gitOut(repo, "ls-files", "-z", "--others", "--ignored", "--exclude-from="+inc)
+	out, err := gitOut(repo, append(at, "ls-files", "-z", "--others", "--ignored", "--exclude-from="+inc)...)
 	if err != nil {
 		return
 	}
@@ -1084,7 +1155,7 @@ func copyWorktreeIncludes(repo, path string) {
 	ignored := map[string]bool{}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", repo, "check-ignore", "-z", "--stdin")
+	cmd := exec.CommandContext(ctx, "git", slices.Concat([]string{"-C", repo}, at, []string{"check-ignore", "-z", "--stdin"})...)
 	cmd.Stdin = strings.NewReader(strings.Join(files, "\x00") + "\x00")
 	if out, err := cmd.Output(); err == nil || len(out) > 0 {
 		for _, f := range strings.Split(string(out), "\x00") {
@@ -1182,7 +1253,7 @@ func removeCommand(repo, path, branch string, force bool) (run string, own bool)
 		name = filepath.Base(path)
 	}
 	if cfg.remove != "" {
-		return strings.NewReplacer("{name}", shellQuote(name), "{path}", shellQuote(path), "{branch}", shellQuote(branch)).Replace(cfg.remove), true
+		return cfg.removeCommand(name, path, branch), true
 	}
 	if r, ok := findRecipe(repo, removeRecipes); ok {
 		return r.command(name), true
@@ -1223,13 +1294,38 @@ func (d *Daemon) removeWorktree(m *pb.RemoveWorktree, remember bool) error {
 	if !co.linked {
 		return fmt.Errorf("%s is the repository's main folder, not a worktree of it", co.top)
 	}
+	if co.usesJJ() {
+		if err := removeJJWorkspace(co); err != nil {
+			return err
+		}
+	} else if err := removeGitWorktree(co, m.Force); err != nil {
+		return err
+	}
+
+	// The tabs in it close: there's nothing for them to do there now.
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, id := range d.tabsInWorktree(co.top) {
+		if remember {
+			d.rememberTab(id, "")
+		}
+		_ = d.closeTab(id)
+	}
+	d.branches.poke()
+	return nil
+}
+
+// removeGitWorktree removes the linked worktree co, the repository's own
+// way: refused with uncommitted changes unless force, and then still when
+// its own command would remove it.
+func removeGitWorktree(co checkout, force bool) error {
 	path, repo := co.top, co.repo
-	run, own := removeCommand(repo, path, co.branch, m.Force)
+	run, own := removeCommand(repo, path, co.branch, force)
 	if gitDirty(path) {
 		switch {
 		case own:
 			return fmt.Errorf("%s: %w: commit or discard them first (%s won't drop them)", path, errWorktreeDirty, run)
-		case !m.Force:
+		case !force:
 			return fmt.Errorf("%s: %w", path, errWorktreeDirty)
 		}
 	}
@@ -1239,7 +1335,7 @@ func (d *Daemon) removeWorktree(m *pb.RemoveWorktree, remember bool) error {
 		}
 	} else {
 		args := []string{"worktree", "remove", path}
-		if m.Force {
+		if force {
 			args = []string{"worktree", "remove", "--force", path}
 		}
 		if out, err := gitCombined(repo, args...); err != nil {
@@ -1252,17 +1348,6 @@ func (d *Daemon) removeWorktree(m *pb.RemoveWorktree, remember bool) error {
 	if list, err := worktreeList(repo); err == nil && slices.ContainsFunc(list, func(w worktreeEntry) bool { return evalPath(w.path) == evalPath(path) }) {
 		return fmt.Errorf("ran %s, but the worktree is still there", run)
 	}
-
-	// The tabs in it close: there's nothing for them to do there now.
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for _, id := range d.tabsInWorktree(path) {
-		if remember {
-			d.rememberTab(id, "")
-		}
-		_ = d.closeTab(id)
-	}
-	d.branches.poke()
 	return nil
 }
 

@@ -7288,7 +7288,7 @@ type ClientMessage_SetComposerDraft struct {
 }
 
 type ClientMessage_RemoveWorktree struct {
-	// Removes a linked git worktree (a tab's, or by path) the repository's own
+	// Removes a linked git worktree or jj workspace (a tab's, or by path) the repository's own
 	// way, then closes the tabs in it (worktrees.go). Replies Ok.
 	RemoveWorktree *RemoveWorktree `protobuf:"bytes,170,opt,name=remove_worktree,json=removeWorktree,proto3,oneof"`
 }
@@ -22586,7 +22586,7 @@ type StartAgent struct {
 	// A new git worktree to start it in, by this name: made from cwd's
 	// repository the repository's own way (worktrees.go: .hammock/config, a
 	// worktree recipe, the agent's own option, else git worktree add on a
-	// branch of this name). One already there by that name is reused.
+	// branch of this name; in a jj repository, a jj workspace). One already there by that name is reused.
 	Worktree      string `protobuf:"bytes,20,opt,name=worktree,proto3" json:"worktree,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -22783,8 +22783,10 @@ type FolderList struct {
 	Error       string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`   // e.g. the folder doesn't exist
 	// With path: the command that would make a new worktree from it
 	// (StartAgent.worktree), {name} where its name goes ("just worktree {name}",
-	// "claude --worktree {name}"); "" when it isn't in a git repository.
+	// "claude --worktree {name}", "jj workspace add …"); "" when it isn't in a
+	// repository.
 	WorktreeCommand string `protobuf:"bytes,20,opt,name=worktree_command,json=worktreeCommand,proto3" json:"worktree_command,omitempty"`
+	WorktreeJj      bool   `protobuf:"varint,21,opt,name=worktree_jj,json=worktreeJj,proto3" json:"worktree_jj,omitempty"` // it's a jj repository's: a jj workspace
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -22873,6 +22875,13 @@ func (x *FolderList) GetWorktreeCommand() string {
 		return x.WorktreeCommand
 	}
 	return ""
+}
+
+func (x *FolderList) GetWorktreeJj() bool {
+	if x != nil {
+		return x.WorktreeJj
+	}
+	return false
 }
 
 type FolderSuggestion struct {
@@ -32696,6 +32705,7 @@ type TabGit struct {
 	// With dirty: the repository's own command removes it, which can't be
 	// told to drop uncommitted changes: commit or discard them first.
 	NeedsClean    bool `protobuf:"varint,9,opt,name=needs_clean,json=needsClean,proto3" json:"needs_clean,omitempty"`
+	Jj            bool `protobuf:"varint,10,opt,name=jj,proto3" json:"jj,omitempty"` // a jj repository: worktree is a jj workspace
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -32789,6 +32799,13 @@ func (x *TabGit) GetRemoveWith() string {
 func (x *TabGit) GetNeedsClean() bool {
 	if x != nil {
 		return x.NeedsClean
+	}
+	return false
+}
+
+func (x *TabGit) GetJj() bool {
+	if x != nil {
+		return x.Jj
 	}
 	return false
 }
@@ -35221,7 +35238,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\bgroup_id\x18\x02 \x01(\tR\agroupId\x12\x1f\n" +
 	"\vcomputer_id\x18\x03 \x01(\tR\n" +
 	"computerId\x12\x18\n" +
-	"\aharness\x18\x14 \x01(\tR\aharness\"\xff\x01\n" +
+	"\aharness\x18\x14 \x01(\tR\aharness\"\xa0\x02\n" +
 	"\n" +
 	"FolderList\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
@@ -35231,7 +35248,9 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x04home\x18\x05 \x01(\tR\x04home\x12\x16\n" +
 	"\x06agents\x18\x06 \x03(\tR\x06agents\x12\x14\n" +
 	"\x05error\x18\a \x01(\tR\x05error\x12)\n" +
-	"\x10worktree_command\x18\x14 \x01(\tR\x0fworktreeCommand\"8\n" +
+	"\x10worktree_command\x18\x14 \x01(\tR\x0fworktreeCommand\x12\x1f\n" +
+	"\vworktree_jj\x18\x15 \x01(\bR\n" +
+	"worktreeJj\"8\n" +
 	"\x10FolderSuggestion\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x10\n" +
 	"\x03why\x18\x02 \x01(\tR\x03why\"\x80\x01\n" +
@@ -36266,7 +36285,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x12\x0f\n" +
 	"\vACTION_MOVE\x10\v\x12\x0f\n" +
 	"\vACTION_COPY\x10\f\x12\x0f\n" +
-	"\vACTION_UNDO\x10\r\"\x83\x02\n" +
+	"\vACTION_UNDO\x10\r\"\x93\x02\n" +
 	"\x06TabGit\x12\x12\n" +
 	"\x04repo\x18\x01 \x01(\tR\x04repo\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\x12\x1a\n" +
@@ -36278,7 +36297,9 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\vremove_with\x18\b \x01(\tR\n" +
 	"removeWith\x12\x1f\n" +
 	"\vneeds_clean\x18\t \x01(\bR\n" +
-	"needsClean\"c\n" +
+	"needsClean\x12\x0e\n" +
+	"\x02jj\x18\n" +
+	" \x01(\bR\x02jj\"c\n" +
 	"\vPullRequest\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x05R\x06number\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x10\n" +

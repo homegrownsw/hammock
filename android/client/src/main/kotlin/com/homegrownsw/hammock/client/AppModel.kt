@@ -838,12 +838,13 @@ class AppModel private constructor(
     }
 
     /**
-     * [worktree]: in a new git worktree of [cwd]'s repository, on that branch (made first, the repository's own way).
+     * [worktree]: in a new git worktree of [cwd]'s repository, on that branch (made first, the repository's own way);
+     * [jj]: it's a jj repository, so a jj workspace by that name.
      * [besidePane]: in a new pane to its right rather than a tab (the id returned is the pane's; [cwd] "": that pane's folder).
      */
     suspend fun startAgent(harness: String, cwd: String, groupID: String, prompt: String = "", computerID: String = "", worktree: String = "",
-                           besidePane: String = ""): String? {
-        if (worktree.isNotEmpty()) showToast("Making the worktree “$worktree”…") // (its tab comes once it's made)
+                           jj: Boolean = false, besidePane: String = ""): String? {
+        if (worktree.isNotEmpty()) showToast("Making the ${if (jj) "workspace" else "worktree"} “$worktree”…") // (its tab comes once it's made)
         val created = request {
             setStartAgent(Hammock.StartAgent.newBuilder().setHarness(harness).setCwd(cwd).setPrompt(prompt).setWorktree(worktree).apply {
                 if (besidePane.isNotEmpty()) { setSplitPaneId(besidePane); setDirection(Hammock.Split.Direction.DIRECTION_HORIZONTAL) }

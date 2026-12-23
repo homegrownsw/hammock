@@ -10,7 +10,7 @@ import (
 )
 
 // runWorktree: hmk worktree remove [DIR] [--force] removes a linked git
-// worktree (by default the one this folder's in) the repository's own way,
+// worktree or jj workspace (by default the one this folder's in) the repository's own way,
 // then closes the tabs in it. A new one comes with hmk agent --worktree.
 func runWorktree(args []string) error {
 	usage := fmt.Errorf("usage: hmk worktree remove [DIR] [--force]   (a new one: hmk agent --worktree NAME)")

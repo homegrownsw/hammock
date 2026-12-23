@@ -192,9 +192,11 @@ Usage:
                                             the computer's default-agent; --worktree: in a new git worktree
                                             of DIR's repository called NAME (one there is reused), made the
                                             repository's own way (.hammock/config, a worktree recipe, the
-                                            agent's own --worktree, else git worktree add on branch NAME)
-  hmk worktree remove [DIR] [--force]      remove a git worktree (by default this folder's) the repository's
-                                            own way, and close the tabs in it (--force: with uncommitted changes)
+                                            agent's own --worktree, else git worktree add on branch NAME;
+                                            in a jj repository, .hammock/config or jj workspace add)
+  hmk worktree remove [DIR] [--force]      remove a git worktree or jj workspace (by default this folder's)
+                                            the repository's own way, and close the tabs in it (--force: with
+                                            uncommitted changes; jj keeps those in a commit)
   hmk switch PANE AGENT                    continue a pane's agent session in another agent
   hmk interrupt PANE                       stop what a pane's agent is doing (Esc, its own key for it)
   hmk sleep [PANE]                         put a pane's idle agent to sleep, by default this pane's:

@@ -66,6 +66,8 @@ When the folder is in a git repository, turn on **In a New Worktree** in New Age
 3. The agent's own option: Claude Code's `--worktree`, which makes it in `.claude/worktrees/` and names its branch itself.
 4. `git worktree add`, on a branch of that name (a new one, or the branch if it exists), in `.claude/worktrees/`, with the git-ignored files a `.worktreeinclude` lists copied in.
 
+In a [jj](https://docs.jj-vcs.dev) repository, with `jj` installed, the switch is **In a New Workspace** and you get a jj workspace instead: made by `worktree-create` if `.hammock/config` has it, else `jj workspace add`, in the same folder and with the same `.worktreeinclude` files. Remove it with `hmk worktree remove`, which runs `worktree-remove` or `jj workspace remove`; jj keeps uncommitted changes in a commit.
+
 A worktree of that name that's there already is used again. Recipes and commands run in your login shell in the repository, outside any agent's sandbox.
 
 A tab shows its branch's pull request (open, merged or closed, when [`gh`](https://cli.github.com) can see it) or, in a worktree, a branch. A minute after the branch is merged or its pull request closed, a worktree's tab offers **Remove Worktree…**: in its row, its right-click menu, File, the command palette, or `hmk worktree remove`. It always asks first, showing the command that will run: the repository's `worktree-remove` command or recipe (`worktree-rm` too, given the worktree's name), else `git worktree remove`, which also deletes the branch if it's merged. Then the tabs in it close. Hammock never removes one by itself. With uncommitted changes, `git worktree remove` can drop them once you confirm; a repository's own command can't, so commit or discard them first.

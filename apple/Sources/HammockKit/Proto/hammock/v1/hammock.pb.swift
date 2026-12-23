@@ -2799,7 +2799,7 @@ public nonisolated struct Hammock_V1_ClientMessage: Sendable {
     set {msg = .setComposerDraft(newValue)}
   }
 
-  /// Removes a linked git worktree (a tab's, or by path) the repository's own
+  /// Removes a linked git worktree or jj workspace (a tab's, or by path) the repository's own
   /// way, then closes the tabs in it (worktrees.go). Replies Ok.
   public var removeWorktree: Hammock_V1_RemoveWorktree {
     get {
@@ -3223,7 +3223,7 @@ public nonisolated struct Hammock_V1_ClientMessage: Sendable {
     /// or agents); watchers of the pane's agent view get it in AgentView.
     /// No reply.
     case setComposerDraft(Hammock_V1_SetComposerDraft)
-    /// Removes a linked git worktree (a tab's, or by path) the repository's own
+    /// Removes a linked git worktree or jj workspace (a tab's, or by path) the repository's own
     /// way, then closes the tabs in it (worktrees.go). Replies Ok.
     case removeWorktree(Hammock_V1_RemoveWorktree)
     /// Don't send a pane's agent "continue" when its usage limit resets
@@ -9349,7 +9349,7 @@ public nonisolated struct Hammock_V1_StartAgent: Sendable {
   /// A new git worktree to start it in, by this name: made from cwd's
   /// repository the repository's own way (worktrees.go: .hammock/config, a
   /// worktree recipe, the agent's own option, else git worktree add on a
-  /// branch of this name). One already there by that name is reused.
+  /// branch of this name; in a jj repository, a jj workspace). One already there by that name is reused.
   public var worktree: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -9407,8 +9407,12 @@ public nonisolated struct Hammock_V1_FolderList: Sendable {
 
   /// With path: the command that would make a new worktree from it
   /// (StartAgent.worktree), {name} where its name goes ("just worktree {name}",
-  /// "claude --worktree {name}"); "" when it isn't in a git repository.
+  /// "claude --worktree {name}", "jj workspace add …"); "" when it isn't in a
+  /// repository.
   public var worktreeCommand: String = String()
+
+  /// it's a jj repository's: a jj workspace
+  public var worktreeJj: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -14709,6 +14713,9 @@ public nonisolated struct Hammock_V1_TabGit: Sendable {
   /// With dirty: the repository's own command removes it, which can't be
   /// told to drop uncommitted changes: commit or discard them first.
   public var needsClean: Bool = false
+
+  /// a jj repository: worktree is a jj workspace
+  public var jj: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -30079,7 +30086,7 @@ nonisolated extension Hammock_V1_ListFolders: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Hammock_V1_FolderList: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".FolderList"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}parent\0\u{1}folders\0\u{1}suggestions\0\u{1}home\0\u{1}agents\0\u{1}error\0\u{4}\u{d}worktree_command\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}parent\0\u{1}folders\0\u{1}suggestions\0\u{1}home\0\u{1}agents\0\u{1}error\0\u{4}\u{d}worktree_command\0\u{3}worktree_jj\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -30095,6 +30102,7 @@ nonisolated extension Hammock_V1_FolderList: SwiftProtobuf.Message, SwiftProtobu
       case 6: try { try decoder.decodeRepeatedStringField(value: &self.agents) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.error) }()
       case 20: try { try decoder.decodeSingularStringField(value: &self.worktreeCommand) }()
+      case 21: try { try decoder.decodeSingularBoolField(value: &self.worktreeJj) }()
       default: break
       }
     }
@@ -30125,6 +30133,9 @@ nonisolated extension Hammock_V1_FolderList: SwiftProtobuf.Message, SwiftProtobu
     if !self.worktreeCommand.isEmpty {
       try visitor.visitSingularStringField(value: self.worktreeCommand, fieldNumber: 20)
     }
+    if self.worktreeJj != false {
+      try visitor.visitSingularBoolField(value: self.worktreeJj, fieldNumber: 21)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -30137,6 +30148,7 @@ nonisolated extension Hammock_V1_FolderList: SwiftProtobuf.Message, SwiftProtobu
     if lhs.agents != rhs.agents {return false}
     if lhs.error != rhs.error {return false}
     if lhs.worktreeCommand != rhs.worktreeCommand {return false}
+    if lhs.worktreeJj != rhs.worktreeJj {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -37132,7 +37144,7 @@ nonisolated extension Hammock_V1_FilesCommand.Action: SwiftProtobuf._ProtoNamePr
 
 nonisolated extension Hammock_V1_TabGit: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TabGit"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}repo\0\u{1}branch\0\u{1}worktree\0\u{1}pr\0\u{1}done\0\u{1}removable\0\u{1}dirty\0\u{3}remove_with\0\u{3}needs_clean\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}repo\0\u{1}branch\0\u{1}worktree\0\u{1}pr\0\u{1}done\0\u{1}removable\0\u{1}dirty\0\u{3}remove_with\0\u{3}needs_clean\0\u{1}jj\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -37149,6 +37161,7 @@ nonisolated extension Hammock_V1_TabGit: SwiftProtobuf.Message, SwiftProtobuf._M
       case 7: try { try decoder.decodeSingularBoolField(value: &self.dirty) }()
       case 8: try { try decoder.decodeSingularStringField(value: &self.removeWith) }()
       case 9: try { try decoder.decodeSingularBoolField(value: &self.needsClean) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.jj) }()
       default: break
       }
     }
@@ -37186,6 +37199,9 @@ nonisolated extension Hammock_V1_TabGit: SwiftProtobuf.Message, SwiftProtobuf._M
     if self.needsClean != false {
       try visitor.visitSingularBoolField(value: self.needsClean, fieldNumber: 9)
     }
+    if self.jj != false {
+      try visitor.visitSingularBoolField(value: self.jj, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -37199,6 +37215,7 @@ nonisolated extension Hammock_V1_TabGit: SwiftProtobuf.Message, SwiftProtobuf._M
     if lhs.dirty != rhs.dirty {return false}
     if lhs.removeWith != rhs.removeWith {return false}
     if lhs.needsClean != rhs.needsClean {return false}
+    if lhs.jj != rhs.jj {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -22,7 +22,11 @@ val TabGit.shown: Boolean get() = worktree.isNotEmpty() || (hasPr() && pr.number
 
 /** The tab's git state in words: "Worktree on pricing · Pull request #42, merged". */
 val TabGit.summary: String get() = listOfNotNull(
-    branch.takeIf { it.isNotEmpty() }?.let { (if (worktree.isEmpty()) "On " else "Worktree on ") + it },
+    when {
+        branch.isNotEmpty() -> (if (worktree.isEmpty()) "On " else if (jj) "Workspace on " else "Worktree on ") + branch
+        worktree.isNotEmpty() -> (if (jj) "Workspace " else "Worktree ") + worktreeName // (a jj workspace is on no branch)
+        else -> null
+    },
     if (hasPr() && pr.number > 0) "Pull request #${pr.number}, ${pr.state}" + (if (pr.title.isEmpty()) "" else ": ${pr.title}") else null,
 ).joinToString(" · ")
 

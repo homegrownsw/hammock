@@ -30,6 +30,7 @@ class WorktreesTest {
         assertTrue(g.shown)
         assertEquals("pricing", g.worktreeName)
         assertEquals("Worktree on pricing · Pull request #42, merged", g.summary)
+        assertEquals("Workspace pricing", TabGit.newBuilder().setWorktree(g.worktree).setJj(true).build().summary)
         val q = removeWorktreeQuestion(g.toBuilder().setRemoveWith("git worktree remove x").build())
         assertEquals("Remove the worktree “pricing”?", q.title)
         assertEquals("Its branch is merged. The tabs in it close.\n\nRuns: git worktree remove x", q.message)

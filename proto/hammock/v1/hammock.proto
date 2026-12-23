@@ -719,7 +719,7 @@ message ClientMessage {
     // or agents); watchers of the pane's agent view get it in AgentView.
     // No reply.
     SetComposerDraft set_composer_draft = 143;
-    // Removes a linked git worktree (a tab's, or by path) the repository's own
+    // Removes a linked git worktree or jj workspace (a tab's, or by path) the repository's own
     // way, then closes the tabs in it (worktrees.go). Replies Ok.
     RemoveWorktree remove_worktree = 170;
     // Don't send a pane's agent "continue" when its usage limit resets
@@ -2548,7 +2548,7 @@ message StartAgent {
   // A new git worktree to start it in, by this name: made from cwd's
   // repository the repository's own way (worktrees.go: .hammock/config, a
   // worktree recipe, the agent's own option, else git worktree add on a
-  // branch of this name). One already there by that name is reused.
+  // branch of this name; in a jj repository, a jj workspace). One already there by that name is reused.
   string worktree = 20;
 }
 
@@ -2574,8 +2574,10 @@ message FolderList {
   string error = 7;                     // e.g. the folder doesn't exist
   // With path: the command that would make a new worktree from it
   // (StartAgent.worktree), {name} where its name goes ("just worktree {name}",
-  // "claude --worktree {name}"); "" when it isn't in a git repository.
+  // "claude --worktree {name}", "jj workspace add …"); "" when it isn't in a
+  // repository.
   string worktree_command = 20;
+  bool worktree_jj = 21;                // it's a jj repository's: a jj workspace
 }
 
 message FolderSuggestion {
@@ -4031,6 +4033,7 @@ message TabGit {
   // With dirty: the repository's own command removes it, which can't be
   // told to drop uncommitted changes: commit or discard them first.
   bool needs_clean = 9;
+  bool jj = 10;         // a jj repository: worktree is a jj workspace
 }
 
 message PullRequest {

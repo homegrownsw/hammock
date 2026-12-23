@@ -87,6 +87,8 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
     var worktree by remember { mutableStateOf("") }
     // The command that would make a worktree from the folder ({name} for its name); "" outside a git repository.
     var worktreeCommand by remember { mutableStateOf("") }
+    // The folder's repository is jj's: a jj workspace, not a git worktree.
+    var worktreeJJ by remember { mutableStateOf(false) }
     var folders by remember { mutableStateOf<Hammock.FolderList?>(null) }
     var browsing by remember { mutableStateOf<String?>(null) }
     var starting by remember { mutableStateOf(false) }
@@ -94,7 +96,9 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
     LaunchedEffect(browsing) { browsing?.let { folders = model.listFolders(it, group) } }
     LaunchedEffect(cwd, group, harness) {
         delay(300)
-        worktreeCommand = if (cwd.isBlank() || besidePane != null) "" else model.listFolders(cwd.trim(), group, harness = harness)?.worktreeCommand.orEmpty()
+        val l = if (cwd.isBlank() || besidePane != null) null else model.listFolders(cwd.trim(), group, harness = harness)
+        worktreeCommand = l?.worktreeCommand.orEmpty()
+        worktreeJJ = l?.worktreeJj ?: false
     }
     val usesWorktree = inWorktree && worktreeCommand.isNotEmpty()
     val installed = folders?.agentsList?.takeIf { it.isNotEmpty() }
@@ -117,7 +121,7 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
                                 if (id != null) { onStarted(id); onDone() }
                                 return@launch
                             }
-                            val id = model.startAgent(harness, cwd.trim(), group, prompt.trim(), worktree = if (usesWorktree) worktree.trim() else "")
+                            val id = model.startAgent(harness, cwd.trim(), group, prompt.trim(), worktree = if (usesWorktree) worktree.trim() else "", jj = worktreeJJ)
                             starting = false
                             if (id != null) {
                                 // The new tab (or, with no Group chosen, its Group's) arrives in the next update.
@@ -222,7 +226,7 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
             if (worktreeCommand.isNotEmpty()) item {
                 Spacer(Modifier.size(20.dp))
                 GroupedCard {
-                    SwitchRow("In a New Worktree", inWorktree) { inWorktree = it }
+                    SwitchRow(if (worktreeJJ) "In a New Workspace" else "In a New Worktree", inWorktree) { inWorktree = it }
                     if (inWorktree) {
                         CardDivider()
                         BasicTextField(
@@ -231,7 +235,7 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             decorationBox = { inner ->
-                                if (worktree.isEmpty()) Text("Branch: fix-login", style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace,
+                                if (worktree.isEmpty()) Text(if (worktreeJJ) "Name: fix-login" else "Branch: fix-login", style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                                 inner()
                             },

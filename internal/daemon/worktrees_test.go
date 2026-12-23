@@ -84,7 +84,7 @@ func TestWorktreeCommand(t *testing.T) {
 	repo := testRepo(t)
 	check := func(harness, want string) {
 		t.Helper()
-		if got := worktreeCommand(filepath.Join(repo), harness); got != want {
+		if got, _ := worktreeCommand(filepath.Join(repo), harness); got != want {
 			t.Fatalf("%s: %q, want %q", harness, got, want)
 		}
 	}
@@ -101,7 +101,7 @@ func TestWorktreeCommand(t *testing.T) {
 	check("claude", "just worktree-create {name}")
 	writeFile(t, filepath.Join(repo, ".hammock", "config"), "# mine\nworktree-create = \"scripts/wt {name} {path}\"\n")
 	check("claude", "scripts/wt {name} '"+filepath.Join(repo, ".claude", "worktrees", "{name}")+"'")
-	if worktreeCommand(t.TempDir(), "claude") != "" {
+	if got, _ := worktreeCommand(t.TempDir(), "claude"); got != "" {
 		t.Fatal("a command outside a repository")
 	}
 }
