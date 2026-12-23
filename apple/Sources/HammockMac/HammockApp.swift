@@ -65,6 +65,7 @@ struct HammockApp: App {
         // Run from outside Applications, the app first asks to move there
         // (AppMover, at launch), so no daemon starts from a copy about to go.
         if AppMover.shouldOffer { AppMover.deferredStart = { m.start() } } else { m.start() }
+        Updater.channel = { Updater.Channel(rawValue: Prefs.shared.string(.updateChannel)) ?? .release }
         _ = Updater.shared // Sparkle's daily check (release builds only)
     }
 

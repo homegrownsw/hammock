@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# The Mac app's alphas: main as it is now, for people who chose Alphas in Settings ▸ About (update-channel =
+# alpha). `just alpha` runs it from the release worktree (scripts/release-worktree).
+#
+#   scripts/mac-alpha              build HEAD (level with origin/main) with its update feed, notarize it, and
+#                                  publish it
+#   scripts/mac-alpha upload <n>   publish alpha n, built already; again after a failure, it sends only what
+#                                  isn't up yet
+#   scripts/mac-alpha follow <n>   offer Mac release n to people on alphas too (scripts/mac-update upload runs
+#                                  it, so they move on to each release)
+#
+# An alpha makes no commit and no tag, and leaves the pending release notes pending: its notes are those
+# waiting for the next release, as they are. Its number is HEAD's on main (scripts/commit-number), so it's
+# above the last release and below the next. It's shown as the next patch: 2026.1.1-alpha after 2026.1.0.
+#
+# All alphas are on one GitHub prerelease, Mac-alpha (never Latest, which is where releases' feed and downloads
+# are), whose files each new one replaces. Its tag stays on the commit it was first made at: moving it would
+# break `git fetch --tags` in every clone, so the notes name the alpha's commit instead. The app's feed is
+# homegrownsw.com/hammock/alpha/appcast.xml (marketing/_redirects). It never goes back to an older build.
+#
+# The last few alphas' zips stay there, and in dist/alphas, for deltas (with the latest release's).
+set -euo pipefail
+shopt -s nullglob
+root="$(cd "$(dirname "$0")/.." && pwd)"
+[ ! -f "$root/.release.env" ] || { set -a; . "$root/.release.env"; set +a; }
+# shellcheck source=lib/gh-release.sh
+. "$root/scripts/lib/gh-release.sh"
+# shellcheck source=lib/release-notes.sh
+. "$root/scripts/lib/release-notes.sh"
+repo="${HMK_RELEASE_REPO:-homegrownsw/hammock}"
+site="${HMK_SITE_URL:-https://homegrownsw.com/hammock}"
+tag=Mac-alpha
+alphas="$root/dist/alphas"
+dsyms="$root/dist/release-dsyms"
+sparkle_bin="${HMK_SPARKLE_BIN:-$root/apple/.build/artifacts/sparkle/Sparkle/bin}"
+keep=3 # alphas' zips
+
+usage() { echo "usage: scripts/mac-alpha [upload <n> | follow <n>]" >&2; exit 2; }
+
+# The build an appcast (stdin) offers.
+appcast_build() { sed -nE 's|.*<sparkle:version>([0-9]+)</sparkle:version>.*|\1|p'; }
+
+# The names of Mac-alpha's files that are up; none before the first alpha. Fails when GitHub can't say.
+files_up() {
+  local rc=0 assets
+  gh_release_exists "$repo" "$tag" || rc=$?
+  if [ "$rc" = 1 ]; then return 0; elif [ "$rc" != 0 ]; then return 1; fi
+  assets="$(_gh_assets "$repo" "$tag")" || return 1
+  awk -F'\t' '$2 == "uploaded" { print $1 }' <<<"$assets"
+}
+
+# The build the alpha feed offers now, or 0 with no feed yet. Fails when GitHub can't say.
+offered() {
+  local up xml n
+  up="$(files_up)" || return 1
+  if ! grep -qx 'appcast\.xml' <<<"$up"; then echo 0; return 0; fi
+  xml="$(gh_retry release download "$tag" --repo "$repo" --pattern appcast.xml --output -)" || return 1
+  n="$(appcast_build <<<"$xml")"
+  [ -n "$n" ] || { echo "Can't read which build $repo's $tag feed offers." >&2; return 1; }
+  echo "$n"
+}
+
+# Puts the files on Mac-alpha, then the appcast once they're all up, so it never points at one that isn't.
+publish() { # publish <title> <notes.html> <appcast.xml> [<file>…]
+  local title="$1" notes="$2" appcast="$3"
+  shift 3
+  gh_release_ensure "$repo" "$tag" --target "$(git -C "$root" rev-parse HEAD)" --prerelease --latest=false \
+    --title "$title" --notes-file "$notes"
+  [ $# -eq 0 ] || gh_release_upload "$repo" "$tag" "$@"
+  gh_release_upload "$repo" "$tag" "$appcast"
+  gh_retry release edit "$tag" --repo "$repo" --title "$title" --notes-file "$notes" >/dev/null
+}
+
+# Build numbers (stdin), all but the last $keep.
+older() { sort -n | awk -v k="$keep" '{ l[NR] = $0 } END { for (i = 1; i <= NR - k; i++) print l[i] }'; }
+
+prune_local() {
+  local z b
+  rm -rf "${alphas:?}/old_updates"
+  for z in "$alphas"/Hammock-[0-9]*.zip; do z="${z##*/Hammock-}"; echo "${z%.zip}"; done | older |
+    while IFS= read -r b; do
+      rm -f "${alphas:?}/Hammock-${b:?}.zip" "${alphas:?}/Hammock-${b:?}.html" \
+        "${alphas:?}/Hammock-${b:?}.version" "${alphas:?}/appcast-${b:?}.xml"
+    done
+}
+
+upload() { # upload <n>
+  local n="$1" now title up old name
+  [ -e "$alphas/Hammock-$n.zip" ] && [ -e "$alphas/appcast-$n.xml" ] ||
+    { echo "Alpha $n isn't in $alphas: build it first (just alpha)." >&2; exit 1; }
+  now="$(offered)"
+  if [ "$now" -gt "$n" ]; then
+    echo "The alpha feed already offers a newer build, $now: not publishing $n." >&2; exit 1
+  fi
+  stage="$(mktemp -d)"
+  trap 'rm -rf "${stage:?}"' EXIT
+  cp "$alphas/appcast-$n.xml" "$stage/appcast.xml"
+  title="Hammock $(cat "$alphas/Hammock-$n.version") (build $n)"
+  publish "$title" "$alphas/Hammock-$n.html" "$stage/appcast.xml" "$alphas/Hammock-$n.zip" "$alphas/Hammock$n"-*.delta
+
+  # What only older alphas needed: their deltas, and all but the last few zips. This one's published by now, so
+  # a failure here only leaves files for the next to delete.
+  up="$(files_up)" || up=""
+  old="$(sed -nE 's/^Hammock-([0-9]+)\.zip$/\1/p' <<<"$up" | older)"
+  while IFS= read -r name; do
+    case "$name" in
+      "Hammock$n-"*.delta) continue ;;
+      *.delta) ;;
+      Hammock-*.zip) grep -qx "$(sed -E 's/[^0-9]//g' <<<"$name")" <<<"$old" || continue ;;
+      *) continue ;;
+    esac
+    gh_retry release delete-asset "$tag" "$name" --repo "$repo" --yes >/dev/null ||
+      echo "warning: couldn't delete the old $name from $tag." >&2
+  done <<<"$up"
+  prune_local
+
+  if [ -n "${HMK_DSYM_REMOTE:-}" ]; then
+    "$root/scripts/dsyms" backup ||
+      echo "warning: dSYMs NOT backed up; they're in $dsyms until the next release or \`just dsyms-backup\`." >&2
+  else
+    echo "warning: HMK_DSYM_REMOTE isn't set (.release.env): dSYMs stay in $dsyms." >&2
+  fi
+  echo "$title is out to everyone on alphas: https://github.com/$repo/releases/tag/$tag"
+}
+
+build() { # build <n>
+  local n="$1" head version up latest visible built key
+  head="$(git -C "$root" rev-parse HEAD)"
+  version="$(read_version "$root" mac)"
+  if is_released "$root" mac "$version"; then version="$(next_patch "$version")"; fi
+  version="$version-alpha"
+  echo "Hammock $version (build $n), from ${head:0:9}"
+
+  mkdir -p "$alphas" "$dsyms"
+  rm -f "${alphas:?}"/*.delta "${alphas:?}/appcast.xml"
+  # What deltas are made from: the last alphas, and the latest release.
+  up="$(files_up)"
+  if grep -q '^Hammock-[0-9]*\.zip$' <<<"$up"; then
+    gh_retry release download "$tag" --repo "$repo" --pattern 'Hammock-*.zip' --dir "$alphas" --skip-existing
+  fi
+  prune_local
+  latest="$(git -C "$root" tag --list 'Mac-v*-r*' | sed -E 's/.*-r([0-9]+)$/\1 &/' | sort -n | tail -n1)"
+  if [ -n "$latest" ]; then
+    gh_retry release download "${latest#* }" --repo "$repo" --pattern "Hammock-${latest%% *}.zip" --dir "$alphas" --skip-existing
+  fi
+
+  (cd "$root" && HMK_MAC_VERSION="$version" HMK_SKIP_DMG=1 UPDATES=1 FEED_URL="$site/appcast.xml" just share)
+  built="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$root/dist/share/Hammock.app/Contents/Info.plist")"
+  [ "$built" = "$n" ] || { echo "The build is number $built, not $n." >&2; exit 1; }
+  cp "$root/dist/share/Hammock.zip" "$alphas/Hammock-$n.zip"
+  ditto -c -k --keepParent "$root/dist/share/Hammock.dSYMs" "$dsyms/Hammock-$n.dSYMs.zip"
+  echo "$version" >"$alphas/Hammock-$n.version"
+
+  visible="$(render_dir "$root/release-notes/mac/pending" mac/pending)"
+  {
+    echo "<p>An alpha: <a href=\"https://github.com/$repo/commit/$head\">main at ${head:0:9}</a>, ahead of the next release.</p>"
+    if [ -n "$visible" ]; then lines_to_html "$visible" "$head"; else echo "<ul><li>$NO_NOTES</li></ul>"; fi
+  } >"$alphas/Hammock-$n.html"
+
+  key=(--account fika)
+  if [ -n "${SPARKLE_KEY_FILE:-}" ]; then key=(--ed-key-file "$SPARKLE_KEY_FILE"); fi
+  "$sparkle_bin/generate_appcast" "${key[@]}" \
+    --download-url-prefix "https://github.com/$repo/releases/download/$tag/" \
+    --link "$site/" \
+    --embed-release-notes --maximum-versions 1 --maximum-deltas "$((keep + 1))" \
+    "$alphas"
+  [ "$(appcast_build <"$alphas/appcast.xml")" = "$n" ] || { echo "The appcast doesn't offer build $n alone." >&2; exit 1; }
+  mv "$alphas/appcast.xml" "$alphas/appcast-$n.xml"
+}
+
+cmd="${1:-}"
+n="${2:-}"
+[ -z "$cmd" ] || [[ "$n" =~ ^[0-9]+$ ]] || usage
+case "$cmd" in
+  "")
+    # Notes edited for a release that hasn't been cut may be uncommitted here: they're this alpha's too.
+    ALLOW_PENDING_EDITS=1 require_level_with_origin_main "$root"
+    n="$("$root/scripts/commit-number" "$root")"
+    released="$(git -C "$root" tag --points-at HEAD --list 'Mac-v*')"
+    if [ -n "$released" ]; then echo "Nothing new on main since $released: no alpha to publish."; exit 0; fi
+    now="$(offered)"
+    if [ "$now" -ge "$n" ]; then echo "The alpha feed already offers build $now: nothing new on main."; exit 0; fi
+    build "$n"
+    rc=0
+    "$root/scripts/mac-alpha" upload "$n" || rc=$?
+    if [ "$rc" != 0 ]; then echo "Alpha $n is built but NOT published. Retry: just alpha upload $n" >&2; exit "$rc"; fi
+    ;;
+  upload) upload "$n" ;;
+  follow)
+    appcast="$root/dist/releases/appcast.xml"
+    [ -e "$appcast" ] && [ "$(appcast_build <"$appcast")" = "$n" ] || { echo "$appcast doesn't offer release $n." >&2; exit 1; }
+    now="$(offered)"
+    if [ "$now" -gt "$n" ]; then echo "People on alphas already have a newer build, $now."; exit 0; fi
+    notes="$(mktemp)"
+    trap 'rm -f "${notes:?}"' EXIT
+    echo "<p>No alpha since the last release, build $n: people on alphas are offered that.</p>" >"$notes"
+    publish "Hammock alpha" "$notes" "$appcast"
+    echo "People on alphas are offered release $n."
+    ;;
+  *) usage ;;
+esac

@@ -4,6 +4,8 @@
 
 # Sparkle's update feed, built into the Mac app as SUFeedURL.
 /hammock/appcast.xml  https://github.com/homegrownsw/hammock/releases/latest/download/appcast.xml  302
+# The same for people on alphas (scripts/mac-alpha).
+/hammock/alpha/appcast.xml  https://github.com/homegrownsw/hammock/releases/download/Mac-alpha/appcast.xml  302
 
 # The page's Download buttons and the README: the latest Mac release, as a DMG (Sparkle updates from the zip).
 /hammock/download  https://github.com/homegrownsw/hammock/releases/latest/download/Hammock.dmg  302

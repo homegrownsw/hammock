@@ -6,7 +6,8 @@
 # does: a 5xx before anything happened, a 5xx after the file landed, an asset left half made, or a copy that
 # isn't the file. The uploads must end with every file up whole, without sending one that already is, and
 # give up cleanly when GitHub never comes back. Then scripts/android-apk and scripts/mac-update upload, and
-# scripts/ios-testflight github, run against it, from a throwaway repo, more than once.
+# scripts/ios-testflight github, run against it, from a throwaway repo, more than once; and scripts/mac-alpha, with
+# stand-ins for the build and Sparkle's generate_appcast.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -15,7 +16,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # The stand-in. State in $GH_STATE: releases/<tag>.json ({tagName, isDraft, isLatest, body, assets: [{name,
-# state, digest, size}]}), every call in calls ("<sub> <tag> [<asset>]"), and faults: lines of
+# state, digest, size}]}), the files sent in files/<tag>/, every call in calls ("<sub> <tag> [<asset>]"), and faults: lines of
 # "<call> <fault> [keep]", where <call> is view, create, edit, delete-asset or upload:<name>. A call takes
 # the first line for it (and removes it, unless keep). Faults:
 #   fail500   HTTP 500, and nothing done        fail422   HTTP 422 (not one to retry), nothing done
@@ -29,10 +30,13 @@ S="$GH_STATE"
 [ "$1" = release ] || { echo "fake gh: only release, not $*" >&2; exit 2; }
 sub="$2" tag="$3"
 shift 3
-q="" notes="" draft="" latest="" pos=()
+q="" notes="" draft="" latest="" pattern="" dir="" prerelease=false pos=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --repo|--json|--title|--pattern|--dir|--limit) shift 2 ;;
+    --repo|--json|--title|--limit|--target|--output) shift 2 ;;
+    --pattern) pattern="$2"; shift 2 ;;
+    --dir) dir="$2"; shift 2 ;;
+    --prerelease) prerelease=true; shift ;;
     -q) q="$2"; shift 2 ;;
     --notes-file) notes="$2"; shift 2 ;;
     --draft) draft=true; shift ;;
@@ -67,13 +71,18 @@ case "$sub" in
   create)
     body=""; [ -z "$notes" ] || body="$(cat "$notes")"
     mkdir -p "$S/releases"
-    jq -n --arg t "$tag" --arg b "$body" --argjson d "${draft:-false}" \
-      '{tagName: $t, isDraft: $d, isLatest: false, body: $b, assets: []}' >"$r" ;;
+    jq -n --arg t "$tag" --arg b "$body" --argjson d "${draft:-false}" --argjson p "$prerelease" \
+      '{tagName: $t, isDraft: $d, isPrerelease: $p, isLatest: false, body: $b, assets: []}' >"$r" ;;
   edit)
     [ -f "$r" ] || { echo "release not found" >&2; exit 1; }
     [ -z "$draft" ] || save --argjson d "$draft" '.isDraft = $d'
     [ -z "$latest" ] || save --argjson l "$latest" '.isLatest = $l'
     [ -z "$notes" ] || save --arg b "$(cat "$notes")" '.body = $b' ;;
+  download)
+    for f in "$S/files/$tag"/$pattern; do
+      [ -e "$f" ] || { echo "no assets match the file pattern" >&2; exit 1; }
+      if [ -n "$dir" ]; then cp "$f" "$dir/"; else cat "$f"; fi
+    done ;;
   delete-asset)
     save --arg n "${pos[0]}" '.assets |= map(select(.name != $n))' ;;
   upload)
@@ -81,6 +90,7 @@ case "$sub" in
     if jq -e --arg n "$name" '.assets | any(.name == $n)' "$r" >/dev/null; then
       echo "asset under the same name already exists: [$name]" >&2; exit 1
     fi
+    mkdir -p "$S/files/$tag" && cp "$f" "$S/files/$tag/"
     state=uploaded digest="sha256:$(shasum -a 256 "$f" | cut -d' ' -f1)"
     case "$fault" in stuck) state=starter ;; corrupt) digest="sha256:0000" ;; nodigest) digest="" ;; esac
     save --arg n "$name" --arg s "$state" --arg d "$digest" --argjson z "$(wc -c <"$f" | tr -d ' ')" \
@@ -224,8 +234,9 @@ check "…one refused (422) isn't tried again" "failed 1" "$(run gh_retry releas
 echo "scripts/android-apk and scripts/mac-update upload:"
 d="$tmp/repo"
 mkdir -p "$d/scripts/lib" "$d/dist/android" "$d/dist/releases" "$d/dist/release-dmgs"
-cp "$REPO"/scripts/{android-apk,mac-update,prune-dist} "$d/scripts/"
-cp "$REPO/scripts/lib/gh-release.sh" "$d/scripts/lib/"
+cp "$REPO"/scripts/{android-apk,mac-update,mac-alpha,commit-number,prune-dist} "$d/scripts/"
+cp "$REPO"/scripts/lib/{gh-release,release-notes}.sh "$d/scripts/lib/"
+echo 0 >"$d/scripts/history-commits"
 git -C "$d" init -q -b main
 git -C "$d" -c user.email=t@example.com -c user.name=Test commit -q --allow-empty -m initial
 git -C "$d" tag Mac-v1.0.0-r5
@@ -234,7 +245,7 @@ head -c 3000 /dev/urandom >"$d/dist/android/Hammock-1.0.0.apk"
 echo '<p>Android things.</p>' >"$d/dist/android/Hammock-5.html"
 head -c 3000 /dev/urandom >"$d/dist/releases/Hammock-5.zip"
 head -c 3000 /dev/urandom >"$d/dist/releases/Hammock5-4.delta"
-echo '<rss/>' >"$d/dist/releases/appcast.xml"
+echo '<sparkle:version>5</sparkle:version>' >"$d/dist/releases/appcast.xml"
 echo '<p>Mac things.</p>' >"$d/dist/releases/Hammock-5.html"
 head -c 3000 /dev/urandom >"$d/dist/release-dmgs/Hammock-5.dmg"
 fresh
@@ -250,7 +261,7 @@ check "…and the release stays a draft" true "$(jq .isDraft "$GH_STATE/releases
 check "…the file that landed isn't sent again" 1 "$(calls | grep -c '^upload .*Hammock-5.zip')"
 rm "$GH_STATE/faults"
 check "its retry publishes it" ok "$(mac)"
-check "…sending only what was missing" "upload Mac-v1.0.0-r5 Hammock.dmg" "$(calls | grep '^upload ' | sed 's|/.*/||')"
+check "…sending only what was missing" "upload Mac-v1.0.0-r5 Hammock.dmg" "$(calls | grep '^upload Mac-v' | sed 's|/.*/||')"
 check "…as Latest" "false true" "$(jq -r '"\(.isDraft) \(.isLatest)"' "$GH_STATE/releases/Mac-v1.0.0-r5.json")"
 check "…every file there" "Hammock-5.zip Hammock.dmg Hammock.zip Hammock5-4.delta appcast.xml" \
   "$(jq -r '[.assets[].name] | sort | join(" ")' "$GH_STATE/releases/Mac-v1.0.0-r5.json")"
@@ -272,7 +283,6 @@ rm "$GH_STATE/faults"
 
 echo "scripts/ios-testflight github:"
 cp "$REPO/scripts/ios-testflight" "$d/scripts/"
-cp "$REPO/scripts/lib/release-notes.sh" "$d/scripts/lib/"
 mkdir -p "$d/release-notes/ios/v1.0.0"
 printf 'tag: NEW\ndate: 2026-01-01\nimage: watch.png A watch\nA watch app.\n' >"$d/release-notes/ios/v1.0.0/watch.md"
 printf 'tag: FIXED\ndate: 2026-01-01\nA <fix>.\n' >"$d/release-notes/ios/v1.0.0/fix.md"
@@ -304,6 +314,95 @@ check "Android's again leaves the iPhone's" "ok 1" "$(android) $(mac_body | grep
 calls >/dev/null
 rm "$GH_STATE/releases/Mac-v1.0.0-r5.json"
 check "without the Mac's release, nothing" "ok 0" "$(ios 7) $(calls | grep -c '^edit ')"
+
+echo "scripts/mac-alpha:"
+a="$tmp/alpha"
+mkdir -p "$a/scripts/lib" "$a/apple/iOS/Config" "$a/release-notes/mac/pending"
+cp "$REPO"/scripts/{mac-alpha,commit-number} "$a/scripts/"
+cp "$REPO"/scripts/lib/{gh-release,release-notes}.sh "$a/scripts/lib/"
+echo 0 >"$a/scripts/history-commits"
+echo dist >"$a/.gitignore"
+echo 'HAMMOCK_MAC_VERSION = 1.0.0' >"$a/apple/iOS/Config/Version.xcconfig"
+printf 'tag: NEW\ndate: 2026-01-01\nimage: x.png An x\nA new thing.\n' >"$a/release-notes/mac/pending/new.md"
+printf 'tag: INTERNAL\ndate: 2026-01-01\nSecret.\n' >"$a/release-notes/mac/pending/internal.md"
+# The stand-ins: `just share` makes an app of HEAD's number, and generate_appcast offers the newest zip, with a
+# delta from each of the others.
+cat >"$tmp/bin/just" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "$HMK_MAC_VERSION ${UPDATES:-} ${HMK_SKIP_DMG:-} $FEED_URL" >>"$GH_STATE/builds"
+mkdir -p dist/share/Hammock.app/Contents dist/share/Hammock.dSYMs
+/usr/libexec/PlistBuddy -c "Clear dict" -c "Add :CFBundleVersion string $(scripts/commit-number)" dist/share/Hammock.app/Contents/Info.plist >/dev/null
+head -c 2000 /dev/urandom >dist/share/Hammock.zip
+EOS
+mkdir -p "$tmp/sparkle"
+cat >"$tmp/sparkle/generate_appcast" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+cd "${@: -1}"
+builds="$(ls Hammock-*.zip | sed -E 's/[^0-9]//g' | sort -n)"
+n="$(tail -n1 <<<"$builds")"
+for b in $builds; do [ "$b" = "$n" ] || echo "$n from $b" >"Hammock$n-$b.delta"; done
+echo "<sparkle:version>$n</sparkle:version>" >appcast.xml
+EOS
+chmod +x "$tmp/bin/just" "$tmp/sparkle/generate_appcast"
+export HMK_SPARKLE_BIN="$tmp/sparkle" HMK_SITE_URL=https://example.com/app
+commit() { git -C "$a" add -A; git -C "$a" -c user.email=t@example.com -c user.name=Test commit -q --allow-empty -m "$1"; git -C "$a" push -q origin main; }
+alpha() { if "$a/scripts/mac-alpha" "$@" >"$tmp/out" 2>"$tmp/err"; then echo ok; else echo failed; fi; }
+A="Mac-alpha"
+feed() { sed -E 's/[^0-9]//g' "$GH_STATE/files/$A/appcast.xml" 2>/dev/null || echo none; }
+assets() { jq -r '[.assets[].name] | sort | join(" ")' "$GH_STATE/releases/$A.json"; }
+builds() { cat "$GH_STATE/builds" 2>/dev/null | wc -l | tr -d ' '; }
+git init -q --bare -b main "$a.remote"
+git -C "$a" init -q -b main
+git -C "$a" remote add origin "$a.remote"
+fresh
+commit release
+git -C "$a" tag Mac-v1.0.0-r1
+mkdir -p "$GH_STATE/files/Mac-v1.0.0-r1"
+echo release >"$GH_STATE/files/Mac-v1.0.0-r1/Hammock-1.zip"
+check "straight after a release, there's nothing to publish" "ok 0" "$(alpha) $(builds)"
+commit two
+check "the first alpha" "ok 2" "$(alpha) $(feed)"
+check "…a build of the next patch, with the releases' feed URL and no DMG" "1.0.1-alpha 1 1 https://example.com/app/appcast.xml" "$(cat "$GH_STATE/builds")"
+check "…a prerelease, not Latest" "true false" "$(jq -r '"\(.isPrerelease) \(.isLatest)"' "$GH_STATE/releases/$A.json")"
+check "…its zip, a delta from the release, and the feed" "Hammock-2.zip Hammock2-1.delta appcast.xml" "$(assets)"
+sha="$(git -C "$a" rev-parse HEAD)"
+check "…the pending notes, their picture from its commit, no Internal" "1 1 0" \
+  "$(jq -r .body "$GH_STATE/releases/$A.json" >"$tmp/body"; grep -c 'A new thing' "$tmp/body") $(grep -c "acme/widgets/$sha/release-notes/mac/pending/x.png" "$tmp/body") $(grep -c Secret "$tmp/body")"
+check "…which stay pending, with no commit or tag" "2 Mac-v1.0.0-r1 0" \
+  "$(git -C "$a" rev-list --count HEAD) $(git -C "$a" tag) $(git -C "$a" status --porcelain | wc -l | tr -d ' ')"
+check "again, with nothing new on main, builds nothing" "ok 1" "$(alpha) $(builds)"
+
+commit three
+faults "upload:Hammock-3.zip fail500 keep"
+check "a zip that won't upload fails the alpha" "failed 1" "$(alpha) $(grep -c 'just alpha upload 3' "$tmp/err")"
+check "…leaving the feed on the last one" 2 "$(feed)"
+rm "$GH_STATE/faults"
+check "…and its retry publishes it, without a build" "ok 3 2" "$(alpha upload 3) $(feed) $(builds)"
+commit four
+alpha >/dev/null
+commit five
+rm -rf "${a:?}/dist"
+check "later alphas, from a Mac with none of the earlier builds" "ok 5" "$(alpha) $(feed)"
+check "…keep three zips, and only the newest's deltas" \
+  "Hammock-3.zip Hammock-4.zip Hammock-5.zip Hammock5-1.delta Hammock5-2.delta Hammock5-3.delta Hammock5-4.delta appcast.xml" "$(assets)"
+check "an older alpha never replaces a newer one" "failed 5" "$(touch "$a/dist/alphas/Hammock-4.zip" "$a/dist/alphas/appcast-4.xml"; alpha upload 4) $(feed)"
+git -C "$a" -c user.email=t@example.com -c user.name=Test commit -q --allow-empty -m unpushed
+check "what isn't on origin's main isn't published" "failed 5" "$(alpha) $(feed)"
+
+mkdir -p "$a/dist/releases"
+echo '<sparkle:version>7</sparkle:version>' >"$a/dist/releases/appcast.xml"
+check "a release is offered to people on alphas" "ok 7" "$(alpha follow 7) $(feed)"
+echo '<sparkle:version>6</sparkle:version>' >"$a/dist/releases/appcast.xml"
+check "…but not one older than what they have" "ok 7" "$(alpha follow 6) $(feed)"
+faults "view fail500 keep"
+check "when GitHub can't say what they have, nothing's offered" "failed 7" "$(alpha follow 6) $(feed)"
+rm "$GH_STATE/faults"
+fresh
+mac >/dev/null
+check "a Mac release's upload does it, before there's been an alpha" "5 true false" \
+  "$(feed) $(jq -r '"\(.isPrerelease) \(.isLatest)"' "$GH_STATE/releases/$A.json")"
 
 echo
 echo "$pass passed, $fail failed"

@@ -38,7 +38,7 @@ const DocsURL = "https://homegrownsw.com/hammock/docs/"
 var Groups = []string{
 	"Appearance", "Terminal", "Window and sidebar", "Panes", "Agents", "Agent view", "Notifications",
 	"Keyboard", "Editor panes", "Diff panes", "Browser panes", "Simulator panes", "Device panes", "Tools",
-	"Remote access and linked computers", "Usage limits", "Winter", "TUI",
+	"Remote access and linked computers", "Usage limits", "Updates", "Winter", "TUI",
 }
 
 var Keys = []Key{
@@ -311,6 +311,10 @@ var Keys = []Key{
 		Doc: "agents' usage limits asked of each agent's own service every 5 minutes, with the sign-in its CLI keeps here"},
 	{Name: "usage-live-agents", Group: "Usage limits", Value: "claude, codex",
 		Doc: "the agents usage-live asks; Settings keeps it to those the sidebar shows; unset: all of them"},
+
+	// Updates
+	{Name: "update-channel", Group: "Updates", Value: "release | alpha", Default: "release",
+		Doc: "alpha: also offer the alphas between releases, which are newer and less tested", Only: "Mac"},
 
 	// Winter: from 1 December to the first Monday in January.
 	{Name: "winter-fun", Group: "Winter", Value: "false", Default: "false",

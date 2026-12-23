@@ -59,6 +59,15 @@ struct AboutSettings: View {
                 Toggle("Check for updates daily", isOn: Binding(get: { Updater.shared.checksAutomatically }, set: { Updater.shared.checksAutomatically = $0 }))
                     .disabled(!Updater.shared.isAvailable)
                     .settingAnchor("about.updates")
+                Picker("Update channel", selection: Binding(get: { Updater.channel() }, set: {
+                    Prefs.shared.set(.updateChannel, $0.rawValue)
+                    Updater.shared.channelChanged()
+                })) {
+                    Text("Releases").tag(Updater.Channel.release)
+                    Text("Alphas").tag(Updater.Channel.alpha)
+                }
+                .disabled(!Updater.shared.isAvailable)
+                .settingAnchor("about.channel")
                 LabeledContent("Check for updates now") {
                     Button("Check for Updates…") { Updater.shared.checkForUpdates() }
                         .disabled(!Updater.shared.canCheck)

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Prints the Mac app's version (HAMMOCK_MAC_VERSION in
 # apple/iOS/Config/Version.xcconfig): what the Mac app, its helper bundles and
-# TERM_PROGRAM_VERSION in panes all report.
+# TERM_PROGRAM_VERSION in panes all report. HMK_MAC_VERSION is an alpha's
+# instead (scripts/mac-alpha).
 set -euo pipefail
+if [ -n "${HMK_MAC_VERSION:-}" ]; then echo "$HMK_MAC_VERSION"; exit 0; fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=lib/release-notes.sh
 . "$ROOT/scripts/lib/release-notes.sh"

@@ -5,14 +5,25 @@
 # a release's second run (approved) finds the notes as the person edited them in its first; it starts again
 # from origin/main once that moves on. It gets the main checkout's .signing-identity, AGENTS.local.md and
 # .release.env (git-ignored, so a new worktree has none).
+# `alpha` runs scripts/mac-alpha there instead. They share the worktree, so one runs at a time.
 #   HMK_RELEASE_IN_PLACE=1  release from this checkout instead (as running scripts/release does)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
-[ "${HMK_RELEASE_IN_PLACE:-}" != 1 ] || exec "$here/scripts/release" "$@"
+run=(scripts/release "$@")
+if [ "${1:-}" = alpha ]; then run=(scripts/mac-alpha "${@:2}"); fi
+if [ "${HMK_RELEASE_IN_PLACE:-}" = 1 ]; then cd "$here"; exec "${run[@]}"; fi
 
 main="$(dirname "$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)")"
 wt="$main/.claude/worktrees/release"
+lock="$(git -C "$main" rev-parse --path-format=absolute --git-common-dir)/hammock-release-worktree.lock"
+pid="$(cat "$lock" 2>/dev/null || true)"
+if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+  echo "release-worktree: a release or an alpha is already running in $wt (PID $pid): wait for it." >&2
+  exit 1
+fi
+echo $$ >"$lock"
+trap 'rm -f "${lock:?}"' EXIT
 git -C "$main" fetch -q origin main
 want="$(git -C "$main" rev-parse origin/main)"
 if [ ! -d "$wt" ]; then
@@ -34,6 +45,6 @@ done
 
 echo "Releasing from $wt (origin/main, ${want:0:9})."
 status=0
-(cd "$wt" && scripts/release "$@") || status=$?
+(cd "$wt" && "${run[@]}") || status=$?
 echo "(This ran in $wt: run any Retry it printed from there.)"
 exit "$status"

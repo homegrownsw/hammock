@@ -6,6 +6,7 @@
 #                 a keychain profile or 1Password and runs this; see the justfile)
 # Credentials: APPLE_ID and APP_PASSWORD (an app-specific password) in the
 # environment, or a notarytool keychain profile named by NOTARY_PROFILE.
+# HMK_SKIP_DMG=1 makes only the zip (an alpha, which is only ever an update).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 app="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -40,7 +41,7 @@ else
   exit 2
 fi
 # The DMG needs uv (scripts/make-dmg.sh): find out now, not after notarizing the app.
-command -v uvx >/dev/null || { echo "just share needs uv for the DMG (brew install uv)" >&2; exit 1; }
+[ -n "${HMK_SKIP_DMG:-}" ] || command -v uvx >/dev/null || { echo "just share needs uv for the DMG (brew install uv)" >&2; exit 1; }
 
 # Submits $1 and waits. notarytool exits 0 for a rejected submission; its status says.
 notarize() {
@@ -67,6 +68,7 @@ rm -f "$zip"
 ditto -c -k --keepParent "$app" "$zip"
 spctl -a -vv "$app"
 echo "$zip"
+[ -z "${HMK_SKIP_DMG:-}" ] || exit 0
 
 # The DMG, round the stapled app: Gatekeeper checks the DMG someone downloads before the app in it.
 dmg="${app%.app}.dmg"

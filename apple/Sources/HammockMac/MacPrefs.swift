@@ -50,4 +50,8 @@ extension Pref {
     /// menu items are hidden (SharingUI.canShare). Settings stops every share
     /// when it's turned off.
     static let groupSharing = Pref("group-sharing", defaults: "groupSharing", false)
+
+    /// The updates Hammock offers: releases, or the alphas between them too
+    /// (Updater.Channel's).
+    static let updateChannel = Pref("update-channel", defaults: "updateChannel", .string, "release")
 }

@@ -279,6 +279,12 @@ version *args:
 release-mac *args:
     scripts/release-worktree mac "$@"
 
+# Publish main as it is now as a Mac alpha, for people who chose Alphas in Settings ▸ About: no version, tag or
+# notes to approve (scripts/mac-alpha). After a failed upload: `just alpha upload <n>`.
+[positional-arguments]
+alpha *args:
+    scripts/release-worktree alpha "$@"
+
 # Cut a TestFlight build, built here and uploaded (scripts/ios-testflight): `just release-ios build` (another build of the
 # iPhone's version), `next` (a hotfix's new patch, which App Review sees again) or a version.
 [positional-arguments]

@@ -155,6 +155,9 @@ extension AppConfig {
         #   usage-live = false                     (agents' usage limits asked of each agent's own service every 5 minutes, with the sign-in its CLI keeps here)
         #   usage-live-agents = claude, codex      (the agents usage-live asks; Settings keeps it to those the sidebar shows; unset: all of them)
         #
+        # Updates
+        #   update-channel = release | alpha       (alpha: also offer the alphas between releases, which are newer and less tested; Mac only)
+        #
         # Winter
         #   winter-fun = false                     (true: snow and lights in the window in winter, as the keys below say; Mac only)
         #   winter-snow = true                     (false: no snow falling; Mac only)

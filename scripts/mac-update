@@ -17,6 +17,7 @@
 # nginx (homegrownsw-site's nginx/hammock.conf) redirects to the latest release's assets:
 #
 #   /hammock/appcast.xml   the feed, built into the app as SUFeedURL
+#   /hammock/alpha/appcast.xml  the alphas' feed (scripts/mac-alpha), which upload points at each release too
 #   /hammock/download      the latest DMG, Hammock.dmg, for first installs; Sparkle updates from the zip
 #   /hammock/linux/<file>  hammock-linux-<arch>.tar.gz (fixed names too) and hammock.plg
 #
@@ -144,6 +145,9 @@ $(sed -E -e 's|<li>|- |' -e 's|<h[34]>(.*)</h[34]>|\1:|' -e 's|<[^>]+>||g' -e '/
       --title "Hammock $ver (build $n)" --notes-file "$archives/Hammock-$n.html"
     gh_release_upload "$repo" "$tag" "${files[@]}"
     gh_retry release edit "$tag" --repo "$repo" --draft=false --latest >/dev/null
+    # People on alphas move on to it. A failure doesn't stop the release.
+    "$root/scripts/mac-alpha" follow "$n" ||
+      echo "warning: people on alphas are NOT offered release $n; run \`scripts/mac-alpha follow $n\`." >&2
     # Its dSYMs (and any an earlier release couldn't send) off to the backup server, then off this Mac. A
     # failure doesn't stop the release: they wait in dist/release-dsyms for the next (or `just dsyms-backup`).
     if [ -n "${HMK_DSYM_REMOTE:-}" ]; then

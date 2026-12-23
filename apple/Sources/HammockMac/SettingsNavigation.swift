@@ -437,6 +437,7 @@ enum SettingsIndex {
             e(.general, "Links to other apps", "Links to other apps", "general.links", "browser url scheme open obsidian zoom", keys: ["browser-open-schemes"]),
             e(.general, "Simulators", "Shut down simulators when their last pane closes", "general.simulators", "ios xcode iphone done", keys: ["simulator-shutdown"]),
             e(.about, "Updates", "Check for updates daily", "about.updates", "sparkle version upgrade"),
+            e(.about, "Updates", "Update channel", "about.channel", "alpha beta nightly early preview releases sparkle", keys: ["update-channel"]),
             e(.about, "Updates", "Check for updates now", "about.checknow", "sparkle version upgrade new release"),
             e(.about, "Quitting", "Quit and stop the server", "about.quit", "daemon shut down exit"),
             e(.about, "Uninstall", "Uninstall Hammock", "about.uninstall", "remove delete trash bin data"),

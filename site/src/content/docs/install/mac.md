@@ -57,6 +57,10 @@ Everything you run in Hammock gets Full Disk Access too, agents included. It's s
 Hammock checks for updates daily and asks before installing one (Hammock ▸ Check for Updates… to check now). Your
 panes keep running through an update.
 
+To try changes before they're released, set **Update channel** to **Alphas** in Settings ▸ About. Alphas are less
+tested, and come whenever there's something to try; you still get every release. Back on **Releases**, you keep the
+alpha you have until the next release.
+
 ## The hmk command
 
 `hmk` is Hammock's command line ([The CLI](/hammock/docs/cli/)). Setup puts it on your PATH, or use **Install**

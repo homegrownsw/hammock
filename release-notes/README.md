@@ -217,6 +217,20 @@ from GitHub when missing) so deltas can be made from them; each upload then dele
 (`scripts/prune-dist`, or `just prune-dist`), keeping the last two DMGs, TestFlight archives, APKs and Linux builds. Uploading needs `gh`, signed in with
 access to the repo.
 
+### Mac alphas: `just alpha`
+
+`just alpha` publishes `main` as it is now to everyone who chose **Alphas** in Settings ▸ About, whenever you like
+(`scripts/mac-alpha`, in the release worktree, so not while a release is running there). It builds and notarizes the
+app as a release does, but makes no commit, tag or version, and asks nothing: its notes are the pending NEW and FIXED
+ones as they are, which stay pending for the release. It's shown as the next patch, `2026.1.1-alpha`, and its build
+number is `main`'s commit count, above the last release's and below the next's. With nothing new on `main`, it says
+so and stops. If only the upload fails, `just alpha upload <n>` sends what's missing.
+
+Alphas are one GitHub prerelease, `Mac-alpha`, never Latest, whose files each new one replaces, with a feed of its own:
+`https://homegrownsw.com/hammock/alpha/appcast.xml`. Each Mac release is put in that feed too
+(`scripts/mac-alpha follow <n>`), so people on alphas get it. Alphas have no DMG, Linux builds, Homebrew cask or
+website deploy.
+
 ### TestFlight builds
 
 `scripts/ios-testflight` builds the iPhone app on this Mac: `xcodebuild archive` of the `Hammock` scheme
@@ -247,5 +261,5 @@ remote (they commit, tag and push for real), with stand-ins for `scripts/mac-upd
 editing the notes, choosing versions, iOS, Mac and joint cuts, a failed build and a failed upload of each app,
 a rejected push, the preflight, and that every committed note is well formed. Then `scripts/tests/gh-release`
 runs the GitHub Release uploads (`scripts/lib/gh-release.sh`, and `scripts/mac-update` and
-`scripts/android-apk upload`) against a stand-in `gh` that fails as GitHub does: 5xx before and after a file
+`scripts/android-apk upload`, and alphas: `scripts/mac-alpha`) against a stand-in `gh` that fails as GitHub does: 5xx before and after a file
 lands, half-made assets, and never coming back.
