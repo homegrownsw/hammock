@@ -9,6 +9,7 @@ package linkalive
 import (
 	"context"
 	"errors"
+	"io"
 	"sync/atomic"
 	"time"
 )
@@ -42,6 +43,31 @@ func New() *Watch {
 
 // Heard notes that something came from the other end.
 func (w *Watch) Heard() { w.last.Store(now()) }
+
+// Reader is r, each piece read from it noted as heard: a big message on a
+// slow connection can take longer to come than silence is allowed, and no
+// pong can come until all of it has.
+func (w *Watch) Reader(r io.Reader) io.Reader { return heardReader{w, r} }
+
+type heardReader struct {
+	w *Watch
+	r io.Reader
+}
+
+// heardPiece is the most read at once: a WebSocket message's reader fills
+// all it's given before it returns.
+const heardPiece = 16 << 10
+
+func (h heardReader) Read(b []byte) (int, error) {
+	if len(b) > heardPiece {
+		b = b[:heardPiece]
+	}
+	n, err := h.r.Read(b)
+	if n > 0 {
+		h.w.Heard()
+	}
+	return n, err
+}
 
 // Check asks Run to make sure of the connection now (the network changed,
 // or the computer woke): a ping, which must be answered within Run's

@@ -647,12 +647,14 @@ func (d *Daemon) handleRemoteWS(w http.ResponseWriter, r *http.Request) {
 	live := linkalive.New()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		Subprotocols:   []string{wirezstd.Subprotocol, wirezstd.Plain},
+		OnPingReceived: func(context.Context, []byte) bool { live.Heard(); return true },
 		OnPongReceived: func(context.Context, []byte) { live.Heard() },
 	})
 	if err != nil {
 		return
 	}
 	t := newWSTransport(ws, preAuthReadLimit)
+	t.live = live
 	t.setReadLimit(preAuthReadLimit)
 	nonce := make([]byte, client.NonceSize)
 	_, _ = rand.Read(nonce)

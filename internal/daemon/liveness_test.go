@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"crypto/rand"
 	"net"
 	"sync"
 	"testing"
@@ -26,6 +27,7 @@ type lossyConn struct {
 	a, b net.Conn
 	mu   sync.Mutex
 	dead bool
+	slow time.Duration // held back for each 32 KB, each way
 }
 
 func startLossyProxy(t *testing.T, target string) *lossyProxy {
@@ -82,8 +84,9 @@ func (c *lossyConn) pipe(from, to net.Conn) {
 			return
 		}
 		c.mu.Lock()
-		dead := c.dead
+		dead, slow := c.dead, c.slow
 		c.mu.Unlock()
+		time.Sleep(slow * time.Duration(n) / time.Duration(len(buf)))
 		if dead {
 			continue // read and dropped: nothing comes back up the other side
 		}
@@ -102,6 +105,17 @@ func (p *lossyProxy) dropAll() {
 	for _, c := range p.conns {
 		c.mu.Lock()
 		c.dead = true
+		c.mu.Unlock()
+	}
+}
+
+// setSlow makes the connections through it now slow: each 32 KB takes d.
+func (p *lossyProxy) setSlow(d time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, c := range p.conns {
+		c.mu.Lock()
+		c.slow = d
 		c.mu.Unlock()
 	}
 }
@@ -296,5 +310,39 @@ func TestOfflineHostToldOnce(t *testing.T) {
 	offline()
 	if len(told) != 1 || l.savedAt != saved {
 		t.Errorf("still offline: told %d times, cache saved again: %v", len(told), l.savedAt != saved)
+	}
+}
+
+// A big message on a slow link (a file sent from a phone) takes longer to
+// come than silence is allowed: whoever's taking it doesn't count the sender
+// gone meanwhile.
+func TestSlowMessageIsNotSilence(t *testing.T) {
+	setLinkTimings(t, 500*time.Millisecond, 500*time.Millisecond, 100*time.Millisecond)
+	host, _ := startHost(t)
+	linkPingEvery = time.Hour // the sender's: as a phone, it doesn't ping while it sends
+	guest := startDaemon(t, shortDir(t))
+	p := startLossyProxy(t, host.RemoteAddrs()[0])
+	l := guestLinkVia(t, guest, host, p)
+	waitOnline(t, guest, l, true, 10*time.Second, "the link didn't come up")
+	cl, err := l.connected(context.Background(), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.setSlow(90 * time.Millisecond)
+	// 2.5 s of it, that can't be made smaller (under the 1 MB a guest in no Group here may send).
+	data := make([]byte, 7<<17)
+	_, _ = rand.Read(data)
+	ctx, cancel := context.WithTimeout(context.Background(), slow(30*time.Second))
+	defer cancel()
+	start := time.Now()
+	r, err := cl.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_UploadFile{UploadFile: &pb.UploadFile{PaneId: "pn_none", Name: "a.bin", Data: data}}})
+	took := time.Since(start)
+	select {
+	case <-cl.Done():
+		t.Fatalf("the link was dropped after %v: %v, %v", took, r, err)
+	default:
+	}
+	if took < 2000*time.Millisecond {
+		t.Fatalf("sent in %v: not slow enough to tell", took)
 	}
 }

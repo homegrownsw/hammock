@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -122,6 +123,7 @@ func dialURL(ctx context.Context, url string, hc *http.Client, kind, name string
 	live := linkalive.New()
 	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 		HTTPClient: hc, Subprotocols: []string{wirezstd.Subprotocol, wirezstd.Plain},
+		OnPingReceived: func(context.Context, []byte) bool { live.Heard(); return true },
 		OnPongReceived: func(context.Context, []byte) { live.Heard() },
 	})
 	if err != nil {
@@ -160,9 +162,10 @@ func (c *Client) readLoop() {
 	defer close(c.done)
 	defer close(c.Events)
 	for {
-		_, b, err := c.ws.Read(c.ctx)
+		var b []byte
+		_, r, err := c.ws.Reader(c.ctx)
 		if err == nil {
-			c.live.Heard()
+			b, err = io.ReadAll(c.live.Reader(r))
 		}
 		if err == nil && c.zr != nil {
 			b, err = c.zr.Decode(b)

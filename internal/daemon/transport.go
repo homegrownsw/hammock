@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/homegrownsw/hammock/internal/linkalive"
 	"github.com/homegrownsw/hammock/internal/wirezstd"
 )
 
@@ -28,6 +29,9 @@ type wsTransport struct {
 	// before the conn starts, then used only by its read and write loops.
 	zw *wirezstd.Writer
 	zr *wirezstd.Reader
+	// live (a remote link's; may be nil) hears each piece of a message as it
+	// comes. Set before the conn starts.
+	live *linkalive.Watch
 }
 
 func newWSTransport(ws *websocket.Conn, readLimit int) *wsTransport {
@@ -48,7 +52,14 @@ func (t *wsTransport) setReadLimit(n int) {
 
 func (t *wsTransport) Read(ctx context.Context) ([]byte, error) {
 	for {
-		typ, b, err := t.ws.Read(ctx)
+		typ, r, err := t.ws.Reader(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if t.live != nil {
+			r = t.live.Reader(r)
+		}
+		b, err := io.ReadAll(r)
 		if err != nil {
 			return nil, err
 		}
