@@ -35,10 +35,23 @@ const filesListMax = 5000
 // told: a build or a checkout touches many files at once.
 var filesSettle = 150 * time.Millisecond
 
+const (
+	// A repository whose git status takes this long is a big one: folders
+	// that changed are told of without waiting for it.
+	filesGitSlow = 300 * time.Millisecond
+	// Between one git status and the next, this many times as long as the
+	// last took (up to filesGitRest: filesHub.rest), so a build writing files all the while
+	// doesn't keep git running all the while.
+	filesGitEase = 5
+	filesGitRest = 30 * time.Second
+)
+
 type filesHub struct {
 	d  *Daemon
 	mu sync.Mutex
 	st map[string]*filesState // by pane, while a client is attached
+	// The longest a pane goes without asking git: filesGitRest, but in tests.
+	rest time.Duration
 	// Each pane's changes to undo (filesops.go), latest last.
 	undos map[string][]filesChange
 }
@@ -51,13 +64,26 @@ type filesState struct {
 	repo     string
 	watched  []string // the folders the watcher has (sorted)
 	pending  map[string]bool
-	timer    *time.Timer
-	gitDirty bool
-	git      *gitStatus // as last worked out, nil before
+	timer    *time.Timer // tells clients of pending (flush)
+
+	git *filesGit // the repository it's in (nil: none), a new one with each root
+}
+
+// filesGit is the repository a files pane is in, and its git status. Its
+// fields are under filesHub.mu.
+type filesGit struct {
+	repo  string
+	work  sync.Mutex // one git status at a time (taken before filesHub.mu)
+	got   *gitStatus // as clients were last told, nil before
+	dirty bool       // something changed since it was asked for
+	busy  bool       // checkStatus is asking
+	took  time.Duration
+	next  time.Time   // not asked again before
+	timer *time.Timer // asks (checkStatus)
 }
 
 func newFilesHub(d *Daemon) *filesHub {
-	return &filesHub{d: d, st: map[string]*filesState{}}
+	return &filesHub{d: d, st: map[string]*filesState{}, rest: filesGitRest}
 }
 
 func (h *filesHub) close() {
@@ -77,6 +103,10 @@ func (s *filesState) stop() {
 	if s.timer != nil {
 		s.timer.Stop()
 		s.timer = nil
+	}
+	if s.git != nil && s.git.timer != nil {
+		s.git.timer.Stop()
+		s.git.timer = nil
 	}
 }
 
@@ -339,6 +369,12 @@ func (h *filesHub) list(m *pb.ListDir, limit func(string) error) (*pb.DirListing
 	if err := limit(dir); err != nil {
 		return nil, err
 	}
+	// git's status first, for the first folder listed, which waits for it:
+	// clients are told of what changes meanwhile, but have no folder yet.
+	repo := repoOf(dir)
+	if repo != "" {
+		h.gitFor(m.PaneId, repo)
+	}
 	out := &pb.DirListing{Path: dir}
 	ents, err := os.ReadDir(dir)
 	if err != nil {
@@ -378,9 +414,7 @@ func (h *filesHub) list(m *pb.ListDir, limit func(string) error) (*pb.DirListing
 		}
 		return naturalLess(a.Name, b.Name)
 	})
-	if f.Repo != "" || repoOf(dir) != "" {
-		h.decorate(m.PaneId, dir, out.Entries)
-	}
+	h.decorate(m.PaneId, repo, dir, out.Entries)
 	return out, nil
 }
 
@@ -417,13 +451,12 @@ func digits(s string) int {
 	return n
 }
 
-// decorate sets entries' git status and whether git ignores them.
-func (h *filesHub) decorate(paneID, dir string, entries []*pb.DirEntry) {
-	repo := repoOf(dir)
+// decorate sets the git status of dir's entries, and whether git ignores
+// them. repo: the repository dir is in ("" none).
+func (h *filesHub) decorate(paneID, repo, dir string, entries []*pb.DirEntry) {
 	if repo == "" {
 		return
 	}
-	g := h.gitFor(paneID, repo)
 	rel, err := filepath.Rel(repo, dir)
 	if err != nil {
 		return
@@ -431,33 +464,55 @@ func (h *filesHub) decorate(paneID, dir string, entries []*pb.DirEntry) {
 	if rel == "." {
 		rel = ""
 	}
-	for _, e := range entries {
-		e.Git = g.status(filepath.ToSlash(filepath.Join(rel, e.Name)), e.Dir)
-	}
 	ignored := checkIgnored(repo, rel, entries)
+	// Last: a status that changes before this is sent would tell clients
+	// about a folder they don't have yet.
+	g := h.gitFor(paneID, repo)
 	for _, e := range entries {
 		e.Ignored = ignored[e.Name]
+		e.Git = g.status(filepath.ToSlash(filepath.Join(rel, e.Name)), e.Dir)
 	}
 }
 
-// gitFor is repo's git status for paneID's watcher, worked out again if
-// it's out of date (or there's no watcher to keep it).
+// gitFor is repo's git status as paneID's watcher last had it (its clients
+// are told when that changes), asked for now if it hasn't yet, or it isn't
+// the pane's repository.
 func (h *filesHub) gitFor(paneID, repo string) *gitStatus {
 	h.mu.Lock()
-	s := h.st[paneID]
-	if s != nil && s.repo == repo && s.git != nil && !s.gitDirty {
-		g := s.git
-		h.mu.Unlock()
-		return g
+	var r *filesGit
+	var got *gitStatus
+	if s := h.st[paneID]; s != nil && s.git != nil && s.git.repo == repo {
+		r, got = s.git, s.git.got
 	}
 	h.mu.Unlock()
-	g := readGitStatus(repo)
+	if r == nil {
+		return readGitStatus(repo)
+	}
+	if got != nil {
+		return got
+	}
+	r.work.Lock()
+	defer r.work.Unlock()
 	h.mu.Lock()
-	if s := h.st[paneID]; s != nil && s.repo == repo {
-		s.git, s.gitDirty = g, false
-	}
+	got = r.got // the folder listed beside this one may have asked
 	h.mu.Unlock()
-	return g
+	if got == nil {
+		got, _ = h.askStatus(r)
+	}
+	return got
+}
+
+// askStatus asks git for r's status and keeps it, saying what it was
+// before. Callers hold r.work.
+func (h *filesHub) askStatus(r *filesGit) (got, was *gitStatus) {
+	start := time.Now()
+	got = readGitStatus(r.repo)
+	took := time.Since(start)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	was, r.got, r.took = r.got, got, took
+	r.next = time.Now().Add(min(took*filesGitEase, h.rest))
+	return got, was
 }
 
 // checkIgnored is which of dir's entries (rel to repo) git ignores: all of
@@ -586,6 +641,9 @@ func (h *filesHub) rewatch(id string, f *pb.FilesInfo) {
 	if s.root != f.Root || s.repo != f.Repo {
 		s.stop()
 		s.root, s.repo, s.watched, s.git = f.Root, f.Repo, nil, nil
+		if f.Repo != "" {
+			s.git = &filesGit{repo: f.Repo}
+		}
 	}
 	if s.w == nil {
 		w, err := newDirWatcher(f.Root, gitDirOf(f.Repo), func(dirs []string, git bool) { h.changed(id, s, dirs, git) })
@@ -600,16 +658,16 @@ func (h *filesHub) rewatch(id string, f *pb.FilesInfo) {
 	}
 }
 
-// gitDirOf is repo's .git folder ("" none).
+// gitDirOf is repo's git folder: its .git, or for a linked worktree the one
+// its .git names (where its index is). "" none.
 func gitDirOf(repo string) string {
 	if repo == "" {
 		return ""
 	}
-	g := filepath.Join(repo, ".git")
-	if isDir(g) {
-		return g
+	if co, ok := gitCheckoutAt(repo); ok && isDir(co.gitDir) {
+		return co.gitDir
 	}
-	return "" // a worktree's .git is a file: its index is elsewhere, and edits show anyway
+	return ""
 }
 
 // changed gathers what s's watcher saw, to tell its clients once it settles.
@@ -622,55 +680,95 @@ func (h *filesHub) changed(id string, s *filesState, dirs []string, git bool) {
 	for _, x := range dirs {
 		s.pending[x] = true
 	}
-	if git || len(dirs) > 0 {
-		s.gitDirty = true
+	r := s.git
+	if r != nil && (git || len(dirs) > 0) {
+		r.dirty = true
+		h.statusSoon(id, s)
 	}
-	if s.timer == nil {
+	// With git quick, its status goes with them (checkStatus).
+	if len(dirs) > 0 && s.timer == nil &&
+		(r == nil || r.busy || r.got == nil || r.took >= filesGitSlow || time.Until(r.next) > filesSettle) {
 		s.timer = time.AfterFunc(filesSettle, func() { h.flush(id, s) })
 	}
 }
 
-// flush tells s's clients which folders to list again: those that changed
-// on disk, and those whose git status did.
-func (h *filesHub) flush(id string, s *filesState) {
+// statusSoon has s's git status asked for again, once changes settle and the
+// last has had its rest. Callers hold h.mu.
+func (h *filesHub) statusSoon(id string, s *filesState) {
+	r := s.git
+	if r.busy || r.timer != nil {
+		return // (checkStatus looks again when it's done)
+	}
+	r.timer = time.AfterFunc(max(filesSettle, time.Until(r.next)), func() { h.checkStatus(id, s, r) })
+}
+
+// checkStatus asks for r's git status, and tells s's clients the folders
+// where it differs, with those that changed on disk.
+func (h *filesHub) checkStatus(id string, s *filesState, r *filesGit) {
 	h.mu.Lock()
-	if h.st[id] != s {
+	if h.st[id] != s || s.git != r {
 		h.mu.Unlock()
 		return
 	}
-	s.timer = nil
-	changed := s.pending
-	s.pending = map[string]bool{}
-	repo, old, dirty, watched := s.repo, s.git, s.gitDirty, s.watched
+	r.timer = nil
+	r.busy, r.dirty = true, false
 	h.mu.Unlock()
-	if repo != "" && dirty {
-		g := readGitStatus(repo)
-		for _, dir := range watched {
-			if old == nil || !old.sameIn(g, repo, dir) {
-				changed[dir] = true
-			}
+
+	r.work.Lock()
+	got, was := h.askStatus(r)
+	r.work.Unlock()
+
+	h.mu.Lock()
+	watched := s.watched
+	h.mu.Unlock()
+	var differ []string
+	for _, dir := range watched {
+		if was == nil || !was.sameIn(got, r.repo, dir) {
+			differ = append(differ, dir)
 		}
-		h.mu.Lock()
-		if h.st[id] == s {
-			s.git, s.gitDirty = g, false
-		}
+	}
+
+	h.mu.Lock()
+	r.busy = false
+	if h.st[id] != s || s.git != r {
 		h.mu.Unlock()
+		return
+	}
+	for _, dir := range differ {
+		s.pending[dir] = true
+	}
+	if r.dirty {
+		h.statusSoon(id, s)
+	}
+	h.mu.Unlock()
+	h.flush(id, s)
+}
+
+// flush tells s's clients which folders to list again.
+func (h *filesHub) flush(id string, s *filesState) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.st[id] != s {
+		return
+	}
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
 	}
 	var paths []string
-	for _, dir := range watched {
-		if changed[dir] {
+	for _, dir := range s.watched {
+		if s.pending[dir] {
 			paths = append(paths, dir)
 		}
 	}
+	s.pending = map[string]bool{}
 	if len(paths) == 0 {
 		return
 	}
 	msg := &pb.ServerMessage{Msg: &pb.ServerMessage_FilesChanged{FilesChanged: &pb.FilesChanged{PaneId: id, Paths: paths}}}
-	h.mu.Lock()
 	for c := range s.watchers {
 		c.send(msg)
 	}
-	h.mu.Unlock()
 }
 
 // filesLimit is what c may browse in pane id: anything, unless it's a
