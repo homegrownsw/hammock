@@ -970,6 +970,9 @@ func hostname() (string, error) { return os.Hostname() }
 // agent finishing in front of the user is already seen. Callers hold d.mu.
 func (d *Daemon) watched(paneID string) bool {
 	for c := range d.conns {
+		if c.peer != "" && !d.isLinked(c.peer) {
+			continue // a guest looking at it isn't you looking
+		}
 		// On screen in a client that's in front, or the pane it has focused:
 		// a linked computer's presence names only that.
 		if c.presence != nil && c.presence.Foreground &&

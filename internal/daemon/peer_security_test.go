@@ -802,22 +802,113 @@ func TestPeerCantClaimPanes(t *testing.T) {
 	}
 }
 
-// A guest showing panes it can't see doesn't mute your notifications for them.
-func TestPeerPresenceStaysInScope(t *testing.T) {
-	host, h, peer, _, _, _, paneID := sharedSetup(t, pb.Role_ROLE_VIEWER)
-	other := client.CreatedID(call(t, h, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "Private"}}}))
-	tab := client.CreatedID(call(t, h, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: other,
-		Pane: &pb.PaneSpec{Command: []string{"/bin/sh", "-c", "exec cat"}}}}}))
-	host.mu.Lock()
-	private := host.tabs[tab].FocusedPaneId
-	host.mu.Unlock()
-	call(t, peer, &pb.ClientMessage{Msg: &pb.ClientMessage_Presence{Presence: &pb.Presence{Foreground: true,
-		VisiblePaneIds: []string{paneID, private}, FocusedPaneId: private}}})
-	host.mu.Lock()
-	defer host.mu.Unlock()
-	if host.watched(private) || !host.watched(paneID) {
-		t.Fatalf("watched: private %v, shared %v", host.watched(private), host.watched(paneID))
+// An agent's finish is news to you while only a guest has its pane in front,
+// and seen when you, or another of your computers, does.
+func TestGuestLookingIsNotYou(t *testing.T) {
+	host, h, peer, uid, _, _, paneID := sharedSetup(t, pb.Role_ROLE_VIEWER)
+	show := func(c *client.Client, on bool) {
+		t.Helper()
+		call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Presence{Presence: &pb.Presence{Foreground: on, VisiblePaneIds: []string{paneID}, FocusedPaneId: paneID}}})
 	}
+	finish := func(who string, want bool) {
+		t.Helper()
+		hook(host, paneID, "UserPromptSubmit", map[string]any{"prompt": "go"})
+		hook(host, paneID, "Stop", map[string]any{"last_assistant_message": "done"})
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		if seen, item := host.panes[paneID].snapshotInfo().Agent.GetSeen(), host.attention["at_"+paneID]; seen != want || (item == nil) != want {
+			t.Errorf("%s looking: seen %v, item %v", who, seen, item)
+		}
+	}
+	show(peer, true)
+	finish("a guest", false)
+	show(h, true)
+	finish("you", true)
+	show(h, false)
+	host.mu.Lock()
+	host.comp.links[uid] = &pb.StoredLink{}
+	host.mu.Unlock()
+	finish("you, at a linked computer,", true)
+	host.mu.Lock()
+	delete(host.comp.links, uid)
+	host.mu.Unlock()
+}
+
+// In a shared Group you watched an agent finish in: it's seen here, whatever
+// its host's owner has seen, until it has something new to say.
+func TestGuestSeesFinishItWatched(t *testing.T) {
+	d := startDaemon(t, shortDir(t))
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	const working, idle, asks, failed = pb.AgentState_AGENT_STATE_WORKING, pb.AgentState_AGENT_STATE_IDLE,
+		pb.AgentState_AGENT_STATE_NEEDS_INPUT, pb.AgentState_AGENT_STATE_ERRORED
+	// What the host says of its pane: item, when what needs you was raised (0: nothing does).
+	type says struct {
+		state   pb.AgentState
+		since   int64
+		summary string
+		item    int64
+		limit   bool
+	}
+	link := func(linked bool) *peerLink {
+		clear(d.routes) // as in a daemon just started
+		l := newLink(d, &pb.InviteToken{HostUserId: "us_host"})
+		l.linked = linked
+		return l
+	}
+	c := &conn{d: d}
+	d.conns[c] = struct{}{}
+	defer delete(d.conns, c)
+	var l *peerLink
+	host := func(what string, watching, full bool, h says, seen, item bool) {
+		t.Helper()
+		c.presence = &pb.Presence{Foreground: watching, VisiblePaneIds: []string{"pn_s"}}
+		u := linkedState(full, h.state)
+		u.Panes[0].Agent = &pb.Agent{Harness: "claude", State: h.state, StateSinceUnixMs: h.since, Summary: h.summary}
+		if h.limit {
+			u.Panes[0].Agent.LimitResume = &pb.LimitResume{}
+		}
+		u.Attention[0].CreatedUnixMs = h.item
+		if h.item == 0 {
+			u.Attention = nil
+		}
+		l.applyLocked(u, false)
+		if s, a := l.panes["pn_s"].Agent.Seen, l.attn["at_pn_s"]; s != seen || (a != nil) != item {
+			t.Errorf("%s: seen %v, item %v", what, s, a)
+		}
+	}
+	const watching, away, full, part = true, false, true, false
+
+	l = link(false)
+	host("working", watching, full, says{working, 1, "", 0, false}, false, false)
+	host("watched", watching, part, says{idle, 2, "Done", 2, false}, true, false)
+	host("then away", away, part, says{idle, 2, "Done", 0, false}, true, false)
+	host("reconnected", away, full, says{idle, 2, "Done", 2, false}, true, false)
+	// This daemon restarted.
+	l.save(true)
+	cache, _ := d.store.Records("peercache")
+	l = link(false)
+	l.restore(cache[linkKey(l.tok)], nil)
+	host("after a restart", away, full, says{idle, 2, "Done", 2, false}, true, false)
+	// A background task's turn, which raises nothing.
+	host("a background turn", away, part, says{working, 3, "", 0, false}, false, false)
+	host("and its end", away, part, says{idle, 4, "Still fine", 0, false}, true, false)
+	host("reconnected again", away, full, says{idle, 4, "Still fine", 2, false}, true, false)
+	host("something new", away, part, says{idle, 4, "Tests pass too", 5, false}, false, true)
+	host("looked at later", watching, part, says{idle, 4, "Tests pass too", 0, false}, false, true)
+	host("a question", watching, part, says{asks, 6, "May I?", 6, false}, false, true)
+
+	l = link(false)
+	host("working again", watching, full, says{working, 1, "", 0, false}, false, false)
+	host("its usage limit", watching, part, says{failed, 2, "Limit", 2, true}, true, false)
+	host("going on", away, part, says{failed, 2, "Limit", 0, false}, false, false)
+	host("put off", away, part, says{failed, 2, "Limit", 0, true}, true, false)
+	host("a failure", watching, part, says{failed, 3, "API error", 3, false}, false, true)
+
+	// Another of your computers knows itself what you've watched.
+	l = link(true)
+	host("working, linked", watching, full, says{working, 1, "", 0, false}, false, false)
+	host("finished, linked", watching, part, says{idle, 2, "Done", 2, false}, false, true)
 }
 
 // Turning off a link turns away those still waiting on it.

@@ -899,8 +899,7 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 	}
 	switch m := msg.Msg.(type) {
 	case *pb.ClientMessage_Presence:
-		// Only panes it can see count (it showing a pane of yours mutes
-		// your notifications for it).
+		// Only panes it can see count.
 		inScope := func(id string) bool { _, in := sc[d.groupOfPane(id)]; return in }
 		m.Presence.VisiblePaneIds = filterSlice(m.Presence.VisiblePaneIds, inScope)
 		if !inScope(m.Presence.FocusedPaneId) {

@@ -48,6 +48,9 @@ type peerLink struct {
 	tabs   map[string]*pb.Tab
 	panes  map[string]*pb.Pane
 	attn   map[string]*pb.AttentionItem
+	// What needs you there, in Groups shared with you, that you watched
+	// happen: its id → when it was raised. Kept from you (seenHere).
+	seen map[string]int64
 	// What needs you there, cleared here while it was offline (as it was
 	// then): kept from you, and cleared there, when it's back, unless it was
 	// raised again meanwhile. Saved with its cache ("peerdismissed").
@@ -157,7 +160,7 @@ func (l *peerLink) setCopyAsk(pane string, q []copyRequest) {
 func newLink(d *Daemon, tok *pb.InviteToken) *peerLink {
 	return &peerLink{d: d, tok: tok, ready: make(chan struct{}), stop: make(chan struct{}), redial: make(chan struct{}, 1),
 		groups: map[string]*pb.Group{}, tabs: map[string]*pb.Tab{}, panes: map[string]*pb.Pane{},
-		attn: map[string]*pb.AttentionItem{}, dismissed: map[string]*pb.AttentionItem{}, grants: map[string]*pb.GrantRequest{}, scheds: map[string]*pb.Schedule{}, people: map[string]*pb.Person{},
+		attn: map[string]*pb.AttentionItem{}, seen: map[string]int64{}, dismissed: map[string]*pb.AttentionItem{}, grants: map[string]*pb.GrantRequest{}, scheds: map[string]*pb.Schedule{}, people: map[string]*pb.Person{},
 		attached: map[string]map[*conn]bool{}, watching: map[agentViewKey]map[*conn]bool{}, paging: map[agentViewKey]*conn{}, logs: map[string]*pb.WatchLog{}, logTo: map[string]*conn{}, inputs: map[string]*conn{}, copyAsk: map[string][]copyRequest{}, menus: map[int32]*pb.BrowserMenu{}, menuTo: map[int32]*conn{}}
 }
 
@@ -779,6 +782,7 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 				l.undismiss(id)
 			}
 		}
+		maps.DeleteFunc(l.seen, func(id string, _ int64) bool { return !keep[id] })
 		for _, g := range u.Grants {
 			keep[g.Id] = true
 		}
@@ -849,6 +853,9 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 		if local(p.Id) || l.tabs[p.TabId] == nil {
 			continue
 		}
+		l.seenHere(p, slices.ContainsFunc(u.Attention, func(a *pb.AttentionItem) bool {
+			return a.PaneId == p.Id && a.CreatedUnixMs != l.seen[a.Id]
+		}))
 		l.panes[p.Id] = p
 		d.routes[p.Id] = l
 		out.Panes = append(out.Panes, p)
@@ -857,6 +864,14 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 		if d.attention[a.Id] != nil || local(a.Id) || l.panes[a.PaneId] == nil {
 			continue
 		}
+		if g := l.panes[a.PaneId].Agent; !l.linked && g.GetSeen() && g.State == a.State {
+			l.seen[a.Id] = a.CreatedUnixMs
+			old := &pb.StateUpdate{ClearedAttentionIds: []string{a.Id}}
+			l.drop(old) // an earlier one
+			out.ClearedAttentionIds = append(out.ClearedAttentionIds, old.ClearedAttentionIds...)
+			continue
+		}
+		delete(l.seen, a.Id) // this one you haven't
 		if was := l.dismissed[a.Id]; was != nil {
 			if sameAttention(was, a) {
 				continue // cleared here while it was offline: on its way to being cleared there
@@ -900,6 +915,7 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 		out.People = append(out.People, p)
 	}
 	for _, id := range u.ClearedAttentionIds {
+		delete(l.seen, id)
 		l.undismiss(id)
 	}
 	gone := &pb.StateUpdate{DeletedGroupIds: u.DeletedGroupIds, DeletedTabIds: u.DeletedTabIds,
@@ -919,6 +935,24 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 	if l.linked && u.Computers != nil {
 		d.mergeComputers(u.Computers, l.tok.HostUserId)
 	}
+}
+
+// seenHere marks p's agent, in a Group shared with you, seen if it finished
+// (or stopped at its usage limit) with p on your screen here. Its host says
+// only what its owner has seen, with every update, so what you saw is kept:
+// while it's the same finish, and through turns that raise nothing new (a
+// background task's). Another of your computers knows you were watching
+// (presenceChanged). raised: u raises something new for p. Callers hold d.mu.
+func (l *peerLink) seenHere(p *pb.Pane, raised bool) {
+	a := p.Agent
+	if l.linked || a == nil || a.Seen || a.State != pb.AgentState_AGENT_STATE_IDLE && a.LimitResume == nil {
+		return
+	}
+	was := l.panes[p.Id].GetAgent()
+	same := was.GetState() == a.State && was.GetStateSinceUnixMs() == a.StateSinceUnixMs && was.GetSummary() == a.Summary
+	// (A program's own reports are raised a moment after its pane says so.)
+	quiet := l.seen["at_"+p.Id] != 0 && !raised && !a.Reported
+	a.Seen = same && was.GetSeen() || !same && l.d.watched(p.Id) || quiet
 }
 
 // sameAttention: b is the same raising of a's item (a push for a is still
@@ -957,6 +991,7 @@ func (l *peerLink) drop(u *pb.StateUpdate) {
 	u.DeletedTabIds = filter(u.DeletedTabIds, func(id string) bool { return l.tabs[id] != nil }, func(id string) { delete(l.tabs, id) })
 	u.DeletedPaneIds = filter(u.DeletedPaneIds, func(id string) bool { return l.panes[id] != nil }, func(id string) {
 		delete(l.panes, id)
+		delete(l.seen, "at_"+id)
 		delete(l.attached, id)
 		maps.DeleteFunc(l.watching, func(k agentViewKey, _ map[*conn]bool) bool { return k.pane == id })
 		delete(l.logs, id)
