@@ -115,7 +115,10 @@ func (r *reader) next(t *testing.T) Event {
 func (r *reader) until(t *testing.T, want string) string {
 	t.Helper()
 	var buf bytes.Buffer
-	for !strings.Contains(buf.String(), want) {
+	for start := time.Now(); !strings.Contains(buf.String(), want); {
+		if time.Since(start) > time.Minute {
+			t.Fatalf("no %q in %d bytes of output", want, buf.Len())
+		}
 		buf.Write(r.next(t).Output)
 	}
 	return buf.String()

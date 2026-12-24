@@ -16,7 +16,7 @@ import (
 )
 
 func editorCall(c *client.Client, m *pb.ClientMessage) (*pb.ServerMessage, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), callLimit)
 	defer cancel()
 	return c.Call(ctx, m)
 }

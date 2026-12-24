@@ -197,9 +197,13 @@ func startDaemonTB(t testing.TB, dir string) *Daemon {
 	}
 }
 
+// callLimit is how long a request may take before it's a hang: some run
+// git, which takes seconds on a busy machine.
+const callLimit = 30 * time.Second
+
 func dial(t *testing.T, dir string) *client.Client {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), callLimit)
 	defer cancel()
 	c, err := client.Dial(ctx, SocketPath(dir), "test", t.Name())
 	if err != nil {
@@ -211,7 +215,7 @@ func dial(t *testing.T, dir string) *client.Client {
 
 func call(t *testing.T, c *client.Client, m *pb.ClientMessage) *pb.ServerMessage {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), callLimit)
 	defer cancel()
 	r, err := c.Call(ctx, m)
 	if err != nil {
