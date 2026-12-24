@@ -56,6 +56,30 @@ struct CockpitView: View {
             if let t = n.userInfo?["tab"] as? String { withAnimation { tab = t } }
         }
         #endif
+        .onKeyCommand { c in
+            switch c {
+            case .show(let t): tab = t
+            // In a list of its own: Settings and Devices have no tabs.
+            case .tab, .tabNumber: if tab != "sessions", tab != "groups" { tab = "groups" }
+            case .needsYou(let delta):
+                // As opening its notification does.
+                if let id = Stepping.next(model.needsYouPaneIDs, from: Push.shared.visiblePane?.pane, by: delta) { Push.shared.openPane = id }
+            case .newTab:
+                let group = Push.shared.visiblePane.flatMap { model.group(ofPane: $0.pane) } ?? model.shownGroups.first(where: \.canAddTabs)
+                guard let group, group.canAddTabs, model.connected else { return }
+                let origin = listTab()
+                Task {
+                    guard let id = await model.createTab(in: group.id) else { return }
+                    AgentStarter.shared.didOpen(id, origin: origin)
+                    KeyCommands.shared.takeKeyboard()
+                }
+            case .newAgent:
+                guard model.connected else { return }
+                _ = listTab()
+                AgentStarter.shared.start(groupID: nil)
+            case .pane, .agentView: break
+            }
+        }
         // Above the tab bar.
         .overlay(alignment: .bottom) { ToastOverlay(model: model).padding(.bottom, 64) }
         // A notification opened: its session.
@@ -78,6 +102,13 @@ struct CockpitView: View {
                                if r.split != nil { PaneShowRequest.shared.paneID = id } else { AgentStarter.shared.didOpen(id, origin: origin) }
                            })
         }
+    }
+
+    /// The app tab that shows what's opened: this one, or Groups from
+    /// Settings and Devices, which have nowhere to.
+    private func listTab() -> String {
+        if tab != "sessions", tab != "groups" { tab = "groups" }
+        return tab
     }
 
     private var sessionsTab: some TabContent<String> {
@@ -107,6 +138,8 @@ struct SessionsView: View {
     @State private var path: [String] = []
     /// The session finder is up.
     @State private var finding = false
+    /// Next and Previous Tab's way through the sessions, and where it's got to.
+    @State private var stepping: (order: [String], at: String?) = ([], nil)
     /// Recent shows sessions older than 48 hours too, until Show Less.
     @State private var showingAllRecent = false
     /// The agent pane a swipe asked to close, while it asks first.
@@ -244,6 +277,23 @@ struct SessionsView: View {
             }
             #endif
             .showsStartedAgents(origin: "sessions", path: $path)
+            // Next Tab here is the next session, in the list's order.
+            .onKeyCommand { c in
+                let now = sessionRows.all.map(\.pane.id)
+                let here = path.last.flatMap { model.tab(shownBy: $0) }.flatMap { tab in now.first { model.panes[$0]?.tabID == tab.id } }
+                switch c {
+                case .tab(let delta):
+                    // As the list was when you began: looking at a finished
+                    // session moves it down to Recent, past the rest.
+                    if here == nil || here != stepping.at { stepping.order = now }
+                    let ids = stepping.order.filter(Set(now).contains)
+                    guard let id = Stepping.next(ids, from: here, by: delta) else { return }
+                    stepping.at = id
+                    path = [id]
+                case .tabNumber(let n): if n <= now.count { path = [now[n - 1]] }
+                default: break
+                }
+            }
             // A notification opened: its pane, once the Mac's state is here
             // (launched by the tap, or another Mac just shown); dropped if
             // the pane has gone.
@@ -547,6 +597,20 @@ struct GroupsView: View {
                 }
             }
             .showsStartedAgents(origin: "groups", path: $path)
+            .onKeyCommand { c in
+                let here = path.last.flatMap { model.tab(shownBy: $0) }
+                switch c {
+                case .tab(let delta):
+                    let ids = model.shownGroups.flatMap { model.tabs(in: $0).map(\.id) }
+                    if let id = Stepping.next(ids, from: here?.id, by: delta) { path = [id] }
+                case .tabNumber(let n):
+                    // Of the Group you're in, as on the Mac.
+                    let group = here.flatMap { model.group(of: $0) } ?? model.shownGroups.first
+                    let ids = group.map { model.tabs(in: $0).map(\.id) } ?? []
+                    if n <= ids.count { path = [ids[n - 1]] }
+                default: break
+                }
+            }
         }
     }
 
@@ -1062,6 +1126,11 @@ struct TabScreen: View {
         .onChange(of: current) { _, id in if !id.isEmpty { TabPanes.remember(id, in: tabID) } }
         .onChange(of: PaneShowRequest.shared.paneID) { showRequested(ids) }
         .onChange(of: ids) { showRequested(ids) }
+        .onKeyCommand { c in
+            // Not from under another screen.
+            guard case .pane(let delta) = c, let front = Push.shared.visiblePane?.pane, ids.contains(front), let id = Stepping.next(ids, from: tapped ?? current, by: delta) else { return }
+            go(to: id, in: ids)
+        }
         .demoStripSteps { verb, id in
             switch verb {
             case "pane": go(to: id, in: ids)
@@ -1379,6 +1448,9 @@ struct PaneScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.inPaneStrip, inStrip)
         .environment(\.paneChrome, chrome)
+        .onKeyCommand { c in
+            if c == .agentView, chrome, Push.shared.visiblePane?.pane == paneID, let pane, !pane.isLog, model.supportsAgentView(pane) { setMode(!agentMode) }
+        }
         // Closed (here or on the Mac): back to where it was opened from.
         .onChange(of: pane == nil, initial: true) { _, gone in
             if !gone { shown = true } else if shown, asTab == nil { dismiss() }

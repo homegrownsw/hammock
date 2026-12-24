@@ -2036,13 +2036,9 @@ extension AppModel {
     /// else, the first (or the last). Returns false when no agent needs you.
     @discardableResult
     public func revealNeedingYou(by delta: Int) -> Bool {
-        var seen = Set<String>()
-        let ids = needsYou.map(\.paneID).filter { panes[$0] != nil && seen.insert($0).inserted }
-        guard !ids.isEmpty else { return false }
         let here = focusedPaneID.flatMap { f in panes[f]?.tabID == selectedTabID ? f : nil } ?? selectedTab?.focusedPaneID
-        let next = here.flatMap { ids.firstIndex(of: $0) }.map { ids[($0 + delta % ids.count + ids.count) % ids.count] }
-            ?? (delta > 0 ? ids.first : ids.last)
-        if let next { reveal(paneID: next) }
+        guard let next = Stepping.next(needsYouPaneIDs, from: here, by: delta) else { return false }
+        reveal(paneID: next)
         return true
     }
 
