@@ -160,6 +160,7 @@ class DemoDaemon(
                 update { addClearedAttentionIds(id) }
                 removeAttention { it.id == id }
             }
+            MsgCase.MARK_AGENT -> { answer(msg); marked(msg.markAgent) }
             MsgCase.LIST_FOLDERS -> {
                 // Start an Agent: somewhere to start, and the agents it has.
                 val path = msg.listFolders.path.ifEmpty { "/Users/me" }
@@ -313,6 +314,31 @@ class DemoDaemon(
         val cleared = state.attentionList.filter { it.paneId == paneID && it.state == AgentState.AGENT_STATE_IDLE }.map { it.id }
         removeAttention { it.id in cleared }
         update { addPanes(p); addAllClearedAttentionIds(cleared) }
+    }
+
+    /** As the daemon does (but for reminders coming due): seen or not, out of or back in Finished and Needs You. */
+    private fun marked(m: Hammock.MarkAgent) {
+        val i = state.panesList.indexOfFirst { it.id == m.paneId }
+        if (i < 0 || !state.getPanes(i).hasAgent()) return
+        val pane = state.getPanes(i)
+        val remind = m.remindAtUnixMs != 0L
+        val agent = pane.agent.toBuilder().setSeen(m.seen || remind).clearReminder()
+        if (remind) agent.setReminder(Hammock.AgentReminder.newBuilder().setAtUnixMs(m.remindAtUnixMs).setState(pane.agent.state).setStateSinceUnixMs(pane.agent.stateSinceUnixMs))
+        val p = pane.toBuilder().setAgent(agent).build()
+        state.setPanes(i, p)
+        val listed = state.attentionList.filter { it.paneId == p.id }
+        if (m.seen || remind) {
+            val cleared = listed.filter { remind || it.state != AgentState.AGENT_STATE_NEEDS_INPUT }.map { it.id }
+            removeAttention { it.id in cleared }
+            update { addPanes(p); addAllClearedAttentionIds(cleared) }
+        } else {
+            val back = if (listed.isNotEmpty()) emptyList() else listOf(
+                Hammock.AttentionItem.newBuilder().setId("at_" + p.id).setPaneId(p.id).setState(p.agent.state).setSummary(p.agent.summary)
+                    .setCreatedUnixMs(p.agent.stateSinceUnixMs).setPutBack(true).build(),
+            )
+            state.addAllAttention(back)
+            update { addPanes(p); addAllAttention(back) }
+        }
     }
 
     // Agents

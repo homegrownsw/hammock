@@ -476,6 +476,7 @@ struct PaneMenuItems: View {
         if PaneActions.canReveal(model, paneID) {
             Button("Reveal in Finder") { PaneActions.reveal(model, paneID) }.keyboardShortcut(Keys.revealInFinder)
         }
+        UnreadMenuItems(model: model, paneID: paneID)
         if PaneActions.canInterrupt(model, paneID) {
             Button("Interrupt Agent") { PaneActions.interrupt(model, paneID) }.keyboardShortcut(Keys.interruptAgent)
         }
@@ -606,6 +607,7 @@ struct TabMenuItems: View {
 
         // What runs in it: its agent, and automating it.
         if hasAgentSection { Divider() }
+        if let p = agent { UnreadMenuItems(model: model, paneID: p.id) }
         if let p = agent, p.asleep || p.canSleep {
             SleepAgentButton(model: model, pane: p)
         }
@@ -643,7 +645,7 @@ struct TabMenuItems: View {
     }
 
     private var hasAgentSection: Bool {
-        (agent.map { $0.asleep || $0.canSleep } ?? false) || linkedPane != nil || ScheduleUI.canSchedule(model, tab)
+        (agent.map { $0.asleep || $0.canSleep || UnreadMenuItems.any(model, $0.id) } ?? false) || linkedPane != nil || ScheduleUI.canSchedule(model, tab)
     }
 
     /// The tab's agent with a session link: its focused pane's, else the first.

@@ -432,10 +432,16 @@ func (h *agentHub) handle(ev HookEvent) {
 	// seen what came before it.
 	quiet := progress && state == pb.AgentState_AGENT_STATE_IDLE
 	if a.State != state {
+		// (Its session resumed, or a background task's turn: not moving on.)
+		carry := carryReminder(a, progress || prev == pb.AgentState_AGENT_STATE_STARTING && state == pb.AgentState_AGENT_STATE_IDLE)
 		a.State = state
 		a.StateSinceUnixMs = time.Now().UnixMilli()
+		carry()
 		// Only finishing work needs acknowledging; a fresh session at its prompt doesn't.
 		a.Seen = state == pb.AgentState_AGENT_STATE_IDLE && (prev != pb.AgentState_AGENT_STATE_WORKING || h.d.watched(p.id) || quiet && !waiting)
+		if progress && h.d.keptUnread(p) {
+			a.Seen = false
+		}
 	}
 	// Its usage limit (limitresume.go): seen as it stops (on screen in
 	// front), it's a calm wait at once, not in Needs You.
@@ -514,7 +520,9 @@ func (h *agentHub) paneExited(p *pane, status int32) {
 		state = pb.AgentState_AGENT_STATE_ERRORED
 		a.Summary = fmt.Sprintf("exited with status %d", status)
 	}
+	carry := carryReminder(a, p.info.Interrupted) // (to be started again: reviveInterrupted)
 	a.State, a.StateSinceUnixMs, a.Seen = state, time.Now().UnixMilli(), false
+	carry()
 	summary := a.Summary
 	p.mu.Unlock()
 	u := &pb.StateUpdate{Panes: []*pb.Pane{p.snapshotInfo()}}
@@ -590,6 +598,9 @@ func (h *agentHub) userInput(p *pane) {
 		return
 	}
 	p.mu.Unlock()
+	if h.d.keptUnread(p) && h.d.attention["at_"+p.id].State == pb.AgentState_AGENT_STATE_IDLE {
+		return
+	}
 	u := &pb.StateUpdate{}
 	h.d.clearAttentionForPane(p.id, u)
 	if len(u.ClearedAttentionIds) > 0 {
@@ -809,6 +820,13 @@ func (d *Daemon) raiseAttentionAs(p *pane, state pb.AgentState, summary string, 
 		if len(q.Questions) > 0 && q.Questions[0].Question != "" {
 			item.Summary = firstLine(q.Questions[0].Question)
 		}
+	}
+	if a := p.info.Agent; a != nil && !p.info.Interrupted { // (that's started again: reviveInterrupted)
+		if r := liveReminder(a); r != nil && r.State == state && r.Summary == item.Summary {
+			p.mu.Unlock()
+			return // what you put off, said again (Claude Code's notification a minute into a prompt)
+		}
+		a.Reminder = nil // it's back by itself
 	}
 	p.mu.Unlock()
 	if item.State == pb.AgentState_AGENT_STATE_NEEDS_INPUT {

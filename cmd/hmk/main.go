@@ -210,6 +210,12 @@ Usage:
                                             when it starts (a new MCP server, settings); --message is sent to
                                             it once it's back. An agent restarting itself does so when its
                                             turn ends, once until someone types in its pane
+  hmk unread [PANE]                        put a pane's finished agent back in Finished, by default this
+                                            pane's, as if you hadn't looked at it
+  hmk seen [PANE]                          mark it as seen, without going to it
+  hmk remind WHEN [PANE]                   put a pane's agent away until WHEN (45m, 2h, evening, tomorrow or
+                                            HH:MM), when it's back in Finished or Needs You with a
+                                            notification, unless it has moved on; WHEN off takes that away
   hmk limits                               agents that stopped at their usage limit, and when each carries
                                             on (agent-resume-after-limit in the config file)
   hmk limits cancel [PANE]                 don't have a pane's agent carry on when its limit resets, by
@@ -1123,6 +1129,9 @@ func runCommand(args []string) error {
 
 	case "debug":
 		return runDebug(call, args[1:])
+
+	case "unread", "seen", "remind":
+		return runUnread(w, call, args)
 
 	case "limits":
 		return runLimits(w, call, args[1:])

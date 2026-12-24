@@ -603,7 +603,11 @@ class AppModel private constructor(
                 a.removeAll { it.id == item.id }
                 a.add(0, item)
                 val k = item.id + item.createdUnixMs
-                if (!u.full && k !in knownAttention) onAttention?.invoke(item, w.panes[item.paneId])
+                if (!u.full && k !in knownAttention) {
+                    onAttention?.invoke(item, w.panes[item.paneId])
+                    // Its notification isn't shown over its own pane.
+                    if (item.reminder && foreground && isShowing(item.paneId)) showToast(item.noticeBody(w.panes[item.paneId].who))
+                }
                 knownAttention.add(k)
             }
             a.removeAll { it.id in u.clearedAttentionIdsList }
@@ -685,6 +689,9 @@ class AppModel private constructor(
     /** A pane on this phone's screen. One on its tab's shelf stays there on the computer: seen, not restored or focused there. */
     fun focus(paneID: String) {
         val w = _workspace.value
+        // (Its item stays through a background task's turn, a new state.)
+        if (keptUnread?.first == paneID && (keptUnread?.second == w.panes[paneID]?.agent?.stateSinceUnixMs ||
+                w.attention.any { it.paneId == paneID && it.putBack })) return
         val shelved = w.panes[paneID]?.let { w.tabs[it.tabId] }?.floatingList?.any { it.paneId == paneID && it.minimised } == true
         connection?.send { setFocus(Hammock.Focus.newBuilder().setPaneId(paneID).setKeepShelved(shelved).build()) }
     }
@@ -701,6 +708,8 @@ class AppModel private constructor(
     fun setForeground(on: Boolean) = scope.launch {
         if (foreground == on) return@launch
         foreground = on
+        cameBack = on
+        if (!on) keptUnread = null
         if (_link.value == Link.Connected) connection?.let(::sendPresence)
     }
 
@@ -715,7 +724,10 @@ class AppModel private constructor(
         synchronized(showing) { showing[key] = paneID }
         tell()
         return {
-            synchronized(showing) { showing.remove(key) }
+            synchronized(showing) {
+                showing.remove(key)
+                if (keptUnread?.first == paneID && !showing.containsValue(paneID)) keptUnread = null
+            }
             tell()
         }
     }
@@ -726,7 +738,18 @@ class AppModel private constructor(
             setPresence(Hammock.Presence.newBuilder().setForeground(foreground).addAllVisiblePaneIds(panes)
                 .setFocusedPaneId(panes.lastOrNull() ?: "").build())
         }
+        if (!foreground || !cameBack) return
+        cameBack = false
+        val pane = panes.lastOrNull() ?: return
+        val a = _workspace.value.panes[pane]?.takeIf { it.hasAgent() }?.agent ?: return
+        if (a.state == Hammock.AgentState.AGENT_STATE_IDLE && !a.seen) focus(pane)
     }
+
+    /** The app came on screen, and the computer hasn't been told: a finished agent's pane it comes back to is seen, as on the iPhone. */
+    private var cameBack = false
+
+    /** The pane on screen, marked as unread, and when its agent's state then began: it stays unread until you leave it and come back. */
+    @Volatile private var keptUnread: Pair<String, Long?>? = null
 
     fun setColors(c: Hammock.SetColors) = scope.launch {
         if (c == lastColors) return@launch
@@ -978,6 +1001,22 @@ class AppModel private constructor(
         if (request { setCancelLimitResume(Hammock.CancelLimitResume.newBuilder().setPaneId(paneID).build()) } == null) {
             showToast("Couldn't cancel: ${lastError ?: "unknown error"}")
         }
+    }
+
+    /** Marks a pane's agent as seen, or not (MarkAgent), without going to it. */
+    fun mark(paneID: String, mark: UnreadMark) = sendMark(paneID, seen = mark == UnreadMark.READ)
+
+    /** Puts a pane's agent away until then, when it's back with a notification, unless it has moved on. */
+    fun remind(paneID: String, atUnixMs: Long) = sendMark(paneID, seen = true, atUnixMs)
+
+    fun cancelReminder(paneID: String) = sendMark(paneID, seen = true)
+
+    private fun sendMark(paneID: String, seen: Boolean, remindAt: Long = 0) = scope.launch {
+        if (!seen && isShowing(paneID)) keptUnread = paneID to _workspace.value.panes[paneID]?.agent?.stateSinceUnixMs
+        if (request { setMarkAgent(Hammock.MarkAgent.newBuilder().setPaneId(paneID).setSeen(seen).setRemindAtUnixMs(remindAt).build()) } == null) {
+            if (keptUnread?.first == paneID) keptUnread = null
+            showToast(if (lastError == "unsupported message") "Update Hammock on that computer first" else "Couldn't do that: ${lastError ?: "unknown error"}")
+        } else if (remindAt != 0L) showToast("Reminding you ${whenLabel(remindAt)}")
     }
 
     /** Starts an ended pane's program again, in the same pane: its agent's session resumed, else its own command (RestartPane). */

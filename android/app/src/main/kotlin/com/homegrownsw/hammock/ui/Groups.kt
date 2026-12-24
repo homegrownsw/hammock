@@ -519,6 +519,7 @@ fun TabActions(model: AppModel, w: Workspace, g: Group, tab: Tab, close: () -> U
         DropdownMenuItem(text = { Text("New Files Tab") }, onClick = { close(); newFilesTab() })
     }
     if (drive && w.groups.count { it.canAddTabs } > 1) DropdownMenuItem(text = { Text("Move to Group…") }, onClick = { close(); move() })
+    if (agent != null) UnreadMenuItems(model, w, agent.id, icons = false, close)
     if (agent != null && drive) {
         if (agent.asleep) DropdownMenuItem(text = { Text("Wake Agent") }, onClick = { close(); model.sleepPane(agent.id, wake = true) })
         else if (agent.canSleep) DropdownMenuItem(text = { Text("Put Agent to Sleep") }, onClick = { close(); model.sleepPane(agent.id) })

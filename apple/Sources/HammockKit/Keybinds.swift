@@ -327,6 +327,11 @@ public enum Keybinds {
             .init("dictate", "Dictate", "Pane", c("m", cs), "dictation voice speech microphone mic talk speak transcribe agent view"),
             .init("sleep_agent", "Sleep or Wake Agent", "Pane", nil, "wake resume suspend idle memory ram free claude codex agent"),
             .init("restart_agent", "Restart Agent", "Pane", nil, "reload relaunch resume mcp server settings claude codex agent"),
+            // ⌥⌘U, U for unread: free in macOS and here.
+            .init("mark_unread", "Mark as Unread or Read", "Pane", c("u", co), "seen unseen finished needs you later snooze dismiss agent"),
+            .init("remind_hour", "Remind Me in 1 Hour", "Pane", nil, "reminder later snooze put off unread agent"),
+            .init("remind_evening", "Remind Me This Evening", "Pane", nil, "reminder later snooze put off unread tonight agent"),
+            .init("remind_tomorrow", "Remind Me Tomorrow Morning", "Pane", nil, "reminder later snooze put off unread agent"),
             .init("run_again", "Run Again", "Pane", nil, "restart rerun resume exited ended failed command program agent"),
             .init("cancel_limit_resume", "Don't Continue When Limit Resets", "Pane", nil, "usage limit reset rate continue resume cancel claude codex agent"),
             // No default: Esc is the terminal's own, and an agent's pane has it already.

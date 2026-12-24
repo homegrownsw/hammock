@@ -24,6 +24,7 @@ struct HammockApp: App {
             DaemonUpdater.check(running: v, model: m)
         }
         m.onAttention = { item, pane in
+            if item.putBack { return Notifier.shared.updateBadge(m) } // you put it there
             // VoiceOver hears an agent start needing you, wherever it is
             // (its notice card, if one follows, isn't said again).
             if item.state == .needsInput, m.notifiesHere {
@@ -34,7 +35,7 @@ struct HammockApp: App {
             // clicking into it would (the daemon can miss that you were
             // watching), rather than leave its checkmark until you click out
             // and back.
-            if item.state == .idle, m.paneHere == item.paneID, WorkspacePresence.watching(item.paneID, m) {
+            if item.state == .idle, !item.reminder, m.paneHere == item.paneID, WorkspacePresence.watching(item.paneID, m) {
                 m.focus(item.paneID)
                 return
             }
@@ -575,6 +576,7 @@ struct HammockApp: App {
             .keyboardShortcut(Keys.dictate)
             .disabled(!DictateAction.available(model, focused))
         }
+        UnreadMenuItems(model: model, paneID: focused, always: true)
         // An agent at rest: its process ended to free memory, its
         // session resumed when it's woken (here, its pane's button, or typing in it).
         let focusedPane = focused.flatMap { model.panes[$0] }
@@ -1052,7 +1054,7 @@ struct ContentView: View {
         .onChange(of: model.selectedTab.map { AppModel.shownPaneIDs(of: $0) } ?? []) { reportPresence() }
         .modifier(SharingHooks(model: model, presence: reportPresence, seed: seedProfile))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in reportPresence(); acknowledgeOnReturn() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in reportPresence() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in model.leftPane(); reportPresence() }
         // The Dock badge follows the live count (it also has to go down),
         // and Focus, when it mutes the other Groups.
         .onChange(of: model.badgeCount) { Notifier.shared.updateBadge(model) }

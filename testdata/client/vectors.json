@@ -31,7 +31,7 @@
     {
       "host": "9f2c4e1a7b3d5c8e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70",
       "key_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
-      "sealed_b64": "0S7vS+F2BlWhHz3wEnLJ7HtAliKjsaqTGv+2EbybpfJiWL2+/BrWKzKbYn0TvANlP4igzoVoyz6RdIawqsR33PC3a7P94yyP1yv8MGYeb+Y7oYI6IGC740LnFQ2FKqKoWX/Y9MyvTz9/dugNovyZJyXKOgz5NtKu6KCpN3zBBPaghF8InY5+T1tMZD1q7UZrGSoVshGhhkBa83Wm+tFWd8JeLmqZfe1y/HbHPmFH0bj9ugwCJ8i3Mjk0at3KzgcshsYOy0XBE5XE81mddbGg5vWXK9TeRngRqo1pRsUBMRXNOVCVh2lXCGNXzKgjwJnC8FR5BBm+ZpVn6ateqb+aOQ==",
+      "sealed_b64": "3NuGahHm9SHjl1Xl597j7ioIcpPx1iAwSP1lVEAIC/lxEzjvy+iH6N9hYQXg/qf1RYgDykYCvTX+FkD6rCw6Ea7+5GPJfNEC9CUr4KD9JxSnScxvflGR4OW8VtlGzbtO4mcfFbgvsG8fuJzuHRHDcphufcMviW1B4rbbpJXrF7jze40KJTWEjBlwIo4dIFlZdHzTTDSzV02AaczNtLdG9c0yokfjhlgYxmWBhcWXAWKNBQmJYx3p7a+s8sEIVcmo/X7gt6huaqpi2TacUoi/w3GaelFlArEptv2cAYJ2kUv5d2uC/bKzB5WFEUxGGH4A9/MxP54VujC/KGP4vSbrMA==",
       "note": {
         "t": "Claude needs you",
         "s": "Web ▸ api",
@@ -49,7 +49,7 @@
     {
       "host": "9f2c4e1a7b3d5c8e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70",
       "key_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
-      "sealed_b64": "uwJV1BN5QO556+NG0u64CMQpCVraTxlxjP8klhJlZ5L5viGmFFio9O2f2w32hi+lugh2BWdiQttVZpxRSndqN24hecJqZT7qASAmv+gGK2s7m0y9pMpKJd+F3ePPUQuGZFKk1GTVnxx3is75jTHCiJQQAyl6Xj4zD8QIVhx4jpPj+qpiLSvJhE7rLsKehYoex3GukQ3TXJ8jb6/9qiQPDHcCSY7Q3oaVoMbFyJWRFGZX3lY7Ei+9gs+yxT4/sG429norV2Cap/nfFB/eJxjY95CCUk1tFpSD7cuVLJACHQpLtsccBrlG9ZPKHIfyQoR15BAKVG3EzS5n7pYDjRnxIn5dmoEY9kAZKrLSU/g5MN7z+yS1cR6zp7dIJrjeK/57sN7WY1Sg6cox7Pnkyiqosw==",
+      "sealed_b64": "hzPTnnhcGEZ1JaxaxJRcThnHUhB/1gDHBcnRKukQjOPArxRsGvvCeH9IC0Ez0Q+3NEZByNCJIFBky0jUNOMlftBSnPSFL1Qh9M0O/+PLqVhdGiuTswWSxqDKB42sFIj1jgjmhrcag9MIqM7pbUxdUtQX4FiyK7hXkVlpKPgs1dEPpV+/PcTMVJ8ltykxgSW4wrS/QKo5/8OWDA+lRN7TiYyFlrldyBlaL9doVEobJt7uBsiWEeSCXZqiT9YxRMVFhq0kqf+1iBlKhuQof4+qJe7fhyMqlMX40F4vdl2NIlQckbB7Uuxolp+gRWyXEJCLMwKCI0vnizaaZ0LNSeI6pxlI56oxjPZGjKjVjwYTxTnr/PaCiElmhrATMwvC5KTsL6Ko0LNlilUVH9IPk5dbKw==",
       "note": {
         "t": "Map Judder",
         "s": "🗺️ Atlas",
@@ -132,7 +132,7 @@
       "state": "idle",
       "question": false,
       "program": false,
-      "reply": "## Done\n\nI **renamed** `parse_args` in [cli.go](cmd/cli.go):\n\n- kept the _old_ name\n- added a test\n\n```go\nfunc parse() {}\n```\n\n> Run `just test` to check.",
+      "reply": "## Done\n\nI **renamed** `parse_args` in [cli.go](cmd/cli.go):\n\n- kept the _old_ name\n- added a test\n\n```go\nfunc parse() {}\n```\n\n\u003e Run `just test` to check.",
       "summary": "Done: I renamed parse_args in cli.go: kept the old name added a test Run just test to check.",
       "who": "Claude",
       "body": "Claude: Done: I renamed parse_args in cli.go: kept the old name added a test Run just test to check."
@@ -202,6 +202,24 @@
       "summary": "Reading files",
       "who": "Claude",
       "body": "Reading files"
+    },
+    {
+      "state": "idle",
+      "question": false,
+      "program": false,
+      "reminder": true,
+      "summary": "",
+      "who": "Claude",
+      "body": "Reminder: Claude finished"
+    },
+    {
+      "state": "needs_input",
+      "question": true,
+      "program": false,
+      "reminder": true,
+      "summary": "Which database should I use?",
+      "who": "Claude",
+      "body": "Reminder: Claude asks: Which database should I use?"
     }
   ],
   "names": [

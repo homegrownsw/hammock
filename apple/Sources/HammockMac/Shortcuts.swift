@@ -111,6 +111,8 @@ enum Keys {
     static var dictate: KeyboardShortcut? { shortcut("dictate") }
     static var sleepAgent: KeyboardShortcut? { shortcut("sleep_agent") }
     static var restartAgent: KeyboardShortcut? { shortcut("restart_agent") }
+    static var markUnread: KeyboardShortcut? { shortcut("mark_unread") }
+    static func remind(_ t: RemindTime.ID) -> KeyboardShortcut? { shortcut("remind_" + t.rawValue) }
     static var runAgain: KeyboardShortcut? { shortcut("run_again") }
     static var cancelLimitResume: KeyboardShortcut? { shortcut("cancel_limit_resume") }
     static var interruptAgent: KeyboardShortcut? { shortcut("interrupt_agent") }

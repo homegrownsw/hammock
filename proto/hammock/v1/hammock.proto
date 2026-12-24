@@ -333,6 +333,21 @@ message Agent {
   // limitresume.go). Unset when it won't: the setting's off, it was
   // cancelled (CancelLimitResume, or typing in the pane), or it moved on.
   LimitResume limit_resume = 18;
+  // You asked to be told of it again later (MarkAgent). Unset once it has
+  // been, or it moved on by itself.
+  AgentReminder reminder = 20;
+}
+
+// A reminder set on an agent at rest or waiting (Agent.reminder): its Needs
+// You item is put away until then, and raised again, with a notification.
+message AgentReminder {
+  int64 at_unix_ms = 1;
+  // The state it was in and since when (Agent.state_since_unix_ms): once
+  // those aren't the agent's, it has moved on, and the reminder goes.
+  int64 state_since_unix_ms = 2;
+  AgentState state = 5;
+  string summary = 3;   // its Needs You item's, put back with it
+  bool question = 4;
 }
 
 // One program status record (OSC 7501): the last report for its id.
@@ -364,6 +379,11 @@ message AttentionItem {
   // Empty until the screen shows it.
   string prompt_id = 8;
   string detail = 9;
+  // You put it back yourself (MarkAgent): nothing new, so nobody's notified.
+  bool put_back = 10;
+  // Back because you asked to be reminded (MarkAgent): you're notified
+  // whatever its kind's notification setting.
+  bool reminder = 11;
 }
 
 // A batch of state changes. The first update after Subscribe has full=true
@@ -784,6 +804,9 @@ message ClientMessage {
     // nothing; anyone of yours may ask, agents and phones too. Replies
     // SchedulePreview.
     PreviewSchedule preview_schedule = 189;
+    // Marks a pane's agent as seen or unseen, or puts it away until later
+    // (unread.go). People only: never an agent. Replies Ok.
+    MarkAgent mark_agent = 191;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -947,6 +970,22 @@ message Presence {
 }
 
 message ClearAttention { string id = 1; }
+
+// Says whether you've seen what an agent at rest did, without going to its
+// pane. Any of them takes away the reminder it had.
+//
+// Seen: as looking at it does (a finished agent rests, its Needs You item
+// gone; a failure's item goes). One waiting for your answer stays there.
+// Not seen: back in Finished (or Needs You, for a failure or a question
+// dismissed), quietly.
+message MarkAgent {
+  string pane_id = 1;
+  bool seen = 2;
+  // Seen for now, whatever `seen` says, until then: a time to come, when its
+  // item comes back with a notification, unless the agent has moved on
+  // (AgentReminder). An agent waiting for your answer may be put off too.
+  int64 remind_at_unix_ms = 3;
+}
 
 // Stops the daemon, so the app can start the one it bundles when the running
 // one is a different version, or because someone stopped the server. Pane

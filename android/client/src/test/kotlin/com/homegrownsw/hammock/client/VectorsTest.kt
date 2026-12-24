@@ -58,6 +58,22 @@ class VectorsTest {
         }
     }
 
+    /** What a notice says about an agent, and what it calls it, as the daemon's pushes say it. */
+    @Test fun notices() {
+        val a = v.getJSONArray("notice")
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            val item = Hammock.AttentionItem.newBuilder().setState(Hammock.AgentState.valueOf("AGENT_STATE_" + o.getString("state").uppercase()))
+                .setQuestion(o.getBoolean("question")).setReminder(o.optBoolean("reminder")).setSummary(o.getString("summary")).build()
+            assertEquals(o.getString("body"), item.noticeBody(o.getString("who")))
+        }
+        val names = v.getJSONArray("names")
+        for (i in 0 until names.length()) {
+            val o = names.getJSONObject(i)
+            assertEquals(o.getString("who"), Hammock.Pane.newBuilder().setName(o.getString("name")).build().who)
+        }
+    }
+
     @Test fun approvalMessage() {
         val a = v.getJSONArray("approval")
         for (i in 0 until a.length()) {
