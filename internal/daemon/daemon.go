@@ -698,7 +698,10 @@ func (d *Daemon) shutdown() {
 // ---------- publishing ----------
 
 // publish sends a state update to every subscribed connection. Callers hold d.mu.
-func (d *Daemon) publish(u *pb.StateUpdate) {
+func (d *Daemon) publish(u *pb.StateUpdate) { d.publishTo(u, true) }
+
+// publishTo is publish, to guests of shared Groups too or not. Callers hold d.mu.
+func (d *Daemon) publishTo(u *pb.StateUpdate, guests bool) {
 	d.clearPushes(u)
 	d.version++
 	u.Version = d.version
@@ -706,6 +709,7 @@ func (d *Daemon) publish(u *pb.StateUpdate) {
 	enc := &sharedEnc{} // encoded once, by the first conn to write it
 	for c := range d.conns {
 		switch {
+		case !guests && c.peer != "" && !d.isLinked(c.peer):
 		case !c.subscribed:
 			// A guest that never subscribed sees no updates, but what it
 			// watches is still bound by them (a tab moving out of its Group).

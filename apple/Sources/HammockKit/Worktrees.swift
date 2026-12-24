@@ -34,6 +34,33 @@ extension AppModel {
         tabs.values.filter { $0.hasGit && $0.git.worktree == tab.git.worktree }.flatMap { panes(in: $0) }
     }
 
+    /// The agent in the tab that its pull request's failing checks go to (the
+    /// one its row stands for, else the focused one, else the first), while
+    /// some fail: nil without one, or in a Group shared with you.
+    public func failuresAgent(of tab: WorkspaceTab) -> Pane? {
+        guard tab.hasGit, tab.git.checks?.state == .failing, let g = group(of: tab), !g.isRemote || g.isOnLinkedComputer, !g.offline else { return nil }
+        return Self.failuresAgent(in: panes(in: tab), focused: tab.focusedPaneID)
+    }
+
+    nonisolated static func failuresAgent(in panes: [Pane], focused: String) -> Pane? {
+        let agents = panes.filter { $0.hasAgent && !$0.agent.harness.isEmpty && !$0.exited && $0.agent.state != .exited }
+        let shown = shownAgentPane(in: panes, focused: focused)?.id
+        return agents.first { $0.id == shown } ?? agents.first { $0.id == focused } ?? agents.first
+    }
+
+    /// Tells an agent of its tab's pull request's failing checks, in the
+    /// daemon's words (prchecks.go): now, or once it can take it.
+    public func sendFailures(to agent: Pane) {
+        let name = agent.displayName.prefix(1).uppercased() + agent.displayName.dropFirst()
+        Task {
+            guard let r = await run({ $0.sendPullRequestFailures = .with { $0.paneID = agent.id } }) else {
+                showToast("Couldn't send the failures: \(lastError ?? "unknown error")")
+                return
+            }
+            showToast(r.pullRequestFailuresReply.queued ? "\(name) gets the failures once it can take them" : "Sent the failures to \(name)")
+        }
+    }
+
     /// What Remove Worktree's confirmation says: the command that runs,
     /// what closes and what's lost (warnBusy: as closing a tab would warn of
     /// agents at work). canRemove false: it has uncommitted changes the
@@ -57,7 +84,7 @@ extension Hammock_V1_TabGit {
     public var worktreeName: String { (worktree as NSString).lastPathComponent }
 
     /// The tab's git state in words, for a tooltip or VoiceOver:
-    /// "Worktree on pricing · Pull request #42, merged".
+    /// "Worktree on pricing · Pull request #42, open · 2 checks failing: lint, test".
     public var summary: String {
         var parts: [String] = []
         if !branch.isEmpty {
@@ -68,7 +95,13 @@ extension Hammock_V1_TabGit {
         if hasPr, pr.number > 0 {
             parts.append("Pull request #\(pr.number), \(pr.state)" + (pr.title.isEmpty ? "" : ": \(pr.title)"))
         }
+        if let c = checks?.summary { parts.append(c) }
         return parts.joined(separator: " · ")
+    }
+
+    /// Its open pull request's checks, if it has any.
+    public var checks: Hammock_V1_PullRequestChecks? {
+        hasPr && pr.number > 0 && pr.hasChecks ? pr.checks : nil
     }
 
     /// Its pull request's page, to open or copy: a web address only (a
@@ -102,7 +135,23 @@ extension Hammock_V1_TabGit {
     }
 }
 
-/// A tab's git mark: its pull request's state, or a branch for a worktree.
+extension Hammock_V1_PullRequestChecks {
+    /// "2 checks failing: lint, test", "3 checks running", "Checks passing".
+    public var summary: String? {
+        func count(_ n: Int32) -> String { n == 1 ? "1 check" : "\(n) checks" }
+        switch state {
+        case .failing:
+            let names = failing.map(\.name), more = Int(failed) - names.count
+            return "\(count(failed)) failing" + (names.isEmpty ? "" : ": " + names.joined(separator: ", ") + (more > 0 ? " and \(more) more" : ""))
+        case .running: return "\(count(running)) running"
+        case .passing: return "Checks passing"
+        default: return nil
+        }
+    }
+}
+
+/// A tab's git mark: its pull request's state, or a branch for a worktree,
+/// with a badge while the pull request's checks fail (a cross) or run (a dot).
 public struct GitMark: View {
     let git: Hammock_V1_TabGit
     var size: CGFloat
@@ -116,7 +165,23 @@ public struct GitMark: View {
         Image(systemName: git.symbol)
             .font(.system(size: size, weight: .medium))
             .foregroundStyle(git.tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tertiary))
+            .overlay(alignment: .bottomTrailing) { badge.offset(x: size * 0.3, y: size * 0.2) }
             .accessibilityLabel(git.summary)
+    }
+
+    /// Status colours, as the mark's own.
+    @ViewBuilder
+    private var badge: some View {
+        switch git.checks?.state {
+        case .failing:
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: size * 0.7, weight: .bold))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, .red)
+        case .running:
+            Circle().fill(.orange).frame(width: size * 0.45, height: size * 0.45)
+        default: EmptyView()
+        }
     }
 }
 

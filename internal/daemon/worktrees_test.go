@@ -351,15 +351,15 @@ func TestTabWorktreeLifecycle(t *testing.T) {
 	var merged atomic.Bool
 	oldAsk, oldGrace := askBranchPRs, worktreeGrace
 	t.Cleanup(func() { askBranchPRs, worktreeGrace = oldAsk, oldGrace })
-	askBranchPRs = func(repo, branch string) ([]ghPR, bool) {
+	askBranchPRs = func(repo, branch string, checks bool) ([]ghPR, error) {
 		if branch != "pricing" {
-			return nil, true
+			return nil, nil
 		}
 		if merged.Load() {
 			at := time.Now().Add(-time.Hour) // (before the branch was made: no help with the grace)
-			return []ghPR{{Number: 42, State: "MERGED", HeadRefOid: tip, MergedAt: at, ClosedAt: at}}, true
+			return []ghPR{{Number: 42, State: "MERGED", HeadRefOid: tip, MergedAt: at, ClosedAt: at}}, nil
 		}
-		return []ghPR{{Number: 42, State: "OPEN", HeadRefOid: tip}}, true
+		return []ghPR{{Number: 42, State: "OPEN", HeadRefOid: tip}}, nil
 	}
 
 	a := startComputer(t)

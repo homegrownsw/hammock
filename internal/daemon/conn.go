@@ -1038,6 +1038,18 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		}
 		return &pb.ServerMessage{Msg: &pb.ServerMessage_ReviewReply{ReviewReply: r}}, nil
 
+	case *pb.ClientMessage_SendPullRequestFailures:
+		id, pane := msg.Id, m.SendPullRequestFailures.PaneId
+		go func() { // off the read loop: it's typed a step at a time
+			queued, err := d.sendFailures(c, pane)
+			if err != nil {
+				c.replyErr(id, err)
+				return
+			}
+			c.send(&pb.ServerMessage{ReplyTo: id, Msg: &pb.ServerMessage_PullRequestFailuresReply{PullRequestFailuresReply: &pb.PullRequestFailuresReply{Queued: queued}}})
+		}()
+		return nil, errDeferred
+
 	case *pb.ClientMessage_PinCommand:
 		// Off the read loop: sending waits for pins still being looked up,
 		// and a hover asks the page.
@@ -2011,7 +2023,7 @@ func (c *conn) audited(msg *pb.ClientMessage) bool {
 		return specDevTools(m.ReplacePane.Spec) != "" // turning a pane into DevTools
 	case *pb.ClientMessage_Input, *pb.ClientMessage_CreatePane, *pb.ClientMessage_CreateTab,
 		*pb.ClientMessage_ClosePane, *pb.ClientMessage_CloseTab, *pb.ClientMessage_SignalPane,
-		*pb.ClientMessage_BrowserNavigate, *pb.ClientMessage_AgentAnswer, *pb.ClientMessage_AgentSend, *pb.ClientMessage_UploadFile, *pb.ClientMessage_ClearLog, *pb.ClientMessage_StartAgent, *pb.ClientMessage_SetGroupIconImage, *pb.ClientMessage_SetGroupFolder,
+		*pb.ClientMessage_BrowserNavigate, *pb.ClientMessage_AgentAnswer, *pb.ClientMessage_AgentSend, *pb.ClientMessage_SendPullRequestFailures, *pb.ClientMessage_UploadFile, *pb.ClientMessage_ClearLog, *pb.ClientMessage_StartAgent, *pb.ClientMessage_SetGroupIconImage, *pb.ClientMessage_SetGroupFolder,
 		*pb.ClientMessage_ClearBrowsingData,
 		*pb.ClientMessage_RemoveWorktree,
 		*pb.ClientMessage_EditorPush, *pb.ClientMessage_DiffCommand, *pb.ClientMessage_ReviewCommand:
@@ -2113,6 +2125,8 @@ func auditAction(msg *pb.ClientMessage) string {
 		return "edit"
 	case *pb.ClientMessage_PinCommand:
 		return "design-notes-send"
+	case *pb.ClientMessage_SendPullRequestFailures:
+		return "failing-checks-send"
 	case *pb.ClientMessage_ReviewCommand:
 		return "review-" + strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(msg.GetReviewCommand().Action.String(), "ACTION_"), "_", "-"))
 	case *pb.ClientMessage_DiffCommand:
@@ -2168,6 +2182,8 @@ func auditTarget(msg *pb.ClientMessage) string {
 		return firstNonBlank(m.ReviewCommand.PaneId, m.ReviewCommand.ReviewId)
 	case *pb.ClientMessage_PinCommand:
 		return m.PinCommand.PaneId
+	case *pb.ClientMessage_SendPullRequestFailures:
+		return m.SendPullRequestFailures.PaneId
 	case *pb.ClientMessage_EditorCommand:
 		if m.EditorCommand.Path != "" {
 			return m.EditorCommand.PaneId + " → " + m.EditorCommand.Path

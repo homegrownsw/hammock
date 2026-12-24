@@ -220,6 +220,43 @@ func TestTabGitItems(t *testing.T) {
 	}
 }
 
+// Send Failures to Agent is offered while checks fail, for the agent the
+// tab's row stands for, else its focused one, else its first.
+func TestFailuresAgent(t *testing.T) {
+	agent := func(id, harness string) *pb.Pane {
+		return &pb.Pane{Id: id, Agent: &pb.Agent{Harness: harness, State: pb.AgentState_AGENT_STATE_IDLE, Seen: true}}
+	}
+	working := agent("w", "codex")
+	working.Agent.State = pb.AgentState_AGENT_STATE_WORKING
+	a := &App{groups: []*pb.Group{{Id: "g"}}, panes: map[string]*pb.Pane{"sh": {Id: "sh"}, "prog": agent("prog", ""), "a": agent("a", "claude"), "b": agent("b", "codex"), "w": working}}
+	tab := func(state pb.PullRequestChecks_State, focused string, ids ...string) *pb.Tab {
+		split := &pb.Split{}
+		for _, id := range ids {
+			split.Children = append(split.Children, &pb.Layout{Node: &pb.Layout_PaneId{PaneId: id}})
+		}
+		return &pb.Tab{GroupId: "g", FocusedPaneId: focused, Layout: &pb.Layout{Node: &pb.Layout_Split{Split: split}},
+			Git: &pb.TabGit{Pr: &pb.PullRequest{Number: 42, Checks: &pb.PullRequestChecks{State: state}}}}
+	}
+	const failing = pb.PullRequestChecks_STATE_FAILING
+	for _, c := range []struct {
+		tab  *pb.Tab
+		want string
+	}{
+		{tab(failing, "b", "a", "b"), "b"},
+		{tab(failing, "a", "a", "w"), "w"},
+		{tab(failing, "sh", "sh", "prog", "a", "b"), "a"},
+		{tab(failing, "sh", "sh", "prog"), ""},
+		{tab(pb.PullRequestChecks_STATE_RUNNING, "a", "a"), ""},
+	} {
+		if got := a.failuresAgent(c.tab).GetId(); got != c.want {
+			t.Errorf("%v: %q, want %q", c.tab, got, c.want)
+		}
+		if offered := slices.Contains(menuLabels(a.gitItems(c.tab)), "Send Failures to Agent"); offered != (c.want != "") {
+			t.Errorf("%v: offered %v", c.tab, offered)
+		}
+	}
+}
+
 func TestPalettePages(t *testing.T) {
 	a := needsApp(nil)
 	a.openPalette()

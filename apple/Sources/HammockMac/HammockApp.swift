@@ -296,6 +296,9 @@ struct HammockApp: App {
             Button("Copy Pull Request Link") { if let url = shownTab?.git.pullRequestURL { PaneActions.copy(url.absoluteString) } }
                 .keyboardShortcut(Keys.copyPullRequestLink)
                 .disabled(shownTab?.git.pullRequestURL == nil)
+            Button("Send Failures to Agent") { if let p = shownTab.flatMap(model.failuresAgent) { model.sendFailures(to: p) } }
+                .keyboardShortcut(Keys.sendPullRequestFailures)
+                .disabled(shownTab.flatMap(model.failuresAgent) == nil)
             Button("Copy Branch Name") { if let tab = shownTab { PaneActions.copy(tab.git.branch) } }
                 .keyboardShortcut(Keys.copyBranchName)
                 .disabled(shownTab?.git.branch.isEmpty != false)

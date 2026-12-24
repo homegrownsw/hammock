@@ -784,6 +784,10 @@ message ClientMessage {
     // nothing; anyone of yours may ask, agents and phones too. Replies
     // SchedulePreview.
     PreviewSchedule preview_schedule = 189;
+    // Tells the agent in a pane which of its tab's pull request's checks are
+    // failing, in the daemon's words. People only, and never guests (who
+    // aren't told of the checks). Replies PullRequestFailuresReply.
+    SendPullRequestFailures send_pull_request_failures = 192;
   }
   reserved 96;  // ShareMembership (an earlier design)
 }
@@ -1130,6 +1134,7 @@ message ServerMessage {
     BrowserExtensions browser_extensions = 96;      // reply to BrowserExtensionCommand
     BrowserHistory browser_history = 97;            // reply to BrowserHistoryQuery
     SchedulePreview schedule_preview = 98;          // reply to PreviewSchedule
+    PullRequestFailuresReply pull_request_failures_reply = 99; // reply to SendPullRequestFailures
   }
 }
 
@@ -4041,7 +4046,37 @@ message PullRequest {
   string state = 2;  // "open", "draft", "merged" or "closed"
   string url = 3;
   string title = 4;
+  // While it's open: its last commit's checks, if it has any and gh can say.
+  // Not sent to guests of a shared Group.
+  PullRequestChecks checks = 5;
 }
+
+// A pull request's checks (prchecks.go): each check's latest run.
+message PullRequestChecks {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_PASSING = 1;  // or skipped, or neutral
+    STATE_RUNNING = 2;  // none failed, some not finished
+    STATE_FAILING = 3;  // some failed, whether or not others still run
+  }
+  State state = 1;
+  int32 failed = 2;
+  int32 running = 3;  // or waiting to
+  int32 passed = 4;
+  repeated PullRequestCheck failing = 5;  // the failed ones, five at most
+}
+
+message PullRequestCheck {
+  string name = 1;
+  string url = 2;  // its page, http or https; "" without one
+}
+
+// Has the agent in the pane look at its tab's pull request's failing checks.
+message SendPullRequestFailures { string pane_id = 1; }
+
+// queued: the agent is asking you something, asleep or still starting, and
+// gets it once it can take it (if the checks still fail then).
+message PullRequestFailuresReply { bool queued = 1; }
 
 // Removes a linked worktree: the tab's (tab_id), else the one at path.
 // Refused while it has uncommitted changes, unless force (and then still,

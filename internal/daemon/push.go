@@ -402,7 +402,7 @@ func phoneAction(msg *pb.ClientMessage) bool {
 		*pb.ClientMessage_CloseTab, *pb.ClientMessage_ClosePane, *pb.ClientMessage_SignalPane,
 		// The agent view's prompt and answers, starting or resuming one:
 		// what you mostly do with an agent from the phone.
-		*pb.ClientMessage_AgentSend, *pb.ClientMessage_AgentAnswer,
+		*pb.ClientMessage_AgentSend, *pb.ClientMessage_AgentAnswer, *pb.ClientMessage_SendPullRequestFailures,
 		*pb.ClientMessage_StartAgent, *pb.ClientMessage_ResumeSession,
 		*pb.ClientMessage_BrowserInput, *pb.ClientMessage_BrowserNavigate, *pb.ClientMessage_UploadFile:
 		return true

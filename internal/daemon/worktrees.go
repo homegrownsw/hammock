@@ -66,7 +66,7 @@ var (
 	branchEvery = time.Minute
 	// worktreeTimeout bounds a command that makes or removes a worktree.
 	worktreeTimeout = 10 * time.Minute
-	// askBranchPRs asks gh for the pull requests from a branch's name (tests replace it).
+	// askBranchPRs asks gh for the pull requests from a branch's name, with their checks or not (tests replace it).
 	askBranchPRs = ghBranchPRs
 )
 
@@ -159,9 +159,11 @@ func gitCheckoutAt(d string) (checkout, bool) {
 type branchWatch struct {
 	mu         sync.Mutex
 	kick       chan struct{}
-	status     map[string]*branchStatus // branchKey
-	repos      map[string]*repoFacts    // by the repository's main folder
-	refreshing atomic.Bool              // refreshTabGitSoon's pass is running
+	status     map[string]*branchStatus   // branchKey
+	repos      map[string]*repoFacts      // by the repository's main folder
+	checksAsks map[string]checksAsk       // by the same (prchecks.go)
+	failures   map[string]*pb.PullRequest // the pull request whose failing checks are on their way to an agent, by its pane
+	refreshing atomic.Bool                // refreshTabGitSoon's pass is running
 }
 
 type branchStatus struct {
@@ -273,8 +275,10 @@ func (d *Daemon) refreshTabGit() {
 		if g.GetBranch() != t.Git.GetBranch() || g.GetRepo() != t.Git.GetRepo() {
 			d.branches.poke() // a branch it hasn't looked at
 		}
+		// Only its checks changed: guests aren't told of them, nor when they do.
+		guests := !proto.Equal(withoutChecks(g), withoutChecks(t.Git))
 		t.Git = g
-		d.publish(&pb.StateUpdate{Tabs: []*pb.Tab{proto.CloneOf(t)}})
+		d.publishTo(&pb.StateUpdate{Tabs: []*pb.Tab{proto.CloneOf(t)}}, guests)
 	}
 }
 
@@ -454,8 +458,8 @@ func (d *Daemon) checkBranch(key, repo, branch, worktree string, now time.Time) 
 	var prDone time.Time
 	prOK := false
 	if askPR {
-		var prs []ghPR
-		if prs, prOK = askBranchPRs(repo, branch); prOK {
+		if prs, err := d.branchPRs(repo, branch, now); err == nil {
+			prOK = true
 			pr, prDone = pickPR(prs, h.tips)
 		}
 	}
@@ -626,28 +630,35 @@ func ghPath() string {
 }
 
 // ghBranchPRs asks gh for the pull requests from a branch of this name in
-// repo (newest first); not ok when gh can't say (not installed, not signed
-// in, not a GitHub repository).
-func ghBranchPRs(repo, branch string) ([]ghPR, bool) {
+// repo (newest first), with their checks or not; an error when gh can't say
+// (not installed, not signed in, not a GitHub repository).
+func ghBranchPRs(repo, branch string, checks bool) ([]ghPR, error) {
 	gh := ghPath()
 	if gh == "" {
-		return nil, false
+		return nil, errors.New("gh isn't installed")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, gh, "pr", "list", "--head", branch, "--state", "all", "--limit", "10",
-		"--json", "number,state,url,title,isDraft,mergedAt,closedAt,headRefOid,isCrossRepository")
+	fields := "number,state,url,title,isDraft,mergedAt,closedAt,headRefOid,isCrossRepository"
+	if checks {
+		fields += ",statusCheckRollup"
+	}
+	cmd := exec.CommandContext(ctx, gh, "pr", "list", "--head", branch, "--state", "all", "--limit", "10", "--json", fields)
 	cmd.Dir = repo
 	cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "NO_COLOR=1")
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, false
+		var exit *exec.ExitError
+		if checks && errors.As(err, &exit) {
+			err = ghChecksError(err, string(exit.Stderr))
+		}
+		return nil, err
 	}
 	var prs []ghPR
-	if json.Unmarshal(out, &prs) != nil {
-		return nil, false
+	if err := json.Unmarshal(out, &prs); err != nil {
+		return nil, err
 	}
-	return prs, true
+	return prs, nil
 }
 
 // ghPR is one of gh pr list's pull requests.
@@ -661,6 +672,7 @@ type ghPR struct {
 	ClosedAt          time.Time `json:"closedAt"`
 	HeadRefOid        string    `json:"headRefOid"`
 	IsCrossRepository bool      `json:"isCrossRepository"`
+	Checks            []ghCheck `json:"statusCheckRollup"`
 }
 
 // pickPR is the branch's own pull request among those gh found by its name
@@ -686,6 +698,9 @@ func pickPR(prs []ghPR, tips map[string]bool) (*pb.PullRequest, time.Time) {
 	pr := &pb.PullRequest{Number: p.Number, State: strings.ToLower(p.State), Url: p.URL, Title: p.Title}
 	if pr.State == "open" && p.IsDraft {
 		pr.State = "draft"
+	}
+	if p.State == "OPEN" {
+		pr.Checks = prChecks(p.Checks)
 	}
 	at := p.ClosedAt
 	if !p.MergedAt.IsZero() {
