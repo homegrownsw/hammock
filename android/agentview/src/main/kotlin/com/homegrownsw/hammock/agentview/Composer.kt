@@ -125,6 +125,36 @@ private object Drafts {
         val p = prefs(context)
         if (text.isBlank()) { if (p.contains(pane)) p.edit().remove(pane).apply() } else if (p.getString(pane, null) != text) p.edit().putString(pane, text).apply()
     }
+
+    /** [pane]'s draft is a message that didn't go: newer than the empty box your other devices were told of as it was sent. */
+    fun markUnsent(context: Context, pane: String, unsent: Boolean) {
+        val p = prefs(context)
+        val were = p.getStringSet(UNSENT, null).orEmpty()
+        if (pane in were != unsent) p.edit().putStringSet(UNSENT, if (unsent) were + pane else were - pane).apply()
+    }
+    fun isUnsent(context: Context, pane: String) = pane in prefs(context).getStringSet(UNSENT, null).orEmpty()
+    private const val UNSENT = "unsent panes"
+}
+
+/**
+ * Messages that didn't go, by pane, whose box had left the screen by then:
+ * for the pane's next box to take, pictures and all. Main thread only.
+ */
+private object Returned {
+    class Message(val text: String, val attachments: List<ComposerAttachment>)
+    val byPane = androidx.compose.runtime.mutableStateMapOf<String, Message>()
+
+    /** After any already waiting: both, in the order they were sent. */
+    fun add(context: Context, pane: String, m: Message) {
+        val before = byPane[pane]
+        val both = if (before == null) m else Message(listOf(before.text, m.text).filter { it.isNotBlank() }.joinToString("\n\n"), before.attachments + m.attachments)
+        byPane[pane] = both
+        // Should the app be killed before a box takes it.
+        if (Drafts.load(context, pane).let { it.isEmpty() || it == before?.text }) {
+            Drafts.save(context, pane, both.text)
+            Drafts.markUnsent(context, pane, true)
+        }
+    }
 }
 
 /** What's been sent from each pane's composer, for ↑ to bring back ([ComposerHistory]). */
@@ -198,7 +228,7 @@ internal fun Composer(session: AgentSession, state: ComposerState, imageSize: At
     // This box, to your other devices (SetComposerDraft's writer), and what it
     // last had in step with them: sent, or taken from them (null: not yet).
     val boxID = remember { java.util.UUID.randomUUID().toString() }
-    var synced by remember(session.paneID) { mutableStateOf<String?>(null) }
+    var synced by remember(session.paneID) { mutableStateOf(if (Drafts.isUnsent(context, session.paneID)) "" else null) }
     // What was just sent, and until when anything of it coming back (the
     // terminal briefly holding it as it's typed there) is a ghost.
     var justSent by remember { mutableStateOf<Pair<String, Long>?>(null) }
@@ -391,22 +421,26 @@ internal fun Composer(session: AgentSession, state: ComposerState, imageSize: At
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    val gone = remember(session.paneID) { mutableStateOf(false) }
+    // send() as it is when it's called back, not as it was: with what's in the box by then.
+    val sending = remember { object { var now: () -> Unit = {} } }
     fun send() {
         if (dictation.active) {
             // The last words settle first, then it all goes.
             dictation.stop()
-            scope.launch { delay(600); send() }
+            scope.launch { delay(600); sending.now() }
             return
         }
         // A prompt's on screen (the card is taking this box's place): the agent's
         // terminal shows it, so a send mustn't type into it. The text stays.
         if (!canSend || state.prompt.kind != hammock.v1.Hammock.AgentPrompt.Kind.KIND_NONE) return
+        dictation.cancel() // still settling (stopped a moment ago): it would put this text back once sent
         view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
         val sentText = text
         sentSince.add(sentText)
         sentHere = ComposerHistory.recorded(sentHere, sentText)
         val pane = session.paneID
-        scope.launch(Dispatchers.IO) { History.record(context, pane, sentText) }
+        session.model.scope.launch(Dispatchers.IO) { History.record(context, pane, sentText) }
         history.reset()
         dismissed = null
         files = null
@@ -419,11 +453,17 @@ internal fun Composer(session: AgentSession, state: ComposerState, imageSize: At
         if (state.draft.isNotEmpty()) awaitingClear = true
         tookDraft = ""
         justSent = sentText to System.currentTimeMillis() + 4000
-        scope.launch {
+        // The computer's, not this box's: leaving the pane, or a prompt taking the box's place, doesn't stop it.
+        session.model.scope.launch(Dispatchers.Main) {
             // Pictures at the size they go at.
             val files = withContext(Dispatchers.Default) { sent.map { ImageCodec.resized(it.name, it.data, it.size ?: imageSize) } }
             if (session.send(sentText, files)) return@launch
             // Didn't go (not connected): give it back, unless something new's been typed.
+            if (gone.value) {
+                Returned.add(context, pane, Returned.Message(sentText, sent))
+                session.model.showToast("Your message wasn't sent")
+                return@launch
+            }
             justSent = null
             awaitingClear = false
             if (value.text.isEmpty()) {
@@ -432,6 +472,7 @@ internal fun Composer(session: AgentSession, state: ComposerState, imageSize: At
             }
         }
     }
+    androidx.compose.runtime.SideEffect { sending.now = ::send }
 
     // What's typed in the terminal comes into the box while it's empty (or
     // still just that), so sending, which replaces it there, loses nothing.
@@ -462,11 +503,23 @@ internal fun Composer(session: AgentSession, state: ComposerState, imageSize: At
     }
     DisposableEffect(session.paneID) {
         onDispose {
+            gone.value = true
             dictation.cancel()
             Drafts.save(context, session.paneID, history.savedDraft ?: value.text)
             shareDraft()
         }
     }
+    // One that didn't go, back in the box once it holds nothing new of yours.
+    val returned = Returned.byPane[session.paneID]
+    val roomForReturned = returned != null && attachments.isEmpty() && !dictation.active && (text.isEmpty() || text == tookDraft || text == returned.text)
+    LaunchedEffect(returned, roomForReturned) {
+        if (returned == null || !roomForReturned) return@LaunchedEffect
+        setText(returned.text)
+        attachments.addAll(returned.attachments.map { ComposerAttachment(nextID++.toLong(), it.name, it.data, it.thumb, it.size) })
+        synced = "" // sending it emptied the box everywhere: this is newer, and goes to your other devices
+        Returned.byPane.remove(session.paneID)
+    }
+    LaunchedEffect(synced) { if (!synced.isNullOrEmpty()) Drafts.markUnsent(context, session.paneID, false) }
     // What's typed in this pane's box on your other devices.
     LaunchedEffect(session.paneID, state.sharedDraft, state.heard) { takeShared() }
     // Back as a prompt that had the keyboard ends, in the pane on screen with a
@@ -666,9 +719,12 @@ private fun Notice(icon: androidx.compose.ui.graphics.vector.ImageVector, text: 
 private fun TrayThumb(a: ComposerAttachment, number: Int, defaultSize: AttachmentSize, onSize: (AttachmentSize?) -> Unit, onRemove: () -> Unit) {
     val c = LocalAgentColors.current
     val open = LocalOpenImage.current
+    val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     Box {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = { a.thumb?.let { t -> ImageCodec.decode(a.data, 2048)?.asImageBitmap()?.let(open) ?: open(t) } }, onLongClick = { menu = true })) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = {
+            scope.launch { (withContext(Dispatchers.Default) { ImageCodec.decode(a.data, 2048)?.asImageBitmap() } ?: a.thumb)?.let(open) }
+        }, onLongClickLabel = "Actions", onLongClick = { menu = true })) {
             if (a.thumb != null) Image(a.thumb, a.name, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp))
             Text(
                 "$number", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = c.onAccent,

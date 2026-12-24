@@ -18,6 +18,10 @@ object Prefs {
     const val FILE = "settings"
     fun of(ctx: Context): SharedPreferences = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    /** A switch's setting read outside Compose, kept as [rememberBoolPref] keeps it (its words, "true" or "false"). */
+    fun on(ctx: Context, key: String, default: Boolean = false): Boolean = flag(of(ctx).getString(key, null), default)
+    internal fun flag(kept: String?, default: Boolean): Boolean = kept?.toBooleanStrictOrNull() ?: default
+
     // Keys, and their defaults.
     const val APPEARANCE = "appearance"         // system, light, dark
     const val DEFAULT_TAB = "defaultTab"        // sessions, groups: first in the bar, and where the app opens
@@ -71,7 +75,7 @@ fun rememberBoolPref(key: String, default: Boolean): MutableState<Boolean> {
     return remember(key) {
         object : MutableState<Boolean> {
             override var value: Boolean
-                get() = s.value.toBooleanStrictOrNull() ?: default
+                get() = Prefs.flag(s.value, default)
                 set(v) { s.value = v.toString() }
             override fun component1() = value
             override fun component2(): (Boolean) -> Unit = { value = it }

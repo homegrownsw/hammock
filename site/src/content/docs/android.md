@@ -19,8 +19,8 @@ list.
   pane's actions, such as **Interrupt**.
 - **Automations** (**See All** under Coming Up): touch and hold a task, there or in Coming Up, for **Run Now**,
   **Skip Next Run**, **Pause** and the rest; swipe one left in the list to pause or resume it.
-- **Groups** shows each Group and its tabs. Touch and hold a tab for its actions; swipe it left to close it. In
-  **Edit**, drag a tab by its handle to move it.
+- **Groups** shows each Group and its tabs. Touch and hold a tab for its actions, such as **Open
+  Pull Request** and **Copy Branch Name**; swipe it left to close it. In **Edit**, drag a tab by its handle to move it.
 - An agent's pane shows its conversation or its terminal: choose in its ⋮ menu, which also has the tab's actions
   (**Rename…**, **Put Agent to Sleep**, **Copy Path**, **Close Tab** and the rest).
 - A tab with several panes has a strip along the bottom with a pill for each, as on the iPhone: tap one, or swipe
@@ -35,7 +35,8 @@ list.
 Tap a terminal for the keyboard, with **esc**, **tab**, **ctrl** and **alt** (which apply to the next key), the
 arrows and delete above it; swipe them for symbols such as `|` and `~`, Home and End. Drag to scroll
 back, and pinch to change the font size for every terminal. Touch and hold to select a word, keep dragging or move its handles to select more, then **Copy**;
-**Select all** selects the screen, and **Paste** pastes. **Copy Screen** is in the pane's ⋮ menu. While the phone can't
+**Select all** selects the screen, and **Paste** pastes. **Copy Screen** is in the pane's ⋮ menu. On a hardware
+keyboard, the left Alt is the terminal's Meta, and the right Alt types the characters your layout has on it. While the phone can't
 reach your computer, keys do nothing and **Offline** shows above the keyboard: tap it to try again. When a
 terminal's program fails, a bar along its bottom has **Run Again** (or **Resume**, for an agent) and **Close**. In the agent
 view, type in the box at the bottom and tap the arrow to send; while the agent works, the same button stops it. Type

@@ -62,9 +62,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +82,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,6 +101,7 @@ import com.homegrownsw.hammock.client.Workspace
 import com.homegrownsw.hammock.client.agentProgress
 import com.homegrownsw.hammock.client.canAddTabs
 import com.homegrownsw.hammock.client.canRemoveWorktree
+import com.homegrownsw.hammock.client.pullRequestURL
 import com.homegrownsw.hammock.client.shown
 import com.homegrownsw.hammock.client.canDrive
 import com.homegrownsw.hammock.client.canSleep
@@ -413,7 +427,7 @@ private fun TabRow(model: AppModel, w: Workspace, g: Group, tab: Tab, selected: 
         Row(
             Modifier.fillMaxWidth()
                 .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                .combinedClickable(onClick = open, onLongClick = { menu = true })
+                .combinedClickable(onClick = open, onLongClickLabel = "Actions", onLongClick = { menu = true })
                 .closeAction(LocalSwipeClose.current)
                 .moveActions(editing)
                 .padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
@@ -510,20 +524,49 @@ fun TabActions(model: AppModel, w: Workspace, g: Group, tab: Tab, close: () -> U
         else if (agent.canSleep) DropdownMenuItem(text = { Text("Put Agent to Sleep") }, onClick = { close(); model.sleepPane(agent.id) })
         if (agent.canSleep) DropdownMenuItem(text = { Text("Restart Agent") }, onClick = { close(); model.restartAgent(agent.id) })
     }
+    GitActions(model, tab, close)
     HorizontalDivider()
     if (canRemoveWorktree(tab, g)) DropdownMenuItem(text = { Text("Remove Worktree…", color = ErrorColor) }, onClick = { close(); closer.removeWorktree(model, w, tab) })
     DropdownMenuItem(text = { Text("Close Tab", color = ErrorColor) }, enabled = drive, onClick = { close(); closer.closeTab(model, w, tab) })
 }
 
-/** A one-line text prompt (rename). */
+/** The tab's pull request to open or copy, and its branch's name to copy, under a divider: nothing without either. */
+@Composable
+private fun GitActions(model: AppModel, tab: Tab, close: () -> Unit) {
+    val url = if (tab.hasGit()) tab.git.pullRequestURL else null
+    val branch = if (tab.hasGit()) tab.git.branch else ""
+    if (url == null && branch.isEmpty()) return
+    val uri = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    HorizontalDivider()
+    if (url != null) {
+        DropdownMenuItem(text = { Text("Open Pull Request") }, onClick = {
+            close()
+            runCatching { uri.openUri(url) }.onFailure { model.showToast("Nothing on this phone opens that link") }
+        })
+        DropdownMenuItem(text = { Text("Copy Pull Request Link") }, onClick = { close(); clipboard.setText(AnnotatedString(url)) })
+    }
+    if (branch.isNotEmpty()) DropdownMenuItem(text = { Text("Copy Branch Name") }, onClick = { close(); clipboard.setText(AnnotatedString(branch)) })
+}
+
+/** A one-line text prompt (rename): ready to type over what it has, and Done on the keyboard confirms. */
 @Composable
 fun TextPrompt(title: String, initial: String, label: String, confirm: String = "Save", onDismiss: () -> Unit, onDone: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
+    var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val focus = remember { FocusRequester() }
+    fun done() = onDone(text.text.trim())
     if (!LocalAppLocked.current) AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { onDone(text.trim()) }) { Text(confirm) } },
+        text = {
+            OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true, modifier = Modifier.focusRequester(focus),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }))
+            // (The keyboard only comes for a window that has the focus, which the dialog's gets a moment later.)
+            val inFront = LocalWindowInfo.current.isWindowFocused
+            val keyboard = LocalSoftwareKeyboardController.current
+            LaunchedEffect(inFront) { if (inFront) { focus.requestFocus(); keyboard?.show() } }
+        },
+        confirmButton = { TextButton(onClick = ::done) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

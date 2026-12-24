@@ -62,6 +62,8 @@ class Session(
 
     /** A computer being paired while another is shown: it takes over once paired. */
     private var pending: AppModel? = null
+    /** Its key, deleted if it never finishes. */
+    private var pendingKey: String? = null
     private var probe: Job? = null
 
 
@@ -72,6 +74,8 @@ class Session(
      * only connected then, not when a push wakes the app in the background.
      */
     private var active = false
+    /** The app's on screen now (it stays [active] for a moment after it leaves). */
+    private var foreground = false
 
     init {
         val stored = store.load()
@@ -81,6 +85,13 @@ class Session(
             _host.value = h
             _model.value = connect(h, null)
         }
+    }
+
+    /** The app came on screen, or left it: the computer shown hears (AppModel.setForeground). */
+    fun setForeground(on: Boolean) {
+        foreground = on
+        _model.value?.setForeground(on)
+        pending?.setForeground(on)
     }
 
     /** The app's in use: the computer shown connects (or checks its link still carries). */
@@ -157,13 +168,14 @@ class Session(
             hostName = p.hostName, address = address, addresses = p.addressesList, lanSubnets = p.lanSubnetsList,
             certSHA256 = p.certSha256.lowercase(), deviceID = null, keyAlias = alias,
         )
-        pending?.stop()
+        dropPending()
         val m = connect(h, p.secret.toByteArray(), switching)
         if (_model.value == null) {
             _host.value = h
             _model.value = m
         } else {
             pending = m
+            pendingKey = alias
         }
         // Signing in failing (a used or expired code) shows here.
         scope.launch {
@@ -204,11 +216,21 @@ class Session(
         return a?.ifEmpty { null }
     }
 
+    /** Stops a pairing under way beside the computer shown, and deletes the key made for it; false if there was none. */
+    private fun dropPending(): Boolean {
+        val m = pending ?: return false
+        m.stop()
+        pending = null
+        pendingKey?.let { KeystoreKey.delete(it) }
+        pendingKey = null
+        return true
+    }
+
     /** Stops a pairing that hasn't finished. */
     fun cancelPairing() {
         probe?.cancel()
         _pairing.value = false
-        pending?.let { it.stop(); pending = null; return }
+        if (dropPending()) return
         val h = _host.value
         if (h != null && h.deviceID == null && _hosts.value.none { it.id == h.id }) {
             _model.value?.stop()
@@ -326,6 +348,7 @@ class Session(
                 _pairing.value = false
                 if (pending === m) {
                     pending = null
+                    pendingKey = null
                     if (switching) {
                         _model.value?.stop()
                         _model.value = m
@@ -359,6 +382,7 @@ class Session(
             }
         }
         onModel?.invoke(m, h)
+        m.setForeground(foreground)
         // (A pairing goes ahead regardless: it's the app's own doing. Paused
         // while it's pairing, it hangs up once paired: AppModel.pause.)
         m.start(paused = !active && secret == null)

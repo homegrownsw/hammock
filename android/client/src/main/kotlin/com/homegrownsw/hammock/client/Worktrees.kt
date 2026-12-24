@@ -49,3 +49,6 @@ fun removeWorktreeQuestion(git: TabGit, busy: String? = null): WorktreeQuestion 
     lines += "Runs: ${git.removeWith}"
     return WorktreeQuestion("Remove the worktree “${git.worktreeName}”?", lines.joinToString("\n\n"), true)
 }
+
+/** The tab's pull request's page, to open or copy. */
+val TabGit.pullRequestURL: String? get() = if (hasPr()) pr.url.takeIf { it.startsWith("https://") || it.startsWith("http://") } else null

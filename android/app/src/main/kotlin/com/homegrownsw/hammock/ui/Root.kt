@@ -85,15 +85,36 @@ enum class Dest(val label: String, val icon: ImageVector) {
  * a tab, a schedule), as a stack of routes: "pane:ID", "tab:ID",
  * "schedules", "schedule:ID". Back pops it.
  */
-class Nav {
-    var dest by mutableStateOf(Dest.Sessions)
-    val stack = mutableStateListOf<String>()
+class Nav(first: Dest = Dest.Sessions, routes: List<String> = emptyList()) {
+    var dest by mutableStateOf(first)
+    val stack = mutableStateListOf<String>().apply { addAll(routes) }
     fun open(route: String) {
         stack.clear()
         stack.add(route)
     }
     fun push(route: String) { stack.add(route) }
     fun pop() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+
+    /** Lets go of what's been closed: a place restored from long ago opens on its list, not on "Pane Closed". */
+    fun prune(w: com.homegrownsw.hammock.client.Workspace) {
+        stack.removeAll { r ->
+            val id = r.substringAfter(':', "")
+            when (r.substringBefore(':')) {
+                "pane" -> id !in w.panes
+                "tab" -> id !in w.tabs
+                "schedule" -> id !in w.schedules
+                else -> false
+            }
+        }
+    }
+
+    companion object {
+        /** Kept while the app's killed in the background: the tab, then the routes. */
+        val Saver = androidx.compose.runtime.saveable.listSaver<Nav, String>(
+            save = { listOf(it.dest.name) + it.stack },
+            restore = { Nav(Dest.valueOf(it.first()), it.drop(1)) },
+        )
+    }
 }
 
 /** The app: pairing until a computer is paired, then its workspace. */
@@ -169,7 +190,15 @@ private fun UpdatePrompt() {
 
 @Composable
 private fun Workspace(session: Session, model: AppModel, opening: OpenRequest?, opened: () -> Unit) {
-    val nav = remember(model) { Nav() }
+    // Settings ▸ Default tab: Sessions or Groups, first in the bar, and where the app opens.
+    val defaultTab by rememberPref(com.homegrownsw.hammock.Prefs.DEFAULT_TAB, "sessions")
+    val dests = if (defaultTab == "groups") listOf(Dest.Groups, Dest.Sessions, Dest.Devices, Dest.Settings) else Dest.entries
+    // Where you are in this computer: kept through a reconnection of its model (this phone renamed), and the
+    // app being killed in the background.
+    val host by session.host.collectAsStateWithLifecycle()
+    val nav = rememberSaveable(host?.id, saver = Nav.Saver) { Nav(dests.first()) }
+    val heard = heardFrom(model)
+    LaunchedEffect(nav, heard) { if (heard) nav.prune(model.workspace.value) }
     // Only what this screen uses of the workspace, each changing on its own:
     // the whole of it changes with every pane's output and state.
     val needsYou by remember(model) { model.workspace.part(model.scope) { it.badgeCount } }.collectAsStateWithLifecycle()
@@ -188,20 +217,13 @@ private fun Workspace(session: Session, model: AppModel, opening: OpenRequest?, 
     }
     val wide = LocalConfiguration.current.screenWidthDp >= 840
     val showingDetail = nav.stack.isNotEmpty() && (nav.dest == Dest.Sessions || nav.dest == Dest.Groups)
-    // Settings ▸ Default tab: Sessions or Groups, first in the bar, and where the app opens.
-    val defaultTab by rememberPref(com.homegrownsw.hammock.Prefs.DEFAULT_TAB, "sessions")
-    val dests = if (defaultTab == "groups") listOf(Dest.Groups, Dest.Sessions, Dest.Devices, Dest.Settings) else Dest.entries
-    var lastDest by rememberSaveable { mutableStateOf(dests.first().name) }
-    LaunchedEffect(lastDest) { nav.dest = Dest.valueOf(lastDest) }
 
     BackHandler(nav.stack.isNotEmpty()) { nav.pop() }
 
     // The Hammock Key: this phone's approval key, sent on every connect so the
     // computer can let it approve; a request shown here when it may.
     val link by model.link.collectAsStateWithLifecycle()
-    val host by session.host.collectAsStateWithLifecycle()
     LaunchedEffect(link) {
-        if (link == com.homegrownsw.hammock.client.Link.Connected) model.reportPresence(emptyList(), true)
         if (link == com.homegrownsw.hammock.client.Link.Connected && !model.isDemo) {
             val key = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.homegrownsw.hammock.ApprovalKey.publicKey() }
             if (key != null) model.send {
@@ -294,7 +316,6 @@ private fun Workspace(session: Session, model: AppModel, opening: OpenRequest?, 
                     onClick = {
                         if (nav.dest == d) nav.stack.clear()
                         nav.dest = d
-                        lastDest = d.name
                     },
                     icon = {
                         if (d == Dest.Sessions && needsYou > 0) BadgedBox(badge = { Badge { Text("$needsYou") } }) { Icon(d.icon, null) }

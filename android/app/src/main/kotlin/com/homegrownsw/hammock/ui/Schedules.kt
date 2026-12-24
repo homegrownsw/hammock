@@ -704,7 +704,8 @@ fun SchedulesScreen(model: AppModel, nav: Nav, showBack: Boolean) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     DetailTop("Automations", nav, showBack) { padding ->
         if (w.schedules.isEmpty()) {
-            EmptyState("No Automations", "Run Claude Code, Codex or a command at set times, or when something happens: each run opens a tab in its Group. Create automations on your computer (or with hmk automation).", Modifier.padding(padding))
+            if (!heardFrom(model)) LoadingState(Modifier.padding(padding))
+            else EmptyState("No Automations", "Run Claude Code, Codex or a command at set times, or when something happens: each run opens a tab in its Group. Create automations on your computer (or with hmk automation).", Modifier.padding(padding))
             return@DetailTop
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 24.dp)) {
@@ -787,7 +788,8 @@ fun ScheduleScreen(model: AppModel, id: String, nav: Nav, showBack: Boolean) {
     if (tasker && s != null && host != null) TaskerSheet(host, s) { tasker = false }
     DetailTop(s?.name ?: "Automation", nav, showBack) { padding ->
         if (s == null) {
-            EmptyState("Automation Deleted", "It was deleted on your computer.", Modifier.padding(padding))
+            if (!heardFrom(model)) LoadingState(Modifier.padding(padding))
+            else EmptyState("Automation Deleted", "It was deleted on your computer.", Modifier.padding(padding))
             return@DetailTop
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 24.dp)) {

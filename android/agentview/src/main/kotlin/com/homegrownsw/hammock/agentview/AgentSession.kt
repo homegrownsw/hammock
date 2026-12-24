@@ -411,6 +411,8 @@ class AgentSession(
                 )
             }
             true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // whoever asked has gone: it may well have arrived
         } catch (e: Exception) {
             synchronized(lock) { _state.update { s -> s.copy(pendingSends = s.pendingSends.filter { it.id != p.id }, sendError = e.message ?: "Couldn't send it") } }
             false
@@ -481,6 +483,8 @@ class AgentSession(
         try {
             val a = Hammock.AgentAnswer.newBuilder().setPaneId(paneID).addAllOptionsSeen(seen).setPromptId(promptID).apply(build).build()
             model.call { setAgentAnswer(a) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // whoever asked has gone: it may well have arrived
         } catch (e: Exception) {
             _state.update { it.copy(answerError = e.message ?: "Couldn't answer") }
         } finally {

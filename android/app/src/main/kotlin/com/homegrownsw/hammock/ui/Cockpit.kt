@@ -216,6 +216,10 @@ fun LoadingState(modifier: Modifier = Modifier) {
     }
 }
 
+/** The computer's state has been here since the app opened: until it has, what's missing hasn't been closed. */
+@Composable
+fun heardFrom(model: AppModel): Boolean = model.history.collectAsStateWithLifecycle().value.everConnected
+
 /** A screen opened from a list: a title, and Back where it has somewhere to go. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

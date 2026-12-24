@@ -165,7 +165,7 @@ private fun StripPill(model: AppModel, w: Workspace, id: String, current: Boolea
     var menu by remember { mutableStateOf(false) }
     Box {
         PanePill(w.panes[id], w, current, floating != null && !floating.fromLayout, floating?.minimised == true,
-            Modifier.combinedClickable(onClick = { select(id) }, onLongClick = { menu = true }))
+            Modifier.combinedClickable(onClick = { select(id) }, onLongClickLabel = "Actions", onLongClick = { menu = true }))
         DropdownMenu(menu, { menu = false }) {
             w.panes[id]?.let { PaneTouchMenu(model, w, it, floating, nav) { menu = false } }
         }
@@ -350,7 +350,7 @@ private fun ExposeLayout(model: AppModel, w: Workspace, layout: Layout, current:
 private fun ExposeTile(model: AppModel, w: Workspace, id: String, current: Boolean, floating: Hammock.FloatingPane?, nav: Nav, pick: (String) -> Unit, modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
-        LiveTile(model, w, id, current, floating?.minimised == true, Modifier.fillMaxSize().combinedClickable(onClick = { pick(id) }, onLongClick = { menu = true }))
+        LiveTile(model, w, id, current, floating?.minimised == true, Modifier.fillMaxSize().combinedClickable(onClick = { pick(id) }, onLongClickLabel = "Actions", onLongClick = { menu = true }))
         DropdownMenu(menu, { menu = false }) {
             w.panes[id]?.let { PaneTouchMenu(model, w, it, floating, nav) { menu = false } }
         }

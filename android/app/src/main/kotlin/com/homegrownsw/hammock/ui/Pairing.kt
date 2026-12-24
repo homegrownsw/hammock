@@ -79,7 +79,8 @@ fun PairingScreen(session: Session, firstRun: Boolean, onDemo: (() -> Unit)? = n
     var code by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> scanning = granted }
+    var refused by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> scanning = granted; refused = !granted }
 
     // Stays until the pairing's done: one that fails says why here.
     var started by remember { mutableStateOf(false) }
@@ -132,6 +133,10 @@ fun PairingScreen(session: Session, firstRun: Boolean, onDemo: (() -> Unit)? = n
                                 if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
                                 else permission.launch(Manifest.permission.CAMERA)
                             }, enabled = !pairing) { Text("Scan Pairing Code") }
+                            // (Refused twice, Android no longer asks: only its settings turn it on.)
+                            if (refused) TextButton(onClick = {
+                                ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)))
+                            }) { Text("Allow the Camera in Settings") }
                         }
                     }
                 }

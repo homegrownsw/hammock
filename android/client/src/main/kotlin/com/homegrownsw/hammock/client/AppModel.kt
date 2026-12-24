@@ -448,6 +448,7 @@ class AppModel private constructor(
             _history.value = _history.value.copy(everConnected = true, downSinceMs = null, reason = null)
             _link.value = Link.Connected
             retryDelay = 200
+            sendPresence(c)
             lastColors?.let { col -> c.send { setColors = col } }
             for ((paneID, list) in sinks) {
                 if (list.isEmpty() || _workspace.value.panes[paneID] == null) continue
@@ -470,7 +471,7 @@ class AppModel private constructor(
                 return
             }
             noteDown(e)
-            _link.value = Link.Failed(e.message ?: "Couldn't sign in")
+            _link.value = Link.Failed(if (e is kotlinx.coroutines.TimeoutCancellationException) "The computer didn't answer." else e.message ?: "Couldn't sign in")
             if (pausedAfterFailing()) return
             if (!stopped) {
                 delay(retryDelay)
@@ -688,9 +689,42 @@ class AppModel private constructor(
         connection?.send { setFocus(Hammock.Focus.newBuilder().setPaneId(paneID).setKeepShelved(shelved).build()) }
     }
 
-    fun reportPresence(visible: List<String>, foreground: Boolean, focused: String = "") {
-        connection?.send {
-            setPresence(Hammock.Presence.newBuilder().addAllVisiblePaneIds(visible).setForeground(foreground).setFocusedPaneId(focused).build())
+    /** The app's on screen: the computer holds its pushes for a phone that's showing it. */
+    private var foreground = false
+    /** The panes on screen, by the screen showing each, oldest first: one going can overlap the next coming. */
+    private val showing = LinkedHashMap<Any, String>()
+
+    /** Whether the app's on screen, told to the computer now and on every connection. */
+    fun setForeground(on: Boolean) = scope.launch {
+        if (foreground == on) return@launch
+        foreground = on
+        if (_link.value == Link.Connected) connection?.let(::sendPresence)
+    }
+
+    /**
+     * A pane's on this phone's screen until the function returned is called:
+     * the computer doesn't notify about it meanwhile, and takes what its
+     * agent finishes as seen. Said again on every connection.
+     */
+    fun show(paneID: String): () -> Unit {
+        val key = Any()
+        scope.launch {
+            showing[key] = paneID
+            if (_link.value == Link.Connected) connection?.let(::sendPresence)
+        }
+        return {
+            scope.launch {
+                showing.remove(key)
+                if (_link.value == Link.Connected) connection?.let(::sendPresence)
+            }
+        }
+    }
+
+    private fun sendPresence(c: DaemonConnection) {
+        val panes = if (foreground) showing.values.distinct() else emptyList()
+        c.send {
+            setPresence(Hammock.Presence.newBuilder().setForeground(foreground).addAllVisiblePaneIds(panes)
+                .setFocusedPaneId(panes.lastOrNull() ?: "").build())
         }
     }
 
@@ -702,10 +736,17 @@ class AppModel private constructor(
 
     // MARK: Calls
 
-    /** A request; null (and a toast with why) if it failed. */
+    /** A request; null if it failed, with why in [lastError] (and a toast when there's no connection). */
     suspend fun request(build: ClientMessage.Builder.() -> Unit): ServerMessage? {
-        val c = connection ?: run { showToast("Not connected"); return null }
-        return try { c.call(build) } catch (e: Exception) { lastError = e.message; null }
+        val c = connection ?: run { lastError = "Not connected"; showToast("Not connected"); return null }
+        return try {
+            c.call(build)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // the caller's gone: it didn't fail
+        } catch (e: Exception) {
+            lastError = e.message
+            null
+        }
     }
 
     /** As run, but the error is the caller's to show. */

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -477,9 +478,9 @@ fun Choice(label: String, value: String, options: List<Pair<String, String>>, op
 
 @Composable
 fun SwitchRow(label: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = set).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(on, set)
+        Switch(on, onCheckedChange = null) // the row's: one stop for TalkBack, with its label
     }
 }
 
@@ -488,9 +489,9 @@ fun SwitchRow(label: String, on: Boolean, set: (Boolean) -> Unit) {
 private fun StepperRow(label: String, value: Int, range: IntRange, step: Int = 1, shown: String = "$value", set: (Int) -> Unit) {
     ValueRow("$label: $shown") {
         Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { set((value - step).coerceIn(range)) }, enabled = value > range.first) { Icon(Icons.Default.Remove, "Less") }
+            IconButton(onClick = { set((value - step).coerceIn(range)) }, enabled = value > range.first) { Icon(Icons.Default.Remove, "Less, $label") }
             VerticalDivider(Modifier.height(20.dp))
-            IconButton(onClick = { set((value + step).coerceIn(range)) }, enabled = value < range.last) { Icon(Icons.Default.Add, "More") }
+            IconButton(onClick = { set((value + step).coerceIn(range)) }, enabled = value < range.last) { Icon(Icons.Default.Add, "More, $label") }
         }
     }
 }

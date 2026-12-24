@@ -113,7 +113,10 @@ fun TabScreen(model: AppModel, tabID: String, nav: Nav, showBack: Boolean) {
     val w by model.workspace.collectAsStateWithLifecycle()
     val tab = w.tabs[tabID]
     if (tab == null) {
-        DetailScaffold("Tab", if (showBack) nav::pop else null) { EmptyState("Tab Closed", "It was closed on your computer.", Modifier.padding(it)) }
+        DetailScaffold("Tab", if (showBack) nav::pop else null) {
+            if (!heardFrom(model)) LoadingState(Modifier.padding(it))
+            else EmptyState("Tab Closed", "It was closed on your computer.", Modifier.padding(it))
+        }
         return
     }
     val ids = stripPaneIDs(tab).filter { w.panes[it] != null }
@@ -166,7 +169,10 @@ fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, act
     val w by model.workspace.collectAsStateWithLifecycle()
     val pane = w.panes[paneID]
     if (pane == null) {
-        DetailScaffold("Pane", if (showBack) nav::pop else null) { EmptyState("Pane Closed", "It was closed on your computer.", Modifier.padding(it)) }
+        DetailScaffold("Pane", if (showBack) nav::pop else null) {
+            if (!heardFrom(model)) LoadingState(Modifier.padding(it))
+            else EmptyState("Pane Closed", "It was closed on your computer.", Modifier.padding(it))
+        }
         return
     }
     val group = w.groupOfPane(paneID)
@@ -184,11 +190,14 @@ fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, act
     val pinnable = pane.kind == PaneKind.PANE_KIND_BROWSER || pane.kind == PaneKind.PANE_KIND_SIMULATOR
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(paneID) { model.focus(paneID) }
-    // The computer knows which pane the phone shows: it doesn't notify about it then.
-    DisposableEffect(paneID) {
-        model.reportPresence(listOf(paneID), true, paneID)
-        onDispose { model.reportPresence(emptyList(), true) }
+    // The one in front, not a neighbour a swipe is peeking at, nor one behind the app's lock.
+    if (active && !com.homegrownsw.hammock.LocalAppLocked.current) {
+        LaunchedEffect(model, paneID) { model.focus(paneID) }
+        // The computer knows which pane the phone shows: it doesn't notify about it then.
+        DisposableEffect(model, paneID) {
+            val gone = model.show(paneID)
+            onDispose { gone() }
+        }
     }
 
     // As on the iPhone: an agent's or a log's pane (which switches its view)

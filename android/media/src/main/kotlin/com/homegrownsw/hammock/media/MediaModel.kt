@@ -27,7 +27,7 @@ class SimulatorReply(val json: JSONObject, val data: ByteArray)
 
 /** As [AppModel.request], but without its "Not connected" toast: for polling, which tries again anyway. */
 private suspend fun AppModel.quietRequest(build: Hammock.ClientMessage.Builder.() -> Unit): Hammock.ServerMessage? =
-    try { call(build) } catch (e: Exception) { lastError = e.message; null }
+    try { call(build) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { lastError = e.message; null }
 
 /**
  * Drives a simulator pane (the daemon's ops: screenshot, tap, swipe, pinch,

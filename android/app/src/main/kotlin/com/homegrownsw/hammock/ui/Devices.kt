@@ -12,12 +12,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -39,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,9 +72,11 @@ fun DevicesScreen(session: Session, model: AppModel, share: ScreenShare) {
     var adding by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf<StoredHost?>(null) }
     var name by remember { mutableStateOf(session.deviceName) }
+    val focus = LocalFocusManager.current
 
     // The computer shown says what kind it is: kept for its icon.
-    w.computers.firstOrNull { it.thisComputer }?.kind?.let { if (it.isNotEmpty()) session.noteKind(it) }
+    val kind = w.computers.firstOrNull { it.thisComputer }?.kind.orEmpty()
+    LaunchedEffect(kind) { if (kind.isNotEmpty()) session.noteKind(kind) }
 
     if (adding) {
         BackHandler { adding = false }
@@ -95,7 +103,7 @@ fun DevicesScreen(session: Session, model: AppModel, share: ScreenShare) {
                 CardRow(at, n) { Box {
                     ListItem(
                         colors = cardListItemColors(),
-                        modifier = Modifier.combinedClickable(onClick = { session.show(h) }, onLongClick = { menu = true }),
+                        modifier = Modifier.combinedClickable(onClick = { session.show(h) }, onLongClickLabel = "Actions", onLongClick = { menu = true }),
                         leadingContent = {
                             val c = if (current) w.computers.firstOrNull { it.thisComputer } else null
                             val tint = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -149,6 +157,8 @@ fun DevicesScreen(session: Session, model: AppModel, share: ScreenShare) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                             BasicTextField(
                                 name, { name = it }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), // (which keeps the name, below)
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Name" }.onFocusChanged { f ->

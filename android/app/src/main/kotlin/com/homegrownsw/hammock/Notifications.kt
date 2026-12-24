@@ -214,7 +214,7 @@ object Notifications {
         // With the app's own lock on (Require Unlock), every answer opens the
         // app, whose lock asks first, and is sent once it's open, as on the
         // iPhone; else it's answered from the shade.
-        val pi = if (Prefs.of(ctx).getBoolean(Prefs.APP_LOCK, false)) {
+        val pi = if (Prefs.on(ctx, Prefs.APP_LOCK)) {
             PendingIntent.getActivity(ctx, (action + host + id).hashCode(), answer.into(Intent(open)), flags)
         } else {
             PendingIntent.getBroadcast(ctx, (action + host + id).hashCode(), answer.into(Intent(ctx, NotificationActionReceiver::class.java)), flags)
@@ -371,7 +371,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val answer = NotificationAnswer.from(intent) ?: return
         // The app's lock turned on since it was shown: answered in the app,
         // once unlocked (tapping the notification opens it), not from here.
-        if (Prefs.of(ctx).getBoolean(Prefs.APP_LOCK, false)) return
+        if (Prefs.on(ctx, Prefs.APP_LOCK)) return
         val pending = goAsync()
         val session = (ctx.applicationContext as HammockApplication).session
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

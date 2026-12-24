@@ -7,6 +7,7 @@ import hammock.v1.Hammock.Tab
 import hammock.v1.Hammock.TabGit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,5 +43,13 @@ class WorktreesTest {
         assertTrue(q.canRemove)
         assertFalse("its own command won't drop changes", removeWorktreeQuestion(g.toBuilder().setDirty(true).setNeedsClean(true).build()).canRemove)
         assertFalse(TabGit.newBuilder().setBranch("main").build().shown)
+    }
+
+    @Test fun pullRequestToOpen() {
+        assertNull(merged.build().pullRequestURL)
+        assertNull(TabGit.newBuilder().setBranch("main").build().pullRequestURL)
+        val url = "https://github.com/acme/widgets/pull/42"
+        assertEquals(url, merged.clone().setPr(PullRequest.newBuilder().setNumber(42).setUrl(url)).build().pullRequestURL)
+        assertNull("a page only", merged.clone().setPr(PullRequest.newBuilder().setNumber(42).setUrl("intent:x")).build().pullRequestURL)
     }
 }

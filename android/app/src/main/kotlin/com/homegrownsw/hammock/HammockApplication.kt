@@ -38,15 +38,15 @@ class HammockApplication : Application() {
                 // Back from the background: connects again (a link that died
                 // meanwhile is dialled at once, one still up checked), and the
                 // computer hears the phone is showing it (it holds pushes then).
+                session.setForeground(true)
                 session.resume()
-                session.model.value?.reportPresence(emptyList(), true)
                 // An APK's own updates (UpdateCheck), at most once a day.
                 UpdateCheck.checkIfDue(this@HammockApplication)
             }
 
             override fun onStop(owner: LifecycleOwner) {
                 foreground = false
-                session.model.value?.reportPresence(emptyList(), false)
+                session.setForeground(false)
                 // A moment away (another app, then back) keeps the link.
                 main.postDelayed(hangUp, AWAY_MS)
             }

@@ -132,8 +132,8 @@ private fun Badge(fill: Color, glyph: Glyph, size: Dp, label: String) {
 /** At work: a short indigo arc going round a faint track (or filling it, when it says how far along). */
 @Composable
 private fun Working(color: Color, size: Dp, progress: Int?, starting: Boolean) {
-    val t = rememberInfiniteTransition(label = "working")
-    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(if (starting) 4800 else 2400, easing = LinearEasing), RepeatMode.Restart), label = "spin")
+    // Turning only while it turns: an animation drawn nowhere still wakes the screen for every frame.
+    val angle = if (progress != null) null else turning(if (starting) 4800 else 2400)
     Canvas(Modifier.size(size).semantics { contentDescription = if (starting) "Starting" else progress?.let { "Working, $it%" } ?: "Working" }) {
         val k = this.size.width / 20
         val w = maxOf(1.5f, 2.5f * k)
@@ -144,7 +144,7 @@ private fun Working(color: Color, size: Dp, progress: Int?, starting: Boolean) {
         if (progress != null) {
             drawArc(color, -90f, 360f * progress.coerceIn(2, 100) / 100f, false, topLeft, arc, style = Stroke(w, cap = StrokeCap.Round))
         } else {
-            drawArc(color.copy(alpha = if (starting) 0.55f else 1f), angle - 90f, 0.28f * 360f, false, topLeft, arc, style = Stroke(w, cap = StrokeCap.Round))
+            drawArc(color.copy(alpha = if (starting) 0.55f else 1f), (angle?.value ?: 0f) - 90f, 0.28f * 360f, false, topLeft, arc, style = Stroke(w, cap = StrokeCap.Round))
         }
     }
 }
@@ -161,15 +161,20 @@ private fun Resting(ring: Color, size: Dp, shells: Boolean, subagents: Boolean) 
         shells -> "Agent idle, shells running"
         else -> "Agent idle"
     }
-    val t = rememberInfiniteTransition(label = "resting")
-    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(10_000, easing = LinearEasing), RepeatMode.Restart), label = "orbit")
+    val angle = if (shells || subagents) turning(10_000) else null
     Canvas(Modifier.size(size).semantics { contentDescription = label }) {
         val k = this.size.width / 20
         drawCircle(ring, radius = 7.25f * k, style = Stroke(maxOf(1f, 1.5f * k)))
         if (shells || subagents) {
             val r = maxOf(3.5f, 5f * k) / 2
-            val a = Math.toRadians((angle - 90f).toDouble())
+            val a = Math.toRadians(((angle?.value ?: 0f) - 90f).toDouble())
             drawCircle(dot, radius = r, center = Offset(center.x + 7.25f * k * Math.cos(a).toFloat(), center.y + 7.25f * k * Math.sin(a).toFloat()))
         }
     }
 }
+
+/** An angle going round once every [ms], for as long as it's composed: read it only while drawing. */
+@Composable
+private fun turning(ms: Int): androidx.compose.runtime.State<Float> =
+    rememberInfiniteTransition(label = "turning")
+        .animateFloat(0f, 360f, infiniteRepeatable(tween(ms, easing = LinearEasing), RepeatMode.Restart), label = "angle")

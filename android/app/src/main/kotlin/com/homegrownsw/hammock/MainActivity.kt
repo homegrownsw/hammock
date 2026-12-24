@@ -20,7 +20,18 @@ data class OpenRequest(
     val hostID: String? = null, val paneID: String? = null, val needsYou: Boolean = false,
     /** A notification's answer, sent once the app's lock is open (Require Unlock). */
     val answer: NotificationAnswer? = null,
-)
+) {
+    /**
+     * Kept while the app's closed in the background: where to go, never the
+     * answer, which could by then meet another request than the one it was for.
+     */
+    fun into(b: Bundle) = b.putStringArray(KEY, arrayOf(hostID, paneID, needsYou.toString()))
+
+    companion object {
+        private const val KEY = "opening"
+        fun from(b: Bundle): OpenRequest? = b.getStringArray(KEY)?.let { (host, pane, needsYou) -> OpenRequest(host, pane, needsYou.toBoolean()) }
+    }
+}
 
 class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var opening by mutableStateOf<OpenRequest?>(null)
@@ -29,8 +40,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val session = (application as HammockApplication).session
-        handle(intent)
-        if (savedInstanceState == null) debugExtras(intent) // (not again when it's only recreated: a rotation)
+        // (Recreated, its intent has been dealt with: only where it was still to go is taken up again.)
+        if (savedInstanceState == null) {
+            handle(intent)
+            debugExtras(intent)
+        } else opening = OpenRequest.from(savedInstanceState)
         setContent {
             val model by session.model.collectAsStateWithLifecycle()
             val themePref = rememberPref(Prefs.THEME, HammockTheme.SAME_AS_COMPUTER)
@@ -48,6 +62,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        opening?.into(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
