@@ -109,6 +109,9 @@ class PageBridge(
     }
     var ready = false
         private set
+    /** Its renderer has gone: this one shows nothing more ([rememberPage] makes another). */
+    var stopped by mutableStateOf(false)
+        private set
     // Compose state: a page that stops (its renderer gone) says so where it was.
     var problem: String? by mutableStateOf(null)
         private set
@@ -226,6 +229,7 @@ class PageBridge(
         // The page's renderer crashed or was killed for memory: without this the app goes with it.
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             ready = false
+            stopped = true
             problem = "The page stopped. Leave the pane and come back to show it again."
             return true
         }

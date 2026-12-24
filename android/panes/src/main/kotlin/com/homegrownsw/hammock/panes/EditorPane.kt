@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatIndentDecrease
@@ -51,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,13 +60,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -248,7 +257,7 @@ fun EditorPane(
 @Composable
 private fun EditorWebView(session: EditorSession, background: Int) {
     val context = LocalContext.current
-    val bridge = remember(session) {
+    val bridge = rememberPage(session, { it }) {
         lateinit var b: PageBridge
         b = PageBridge(context, "editor.html", background, { type, m -> session.onPageMessage(b, type, m) }, session::readImageBlocking)
         b
@@ -256,6 +265,7 @@ private fun EditorWebView(session: EditorSession, background: Int) {
     DisposableEffect(bridge) {
         session.attachPage(bridge)
         onDispose {
+            session.hideDiff() // the page's own: another starts without it
             session.detachPage(bridge)
             bridge.destroy()
         }
@@ -267,7 +277,7 @@ private fun EditorWebView(session: EditorSession, background: Int) {
         }
         return
     }
-    AndroidView(factory = { bridge.webView }, modifier = Modifier.fillMaxSize(), update = { it.setBackgroundColor(background) })
+    key(bridge) { AndroidView(factory = { bridge.webView }, modifier = Modifier.fillMaxSize(), update = { it.setBackgroundColor(background) }) }
 }
 
 /** Where the cursor is, whether it's edited, and the menu. */
@@ -404,7 +414,13 @@ internal fun TextPrompt(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    // Ready to type over the name, its folder and extension kept.
+    var text by remember {
+        val from = initial.lastIndexOf('/') + 1
+        val dot = initial.lastIndexOf('.')
+        mutableStateOf(TextFieldValue(initial, TextRange(from, if (dot > from) dot else initial.length)))
+    }
+    val focus = remember { FocusRequester() }
     // (A window of its own, over the app's lock: not while it covers the app.)
     if (AppCover.locked.collectAsState().value) return
     AlertDialog(
@@ -415,11 +431,17 @@ internal fun TextPrompt(
                 Text(message)
                 OutlinedTextField(
                     value = text, onValueChange = { text = it }, singleLine = true, placeholder = { Text(placeholder) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+                    modifier = Modifier.focusRequester(focus),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onConfirm(text.text) }),
                 )
+                // (The keyboard only comes for a window that has the focus, which the dialog's gets a moment later.)
+                val inFront = LocalWindowInfo.current.isWindowFocused
+                val keyboard = LocalSoftwareKeyboardController.current
+                LaunchedEffect(inFront) { if (inFront) { focus.requestFocus(); keyboard?.show() } }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(confirm) } },
+        confirmButton = { TextButton(onClick = { onConfirm(text.text) }) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

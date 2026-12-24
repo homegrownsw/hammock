@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -87,7 +88,7 @@ fun DiffPane(
 @Composable
 private fun DiffWebView(session: DiffSession, background: Int) {
     val context = LocalContext.current
-    val bridge = remember(session) {
+    val bridge = rememberPage(session, { it }) {
         lateinit var b: PageBridge
         b = PageBridge(context, "diff.html", background, { type, m -> session.onPageMessage(b, type, m) })
         b
@@ -106,5 +107,5 @@ private fun DiffWebView(session: DiffSession, background: Int) {
         }
         return
     }
-    AndroidView(factory = { bridge.webView }, modifier = Modifier.fillMaxSize(), update = { it.setBackgroundColor(background) })
+    key(bridge) { AndroidView(factory = { bridge.webView }, modifier = Modifier.fillMaxSize(), update = { it.setBackgroundColor(background) }) }
 }

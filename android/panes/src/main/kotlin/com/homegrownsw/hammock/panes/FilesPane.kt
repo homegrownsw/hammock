@@ -47,6 +47,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,7 +100,7 @@ fun FilesPane(model: AppModel, pane: Hammock.Pane, canDrive: Boolean, theme: Pan
         }
     }
 
-    val bridge = remember(session) {
+    val bridge = rememberPage(session, { it }) {
         lateinit var b: PageBridge
         b = PageBridge(context, "files.html", theme.background, { type, m ->
             when (type) {
@@ -126,7 +127,7 @@ fun FilesPane(model: AppModel, pane: Hammock.Pane, canDrive: Boolean, theme: Pan
                 Text(problem, color = MaterialTheme.colorScheme.error)
             }
         } else {
-            AndroidView(factory = { bridge.webView }, modifier = Modifier.fillMaxSize(), update = { it.setBackgroundColor(theme.background) })
+            key(bridge) { AndroidView(factory = { bridge.webView }, modifier = Modifier.fillMaxSize(), update = { it.setBackgroundColor(theme.background) }) }
         }
         if (error.isNotEmpty()) ErrorPill(error, Modifier.align(Alignment.BottomCenter)) { session.error.value = "" }
     }

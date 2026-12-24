@@ -52,6 +52,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Picture sizes, as the iPhone's AttachmentSize: the long edge's limit in pixels. */
 enum class AttachmentSize(val maxEdge: Int?, val label: String) {
@@ -63,18 +64,29 @@ enum class AttachmentSize(val maxEdge: Int?, val label: String) {
 
 object ImageCodec {
     /**
-     * Decodes a picture at most [maxEdge] pixels on its long edge. ImageDecoder
+     * The most a picture opened full screen is decoded to: Android refuses to
+     * draw a bitmap over 100 MB (a full-page screenshot at full size), and closes the app.
+     */
+    const val VIEWER_PIXELS = 12_000_000
+
+    /** What a [w] by [h] picture is scaled by to be within both limits (1: it is). */
+    internal fun scale(w: Int, h: Int, maxEdge: Int?, maxPixels: Int?): Float {
+        val edge = if (maxEdge == null) 1f else maxEdge.toFloat() / max(w, h)
+        val area = if (maxPixels == null) 1f else sqrt(maxPixels.toFloat() / (w.toFloat() * h))
+        return minOf(1f, edge, area)
+    }
+
+    /**
+     * Decodes a picture at most [maxEdge] pixels on its long edge, and [maxPixels] in all. ImageDecoder
      * turns it by its EXIF orientation, and reads HEIF as well as the rest.
      */
-    fun decode(data: ByteArray, maxEdge: Int? = null): Bitmap? = runCatching {
+    fun decode(data: ByteArray, maxEdge: Int? = null, maxPixels: Int? = null): Bitmap? = runCatching {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val w = info.size.width
             val h = info.size.height
-            if (maxEdge != null && max(w, h) > maxEdge) {
-                val scale = maxEdge.toFloat() / max(w, h)
-                decoder.setTargetSize(max(1, (w * scale).roundToInt()), max(1, (h * scale).roundToInt()))
-            }
+            val scale = scale(w, h, maxEdge, maxPixels)
+            if (scale < 1f) decoder.setTargetSize(max(1, (w * scale).roundToInt()), max(1, (h * scale).roundToInt()))
         }
     }.getOrNull()
 

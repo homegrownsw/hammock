@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -73,6 +74,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.homegrownsw.hammock.panes.PageBridge
+import com.homegrownsw.hammock.panes.rememberPage
 import hammock.v1.Hammock.AgentBlock
 import hammock.v1.Hammock.AgentPrompt
 import kotlinx.coroutines.CoroutineScope
@@ -106,7 +108,7 @@ internal fun WebConversation(session: AgentSession, state: AgentViewState, modif
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
-    val bridge = remember(session) {
+    val bridge = rememberPage(session, { it.page }) {
         AgentWebBridge(context, session, scope).apply {
             onLink = { links.value.openUri(it) }
             onCopy = { clipboard.setText(AnnotatedString(it)) }
@@ -139,7 +141,7 @@ internal fun WebConversation(session: AgentSession, state: AgentViewState, modif
     LaunchedEffect(bridge, state) { bridge.update(state) }
 
     Box(modifier) {
-        AndroidView(factory = { bridge.page.webView }, modifier = Modifier.matchParentSize())
+        if (bridge.page.problem == null) key(bridge) { AndroidView(factory = { bridge.page.webView }, modifier = Modifier.matchParentSize()) }
         bridge.page.problem?.let { Text(it, color = colors.secondary, modifier = Modifier.align(Alignment.Center).padding(24.dp)) }
     }
 }
@@ -348,7 +350,7 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
                 scope.launch {
                     val bitmap = withContext(Dispatchers.IO) {
                         val data = localData(ref) ?: session.file(ref) ?: return@withContext null
-                        if (isVideo(ref, data)) poster(data) else BitmapFactory.decodeByteArray(data, 0, data.size)
+                        if (isVideo(ref, data)) poster(data) else ImageCodec.decode(data, maxPixels = ImageCodec.VIEWER_PIXELS)
                     }
                     bitmap?.let(onOpenImage)
                 }
