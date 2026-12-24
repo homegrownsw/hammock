@@ -166,7 +166,7 @@ type Daemon struct {
 	strangers   map[string]*pb.Person   // signed-in peers that are neither (yet), kept off disk
 	letIn       map[string]bool         // user ids (keys) ever let into a Group here
 	joins       map[string]*pendingJoin // join request id → the guest waiting on it
-	typing      map[string]*time.Timer  // user id → clears their typing glow
+	typing      map[string]*time.Timer  // Group id and user id → clears their typing glow there
 	links       map[string]*peerLink    // host cert fingerprint → our link to that host
 	linkT       linkTimings             // (liveness.go: fixed when it starts)
 	remoteOrder map[string]int32        // where you've put Groups shared with you (order.go)

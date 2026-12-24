@@ -195,3 +195,62 @@ func TestSharedGroup(t *testing.T) {
 		return false
 	})
 }
+
+// Someone typing in two shared Groups in turn: their typing glow goes out in
+// each.
+func TestTypingGlowEndsInEachGroup(t *testing.T) {
+	d := startDaemon(t, shortDir(t))
+	d.mu.Lock()
+	for _, x := range []string{"a", "b"} {
+		d.groups["gp_"+x] = &pb.Group{Id: "gp_" + x, TabIds: []string{"tb_" + x}, Members: []*pb.Member{{UserId: "us_guest"}}}
+		d.tabs["tb_"+x] = &pb.Tab{Id: "tb_" + x, GroupId: "gp_" + x}
+		d.panes["pn_"+x] = &pane{id: "pn_" + x, info: &pb.Pane{Id: "pn_" + x, TabId: "tb_" + x}}
+	}
+	defer func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		delete(d.panes, "pn_a")
+		delete(d.panes, "pn_b")
+	}()
+	d.typed("us_guest", "pn_a")
+	d.typed("us_guest", "pn_b")
+	d.mu.Unlock()
+	glowing := func() (n int) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		for _, x := range []string{"gp_a", "gp_b"} {
+			if d.groups[x].Members[0].Typing {
+				n++
+			}
+		}
+		return n
+	}
+	if n := glowing(); n != 2 {
+		t.Fatalf("typing shown in %d Groups, want both", n)
+	}
+	waitFor(t, "the glow to go out in both", func() bool { return glowing() == 0 })
+}
+
+// Leaving a shared Group while its host's updates come in (run with -race).
+func TestLeaveSharedWhileUpdating(t *testing.T) {
+	d := startDaemon(t, shortDir(t))
+	d.mu.Lock()
+	l := fakeLinked(t, d) // (a linked computer's Group: leaving is refused, without asking the host)
+	l.applyLocked(linkedState(true, pb.AgentState_AGENT_STATE_IDLE), true)
+	d.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			d.mu.Lock()
+			l.applyLocked(linkedState(false, pb.AgentState_AGENT_STATE_IDLE), true)
+			d.mu.Unlock()
+		}
+	}()
+	for range 200 {
+		if err := d.leaveShared("gp_s"); err == nil {
+			t.Fatal("left a linked computer's Group")
+		}
+	}
+	<-done
+}

@@ -1167,14 +1167,21 @@ func (d *Daemon) typed(uid, paneID string) {
 		}
 	}
 	set(true)
-	if t := d.typing[uid]; t != nil {
+	key := g.Id + " " + uid
+	if t := d.typing[key]; t != nil {
 		t.Stop()
 	}
-	d.typing[uid] = time.AfterFunc(typingFor, func() {
+	var t *time.Timer
+	t = time.AfterFunc(typingFor, func() {
 		d.mu.Lock()
 		defer d.mu.Unlock()
+		if d.typing[key] != t {
+			return // they typed again as it fired
+		}
+		delete(d.typing, key)
 		if d.groups[g.Id] == g {
 			set(false)
 		}
 	})
+	d.typing[key] = t
 }

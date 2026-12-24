@@ -257,11 +257,13 @@ func (l *peerLink) join(secret []byte) (string, error) {
 func (d *Daemon) leaveShared(groupID string) error {
 	d.mu.Lock()
 	l := d.routes[groupID]
+	shared := l != nil && l.groups[groupID] != nil
+	linked := shared && l.linked
 	d.mu.Unlock()
-	if l == nil || l.groups[groupID] == nil {
+	if !shared {
 		return errors.New("that isn't a Group shared with you")
 	}
-	if l.linked {
+	if linked {
 		return errors.New("that Group is on your other computer: close it instead")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -682,7 +684,9 @@ func (l *peerLink) serve(cl *client.Client) {
 	l.cmu.Unlock()
 }
 
-// setOffline dims the host's Groups until it's back.
+// setOffline dims the host's Groups until it's back. Called after every dial
+// that fails too, for as long as the host is off: nothing's saved, nor sent
+// to your clients, unless something changed.
 func (l *peerLink) setOffline() {
 	d := l.d
 	d.mu.Lock()
@@ -701,14 +705,21 @@ func (l *peerLink) setOffline() {
 	}
 	u := &pb.StateUpdate{}
 	for _, g := range l.groups {
+		changed := !g.Offline
 		g.Offline = true
-		u.Groups = append(u.Groups, proto.CloneOf(g))
 		for _, m := range g.Members {
+			changed = changed || m.Online || m.Typing
 			m.Online, m.Typing = false, false
+		}
+		if changed {
+			u.Groups = append(u.Groups, proto.CloneOf(g))
 		}
 	}
 	for id := range l.grants {
 		u.ResolvedGrantIds = append(u.ResolvedGrantIds, id) // (it asks again when it's back)
+	}
+	if !wasOnline && len(u.Groups)+len(u.ResolvedGrantIds) == 0 {
+		return
 	}
 	l.drop(u)
 	l.save(true)

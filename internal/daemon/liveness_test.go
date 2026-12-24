@@ -256,3 +256,45 @@ func TestSlept(t *testing.T) {
 		t.Fatal("a minute asleep not noticed")
 	}
 }
+
+// A host that's off is dialled again and again: your clients hear it went
+// offline once, with nobody shown online or typing there, and its cache is
+// written once.
+func TestOfflineHostToldOnce(t *testing.T) {
+	d := startDaemon(t, shortDir(t))
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	l := newLink(d, &pb.InviteToken{HostName: "Studio", HostUserId: "us_studio", CertSha256: "cert_studio"})
+	l.online = true
+	d.links["cert_studio"] = l
+	l.applyLocked(&pb.StateUpdate{Full: true, Groups: []*pb.Group{{Id: "gp_s", Name: "S", MyRole: pb.Role_ROLE_DRIVER,
+		Members: []*pb.Member{{UserId: "us_studio", Role: pb.Role_ROLE_OWNER, Online: true, Typing: true}}}}}, true)
+
+	var told []*pb.StateUpdate
+	c := &conn{d: d, subscribed: true, out: make(chan outMsg, 16), cancel: func() {}}
+	d.conns[c] = struct{}{}
+	defer delete(d.conns, c)
+	offline := func() {
+		d.mu.Unlock()
+		l.setOffline()
+		d.mu.Lock()
+		for len(c.out) > 0 {
+			if u := (<-c.out).GetState(); len(u.GetGroups()) > 0 {
+				told = append(told, u)
+			}
+		}
+	}
+	offline()
+	if len(told) != 1 || !told[0].Groups[0].Offline {
+		t.Fatalf("going offline: told %v", told)
+	}
+	if m := told[0].Groups[0].Members[0]; m.Online || m.Typing {
+		t.Errorf("told a member of an offline Group is there: %v", m)
+	}
+	saved := l.savedAt
+	offline()
+	offline()
+	if len(told) != 1 || l.savedAt != saved {
+		t.Errorf("still offline: told %d times, cache saved again: %v", len(told), l.savedAt != saved)
+	}
+}
