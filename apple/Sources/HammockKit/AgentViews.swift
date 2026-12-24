@@ -269,7 +269,7 @@ public struct AgentConversationView: View {
         .environment(\.openURL, linkAction)
         .environment(\.agentAccent, automaticColor)
         .environment(\.agentBubble, automaticBubble)
-        .environment(\.openAgentImage, { viewedImage = $0 })
+        .environment(\.openAgentImage, { [viewed = $viewedImage] in viewed.wrappedValue = $0 })
         .environment(\.agentImageZoom, imageZoom)
         #if os(iOS)
         .fullScreenCover(item: $viewedImage) { v in
@@ -344,8 +344,8 @@ public struct AgentConversationView: View {
     /// mail links otherwise open, file links go to onOpenFile, and any other
     /// scheme (which could open any app) asks first.
     private var linkAction: OpenURLAction {
-        OpenURLAction { url in
-            switch route(url) {
+        OpenURLAction { [links] url in
+            switch links.route(url) {
             case .handled: .handled
             case .system: .systemAction
             case .discarded: .discarded
@@ -353,23 +353,34 @@ public struct AgentConversationView: View {
         }
     }
 
-    private enum LinkRoute { case handled, system, discarded }
+    private var links: Links { Links(openFile: onOpenFile, openWebLink: onOpenWebLink, asking: $askingToOpen) }
 
-    private func route(_ url: URL) -> LinkRoute {
-        if AgentLink.opening(url) == .web, let open = onOpenWebLink {
-            open(url)
+    /// Where a link goes, on its own rather than the view's: the page keeps
+    /// it (onLink), and the view, whose state has the page, would then be
+    /// kept by its own page, and neither ever let go.
+    private struct Links {
+        let openFile: ((String) -> Void)?
+        let openWebLink: ((URL) -> Void)?
+        @Binding var asking: URL?
+
+        enum Route { case handled, system, discarded }
+
+        func route(_ url: URL) -> Route {
+            if AgentLink.opening(url) == .web, let openWebLink {
+                openWebLink(url)
+                return .handled
+            }
+            if AgentLink.opensDirectly(url) { return .system }
+            if url.isFileURL {
+                // Never to the system as it is: that would run a script or
+                // app with no further check.
+                guard let openFile, !url.path.isEmpty else { return .discarded }
+                openFile(url.path)
+                return .handled
+            }
+            asking = url
             return .handled
         }
-        if AgentLink.opensDirectly(url) { return .system }
-        if url.isFileURL {
-            // Never to the system as it is: that would run a script or
-            // app with no further check.
-            guard let open = onOpenFile, !url.path.isEmpty else { return .discarded }
-            open(url.path)
-            return .handled
-        }
-        askingToOpen = url
-        return .handled
     }
 
     @ViewBuilder
@@ -447,18 +458,19 @@ public struct AgentConversationView: View {
         }
         .onChange(of: webStyle, initial: true) { _, st in web.bridge.configure(st) }
         .onChange(of: ObjectIdentifier(s), initial: true) {
-            web.bridge.onLink = { url in if route(url) == .system { openURL(url) } }
+            // What the page keeps is made without the view (Links says why).
+            web.bridge.onLink = { [links, openURL] url in if links.route(url) == .system { openURL(url) } }
             #if os(macOS)
             // A picture or movie dropped on the conversation: attached at the
             // end of the message (none to a subagent's, or under a prompt card).
             web.bridge.dropTarget = { [weak s] in s?.composer }
             #endif
             web.bridge.onOpenDiff = openDiff
-            web.bridge.onOpenImage = { session, ref, name, video in
+            web.bridge.onOpenImage = { [viewed = $viewedImage] session, ref, name, video in
                 Task { @MainActor in
                     let image = video ? nil : await session.image(ref)
                     openAttachment(PreviewItem(key: ref, name: name) { await session.file(ref) },
-                                   group: nil, image: image, video: video, open: { viewedImage = $0 })
+                                   group: nil, image: image, video: video, open: { viewed.wrappedValue = $0 })
                 }
             }
             web.bridge.attach(s)
@@ -1933,6 +1945,13 @@ struct Composer: View {
 
     private func greyed(_ a: ComposerAttachment) -> Bool { !doc.chips.contains(a.id) }
 
+    /// Its settings again, for what's just changed, ahead of the next
+    /// drawing. Not once its text view has gone: an attachment ready or a
+    /// message that failed after you left would give the callbacks back.
+    private func reconfigure() {
+        if !controller.isGone { _ = configured() }
+    }
+
     /// The text view's settings, from the composer's state.
     private func configured() -> ComposerTextController {
         let c = controller
@@ -2476,7 +2495,7 @@ struct Composer: View {
         let a = ComposerAttachment(number: (attachments.map(\.number).max() ?? 0) + 1, name: name, data: data, file: file)
         attachments.append(a)
         // Its picture for the chip, now: the text view asks for it as it's put in.
-        _ = configured()
+        reconfigure()
         controller.insertChip(a.id)
         Task {
             if let t = await a.thumbnail() { thumbs[a.id] = t }
@@ -2510,7 +2529,7 @@ struct Composer: View {
     private func placeholder(name: String) -> UUID {
         let a = ComposerAttachment(number: (attachments.map(\.number).max() ?? 0) + 1, name: name, data: Data(), preparing: true)
         attachments.append(a)
-        _ = configured()
+        reconfigure()
         controller.insertChip(a.id)
         return a.id
     }
@@ -2522,7 +2541,7 @@ struct Composer: View {
         let old = attachments[i]
         let a = ComposerAttachment(id: id, number: old.number, name: old.name, data: data, size: old.size)
         attachments[i] = a
-        _ = configured()
+        reconfigure()
         if thumbs[id] == nil {
             Task { if let t = await a.thumbnail() { thumbs[id] = t } }
         }
@@ -2544,7 +2563,7 @@ struct Composer: View {
         if thumbs[id] == nil, let t = await VideoPoster.image(url: url, maxPixels: 256),
            attachments.contains(where: { $0.id == id }) {
             thumbs[id] = t
-            _ = configured()
+            reconfigure()
         }
         do {
             let data = try await shrinkVideo(url)
@@ -2574,7 +2593,7 @@ struct Composer: View {
         for a in attachments {
             thumbs[a.id] = PlatformImage(data: a.data)
         }
-        _ = configured()
+        reconfigure()
         // Dictating (HMK_DEBUG_DICTATION): what's after "|" not settled yet.
         if debugDictating {
             setDoc(ComposerDoc())
@@ -2673,7 +2692,7 @@ struct Composer: View {
             for a in atts {
                 Task { if let t = await a.thumbnail() { thumbs[a.id] = t } }
             }
-            _ = configured()
+            reconfigure()
             setDoc(d)
         } else {
             replaceText(UserDefaults.standard.string(forKey: draftKey) ?? "")
@@ -2820,7 +2839,7 @@ struct Composer: View {
                 for i in attachments.indices { attachments[i].number = back.count + i + 1 }
                 attachments = back + attachments
                 for a in back { Task { if let t = await a.thumbnail() { thumbs[a.id] = t } } }
-                _ = configured()
+                reconfigure()
                 setDoc(d)
             }
         }

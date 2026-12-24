@@ -101,6 +101,11 @@ public final class AgentSession {
         return AgentCatalog.shortName(of: h.isEmpty ? "claude" : h)
     }
     var refs = 0
+    /// No longer shown: the wait before it's let go, until it's shown again.
+    var leaving: Task<Void, Never>?
+    /// It has what only it knows: a message the agent hasn't taken yet, or
+    /// one that failed to send.
+    var unfinished: Bool { !pendingSends.isEmpty || sendError != nil }
     /// When this view of it was asked for, and whether its rows have shown
     /// since (DevLog's timings).
     @ObservationIgnored var askedAt: Date?
@@ -555,6 +560,8 @@ extension AppModel {
         let s = agentSessions[key] ?? AgentSession(paneID: paneID, subagentID: subagent, shellID: shell, model: self)
         agentSessions[key] = s
         s.refs += 1
+        s.leaving?.cancel()
+        s.leaving = nil
         if s.refs == 1 {
             s.askedAt = .now
             s.shownSinceAsked = false
@@ -570,14 +577,22 @@ extension AppModel {
         s.refs -= 1
         guard s.refs <= 0 else { return }
         // Kept a while: switching back to the agent view (from the terminal,
-        // another tab) shows it at once, without fetching it all again.
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(120))
-            guard let self, let s = self.agentSessions[key], s.refs <= 0 else { return }
+        // another tab) shows it at once, without fetching it all again. Longer
+        // while it has something unfinished, unless its pane has closed.
+        s.leaving?.cancel()
+        s.leaving = Task { @MainActor [weak self, weak s] in
+            repeat {
+                do { try await Task.sleep(for: Self.agentKept) } catch { return }
+            } while s?.unfinished == true && self?.panes.unobserved(paneID) != nil
+            guard let self, let s, s.refs <= 0, self.agentSessions[key] === s else { return }
             self.agentSessions[key] = nil
+            AgentWebPool.shared.forget(s)
             self.connection?.send { $0.watchAgent = .with { $0.paneID = paneID; $0.subagentID = subagent; $0.shellID = shell; $0.watch = false } }
         }
     }
+
+    /// How long a conversation no longer shown is kept.
+    static var agentKept: Duration = .seconds(120)
 
     /// Whether a pane runs an agent the agent view understands.
     public func supportsAgentView(_ pane: Pane) -> Bool {

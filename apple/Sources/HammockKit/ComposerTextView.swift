@@ -72,10 +72,11 @@ enum ComposerKey { case up, down, accept, dismiss }
 @MainActor
 final class ComposerTextController: NSObject {
     #if os(macOS)
-    fileprivate weak var view: ComposerNSTextView?
+    fileprivate typealias PlatformComposerView = ComposerNSTextView
     #else
-    fileprivate weak var view: ComposerUITextView?
+    fileprivate typealias PlatformComposerView = ComposerUITextView
     #endif
+    fileprivate weak var view: PlatformComposerView?
 
     var font: PlatformFont = .systemFont(ofSize: 14)
     var lineSpacing: CGFloat = 0
@@ -104,6 +105,41 @@ final class ComposerTextController: NSObject {
     /// keeping what it's put in.
     var onDictationInterrupted: () -> Void = {}
     var maxLines = 10
+
+    fileprivate func placed(_ v: PlatformComposerView) {
+        view = v
+        isGone = false
+    }
+
+    /// Its text view has gone: so do the callbacks. They hold the composer,
+    /// whose state holds this: the composer, and through its environment the
+    /// conversation and its page, would never be let go. (The composer gives
+    /// them again each time it's drawn.) A turn later, and not if it has
+    /// another by then: SwiftUI may take the old one away first.
+    fileprivate func gone(_ v: PlatformComposerView?) {
+        Task { @MainActor in if view == nil || view === v { clearCallbacks() } }
+    }
+
+    /// Its text view has gone, and it has no other.
+    private(set) var isGone = false
+
+    private func clearCallbacks() {
+        isGone = true
+        highlighted = { _ in [] }
+        chipImage = { _ in nil }
+        onChange = { _, _ in }
+        onSubmit = {}
+        onTab = { false }
+        suggestion = { nil }
+        onSuggestion = { _ in }
+        onFiles = { _ in }
+        onImages = { _ in }
+        onFocus = { _ in }
+        onCancel = { false }
+        wantsKey = { _ in false }
+        onKey = { _ in }
+    }
+
     /// What the view last reported, so a change from outside is told apart.
     fileprivate(set) var doc = ComposerDoc()
     private var chipsKey = ""
@@ -777,7 +813,7 @@ struct ComposerTextView: NSViewRepresentable {
         sv.autohidesScrollers = true
         sv.borderType = .noBorder
         sv.documentView = tv
-        controller.view = tv
+        controller.placed(tv)
         tv.typingAttributes = controller.typing()
         controller.set(controller.doc)
         return sv
@@ -785,6 +821,10 @@ struct ComposerTextView: NSViewRepresentable {
 
     func updateNSView(_ sv: NSScrollView, context: Context) {
         controller.refresh(chipsKey: chipsKey)
+    }
+
+    static func dismantleNSView(_ sv: NSScrollView, coordinator: ComposerTextController) {
+        coordinator.gone(sv.documentView as? ComposerNSTextView)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView sv: NSScrollView, context: Context) -> CGSize? {
@@ -938,7 +978,7 @@ struct ComposerTextView: UIViewRepresentable {
         tv.allowsEditingTextAttributes = false
         tv.writingToolsBehavior = .none
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        controller.view = tv
+        controller.placed(tv)
         tv.typingAttributes = controller.typing()
         controller.set(controller.doc)
         return tv
@@ -946,6 +986,10 @@ struct ComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ tv: ComposerUITextView, context: Context) {
         controller.refresh(chipsKey: chipsKey)
+    }
+
+    static func dismantleUIView(_ tv: ComposerUITextView, coordinator: ComposerTextController) {
+        coordinator.gone(tv)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView tv: ComposerUITextView, context: Context) -> CGSize? {

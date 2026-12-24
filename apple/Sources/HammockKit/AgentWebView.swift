@@ -1300,7 +1300,8 @@ struct AgentPage: View {
             .environment(\.colorScheme, backdrop.scheme)
             .onChange(of: style, initial: true) { _, st in web.bridge.configure(st) }
             .onChange(of: ObjectIdentifier(session), initial: true) {
-                web.bridge.onLink = { url in
+                // Not the view, whose state has the page (AgentConversationView's Links).
+                web.bridge.onLink = { [openURL] url in
                     if AgentLink.opening(url) == .web || AgentLink.opensDirectly(url) { openURL(url) }
                 }
                 web.bridge.attach(session)
@@ -1356,6 +1357,19 @@ final class AgentWebPool {
             byKey.removeValue(forKey: order.remove(at: i))?.webView.removeFromSuperview()
         }
         return b
+    }
+
+    /// A conversation's session is let go (AppModel.releaseAgent, a while
+    /// after it was last shown): so is its page, unless it's showing. Shown
+    /// again it has a new session, which the page would start again for
+    /// anyway, and until then it's a WebKit process kept for nothing.
+    func forget(_ s: AgentSession) {
+        for (key, b) in byKey where b.session === s && !showing(b) {
+            byKey[key] = nil
+            order.removeAll { $0 == key }
+            b.webView.removeFromSuperview()
+        }
+        previews.removeAll { $0.session === s }
     }
 
     /// Pages for tabs' previews, not showing: a card takes one (previewing
