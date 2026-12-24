@@ -176,7 +176,10 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
     /// view changes size (the keyboard opening or closing).
     var active = false {
         didSet {
-            if active, !oldValue { reportGrid(force: true) }
+            if active, !oldValue {
+                reportGrid(force: true)
+                if redrawWhenBack { redrawWhenBack = false; setNeedsDisplay() }
+            }
             // Hidden behind the agent view.
             if !active { letGoOfKeyboard() }
         }
@@ -288,7 +291,7 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
     // MARK: Touch
 
     private func sendMouse(_ action: MouseAction, button: MouseButton, at p: CGPoint) {
-        guard let engine = session?.engine else { return }
+        guard linkUp, let engine = session?.engine else { return }
         let o = CGPoint(x: drawn.origin.x - padding, y: drawn.origin.y - padding)
         let g = MouseGeometry(width: Float(bounds.width - o.x), height: Float(bounds.height - o.y),
                               cellWidth: Float(drawn.cw), cellHeight: Float(drawn.ch), padding: Float(padding),
@@ -456,6 +459,7 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
             for _ in 0..<abs(lines) { sendMouse(.press, button: lines > 0 ? .wheelUp : .wheelDown, at: at) }
         } else if engine.isAlternateScreen {
             // Full-screen apps without mouse support: scroll with arrow keys.
+            guard linkUp else { return }
             let key: UInt16 = lines > 0 ? 0x7E : 0x7D
             for _ in 0..<abs(lines) {
                 if let d = engine.encodeKey(macKeyCode: key, mods: [], text: nil, unshifted: 0) { onInput?(d) }
@@ -594,6 +598,13 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
     }
 
     /// The selection changed: redraw it, and put the handles where it is.
+    /// A key typed: back from the scrollback to where it's going, drawn now
+    /// (one that prints nothing brings no output to draw).
+    private func backToTyping() {
+        session?.engine.scrollToBottom()
+        selectionChanged()
+    }
+
     private func selectionChanged() {
         setNeedsDisplay()
         placeHandles()
@@ -684,6 +695,31 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
         showEditMenu(at: nil)
     }
 
+    // To VoiceOver, the screen as one element, read as text: a double tap
+    // brings the keyboard up (or puts it away), as a tap does, and a
+    // three-finger swipe scrolls a screen at a time.
+    override var isAccessibilityElement: Bool { get { !preview } set {} }
+    override var accessibilityLabel: String? { get { "Terminal" } set {} }
+    override var accessibilityValue: String? {
+        get { session?.engine.screenText()?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        set {}
+    }
+
+    override func accessibilityActivate() -> Bool {
+        if exited { return false }
+        return isFirstResponder ? resignFirstResponder() : becomeFirstResponder()
+    }
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        guard let engine = session?.engine, direction == .up || direction == .down else { return false }
+        let page = CGFloat(max(engine.rows - 1, 1)) * drawn.ch
+        scrollAccumulator = 0
+        scroll(by: direction == .down ? page : -page)
+        setNeedsDisplay()
+        UIAccessibility.post(notification: .pageScrolled, argument: nil)
+        return true
+    }
+
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
         get {
             var actions: [UIAccessibilityCustomAction] = []
@@ -736,15 +772,34 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
 
     /// `inset` is how far text sits below its row's top: line spacing is
     /// shared above and below it.
-    private func metrics(size: CGFloat) -> (font: UIFont, bold: UIFont, cw: CGFloat, ch: CGFloat, inset: CGFloat) {
+    private func metrics(size: CGFloat) -> Metrics {
+        let d = UserDefaults.standard
+        let pct = d.double(forKey: TerminalPrefs.lineSpacing)
+        let key = MetricsKey(font: d.string(forKey: TerminalPrefs.fontName) ?? "", spacing: pct, size: size)
+        if let m = Self.measured[key] { return m }
         let font = TerminalPrefs.font(size: size, bold: false)
         let bold = TerminalPrefs.font(size: size, bold: true)
         let cw = ("M" as NSString).size(withAttributes: [.font: font]).width
         let natural = ceil(font.lineHeight) + 1
-        let pct = UserDefaults.standard.double(forKey: TerminalPrefs.lineSpacing)
         let ch = max((natural * (1 + pct / 100)).rounded(), ceil(size * 0.5))
-        return (font, bold, cw, ch, ((ch - natural) / 2).rounded(.down))
+        let m = Metrics(font: font, bold: bold, cw: cw, ch: ch, inset: ((ch - natural) / 2).rounded(.down))
+        if Self.measured.count > 32 { Self.measured.removeAll() }
+        Self.measured[key] = m
+        return m
     }
+
+    private struct Metrics {
+        let font: UIFont, bold: UIFont
+        let cw: CGFloat, ch: CGFloat, inset: CGFloat
+    }
+
+    private struct MetricsKey: Hashable {
+        let font: String, spacing: Double, size: CGFloat
+    }
+
+    /// Fonts made and measured, by the settings they're for: every draw asks
+    /// twice (the font set, and as shrunk to fit).
+    private static var measured: [MetricsKey: Metrics] = [:]
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -831,6 +886,8 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
             layer.contents = image.cgImage
             return
         }
+        // Behind the agent view, nobody sees it: drawn when it's shown again.
+        guard active || preview else { redrawWhenBack = true; return }
         // iOS refuses GPU work from the background: drawn on the way back.
         guard UIApplication.shared.applicationState != .background else { redrawWhenBack = true; return }
         let scale = window?.screen.scale ?? traitCollection.displayScale
@@ -1005,12 +1062,11 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
     func insertText(_ text: String) {
         guard linkUp else { return }
         var t = text.replacingOccurrences(of: "\n", with: "\r")
-        if ctrlLatched, let s = t.lowercased().unicodeScalars.first, t.count == 1, ("a"..."z").contains(Character(s)) || "[\\]^_ ".contains(Character(s)) {
-            let code = s == " " ? 0 : (s.value & 0x1F)
-            t = String(UnicodeScalar(UInt8(code)))
+        if ctrlLatched, let code = PhoneTerminalKeys.control(t) {
+            t = String(decoding: code, as: UTF8.self)
             setLatched(.ctrl, false)
         }
-        session?.engine.scrollToBottom()
+        backToTyping()
         let meta = takeAlt()
         if meta { forgetTyped() } // Esc first: the line's moved on
         let d = Data(t.utf8)
@@ -1028,10 +1084,12 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
         if takeAlt() {
             // ⌥⌫: Esc and delete, a word back in a shell.
             forgetTyped()
+            backToTyping()
             onInput?(PhoneTerminalKeys.meta(Data([0x7F])))
             return
         }
         if !typed.isEmpty { typed.removeLast() }
+        backToTyping()
         onInput?(Data([0x7F]))
     }
 
@@ -1100,6 +1158,7 @@ final class TerminalUIView: UIView, UITextInput, UIEditMenuInteractionDelegate {
         forgetTyped()
         // Home and End, as the arrows, follow the program's cursor key mode.
         guard let d = engine.encodeKey(macKeyCode: mac, mods: [], text: nil, unshifted: 0) else { return }
+        backToTyping()
         onInput?(takeAlt() ? PhoneTerminalKeys.meta(d) : d)
     }
 }
@@ -1369,17 +1428,7 @@ extension TerminalUIView {
         var handled = false
         for press in presses {
             guard let key = press.key, let engine = session?.engine else { continue }
-            let mac: UInt16? = switch key.keyCode {
-            case .keyboardUpArrow: 0x7E
-            case .keyboardDownArrow: 0x7D
-            case .keyboardLeftArrow: 0x7B
-            case .keyboardRightArrow: 0x7C
-            case .keyboardEscape: 0x35
-            case .keyboardTab: 0x30
-            case .keyboardReturnOrEnter: 0x24
-            case .keyboardDeleteOrBackspace: 0x33
-            default: nil
-            }
+            let mac = PhoneTerminalKeys.macKeyCode(hidUsage: key.keyCode.rawValue)
             var mods: KeyMods = []
             if key.modifierFlags.contains(.shift) { mods.insert(.shift) }
             if key.modifierFlags.contains(.control) { mods.insert(.ctrl) }
@@ -1389,7 +1438,8 @@ extension TerminalUIView {
                 let backspace = mac == 0x33 && mods.isEmpty
                 if !backspace { forgetTyped() }
                 if let d = engine.encodeKey(macKeyCode: mac, mods: mods, text: nil, unshifted: 0) {
-                    if [0x7E, 0x7D, 0x7B, 0x7C, 0x33].contains(mac) {
+                    backToTyping()
+                    if PhoneTerminalKeys.repeats(macKeyCode: mac) {
                         // UIKit doesn't repeat keys an app takes itself: held, these go
                         // again until let go. Each backspace takes a character off
                         // what was typed, so dictation's revisions still line up.
@@ -1403,16 +1453,19 @@ extension TerminalUIView {
                     }
                 }
                 handled = true
-            } else if key.modifierFlags.contains(.control), let s = key.charactersIgnoringModifiers.lowercased().unicodeScalars.first,
-                      ("a"..."z").contains(Character(s)) {
-                onInput?(Data([UInt8(s.value & 0x1F)]))
+            } else if key.modifierFlags.contains(.control),
+                      let d = PhoneTerminalKeys.control(characters: key.characters, ignoringModifiers: key.charactersIgnoringModifiers,
+                                                        shift: key.modifierFlags.contains(.shift)) {
+                forgetTyped()
+                backToTyping()
+                onInput?(d)
                 handled = true
             } else if key.modifierFlags.contains(.alternate), key.modifierFlags.isDisjoint(with: [.command, .control]),
                       let d = PhoneTerminalKeys.optionLetter(characters: key.characters, ignoringModifiers: key.charactersIgnoringModifiers,
                                                              shift: key.modifierFlags.contains(.shift)) {
                 // ⌥ and a letter: meta, as a Mac terminal with ⌥ as Esc+ sends it.
                 forgetTyped()
-                engine.scrollToBottom()
+                backToTyping()
                 onInput?(d)
                 handled = true
             }
