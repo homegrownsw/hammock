@@ -12,6 +12,7 @@ struct HammockIOSApp: App {
 
     init() {
         BundledFonts.register()
+        PreviewFile.removeAll()
         PhoneTheme.migrate()
         let s = Session()
         _session = State(initialValue: s)
