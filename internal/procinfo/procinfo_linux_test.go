@@ -3,10 +3,40 @@ package procinfo
 import (
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 )
+
+// A program with threads (Go's, Codex) starts children from any of them.
+func TestChildrenOfAnyThread(t *testing.T) {
+	started := make(chan error)
+	cmd := exec.Command("sleep", "30")
+	release := make(chan struct{})
+	defer close(release)
+	var start func()
+	start = func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		if syscall.Gettid() == os.Getpid() {
+			go start() // the main thread: held here, so the next is another
+			<-release
+			return
+		}
+		started <- cmd.Start()
+		<-release // the thread lives on
+	}
+	go start()
+	if err := <-started; err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	if got := Children(os.Getpid()); !slices.Contains(got, cmd.Process.Pid) {
+		t.Fatalf("child %d not in %v", cmd.Process.Pid, got)
+	}
+}
 
 // Kernels without CONFIG_PROC_CHILDREN (Unraid's) have no
 // /proc/<pid>/task/<pid>/children: the scan finds them all the same.

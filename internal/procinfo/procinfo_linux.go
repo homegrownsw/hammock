@@ -28,21 +28,24 @@ func Name(pid int) (string, error) {
 }
 
 // Children returns the direct child process ids of pid: from
-// /proc/<pid>/task/<pid>/children where the kernel has it
-// (CONFIG_PROC_CHILDREN), else from every process's parent in /proc.
+// /proc/<pid>/task/<thread>/children where the kernel has it
+// (CONFIG_PROC_CHILDREN), else from every process's parent in /proc. Each
+// thread lists only the children it started itself.
 func Children(pid int) []int {
-	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%d/children", pid, pid))
-	if err != nil {
+	if _, err := os.Stat(fmt.Sprintf("/proc/%d/task/%d/children", pid, pid)); err != nil {
 		if errors.Is(err, os.ErrNotExist) && procExists(pid) {
 			return childrenByScan(pid)
 		}
 		return nil
 	}
+	threads, _ := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
 	var out []int
-	for _, f := range strings.Fields(string(b)) {
-		var c int
-		if _, err := fmt.Sscan(f, &c); err == nil {
-			out = append(out, c)
+	for _, t := range threads {
+		b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/task/%s/children", pid, t.Name())) // (gone: its children are another's)
+		for _, f := range strings.Fields(string(b)) {
+			if c, err := strconv.Atoi(f); err == nil {
+				out = append(out, c)
+			}
 		}
 	}
 	return out
