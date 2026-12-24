@@ -243,3 +243,14 @@ func TestAiderReplyAsItArrives(t *testing.T) {
 		ids[b.Id] = true
 	}
 }
+
+// Output that isn't UTF-8 (a file in Latin-1) is in a block that can be sent.
+func TestAiderOutputNotUTF8(t *testing.T) {
+	a := NewAider("")
+	for _, l := range []string{"# aider chat started at 2026-11-07 10:45:50", "#### go  ", "", "Caf\xe9 is open."} {
+		a.Feed([]byte(l))
+	}
+	if got := aiderBlocks(a); !slices.Equal(got, []string{"USER go", "TEXT Caf\uFFFD is open."}) {
+		t.Fatalf("blocks: %q", got)
+	}
+}

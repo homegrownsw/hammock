@@ -113,10 +113,12 @@ func (a *Aider) Rewound() bool {
 	return r
 }
 
-// Feed parses one line and returns the blocks it added or changed.
+// Feed parses one line and returns the blocks it added or changed. The file is
+// plain text, so whatever a command printed is in it, valid UTF-8 or not:
+// a block must be, to be sent.
 func (a *Aider) Feed(b []byte) []*pb.AgentBlock {
 	a.n++
-	line := strings.TrimSuffix(string(b), "\r")
+	line := strings.TrimSuffix(strings.ToValidUTF8(string(b), "\uFFFD"), "\r")
 	if rest, ok := strings.CutPrefix(line, aiderHeader); ok {
 		a.session(rest)
 		return nil

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/homegrownsw/hammock/internal/agents"
 	"github.com/homegrownsw/hammock/internal/client"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
+	"github.com/homegrownsw/hammock/internal/sessions"
 )
 
 // The session finder lists a Claude session and resumes it in a new tab in
@@ -293,6 +296,13 @@ func TestExcerptPicksMatchesAndNeighbours(t *testing.T) {
 	if c := clipAround(long, "needle", 1500); !strings.Contains(c, "needle") || !strings.HasPrefix(c, "…") || len([]rune(c)) > 1502 {
 		t.Fatalf("clip: %d runes, has needle %v", len([]rune(c)), strings.Contains(c, "needle"))
 	}
+	// Letters whose lower case takes more bytes (Ⱥ) or fewer (K, the Kelvin sign).
+	for _, pad := range []string{"Ⱥ", "\u212a"} {
+		s := strings.Repeat(pad, 5000) + "Needle" + strings.Repeat("y", 3000)
+		if c := clipAround(s, "needle", 1500); !strings.Contains(c, pad+"Needley") || len([]rune(c)) > 1502 {
+			t.Errorf("clip after %q: %d runes, has Needle %v", pad, len([]rune(c)), strings.Contains(c, "Needle"))
+		}
+	}
 }
 
 // An agent's project is never so wide it's every project.
@@ -353,5 +363,28 @@ func TestAgentRootIgnoresPlantedGit(t *testing.T) {
 	os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+filepath.Join(repo, ".git")+"\n"), 0o644)
 	if got := agentRoot(filepath.Join(wt, "x"), time.Now().Add(time.Hour)); got != wt {
 		t.Errorf("a worktree: %s", got)
+	}
+}
+
+// A session is read as its file is now, and parsed again only when that's
+// changed.
+func TestSessionViewFollowsItsFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s1.jsonl")
+	s := sessions.Session{Harness: "claude", ID: "s1", Path: path}
+	var v sessionView
+	for i, said := range []string{"tidy the hangar", "now sweep it"} {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(f, `{"type":"user","uuid":"u%d","sessionId":"s1","timestamp":"2026-11-01T08:00:00Z","message":{"role":"user","content":%q}}`+"\n", i, said)
+		f.Close()
+		blocks, _, err := v.read(agents.Claude, s)
+		if err != nil || len(blocks) != i+1 || blocks[i].Text != said {
+			t.Fatalf("after %q: %v %v", said, blocks, err)
+		}
+		if again, _, err := v.read(agents.Claude, s); err != nil || len(again) != i+1 || again[i] != blocks[i] {
+			t.Fatalf("after %q, again: %v %v", said, again, err)
+		}
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 
@@ -37,7 +38,23 @@ type sessionFinder struct {
 	indexed  bool      // a refresh has finished: results are complete
 	running  bool      // a refresh is under way
 	refreshd time.Time // when the last one finished
+
+	view sessionView
 }
+
+// sessionView is the session last read (readSession), kept a while: it's
+// read a page at a time, and each would parse the whole transcript again.
+type sessionView struct {
+	mu     sync.Mutex // not held while one's parsed: a long one holds up no other
+	stamp  string     // which session, and its file as it was read
+	blocks []*pb.AgentBlock
+	ctx    ctxInfo
+	drop   *time.Timer
+}
+
+// sessionViewKept is how long a session read stays in memory after it was
+// last asked for.
+const sessionViewKept = time.Minute
 
 // sessionsFresh: how old the index may be when asked before it's refreshed
 // first (a refresh that finds nothing new takes milliseconds).
@@ -396,18 +413,10 @@ func (d *Daemon) readSession(m *pb.ReadSession) (*pb.AgentView, error) {
 	if ag == nil || ag.NewParser == nil {
 		return nil, fmt.Errorf("can't show %s sessions", s.Harness)
 	}
-	parser := ag.NewParser(s.Cwd, false)
-	r, err := ag.OpenSession(s.Path)
+	blocks, ctx, err := d.sessions.view.read(ag, s)
 	if err != nil {
 		return nil, fmt.Errorf("can't read the session: %w", err)
 	}
-	defer r.Close()
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
-	for sc.Scan() {
-		parser.Feed(sc.Bytes())
-	}
-	blocks := parser.Blocks()
 	to := len(blocks)
 	if m.BeforeBlockId != "" {
 		for i, b := range blocks {
@@ -419,9 +428,53 @@ func (d *Daemon) readSession(m *pb.ReadSession) (*pb.AgentView, error) {
 	}
 	from := windowStart(blocks, to)
 	v := &pb.AgentView{SessionId: s.ID, Blocks: agentview.WithSenders(blocks[from:to]), HasMore: from > 0, Older: m.BeforeBlockId != "", Replace: m.BeforeBlockId == ""}
-	v.Model, v.ContextTokens, v.ContextWindow = parser.Context()
-	v.Effort = parserEffort(parser)
+	ctx.set(v)
 	return v, nil
+}
+
+// read is session s's blocks, and its model and context: as last read,
+// while its file hasn't changed since. The blocks are shared: not to be
+// changed.
+func (v *sessionView) read(ag *agents.Agent, s sessions.Session) ([]*pb.AgentBlock, ctxInfo, error) {
+	st, err := ag.StatSession(s.Path)
+	if err != nil {
+		return nil, ctxInfo{}, err
+	}
+	stamp := fmt.Sprintf("%s\x00%s\x00%d\x00%d", s.Harness, s.Path, st.Size(), st.ModTime().UnixNano())
+	v.mu.Lock()
+	blocks, ctx, kept := v.blocks, v.ctx, v.stamp == stamp
+	v.mu.Unlock()
+	// (A session read from somewhere else, such as Goose's database, whose
+	// changes its path's stat doesn't show, is always read again.)
+	if !kept || ag.Open != nil && ag.Stat == nil {
+		r, err := ag.OpenSession(s.Path)
+		if err != nil {
+			return nil, ctxInfo{}, err
+		}
+		defer r.Close()
+		parser := ag.NewParser(s.Cwd, false)
+		sc := bufio.NewScanner(r)
+		sc.Buffer(make([]byte, 1<<20), 64<<20)
+		for sc.Scan() {
+			parser.Feed(sc.Bytes())
+		}
+		m, tokens, window := parser.Context()
+		blocks, ctx = parser.Blocks(), ctxInfo{m, parserEffort(parser), tokens, window}
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.stamp, v.blocks, v.ctx = stamp, blocks, ctx
+	if v.drop != nil {
+		v.drop.Stop()
+	}
+	v.drop = time.AfterFunc(sessionViewKept, func() {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		if v.stamp == stamp {
+			v.stamp, v.blocks, v.ctx = "", nil, ctxInfo{}
+		}
+	})
+	return blocks, ctx, nil
 }
 
 // ---------- Agents and past sessions ----------
@@ -733,8 +786,10 @@ func clipAround(s, word string, n int) string {
 	}
 	start := 0
 	if word != "" {
-		if i := strings.Index(strings.ToLower(s), word); i >= 0 {
-			start = max(0, len([]rune(s[:i]))-n/3)
+		// (Lower case can take more bytes, or fewer, but as many runes.)
+		l := strings.ToLower(s)
+		if i := strings.Index(l, word); i >= 0 {
+			start = max(0, utf8.RuneCountInString(l[:i])-n/3)
 		}
 	}
 	end := min(len(r), start+n)
