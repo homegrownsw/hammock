@@ -529,7 +529,7 @@ enum SettingsIndex {
             e(.notifications, "Notify me when an agent", "Hits an error", "notify.errored", "alert fail", keys: ["notify-error"]),
             e(.notifications, "Notify me when an agent", "Replies to my review comments", "notify.reviewReplies", "diff review comment thread answer", keys: ["notify-review-replies"]),
             e(.notifications, "Notify me when another program", "Is waiting for my input", "notify.program.input", "alert status osc 7501 brew script build deploy blocked", keys: ["notify-program-needs-input"]),
-            e(.notifications, "Notify me when another program", "Finishes", "notify.program.finished", "alert done status osc 7501 brew script build deploy", keys: ["notify-program-finished"]),
+            e(.notifications, "Notify me when another program", "Finishes or sends a notification", "notify.program.finished", "alert done status osc 7501 9 777 brew script build deploy", keys: ["notify-program-finished"]),
             e(.notifications, "Notify me when another program", "Hits an error", "notify.program.errored", "alert fail status osc 7501 brew script build deploy", keys: ["notify-program-error"]),
             e(.notifications, "How to notify me", "Show notifications", "notify.style", "in-app window banner macos", keys: ["notify-style"]),
             e(.notifications, "How to notify me", "Also notify for the tab I'm looking at", "notify.visible", "alert", keys: ["notify-current-tab"]),

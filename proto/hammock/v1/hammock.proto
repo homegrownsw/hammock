@@ -287,6 +287,9 @@ message Pane {
   // What it's called, set by you or an agent (RenamePane, PaneSpec.name):
   // wins over title wherever the pane is named. Empty: unnamed.
   string name = 62;
+  // Terminal panes: its bell rang (BEL) while nobody was watching it, and
+  // nobody has looked since: a mark on its tab, nothing more.
+  bool bell = 64;
 }
 
 enum AgentState {

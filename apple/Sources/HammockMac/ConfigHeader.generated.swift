@@ -80,7 +80,7 @@ extension AppConfig {
         #   notify-error = true                    (notify me when an agent's turn ends in an error; Mac only)
         #   notify-review-replies = false          (notify me when an agent answers my diff comments; Mac only)
         #   notify-program-needs-input = true      (notify me when another program that reports what it's doing (like brew or your scripts, OSC 7501) waits for my input; Mac only)
-        #   notify-program-finished = true         (the same, when such a program finishes; Mac only)
+        #   notify-program-finished = true         (the same, when such a program finishes, or any program sends a notification (OSC 9 or 777); Mac only)
         #   notify-program-error = true            (the same, when such a program fails; Mac only)
         #   notify-style = auto | system | in-app   (auto: in the window while it's in front, else as macOS notifications; Mac only)
         #   notify-current-tab = false             (also notify me about the tab I'm looking at; Mac only)

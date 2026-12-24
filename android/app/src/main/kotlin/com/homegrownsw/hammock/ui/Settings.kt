@@ -260,7 +260,7 @@ fun SettingsScreen(session: Session, model: AppModel) {
                 val labels = listOf(
                     "join" to "Someone asks to join", "needs_input" to "An agent needs you", "finished" to "An agent finishes",
                     "errored" to "An agent hits an error", "program_needs_input" to "Another program needs you",
-                    "program_finished" to "Another program finishes", "program_errored" to "Another program fails",
+                    "program_finished" to "Another program finishes or notifies you", "program_errored" to "Another program fails",
                 )
                 val prefs = Prefs.of(ctx)
                 GroupedCard {

@@ -103,6 +103,9 @@ data class Workspace(
         return URGENCY.firstOrNull { it in states }
     }
 
+    /** A pane of the tab rang the bell while nobody was looking. */
+    fun hasBell(tab: Tab): Boolean = panes(tab).any { it.bell }
+
     /** The agent pane a tab's row stands for. */
     fun shownAgentPane(tab: Tab): Pane? {
         val agents = panes(tab).filter { it.hasAgent() }

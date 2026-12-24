@@ -579,6 +579,8 @@ func (h *agentHub) userInput(p *pane) {
 	// Typing in it takes over from waiting out its usage limit, even as
 	// "continue" is being sent.
 	h.d.dropLimitResume(p, limitTyped)
+	h.d.bellSeen(p)
+	h.d.noteRead(p)
 	p.mu.Lock()
 	if a := p.info.Agent; a != nil && a.State == pb.AgentState_AGENT_STATE_NEEDS_INPUT {
 		since := a.StateSinceUnixMs

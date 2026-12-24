@@ -1174,6 +1174,9 @@ public final class AppModel {
         panes(in: tab).contains { $0.hasAgent && !$0.exited && $0.agent.waitingOnLimit }
     }
 
+    /// A tab with a pane whose bell rang while you weren't looking.
+    public func hasBell(_ tab: WorkspaceTab) -> Bool { panes(in: tab).contains(where: \.bell) }
+
     /// A tab whose agent is at rest: there, finished, and looked at (a grey
     /// ring, where a plain terminal shows its prompt glyph).
     public func hasRestingAgent(_ tab: WorkspaceTab) -> Bool {

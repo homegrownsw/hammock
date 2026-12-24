@@ -3491,7 +3491,10 @@ type Pane struct {
 	WebProcesses []int32 `protobuf:"varint,61,rep,packed,name=web_processes,json=webProcesses,proto3" json:"web_processes,omitempty"`
 	// What it's called, set by you or an agent (RenamePane, PaneSpec.name):
 	// wins over title wherever the pane is named. Empty: unnamed.
-	Name          string `protobuf:"bytes,62,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,62,opt,name=name,proto3" json:"name,omitempty"`
+	// Terminal panes: its bell rang (BEL) while nobody was watching it, and
+	// nobody has looked since: a mark on its tab, nothing more.
+	Bell          bool `protobuf:"varint,64,opt,name=bell,proto3" json:"bell,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3860,6 +3863,13 @@ func (x *Pane) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *Pane) GetBell() bool {
+	if x != nil {
+		return x.Bell
+	}
+	return false
 }
 
 type Agent struct {
@@ -33564,7 +33574,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14DIRECTION_HORIZONTAL\x10\x01\x12\x16\n" +
-	"\x12DIRECTION_VERTICAL\x10\x02\"\x84\r\n" +
+	"\x12DIRECTION_VERTICAL\x10\x02\"\x98\r\n" +
 	"\x04Pane\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06tab_id\x18\x02 \x01(\tR\x05tabId\x12(\n" +
@@ -33622,7 +33632,8 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x05files\x18) \x01(\v2\x15.hammock.v1.FilesInfoR\x05files\x12(\n" +
 	"\x04pins\x18< \x01(\v2\x14.hammock.v1.PinBoardR\x04pins\x12#\n" +
 	"\rweb_processes\x18= \x03(\x05R\fwebProcesses\x12\x12\n" +
-	"\x04name\x18> \x01(\tR\x04name\"\xf5\x04\n" +
+	"\x04name\x18> \x01(\tR\x04name\x12\x12\n" +
+	"\x04bell\x18@ \x01(\bR\x04bell\"\xf5\x04\n" +
 	"\x05Agent\x12\x18\n" +
 	"\aharness\x18\x01 \x01(\tR\aharness\x12\x1d\n" +
 	"\n" +
