@@ -107,7 +107,7 @@ func (s *Splitter) Take() string {
 type Parser struct {
 	// The format of the last entry, which decides what a continuation is.
 	last    format
-	lastKey string // logcat: the header a continued message repeats
+	lastKey string // logcat: the header (its time too) a continued message repeats
 	lines   int    // lines in the last entry
 	lastErr bool   // the last entry was an error (a trace may follow)
 	inTrace bool   // reading a Go trace into it
@@ -164,7 +164,7 @@ func (p *Parser) parse(line string) (e *pb.LogEntry, cont bool, skip bool) {
 	}
 	if m := logcatRe.FindStringSubmatch(trimmed); m != nil {
 		e := parseLogcat(m, now())
-		key := m[3] + " " + m[4] + " " + m[5] + " " + m[6]
+		key := strings.Join(m[1:7], " ")
 		if p.last == fmtLogcat && key == p.lastKey && p.lines < maxLines {
 			// logcat repeats the header on every line of a message.
 			p.lines++

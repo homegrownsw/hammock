@@ -30,11 +30,13 @@ type Store struct {
 	f       *os.File
 	w       *bufio.Writer
 	written int64
+	rewrite int64 // rewritten once it's this long
 	maxFile int64
 	dirty   bool
 }
 
-// Max entries held; the file is rewritten from them past maxFile bytes.
+// Max entries held; the file is rewritten from them past maxFile bytes (or
+// twice what they took last time, when that's more).
 const (
 	DefaultMax     = 100_000
 	defaultMaxFile = 48 << 20
@@ -159,7 +161,7 @@ func (s *Store) appendLocked(e *pb.LogEntry) {
 	if s.path == "" {
 		return
 	}
-	if s.w == nil || s.written > s.maxFile {
+	if s.w == nil || s.written > s.rewrite {
 		s.rewriteLocked()
 		return // the rewrite has e
 	}
@@ -193,7 +195,7 @@ func (s *Store) rewriteLocked() {
 		os.Remove(tmp)
 		return
 	}
-	s.f, s.w, s.written = f, w, n
+	s.f, s.w, s.written, s.rewrite = f, w, n, max(s.maxFile, 2*n)
 }
 
 // Sync writes what's buffered to the file.

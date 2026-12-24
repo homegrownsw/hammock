@@ -1,7 +1,9 @@
 package logview
 
 import (
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -151,6 +153,41 @@ func TestStoreFileAndReplay(t *testing.T) {
 	}
 	if es[3].Seq != 4 {
 		t.Fatalf("numbering went on from %d", es[3].Seq)
+	}
+}
+
+// A message of several lines repeats logcat's whole header on each; a later
+// message from the same thread and tag is another.
+func TestLogcatMessages(t *testing.T) {
+	s := NewStore("")
+	f := &Feeder{Store: s}
+	f.Write([]byte("11-01 13:31:23.203  1234  1250 I App: first\n"+
+		"11-01 13:31:23.203  1234  1250 I App: and more of it\n"+
+		"11-01 13:31:25.010  1234  1250 I App: second\n"), 0)
+	f.Flush(false)
+	es, _ := s.Query(nil, 0, 0, 10)
+	var got []string
+	for _, e := range es {
+		got = append(got, e.Message)
+	}
+	if want := []string{"first\nand more of it", "second"}; !slices.Equal(got, want) {
+		t.Fatalf("messages %q, want %q", got, want)
+	}
+}
+
+// Entries that take more room than the file's limit are still written one at
+// a time, not all again with each.
+func TestStoreFileOfLongEntries(t *testing.T) {
+	s := NewStore(filepath.Join(t.TempDir(), "p.log"))
+	defer s.Close()
+	s.maxFile = 1000
+	files := map[*os.File]bool{} // each rewrite is a new file
+	for range 100 {
+		s.Add(&pb.LogEntry{Message: strings.Repeat("x", 100)}, 0)
+		files[s.f] = true
+	}
+	if len(files) > 8 {
+		t.Fatalf("the file was rewritten %d times for 100 entries", len(files))
 	}
 }
 
