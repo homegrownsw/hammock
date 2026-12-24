@@ -9,6 +9,16 @@ description: A guide to hmk, Hammock's command line, by what you want to do.
 
 On a Mac, setup puts `hmk` on your `PATH`; if you skipped that, use **Install** under Settings ▸ General ▸ Command-line tool. On Linux it comes with the Hammock Server: see [Installing on Linux](/hammock/docs/install/linux/).
 
+### Shell completions
+
+Add one of these to your shell's start-up file (in zsh, after `compinit`). Commands, options and the IDs of your Groups, tabs and panes then complete with Tab.
+
+```sh
+source <(hmk completions zsh)    # ~/.zshrc
+eval "$(hmk completions bash)"    # ~/.bashrc
+hmk completions fish | source    # ~/.config/fish/config.fish
+```
+
 ## IDs and names
 
 Groups, tabs and panes have IDs starting `gp_`, `tb_` and `pn_`. Any unique prefix will do (`pn_k3` for `pn_k3x9q2ma`), and Groups and tabs can be named by their titles. Inside a pane, `HMK_PANE_ID` holds that pane's ID. Commands that make something print its ID:
