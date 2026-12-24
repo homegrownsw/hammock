@@ -70,7 +70,9 @@ func TestDesignNotes(t *testing.T) {
 		p.info.Agent = &pb.Agent{Harness: "claude", State: state, StateSinceUnixMs: at}
 		p.mu.Unlock()
 	}
-	older, newer := newTab(&pb.PaneSpec{}), newTab(&pb.PaneSpec{})
+	// (Programs that print nothing: output makes an agent the most recently active.)
+	quiet := &pb.PaneSpec{Command: []string{"/bin/sh", "-c", "stty -echo; exec cat >/dev/null"}}
+	older, newer := newTab(quiet), newTab(quiet)
 	agent(older, pb.AgentState_AGENT_STATE_IDLE, 1000)
 	agent(newer, pb.AgentState_AGENT_STATE_NEEDS_INPUT, 2000)
 	page := newTab(&pb.PaneSpec{Url: "http://localhost:3000/settings"})
