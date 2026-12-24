@@ -643,9 +643,10 @@ final class PaneCardMotion: NSObject {
             settling = false
             let done = landed
             landed = nil
-            if !shown || alpha.value < 0.01 { stop() }
             done?()
-            if alpha.target == 0, alpha.value < 0.01 { stop() }
+            // Gone, and done didn't start it settling again: no more frames
+            // (else it'd be stepped at every one until the next drag).
+            if !shown, !settling { stop() }
         }
     }
 
