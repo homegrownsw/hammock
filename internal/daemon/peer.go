@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -55,11 +56,11 @@ type peerLink struct {
 	scheds    map[string]*pb.Schedule     // a linked computer's scheduled tasks (schedules.go)
 	people    map[string]*pb.Person
 	online    bool
-	onlineAt  time.Time                 // (guarded by d.mu) when it last came online
-	attached  map[string]map[*conn]bool // remote pane → your clients viewing it
-	watching  map[string]map[*conn]bool // remote pane → your clients watching its agent
-	paging    map[string]*conn          // remote pane → who asked for older agent history
-	logs      map[string]*pb.WatchLog   // remote log pane → the watch your client last sent (one client at a time)
+	onlineAt  time.Time                       // (guarded by d.mu) when it last came online
+	attached  map[string]map[*conn]bool       // remote pane → your clients viewing it
+	watching  map[agentViewKey]map[*conn]bool // your clients watching a remote agent
+	paging    map[agentViewKey]*conn          // who asked for older history of one
+	logs      map[string]*pb.WatchLog         // remote log pane → the watch your client last sent (one client at a time)
 	logTo     map[string]*conn
 	inputs    map[string]*conn          // remote browser pane → who last gave it input (gets its menus)
 	copyAsk   map[string][]copyRequest  // remote browser pane → copies your clients asked of it, not yet answered (oldest first)
@@ -157,7 +158,7 @@ func newLink(d *Daemon, tok *pb.InviteToken) *peerLink {
 	return &peerLink{d: d, tok: tok, ready: make(chan struct{}), stop: make(chan struct{}), redial: make(chan struct{}, 1),
 		groups: map[string]*pb.Group{}, tabs: map[string]*pb.Tab{}, panes: map[string]*pb.Pane{},
 		attn: map[string]*pb.AttentionItem{}, dismissed: map[string]*pb.AttentionItem{}, grants: map[string]*pb.GrantRequest{}, scheds: map[string]*pb.Schedule{}, people: map[string]*pb.Person{},
-		attached: map[string]map[*conn]bool{}, watching: map[string]map[*conn]bool{}, paging: map[string]*conn{}, logs: map[string]*pb.WatchLog{}, logTo: map[string]*conn{}, inputs: map[string]*conn{}, copyAsk: map[string][]copyRequest{}, menus: map[int32]*pb.BrowserMenu{}, menuTo: map[int32]*conn{}}
+		attached: map[string]map[*conn]bool{}, watching: map[agentViewKey]map[*conn]bool{}, paging: map[agentViewKey]*conn{}, logs: map[string]*pb.WatchLog{}, logTo: map[string]*conn{}, inputs: map[string]*conn{}, copyAsk: map[string][]copyRequest{}, menus: map[int32]*pb.BrowserMenu{}, menuTo: map[int32]*conn{}}
 }
 
 // loadLinks restores links to hosts (with their last known state, offline
@@ -528,8 +529,8 @@ func (l *peerLink) signIn(ctx context.Context, cl *client.Client) error {
 	for pane := range l.attached {
 		_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_AttachPane{AttachPane: &pb.AttachPane{PaneId: pane}}})
 	}
-	for pane := range l.watching {
-		_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_WatchAgent{WatchAgent: &pb.WatchAgent{PaneId: pane, Watch: true}}})
+	for k := range l.watching {
+		_ = cl.Send(ctx, k.watch(true))
 	}
 	for _, w := range l.logs {
 		_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_WatchLog{WatchLog: w}})
@@ -666,15 +667,8 @@ func (l *peerLink) serve(cl *client.Client) {
 				c.send(ev)
 			}
 		case *pb.ServerMessage_AgentView:
-			pane := m.AgentView.PaneId
-			if m.AgentView.Older {
-				if c := l.paging[pane]; c != nil {
-					c.send(ev)
-				}
-			} else {
-				for c := range l.watching[pane] {
-					c.send(ev)
-				}
+			for _, c := range l.agentViewTo(m.AgentView) {
+				c.send(ev)
 			}
 		}
 		d.mu.Unlock()
@@ -964,7 +958,7 @@ func (l *peerLink) drop(u *pb.StateUpdate) {
 	u.DeletedPaneIds = filter(u.DeletedPaneIds, func(id string) bool { return l.panes[id] != nil }, func(id string) {
 		delete(l.panes, id)
 		delete(l.attached, id)
-		delete(l.watching, id)
+		maps.DeleteFunc(l.watching, func(k agentViewKey, _ map[*conn]bool) bool { return k.pane == id })
 		delete(l.logs, id)
 		delete(l.logTo, id)
 	})
@@ -1371,17 +1365,9 @@ func (l *peerLink) forwardThen(c *conn, msg *pb.ClientMessage, then func(*pb.Ser
 			return nil, nil // others are still viewing it
 		}
 	case *pb.ClientMessage_WatchAgent:
-		w := m.WatchAgent
-		switch {
-		case w.BeforeBlockId != "":
-			l.paging[w.PaneId] = c
-		case w.Watch:
-			set(l.watching, w.PaneId, c, true)
-		default:
-			if !set(l.watching, w.PaneId, c, false) {
-				d.mu.Unlock()
-				return nil, nil
-			}
+		if !l.noteWatch(c, m.WatchAgent) {
+			d.mu.Unlock()
+			return nil, nil // others are still watching it
 		}
 	case *pb.ClientMessage_WatchLog:
 		w := m.WatchLog
@@ -1433,9 +1419,44 @@ func (l *peerLink) forwardThen(c *conn, msg *pb.ClientMessage, then func(*pb.Ser
 	return nil, errDeferred
 }
 
+// agentViewKey is one view of a remote pane's agent: its own, or one of its
+// subagents' or background shells', each watched and let go by itself.
+type agentViewKey struct{ pane, subagent, shell string }
+
+func (k agentViewKey) watch(on bool) *pb.ClientMessage {
+	return &pb.ClientMessage{Msg: &pb.ClientMessage_WatchAgent{WatchAgent: &pb.WatchAgent{PaneId: k.pane, SubagentId: k.subagent, ShellId: k.shell, Watch: on}}}
+}
+
+// noteWatch keeps what a client of yours asked to watch, or stopped
+// watching: whether the host needs to hear. Callers hold d.mu.
+func (l *peerLink) noteWatch(c *conn, w *pb.WatchAgent) bool {
+	k := agentViewKey{w.PaneId, w.SubagentId, w.ShellId}
+	switch {
+	case w.BeforeBlockId != "":
+		l.paging[k] = c
+	case w.Watch:
+		set(l.watching, k, c, true)
+	default:
+		return set(l.watching, k, c, false)
+	}
+	return true
+}
+
+// agentViewTo is who a view from the host goes to. Callers hold d.mu.
+func (l *peerLink) agentViewTo(v *pb.AgentView) []*conn {
+	k := agentViewKey{v.PaneId, v.SubagentId, v.ShellId}
+	if v.Older {
+		if c := l.paging[k]; c != nil {
+			return []*conn{c}
+		}
+		return nil
+	}
+	return slices.Collect(maps.Keys(l.watching[k]))
+}
+
 // set adds or removes c from m[key]; removing reports whether m[key] is now
 // empty (so the host can stop sending it). Callers hold d.mu.
-func set(m map[string]map[*conn]bool, key string, c *conn, on bool) bool {
+func set[K comparable](m map[K]map[*conn]bool, key K, c *conn, on bool) bool {
 	if on {
 		if m[key] == nil {
 			m[key] = map[*conn]bool{}
@@ -1455,15 +1476,16 @@ func set(m map[string]map[*conn]bool, key string, c *conn, on bool) bool {
 // Callers hold d.mu.
 func (d *Daemon) localClosed(c *conn) {
 	for _, l := range d.links {
-		var detach, unwatch, unlog []string
+		var detach, unlog []string
+		var unwatch []agentViewKey
 		for pane, cs := range l.attached {
 			if cs[c] && set(l.attached, pane, c, false) {
 				detach = append(detach, pane)
 			}
 		}
-		for pane, cs := range l.watching {
-			if cs[c] && set(l.watching, pane, c, false) {
-				unwatch = append(unwatch, pane)
+		for k, cs := range l.watching {
+			if cs[c] && set(l.watching, k, c, false) {
+				unwatch = append(unwatch, k)
 			}
 		}
 		for pane, pc := range l.paging {
@@ -1510,8 +1532,8 @@ func (d *Daemon) localClosed(c *conn) {
 			for _, p := range detach {
 				_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_DetachPane{DetachPane: &pb.DetachPane{PaneId: p}}})
 			}
-			for _, p := range unwatch {
-				_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_WatchAgent{WatchAgent: &pb.WatchAgent{PaneId: p}}})
+			for _, k := range unwatch {
+				_ = cl.Send(ctx, k.watch(false))
 			}
 			for _, p := range unlog {
 				_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_WatchLog{WatchLog: &pb.WatchLog{PaneId: p}}})
