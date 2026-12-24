@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -36,18 +34,7 @@ func TestSwitchAgentConvertsAndResumes(t *testing.T) {
 	dir := shortDir(t)
 	bin := filepath.Join(dir, "bin")
 	os.MkdirAll(bin, 0o755)
-	// A fake "claude": a copy of sleep, so the daemon sees a process named claude.
-	// macOS kills a copied system binary (its signature names /bin/sleep), so
-	// the copy is signed again, ad hoc.
-	fake := filepath.Join(bin, "claude")
-	if out, err := exec.Command("cp", "/bin/sleep", fake).CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
-	if runtime.GOOS == "darwin" {
-		if out, err := exec.Command("codesign", "--force", "-s", "-", fake).CombinedOutput(); err != nil {
-			t.Fatalf("%v %s", err, out)
-		}
-	}
+	fakeClaude(t, bin)
 	roots := allowTranscripts(t)
 	transcript := filepath.Join(roots, "t.jsonl")
 	os.WriteFile(transcript, []byte("fix the bug"), 0o600)
@@ -73,7 +60,7 @@ func TestSwitchAgentConvertsAndResumes(t *testing.T) {
 	d.mu.Unlock()
 	waitPaneStarted(t, d, pid)
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_AttachPane{AttachPane: &pb.AttachPane{PaneId: pid}}})
-	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: pid, Data: []byte(fmt.Sprintf("%s/claude 300\r", bin))}}})
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: pid, Data: []byte(fmt.Sprintf("%s/claude\r", bin))}}})
 	// Wait for the shell to start it: switching before then finds no agent to
 	// stop, and the resume command is typed into the fake claude instead.
 	d.mu.Lock()

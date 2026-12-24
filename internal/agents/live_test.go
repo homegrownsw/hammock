@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -28,13 +29,29 @@ func liveServer(t *testing.T, handler http.HandlerFunc, secrets map[string]strin
 	return srv
 }
 
+// claudeSignIn has Claude Code signed in with cred, where it keeps it: the
+// Keychain on a Mac, a file in the home folder elsewhere.
+func claudeSignIn(t *testing.T, cred string) {
+	t.Helper()
+	keychainSecret = func(_ context.Context, service, _ string) ([]byte, error) {
+		if service == claudeKeychainItem {
+			return []byte(cred), nil
+		}
+		return nil, errNoSignIn
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	writeLiveFile(t, filepath.Join(home, ".claude", ".credentials.json"), cred)
+}
+
 func TestClaudeLiveUsage(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	var auth, beta string
 	srv := liveServer(t, func(w http.ResponseWriter, r *http.Request) {
 		auth, beta = r.Header.Get("Authorization"), r.Header.Get("anthropic-beta")
 		w.Write([]byte(`{"five_hour":{"utilization":67,"resets_at":"2026-11-07T12:09:59+00:00"},"seven_day":{"utilization":22,"resets_at":"2026-11-12T11:59:59+00:00"}}`))
-	}, map[string]string{claudeKeychainItem: `{"claudeAiOauth":{"accessToken":"tok","expiresAt":` + itoa(time.Now().Add(time.Hour).UnixMilli()) + `}}`})
+	}, nil)
+	claudeSignIn(t, `{"claudeAiOauth":{"accessToken":"tok","expiresAt":`+itoa(time.Now().Add(time.Hour).UnixMilli())+`}}`)
 	old := claudeUsageURL
 	claudeUsageURL = srv.URL
 	t.Cleanup(func() { claudeUsageURL = old })
@@ -48,9 +65,7 @@ func TestClaudeLiveUsage(t *testing.T) {
 	}
 
 	// An expired sign-in isn't sent.
-	keychainSecret = func(context.Context, string, string) ([]byte, error) {
-		return []byte(`{"claudeAiOauth":{"accessToken":"old","expiresAt":1}}`), nil
-	}
+	claudeSignIn(t, `{"claudeAiOauth":{"accessToken":"old","expiresAt":1}}`)
 	auth = ""
 	if _, _, err := claudeLiveUsage(context.Background()); !errors.Is(err, errNoSignIn) || auth != "" {
 		t.Errorf("expired: %v (sent %q)", err, auth)
