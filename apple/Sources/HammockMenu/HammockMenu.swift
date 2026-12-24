@@ -123,7 +123,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let s = model.status
         let running = model.server == .running
         let shape = [
-            "\(model.server)", "\(s.screenViewers.isEmpty)",
+            // (How many: a menu item's view keeps the height it was made with.)
+            "\(model.server)", "\(s.screenViewers.count)",
             running ? "\(s.remoteEnabled) \(s.remoteAddresses.first ?? "")" : "",
             running ? s.connected.map { "\($0.name)/\($0.kind)" }.joined(separator: ",") : "",
             running && model.showAgents ? s.needsYou.prefix(5).map { "\($0.id)/\($0.state)/\($0.summary)/\(s.places[$0.paneID] ?? "")" }.joined(separator: ",") + " \(s.needsYou.count) \(s.grants)" : "",
