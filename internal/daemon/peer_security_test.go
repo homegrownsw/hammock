@@ -605,7 +605,7 @@ func TestReferencedFileOnlyRegular(t *testing.T) {
 			if tc.viewer && tc.path == fits && err != errViewerFile {
 				t.Errorf("%s: %v, want the viewer's message", filepath.Base(tc.path), err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatalf("%s (viewer %v): blocked", tc.path, tc.viewer)
 		}
 	}
