@@ -213,6 +213,58 @@ func platformImage(_ cg: CGImage) -> PlatformImage {
     #endif
 }
 
+// MARK: - Messages that didn't go
+
+/// Messages that couldn't be sent, by pane, for the pane's message box to
+/// take back once it's on screen and has room: by then you may have left
+/// the conversation, be in it in another box, or have typed something new.
+@MainActor @Observable
+final class UnsentMessages {
+    static let shared = UnsentMessages()
+
+    struct Message {
+        var doc: ComposerDoc
+        var attachments: [ComposerAttachment]
+        var error: String?
+
+        /// Its attachments, then those of others that aren't among them, numbered in turn.
+        func with(_ others: [ComposerAttachment]) -> [ComposerAttachment] {
+            let mine = Set(attachments.map(\.id))
+            var all = attachments + others.filter { !mine.contains($0.id) }
+            for i in all.indices { all[i].number = i + 1 }
+            return all
+        }
+    }
+
+    private(set) var byPane: [String: Message] = [:]
+
+    /// After any already waiting: both, in the order they were sent.
+    func add(_ paneID: String, _ m: Message) {
+        restore(paneID)
+        var both = m
+        if let before = byPane[paneID] {
+            both.doc = ComposerDoc(text: before.doc.text + "\n\n" + m.doc.text, chips: before.doc.chips + m.doc.chips)
+            both.attachments = before.attachments + m.attachments
+        }
+        byPane[paneID] = both
+        // Should the app go before a box takes it.
+        ComposerDrafts.keep(ComposerDrafts.unsent(paneID), doc: both.doc, attachments: both.attachments)
+    }
+
+    /// One waiting since before the app last quit.
+    func restore(_ paneID: String) {
+        guard byPane[paneID] == nil else { return }
+        let (doc, attachments) = ComposerDrafts.kept(ComposerDrafts.unsent(paneID))
+        if !doc.isBlank { byPane[paneID] = Message(doc: doc, attachments: attachments) }
+    }
+
+    /// Once it's in a box, and that box's draft.
+    func took(_ paneID: String) {
+        byPane[paneID] = nil
+        ComposerDrafts.keep(ComposerDrafts.unsent(paneID), doc: ComposerDoc(), attachments: [])
+    }
+}
+
 // MARK: - Drafts
 
 /// A draft's attachments, kept with its text through leaving the pane and
@@ -314,6 +366,49 @@ enum ComposerDrafts {
         try? FileManager.default.removeItem(at: dir(paneID))
     }
 
+    // MARK: A pane's draft, with or without attachments
+
+    /// Text alone is in the defaults, under this.
+    private static func key(_ paneID: String) -> String { "agentDraft." + paneID }
+
+    /// Where a pane's message that didn't go is kept, apart from its draft (UnsentMessages).
+    static func unsent(_ paneID: String) -> String { paneID + ".unsent" }
+
+    static func keep(_ paneID: String, doc: ComposerDoc, attachments: [ComposerAttachment]) {
+        if doc.isBlank { markUnsent(paneID, false) }
+        let d = UserDefaults.standard, key = key(paneID)
+        // One still being prepared isn't kept (it has nothing to keep yet):
+        // its chip goes with it if the draft's loaded before it's ready.
+        let attachments = attachments.filter { !$0.preparing }
+        guard attachments.isEmpty else {
+            if d.object(forKey: key) != nil { d.removeObject(forKey: key) }
+            save(paneID, doc: doc, attachments: attachments)
+            return
+        }
+        remove(paneID)
+        let t = doc.plain.isEmpty ? "" : doc.text
+        if t.isEmpty {
+            if d.object(forKey: key) != nil { d.removeObject(forKey: key) }
+        } else if d.string(forKey: key) != t {
+            d.set(t, forKey: key)
+        }
+    }
+
+    /// What's kept for a pane (empty: nothing).
+    static func kept(_ paneID: String) -> (doc: ComposerDoc, attachments: [ComposerAttachment]) {
+        load(paneID) ?? (ComposerDoc(plain: UserDefaults.standard.string(forKey: key(paneID)) ?? ""), [])
+    }
+
+    /// A pane's draft is a message that didn't go: newer than the empty box
+    /// your other devices were told of as it was sent, so not to be emptied
+    /// by it. Until they've been told of this one.
+    static func markUnsent(_ paneID: String, _ on: Bool) {
+        let d = UserDefaults.standard, key = "agentDraftUnsent." + paneID
+        if on { d.set(true, forKey: key) } else if d.object(forKey: key) != nil { d.removeObject(forKey: key) }
+    }
+
+    static func isUnsent(_ paneID: String) -> Bool { UserDefaults.standard.bool(forKey: "agentDraftUnsent." + paneID) }
+
     private static var pruned = false
 
     /// Sweeps drafts' attachments nobody will come back to: any untouched
@@ -325,7 +420,7 @@ enum ComposerDrafts {
         if livePanes != nil { pruned = true }
         let fm = FileManager.default
         guard let dirs = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
-        let live = Set((livePanes ?? []).map { dir($0).lastPathComponent })
+        let live = Set((livePanes ?? []).flatMap { [$0, unsent($0)] }.map { dir($0).lastPathComponent })
         for d in dirs {
             let m = (try? d.appendingPathComponent("manifest.json").resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
                 ?? (try? d.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast

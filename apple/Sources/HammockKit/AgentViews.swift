@@ -1799,6 +1799,9 @@ struct Composer: View {
     /// not yet, for this pane).
     @State private var boxID = UUID().uuidString
     @State private var synced: String?
+    /// The pane whose draft this box has (behind session.paneID for a
+    /// moment as the box moves to another pane).
+    @State private var loaded: String?
     /// What was just sent, and until when anything of it coming back (the
     /// keyboard committing an autocorrection, the terminal briefly holding
     /// the message as it's typed there) is a ghost, not something you typed.
@@ -1823,10 +1826,6 @@ struct Composer: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openAgentImage) private var open
     @Environment(\.agentImageZoom) private var zoom
-
-    /// What you've typed but not sent, kept per pane: through leaving the
-    /// screen, and the app quitting or being killed.
-    private var draftKey: String { "agentDraft." + session.paneID }
 
     private var text: String { doc.text }
 
@@ -2343,6 +2342,9 @@ struct Composer: View {
             if text.isEmpty && attachments.isEmpty {
                 if let initialText { sample(initialText) } else { loadDraft() }
             }
+            // (Not only with its draft: the terminal's input may be in the box already.)
+            if initialText == nil { settle() }
+            takeUnsent()
             if initialText == nil { takeShared() }
             ComposerDrafts.pruneStale(livePanes: nil)
             DictationRequests.shared.set(session.paneID, composer: true)
@@ -2381,14 +2383,16 @@ struct Composer: View {
             DictationRequests.shared.set(old, listening: false)
             DictationRequests.shared.set(old, composer: false)
             DictationRequests.shared.set(session.paneID, composer: true)
-            saveDraft(key: "agentDraft." + old, pane: old)
+            saveDraft(old)
             attachments = []
             thumbs = [:]
             history.reset()
             synced = nil
             loadDraft()
+            takeUnsent()
             takeShared()
         }
+        .onChange(of: unsentWaits) { _, waits in if waits { takeUnsent() } }
         .onChange(of: text) { old, t in
             // The keyboard putting (part of) the sent message back in one go;
             // you typing starts with one character. (Dictation's words come
@@ -2404,7 +2408,7 @@ struct Composer: View {
         .task(id: draftSignature) {
             try? await Task.sleep(for: .milliseconds(400))
             if !Task.isCancelled {
-                saveDraft(key: draftKey, pane: session.paneID)
+                saveDraft(session.paneID)
                 shareDraft()
             }
         }
@@ -2413,12 +2417,12 @@ struct Composer: View {
             dictation.stopNow()
             DictationRequests.shared.set(session.paneID, listening: false)
             DictationRequests.shared.set(session.paneID, composer: false)
-            saveDraft(key: draftKey, pane: session.paneID)
+            saveDraft(session.paneID)
             shareDraft()
         }
         .onChange(of: scenePhase) { _, phase in
             // Before the app can be killed in the background.
-            if phase != .active { saveDraft(key: draftKey, pane: session.paneID) }
+            if phase != .active { saveDraft(session.paneID) }
         }
     }
 
@@ -2664,39 +2668,53 @@ struct Composer: View {
         doc.text + "|" + doc.chips.map(\.uuidString).joined() + "|" + attachments.map { "\($0.id)\($0.size?.rawValue ?? "")\($0.preparing)" }.joined()
     }
 
-    private func saveDraft(key: String, pane: String) {
-        let d = UserDefaults.standard
+    private func saveDraft(_ pane: String) {
         // Stepping through what was sent: what you were typing is the draft,
         // not the message shown.
-        let doc = history.savedDraft ?? self.doc
-        // One still being prepared isn't kept (it has nothing to keep yet):
-        // its chip goes with it if the draft's loaded before it's ready.
-        let attachments = attachments.filter { !$0.preparing }
-        if attachments.isEmpty {
-            ComposerDrafts.remove(pane)
-            let t = doc.plain.isEmpty ? "" : doc.text
-            if t.isEmpty {
-                if d.object(forKey: key) != nil { d.removeObject(forKey: key) }
-            } else if d.string(forKey: key) != t {
-                d.set(t, forKey: key)
-            }
-        } else {
-            if d.object(forKey: key) != nil { d.removeObject(forKey: key) }
-            ComposerDrafts.save(pane, doc: doc, attachments: attachments)
-        }
+        ComposerDrafts.keep(pane, doc: history.savedDraft ?? doc, attachments: attachments)
     }
 
     private func loadDraft() {
-        if let (d, atts) = ComposerDrafts.load(session.paneID) {
-            attachments = atts
-            for a in atts {
-                Task { if let t = await a.thumbnail() { thumbs[a.id] = t } }
-            }
-            reconfigure()
-            setDoc(d)
-        } else {
-            replaceText(UserDefaults.standard.string(forKey: draftKey) ?? "")
-        }
+        let (d, atts) = ComposerDrafts.kept(session.paneID)
+        attachments = atts
+        loadThumbs(atts)
+        if !atts.isEmpty { reconfigure() }
+        setDoc(d)
+        settle()
+        // (Your other devices have it as sent, and gone.)
+        if ComposerDrafts.isUnsent(session.paneID) { synced = "" }
+    }
+
+    /// The box is this pane's from here on, and can take a message of its that didn't go.
+    private func settle() {
+        loaded = session.paneID
+        UnsentMessages.shared.restore(session.paneID)
+    }
+
+    private func loadThumbs(_ atts: [ComposerAttachment]) {
+        for a in atts { Task { if let t = await a.thumbnail() { thumbs[a.id] = t } } }
+    }
+
+    /// A message that didn't go waits for a box, and this one has room.
+    private var unsentWaits: Bool {
+        loaded == session.paneID && doc.isBlank && !dictation.active && history.savedDraft == nil && UnsentMessages.shared.byPane[session.paneID] != nil
+    }
+
+    /// Puts a message that didn't go back in the box, ahead of what's
+    /// attached but not in the text.
+    private func takeUnsent() {
+        guard unsentWaits, let m = UnsentMessages.shared.byPane[session.paneID] else { return }
+        attachments = m.with(attachments)
+        loadThumbs(m.attachments)
+        reconfigure()
+        if isGhost(m.doc.text) { justSent = nil }
+        setDoc(m.doc)
+        if session.sendError == nil { session.sendError = m.error }
+        ComposerDrafts.keep(session.paneID, doc: m.doc, attachments: attachments)
+        UnsentMessages.shared.took(session.paneID)
+        // Sending it emptied the box everywhere: this is newer.
+        ComposerDrafts.markUnsent(session.paneID, true)
+        synced = ""
     }
 
     // MARK: Your other devices
@@ -2713,7 +2731,10 @@ struct Composer: View {
     private func shareDraft() {
         let t = shareText
         guard initialText == nil, session.heard, t != synced else { return }
-        if session.shareDraft(t, writer: boxID) { synced = t }
+        if session.shareDraft(t, writer: boxID) {
+            synced = t
+            if !t.isEmpty { ComposerDrafts.markUnsent(session.paneID, false) }
+        }
     }
 
     /// What's typed in this pane's box on another of your devices comes
@@ -2733,6 +2754,7 @@ struct Composer: View {
         }
         if t == s.text {
             synced = t
+            if !t.isEmpty { ComposerDrafts.markUnsent(session.paneID, false) }
             return
         }
         guard synced == nil || t == synced, doc.chips.isEmpty, !dictation.active, history.savedDraft == nil else {
@@ -2741,6 +2763,7 @@ struct Composer: View {
         }
         replaceText(s.text)
         synced = s.text
+        ComposerDrafts.markUnsent(session.paneID, false)
     }
 
     /// Text that's only (part of) the message just sent, while that's recent.
@@ -2810,8 +2833,7 @@ struct Composer: View {
         attachments = renumbered
         thumbs = keptThumbs
         setDoc(ComposerDoc())
-        UserDefaults.standard.removeObject(forKey: draftKey)
-        if renumbered.isEmpty { ComposerDrafts.remove(session.paneID) }
+        ComposerDrafts.keep(session.paneID, doc: ComposerDoc(), attachments: renumbered)
         shareDraft() // emptied on your other devices too
         // The terminal's box is emptied as this goes: don't take its old text
         // back meanwhile.
@@ -2829,19 +2851,13 @@ struct Composer: View {
                 }
             }.value
             guard !(await session.send(d.text, attachments: files, inline: true, local: local)) else { return }
-            // Didn't go (not connected yet): give it back, unless something
-            // new has been typed meanwhile.
-            justSent = nil
-            awaitingClear = false
-            if text.isEmpty {
-                var back = sent
-                for i in back.indices { back[i].number = i + 1 }
-                for i in attachments.indices { attachments[i].number = back.count + i + 1 }
-                attachments = back + attachments
-                for a in back { Task { if let t = await a.thumbnail() { thumbs[a.id] = t } } }
-                reconfigure()
-                setDoc(d)
+            // Didn't go (not connected yet): back in the pane's box, this
+            // one or whichever it has by now, once it has room.
+            if !controller.isGone {
+                justSent = nil
+                awaitingClear = false
             }
+            UnsentMessages.shared.add(session.paneID, .init(doc: d, attachments: sent, error: session.sendError))
         }
     }
 }
