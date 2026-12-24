@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -84,6 +85,40 @@ func TestPrepareBrowserProfiles(t *testing.T) {
 	}
 	if browserProfileDir(root, "gp_aaaaaaaa") != filepath.Join(root, "group-gp_aaaaaaaa") {
 		t.Error("browserProfileDir doesn't name them as the host does")
+	}
+}
+
+// A gone Group's page cache goes with its profile, from ~/Library/Caches,
+// where Chromium keeps it for a profile in Application Support.
+func TestPrepareBrowserProfilesCaches(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Chromium keeps caches apart from profiles on a Mac only")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root := browserProfileRoot(filepath.Join(home, "Library", "Application Support", "Hammock"))
+	caches := filepath.Join(home, "Library", "Caches", "Hammock", "browser-profile")
+	live := map[string]bool{"gp_aaaaaaaa": true}
+	if err := prepareBrowserProfiles(root, live); err != nil {
+		t.Fatalf("with no caches yet: %v", err)
+	}
+	for _, name := range []string{"group-gp_aaaaaaaa", "group-gp_bbbbbbbb", "Default"} {
+		if err := os.MkdirAll(filepath.Join(caches, name, "Cache"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := prepareBrowserProfiles(root, live); err != nil {
+		t.Fatal(err)
+	}
+	ents, err := os.ReadDir(caches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ents) != 1 || ents[0].Name() != "group-gp_aaaaaaaa" {
+		t.Errorf("caches left: %v, want only the live Group's", ents)
+	}
+	if got := browserCacheRoot(t.TempDir()); got != "" {
+		t.Errorf("a root outside Application Support has caches in %s", got)
 	}
 }
 

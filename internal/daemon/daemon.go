@@ -393,6 +393,7 @@ func (d *Daemon) restore() error {
 	}
 	d.endStrayHolders()
 	d.prunePaneFiles()
+	go capLogs(filepath.Join(d.cfg.Dir, "logs"), logMax, logKeep)
 	if dir, err := attachmentsDir(); err == nil {
 		go pruneAttachments(dir, time.Now())
 	}
@@ -1392,7 +1393,8 @@ func (d *Daemon) pollCwds() {
 				}()
 			}
 		}
-		if ticks%1800 == 0 { // hourly: closed Groups and their logins expire (closedgroups.go)
+		if ticks%1800 == 0 { // hourly: logs are trimmed, and closed Groups and their logins expire (closedgroups.go)
+			go capLogs(filepath.Join(d.cfg.Dir, "logs"), logMax, logKeep)
 			u := &pb.StateUpdate{}
 			d.pruneClosedGroups(u)
 			if len(u.ForgottenClosedGroupIds) > 0 {

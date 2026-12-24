@@ -53,6 +53,22 @@ const groupProfilePrefix = "group-"
 // browserProfileDir is a Group's profile (key: browserProfileKey).
 func browserProfileDir(root, key string) string { return filepath.Join(root, groupProfilePrefix+key) }
 
+// browserCacheRoot is where Chromium keeps its page caches for the profiles
+// in root, each under its profile's name: on a Mac, for a root in
+// ~/Library/Application Support, the same path in ~/Library/Caches. "" when
+// they're in the profiles themselves. The host finds them the same way.
+func browserCacheRoot(root string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || runtime.GOOS != "darwin" {
+		return ""
+	}
+	rel, ok := strings.CutPrefix(root, filepath.Join(home, "Library", "Application Support")+"/")
+	if !ok {
+		return ""
+	}
+	return filepath.Join(home, "Library", "Caches", rel)
+}
+
 // profilesMarker, in the root, says the old shared profile has been deleted.
 const profilesMarker = ".group-profiles"
 
@@ -72,7 +88,8 @@ func browserProfileKey(groupID string) string {
 // nothing has them open: the first time (no marker yet), it deletes the one
 // profile every pane used to share (Default), so its logins don't linger on
 // disk; every time, it deletes the profiles of Groups that are gone (one
-// closed while the host wasn't running to do it). Anything else in root
+// closed while the host wasn't running to do it), and their page caches
+// (browserCacheRoot), with the old shared profile's. Anything else in root
 // (Chromium's own Local State, and the Default it now keeps in memory) is
 // left alone.
 func prepareBrowserProfiles(root string, live map[string]bool) error {
@@ -88,6 +105,18 @@ func prepareBrowserProfiles(root string, live map[string]bool) error {
 			return err
 		}
 	}
+	errs := []error{dropGoneProfileDirs(root, live)}
+	if caches := browserCacheRoot(root); caches != "" {
+		if err := dropGoneProfileDirs(caches, live); !errors.Is(err, os.ErrNotExist) { // (none yet)
+			errs = append(errs, err)
+		}
+		errs = append(errs, os.RemoveAll(filepath.Join(caches, "Default")))
+	}
+	return errors.Join(errs...)
+}
+
+// dropGoneProfileDirs deletes the directories in root of Groups not in live.
+func dropGoneProfileDirs(root string, live map[string]bool) error {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return err

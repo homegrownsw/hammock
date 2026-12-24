@@ -397,6 +397,18 @@ static NSString *profileDir(NSString *key) {
   return [gHost.profileRoot stringByAppendingPathComponent:[@"group-" stringByAppendingString:key]];
 }
 
+// Where Chromium keeps a profile's page cache: for one in ~/Library/Application
+// Support, the same path in ~/Library/Caches; nil when it's in the profile
+// itself (as the daemon finds them: browserCacheRoot).
+static NSString *profileCacheDir(NSString *key) {
+  NSString *(^library)(NSSearchPathDirectory) = ^(NSSearchPathDirectory d) {
+    return NSSearchPathForDirectoriesInDomains(d, NSUserDomainMask, YES).firstObject;
+  };
+  NSString *support = [library(NSApplicationSupportDirectory) stringByAppendingString:@"/"], *dir = profileDir(key);
+  if (!support || ![dir hasPrefix:support]) return nil;
+  return [library(NSCachesDirectory) stringByAppendingPathComponent:[dir substringFromIndex:support.length]];
+}
+
 // Chrome's own features that would get in the way: its password manager and
 // autofill (people bring their own, as an extension) and its translate bar.
 static void quietChrome(CefRefPtr<CefRequestContext> ctx) {
@@ -1940,17 +1952,20 @@ static NSSet<NSString *> *extensionsButtonNames() {
 
 // Deletes the profiles of closed Groups (dropProfile) once none of their
 // browsers are left: the cookies at once (Chromium keeps the profile loaded),
-// then, a moment later, its directory, unless the Group came back meanwhile
-// (Reopen Closed Tab).
+// then, a moment later, its directory and page cache, unless the Group came
+// back meanwhile (Reopen Closed Tab). What Chromium still writes to them
+// after that goes at the host's next start (prepareBrowserProfiles).
 - (void)dropProfiles {
   for (NSString *key in [self.dropping copy]) {
     if ([self profileUsed:key]) continue;
     [self.dropping removeObject:key];
     auto it = gProfiles.find(key.UTF8String);
     if (it != gProfiles.end()) it->second->GetCookieManager(nullptr)->DeleteCookies("", "", nullptr);
-    NSString *dir = profileDir(key);
+    NSString *dir = profileDir(key), *cache = profileCacheDir(key);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-      if (![self profileUsed:key]) [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
+      if ([self profileUsed:key]) return;
+      [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
+      if (cache) [NSFileManager.defaultManager removeItemAtPath:cache error:nil];
     });
   }
 }

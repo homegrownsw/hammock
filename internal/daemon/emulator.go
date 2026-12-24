@@ -382,7 +382,7 @@ func (s *emuSession) attach(log interface{ Info(string, ...any) }) (emulator.Run
 func (s *emuSession) boot(log interface{ Info(string, ...any) }) (emulator.Running, error) {
 	s.note("", false)
 	logPath := filepath.Join(s.hub.d.cfg.Dir, "logs", "emulator-"+s.avd+".log")
-	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC|os.O_APPEND, 0o600) // (append: capLogs)
 	if err != nil {
 		return emulator.Running{}, err
 	}

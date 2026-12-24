@@ -139,12 +139,13 @@ func eventOutputs(t *testing.T, work string, n int) []string {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		m, _ := filepath.Glob(filepath.Join(work, "out-*"))
-		if len(m) >= n || time.Now().After(deadline) {
-			var out []string
-			for _, f := range m {
-				b, _ := os.ReadFile(f)
+		var out []string
+		for _, f := range m {
+			if b, _ := os.ReadFile(f); len(b) > 0 { // (the shell makes it before printf writes it)
 				out = append(out, string(b))
 			}
+		}
+		if len(out) >= n || time.Now().After(deadline) {
 			if len(out) < n {
 				t.Fatalf("%d runs wrote, want %d: %v", len(out), n, out)
 			}

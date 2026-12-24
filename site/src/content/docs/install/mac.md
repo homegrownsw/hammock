@@ -74,6 +74,7 @@ under Command-line tool in Settings ▸ General. It goes in the first of `/opt/h
 | Settings | `~/.config/hammock/config` ([Configuration](/hammock/docs/configuration/)) |
 | State: Groups, panes, scrollback, keys | `~/Library/Application Support/Hammock` |
 | The Hammock Server's log | `~/Library/Application Support/Hammock/logs/hmkd.log` |
+| Browser panes' page caches, files you sent agents | `~/Library/Caches/Hammock` |
 
 
 ## Uninstall

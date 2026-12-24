@@ -167,6 +167,15 @@ struct AboutSettings: View {
         var folders = [state, AppConfig.shared.dir]
         if let id = Bundle.main.bundleIdentifier, let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
             folders.append(caches.appendingPathComponent(id))
+            // The server's (browserCacheRoot in browser.go): browser panes' page caches, and the installed app's
+            // files sent to agents. Not the whole folder, where Hammock's own builds keep theirs too.
+            let name = state.lastPathComponent
+            if let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+               state.deletingLastPathComponent().standardizedFileURL.path == support.standardizedFileURL.path {
+                let own = caches.appendingPathComponent(name)
+                folders.append(own.appendingPathComponent("browser-profile"))
+                if name == "Hammock" { folders.append(caches.appendingPathComponent("hammock/attachments")) }
+            }
         }
         var seen = Set<String>()
         return folders.filter { fm.fileExists(atPath: $0.path) && seen.insert($0.standardizedFileURL.path).inserted }

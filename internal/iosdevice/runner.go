@@ -88,7 +88,8 @@ func StartRunner(products, udid, platform, logPath string, change func(RunnerSta
 	cmd.Env = append(os.Environ(), fmt.Sprintf("TEST_RUNNER_HMK_DEVICE_RUNNER_PORT=%d", port), "TEST_RUNNER_HMK_DEVICE_RUNNER_TOKEN="+p.Token)
 	cmd.Dir = products
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // its children go with it
-	logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	// Appended to: the daemon trims a log that grows large (capLogs).
+	logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, err
 	}
