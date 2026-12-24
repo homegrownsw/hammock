@@ -881,7 +881,7 @@ func (d *Daemon) postPush(deviceID string, r *pb.RegisterPush, sealed []byte, n 
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		// The phone unregistered, forgot this computer (senderTag), or
 		// the app's gone: stop.
-		d.forgetPush(deviceID)
+		d.forgetPush(deviceID, r)
 	case resp.StatusCode == http.StatusTooManyRequests && !retry:
 		d.log.Debug("push: relay says slow down, retrying", "device", deviceID, "after", pushRetryAfter)
 	case resp.StatusCode >= 300:
@@ -893,12 +893,18 @@ func (d *Daemon) postPush(deviceID string, r *pb.RegisterPush, sealed []byte, n 
 }
 
 // forgetPush stops pushing to a phone the relay no longer sends to from
-// here. It stays paired: it gets pushes again if it registers when it
-// next connects.
-func (d *Daemon) forgetPush(deviceID string) {
-	d.log.Info("push: the relay no longer sends to this phone from here, stopping", "device", deviceID)
+// here, as r registered it (not if it's registered afresh since). It stays
+// paired: it gets pushes again if it registers when it next connects.
+func (d *Daemon) forgetPush(deviceID string, r *pb.RegisterPush) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	recs, _ := d.store.Records("push")
+	now := &pb.RegisterPush{}
+	if b := recs[deviceID]; b != nil && proto.Unmarshal(b, now) == nil &&
+		(now.RelayId != r.RelayId || now.RelayUrl != r.RelayUrl || !bytes.Equal(now.Key, r.Key)) {
+		return
+	}
+	d.log.Info("push: the relay no longer sends to this phone from here, stopping", "device", deviceID)
 	d.persist(d.store.DeleteRecord("push", deviceID))
 	d.live.loaded = false // its Live Activity too (livePhones reads the records again)
 	d.publishComputers()

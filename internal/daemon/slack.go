@@ -391,8 +391,9 @@ func slackCode(err error) string {
 
 // slackUser is someone, as looked up (when).
 type slackUser struct {
-	u  slack.User
-	at time.Time
+	u     slack.User
+	at    time.Time
+	known bool // Slack said
 }
 
 // slackWorker matches one connection's events against the triggers, one
@@ -428,22 +429,26 @@ func (w *slackWorker) run(ctx context.Context) {
 	}
 }
 
-// user is someone, looked up (and kept an hour).
+// user is someone, looked up (and kept an hour), as last known while Slack
+// can't say (asked again after a minute): only by their id, if never.
 func (w *slackWorker) user(ctx context.Context, id string) slack.User {
 	if id == "" {
 		return slack.User{}
 	}
-	if c, ok := w.users[id]; ok && time.Since(c.at) < time.Hour {
+	c, ok := w.users[id]
+	if ok && (time.Since(c.at) < time.Minute || c.known && time.Since(c.at) < time.Hour) {
 		return c.u
 	}
 	u, err := w.api.UserInfo(ctx, id)
 	if err != nil {
-		u = slack.User{ID: id}
+		if u = c.u; !ok {
+			u = slack.User{ID: id}
+		}
 	}
 	if len(w.users) > 5000 {
 		clear(w.users)
 	}
-	w.users[id] = slackUser{u, time.Now()}
+	w.users[id] = slackUser{u, time.Now(), err == nil}
 	return u
 }
 

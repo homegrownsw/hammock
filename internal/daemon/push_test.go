@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/homegrownsw/hammock/internal/client"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
@@ -577,6 +579,23 @@ func TestPushStopsWhenThePhoneForgotThisComputer(t *testing.T) {
 	d.mu.Unlock()
 	if _, ok := recs["gone"]; ok {
 		t.Fatal("still pushing after a Live Activity was turned away")
+	}
+
+	// Registered afresh while a send to its old id was on its way: kept.
+	again := proto.CloneOf(regs["gone"])
+	again.RelayId, again.Key = "again", kept
+	d.mu.Lock()
+	_ = d.store.PutRecord("push", "gone", again)
+	d.mu.Unlock()
+	if code := d.postPush("gone", regs["gone"], []byte("sealed"), pushNote{}, "", false); code != http.StatusNotFound {
+		t.Fatalf("its old registration: %d", code)
+	}
+	<-sends
+	d.mu.Lock()
+	recs, _ = d.store.Records("push")
+	d.mu.Unlock()
+	if _, ok := recs["gone"]; !ok {
+		t.Fatal("stopped pushing to a phone that's registered again")
 	}
 }
 

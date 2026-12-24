@@ -460,3 +460,27 @@ func TestSlackRefusedEndsItsWorker(t *testing.T) {
 	})
 	waitFor(t, "its worker to end", func() bool { return slackWorkers.Load() == 0 })
 }
+
+// Someone Slack couldn't name just then is asked about again, so a trigger
+// for messages from them matches the next one.
+func TestSlackUserAskedAgain(t *testing.T) {
+	f := newFakeSlack(t)
+	w := &slackWorker{api: &slack.Client{Base: f.srv.URL + "/api/", Token: "xoxp-good"}, users: map[string]slackUser{}}
+	f.setDown(true, false)
+	if u := w.user(t.Context(), "U1"); u.ID != "U1" || slackFrom("@sam", u) {
+		t.Fatalf("while Slack's down: %+v", u)
+	}
+	f.setDown(false, false)
+	w.users["U1"] = slackUser{u: w.users["U1"].u, at: time.Now().Add(-time.Minute)} // a minute later
+	if u := w.user(t.Context(), "U1"); !slackFrom("@sam", u) {
+		t.Fatalf("once it answers: %+v", u)
+	}
+	f.setDown(true, false)
+	if u := w.user(t.Context(), "U1"); !slackFrom("@sam", u) {
+		t.Fatalf("looked up a moment ago: %+v", u)
+	}
+	w.users["U1"] = slackUser{u: w.users["U1"].u, at: time.Now().Add(-2 * time.Hour), known: true}
+	if u := w.user(t.Context(), "U1"); !slackFrom("@sam", u) {
+		t.Fatalf("last known, while Slack's down: %+v", u)
+	}
+}

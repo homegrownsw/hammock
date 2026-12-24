@@ -706,7 +706,7 @@ func (d *Daemon) postLive(deviceID string, r *pb.RegisterPush, live map[string]a
 	d.log.Warn("live activity", "device", deviceID, "status", resp.StatusCode, "reason", strings.TrimSpace(string(reason)))
 	if resp.StatusCode == http.StatusNotFound {
 		// The phone's gone, or forgot this computer (senderTag): as a send's.
-		d.forgetPush(deviceID)
+		d.forgetPush(deviceID, r)
 		return
 	}
 	if resp.StatusCode != http.StatusGone {
