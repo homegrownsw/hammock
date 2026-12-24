@@ -104,7 +104,9 @@ static ArbitraryFn indigoArbitrary;
 
 static const uint32_t kTouchScreen = 0x32, kHardware = 0x33, kDown = 1, kUp = 2;
 
-#define MSG(obj, sel, ...) ((id(*)(id, SEL, ...))objc_msgSend)(obj, NSSelectorFromString(sel), ##__VA_ARGS__)
+// Only for messages with no arguments: one with any needs objc_msgSend cast to its own types (a variadic cast
+// passes them on the stack, where arm64 methods don't look).
+#define MSG(obj, sel) ((id(*)(id, SEL))objc_msgSend)(obj, NSSelectorFromString(sel))
 
 // Where Xcode is: the one xcode-select chose (its link, read without running
 // it), else /Applications/Xcode.app. Not DEVELOPER_DIR: library validation
@@ -1109,8 +1111,7 @@ static double lit(id screen) {
 // Stops following a pane's screen, but only while its device is booted. A
 // device that's shut down or deleted (by simctl, an agent, or a shutdown
 // racing a close) takes its screen's remote proxy with it, and messaging
-// that proxy crashes inside SimulatorKit (EXC_BAD_ACCESS in ROCK's
-// invocation): there's nothing left to unregister from. The device's state
+// that proxy may crash inside SimulatorKit: there's nothing left to unregister from. The device's state
 // (a local SimDevice, safe to read) catches up a moment after a shutdown, so
 // this narrows the window for shutdowns from outside Hammock rather than
 // closing it; the daemon's own shutdown waits for the close (barrier).
@@ -1120,7 +1121,7 @@ static double lit(id screen) {
   p.callbackID = nil;
   if (!p.device || !booted(p.device)) return;
   if ([p.screen respondsToSelector:NSSelectorFromString(@"unregisterScreenCallbacksWithUUID:")]) {
-    MSG(p.screen, @"unregisterScreenCallbacksWithUUID:", uuid);
+    ((void(*)(id, SEL, id))objc_msgSend)(p.screen, NSSelectorFromString(@"unregisterScreenCallbacksWithUUID:"), uuid);
   }
 }
 
