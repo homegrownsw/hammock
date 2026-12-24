@@ -49,6 +49,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/homegrownsw/hammock/internal/agents"
+	"github.com/homegrownsw/hammock/internal/gitcmd"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 	"github.com/homegrownsw/hammock/internal/regfile"
 )
@@ -480,7 +481,9 @@ func (d *Daemon) checkBranch(key, repo, branch, worktree string, now time.Time) 
 	if check {
 		// As the offer appears (not every minute): what removing it would
 		// run, and whether it has changes that would stop it.
-		dirty := gitDirty(worktree)
+		// Where the repository has filters of its own, gitDirty can't tell
+		// (gitDirtyAsYou): left to the removal, when you ask for it.
+		dirty := gitDirty(worktree) && !gitcmd.OwnFilters(worktree)
 		with, own := removeCommand(repo, worktree, branch, false)
 		d.branches.mu.Lock()
 		s.offerChecked, s.dirty, s.removeWith, s.needsClean = true, dirty, with, dirty && own
@@ -541,7 +544,8 @@ func (d *Daemon) repoFactsOf(repo string, now time.Time) repoFacts {
 	return *f
 }
 
-// gitOut runs git in dir, without taking optional locks, for its output.
+// gitOut runs git in dir (gitcmd: nothing the repository's config names
+// runs) for its output.
 func gitOut(dir string, args ...string) (string, error) {
 	return gitOutFor(20*time.Second, dir, args...)
 }
@@ -549,9 +553,7 @@ func gitOut(dir string, args ...string) (string, error) {
 func gitOutFor(timeout time.Duration, dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	out, err := cmd.Output()
+	out, err := gitcmd.Output(ctx, dir, args...)
 	return string(out), err
 }
 
@@ -610,6 +612,19 @@ func gitInDefault(repo, branch, def string) bool {
 func gitDirty(dir string) bool {
 	out, err := gitOut(dir, "status", "--porcelain", "--untracked-files=normal")
 	return err != nil || strings.TrimSpace(out) != ""
+}
+
+// gitDirtyAsYou is gitDirty as git in your terminal would say, with the
+// repository's own filters: without those (gitcmd) a file one encrypts, as
+// git-crypt's does, can look changed when it isn't. For a worktree you ask
+// to remove.
+func gitDirtyAsYou(dir string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain", "--untracked-files=normal")
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.Output()
+	return err != nil || strings.TrimSpace(string(out)) != ""
 }
 
 // ghPath is gh, on the PATH or where it's usually installed; "" without it.
@@ -1155,7 +1170,7 @@ func copyWorktreeIncludes(co checkout, path string) {
 	ignored := map[string]bool{}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", slices.Concat([]string{"-C", repo}, at, []string{"check-ignore", "-z", "--stdin"})...)
+	cmd := gitcmd.Command(ctx, repo, append(at, "check-ignore", "-z", "--stdin")...)
 	cmd.Stdin = strings.NewReader(strings.Join(files, "\x00") + "\x00")
 	if out, err := cmd.Output(); err == nil || len(out) > 0 {
 		for _, f := range strings.Split(string(out), "\x00") {
@@ -1321,7 +1336,7 @@ func (d *Daemon) removeWorktree(m *pb.RemoveWorktree, remember bool) error {
 func removeGitWorktree(co checkout, force bool) error {
 	path, repo := co.top, co.repo
 	run, own := removeCommand(repo, path, co.branch, force)
-	if gitDirty(path) {
+	if gitDirty(path) && gitDirtyAsYou(path) {
 		switch {
 		case own:
 			return fmt.Errorf("%s: %w: commit or discard them first (%s won't drop them)", path, errWorktreeDirty, run)
@@ -1352,7 +1367,9 @@ func removeGitWorktree(co checkout, force bool) error {
 }
 
 // gitCombined runs git in dir (for as long as a worktree's command may
-// take, never asking for a password) for its output and errors.
+// take, never asking for a password) for its output and errors: as you
+// would, the repository's hooks and filters with it, for the worktrees you
+// ask for and remove (gitOut for everything else).
 func gitCombined(dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), worktreeTimeout)
 	defer cancel()

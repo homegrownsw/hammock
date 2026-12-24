@@ -2,11 +2,12 @@ package daemon
 
 import (
 	"context"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/homegrownsw/hammock/internal/gitcmd"
 )
 
 // gitStatus is a repository's working tree as git status sees it, for a
@@ -21,15 +22,14 @@ type gitStatus struct {
 // attention wins.
 var gitRank = map[string]int{"": 0, "U": 1, "R": 2, "A": 3, "D": 4, "M": 5, "C": 6}
 
-// readGitStatus asks git (without taking its index lock: a pane looking
-// mustn't get in the way of a commit). A repository git can't read is
-// shown without colours.
+// readGitStatus asks git (gitcmd takes no index lock: a pane looking mustn't
+// get in the way of a commit). A repository git can't read is shown without
+// colours.
 func readGitStatus(repo string) *gitStatus {
 	g := &gitStatus{codes: map[string]string{}}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "-C", repo, "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=dirty")
-	out, err := cmd.Output()
+	out, err := gitcmd.Output(ctx, repo, "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=dirty")
 	if err != nil {
 		return g
 	}
