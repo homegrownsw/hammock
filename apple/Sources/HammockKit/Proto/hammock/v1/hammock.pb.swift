@@ -1138,11 +1138,47 @@ public nonisolated struct Hammock_V1_Agent: @unchecked Sendable {
   /// Clears the value of `limitResume`. Subsequent reads from it will return its default value.
   public mutating func clearLimitResume() {_uniqueStorage()._limitResume = nil}
 
+  /// You asked to be told of it again later (MarkAgent). Unset once it has
+  /// been, or it moved on by itself.
+  public var reminder: Hammock_V1_AgentReminder {
+    get {_storage._reminder ?? Hammock_V1_AgentReminder()}
+    set {_uniqueStorage()._reminder = newValue}
+  }
+  /// Returns true if `reminder` has been explicitly set.
+  public var hasReminder: Bool {_storage._reminder != nil}
+  /// Clears the value of `reminder`. Subsequent reads from it will return its default value.
+  public mutating func clearReminder() {_uniqueStorage()._reminder = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// A reminder set on an agent at rest or waiting (Agent.reminder): its Needs
+/// You item is put away until then, and raised again, with a notification.
+public nonisolated struct Hammock_V1_AgentReminder: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var atUnixMs: Int64 = 0
+
+  /// The state it was in and since when (Agent.state_since_unix_ms): once
+  /// those aren't the agent's, it has moved on, and the reminder goes.
+  public var stateSinceUnixMs: Int64 = 0
+
+  public var state: Hammock_V1_AgentState = .unspecified
+
+  /// its Needs You item's, put back with it
+  public var summary: String = String()
+
+  public var question: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// One program status record (OSC 7501): the last report for its id.
@@ -1216,6 +1252,13 @@ public nonisolated struct Hammock_V1_AttentionItem: Sendable {
   public var promptID: String = String()
 
   public var detail: String = String()
+
+  /// You put it back yourself (MarkAgent): nothing new, so nobody's notified.
+  public var putBack: Bool = false
+
+  /// Back because you asked to be reminded (MarkAgent): you're notified
+  /// whatever its kind's notification setting.
+  public var reminder: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2983,6 +3026,16 @@ public nonisolated struct Hammock_V1_ClientMessage: Sendable {
     set {msg = .previewSchedule(newValue)}
   }
 
+  /// Marks a pane's agent as seen or unseen, or puts it away until later
+  /// (unread.go). People only: never an agent. Replies Ok.
+  public var markAgent: Hammock_V1_MarkAgent {
+    get {
+      if case .markAgent(let v)? = msg {return v}
+      return Hammock_V1_MarkAgent()
+    }
+    set {msg = .markAgent(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Msg: Equatable, Sendable {
@@ -3288,6 +3341,9 @@ public nonisolated struct Hammock_V1_ClientMessage: Sendable {
     /// nothing; anyone of yours may ask, agents and phones too. Replies
     /// SchedulePreview.
     case previewSchedule(Hammock_V1_PreviewSchedule)
+    /// Marks a pane's agent as seen or unseen, or puts it away until later
+    /// (unread.go). People only: never an agent. Replies Ok.
+    case markAgent(Hammock_V1_MarkAgent)
 
   }
 
@@ -4011,6 +4067,32 @@ public nonisolated struct Hammock_V1_ClearAttention: Sendable {
   // methods supported on all messages.
 
   public var id: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Says whether you've seen what an agent at rest did, without going to its
+/// pane. Any of them takes away the reminder it had.
+///
+/// Seen: as looking at it does (a finished agent rests, its Needs You item
+/// gone; a failure's item goes). One waiting for your answer stays there.
+/// Not seen: back in Finished (or Needs You, for a failure or a question
+/// dismissed), quietly.
+public nonisolated struct Hammock_V1_MarkAgent: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var paneID: String = String()
+
+  public var seen: Bool = false
+
+  /// Seen for now, whatever `seen` says, until then: a time to come, when its
+  /// item comes back with a notification, unless the agent has moved on
+  /// (AgentReminder). An agent waiting for your answer may be put off too.
+  public var remindAtUnixMs: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -16068,7 +16150,7 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Agent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}harness\0\u{3}session_id\0\u{1}state\0\u{3}state_since_unix_ms\0\u{1}summary\0\u{1}heuristic\0\u{3}transcript_path\0\u{1}seen\0\u{1}shells\0\u{3}running_command\0\u{1}subagents\0\u{3}session_url\0\u{1}reported\0\u{1}app\0\u{1}title\0\u{1}progress\0\u{1}records\0\u{3}limit_resume\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}harness\0\u{3}session_id\0\u{1}state\0\u{3}state_since_unix_ms\0\u{1}summary\0\u{1}heuristic\0\u{3}transcript_path\0\u{1}seen\0\u{1}shells\0\u{3}running_command\0\u{1}subagents\0\u{3}session_url\0\u{1}reported\0\u{1}app\0\u{1}title\0\u{1}progress\0\u{1}records\0\u{3}limit_resume\0\u{2}\u{2}reminder\0")
 
   fileprivate class _StorageClass {
     var _harness: String = String()
@@ -16089,6 +16171,7 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
     var _progress: Int32? = nil
     var _records: [Hammock_V1_ProgramStatus] = []
     var _limitResume: Hammock_V1_LimitResume? = nil
+    var _reminder: Hammock_V1_AgentReminder? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -16117,6 +16200,7 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
       _progress = source._progress
       _records = source._records
       _limitResume = source._limitResume
+      _reminder = source._reminder
     }
   }
 
@@ -16153,6 +16237,7 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
         case 16: try { try decoder.decodeSingularInt32Field(value: &_storage._progress) }()
         case 17: try { try decoder.decodeRepeatedMessageField(value: &_storage._records) }()
         case 18: try { try decoder.decodeSingularMessageField(value: &_storage._limitResume) }()
+        case 20: try { try decoder.decodeSingularMessageField(value: &_storage._reminder) }()
         default: break
         }
       }
@@ -16219,6 +16304,9 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
       try { if let v = _storage._limitResume {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
       } }()
+      try { if let v = _storage._reminder {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 20)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -16246,10 +16334,61 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
         if _storage._progress != rhs_storage._progress {return false}
         if _storage._records != rhs_storage._records {return false}
         if _storage._limitResume != rhs_storage._limitResume {return false}
+        if _storage._reminder != rhs_storage._reminder {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_AgentReminder: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AgentReminder"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}at_unix_ms\0\u{3}state_since_unix_ms\0\u{1}summary\0\u{1}question\0\u{1}state\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.atUnixMs) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.stateSinceUnixMs) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.summary) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.question) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.atUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.atUnixMs, fieldNumber: 1)
+    }
+    if self.stateSinceUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.stateSinceUnixMs, fieldNumber: 2)
+    }
+    if !self.summary.isEmpty {
+      try visitor.visitSingularStringField(value: self.summary, fieldNumber: 3)
+    }
+    if self.question != false {
+      try visitor.visitSingularBoolField(value: self.question, fieldNumber: 4)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_AgentReminder, rhs: Hammock_V1_AgentReminder) -> Bool {
+    if lhs.atUnixMs != rhs.atUnixMs {return false}
+    if lhs.stateSinceUnixMs != rhs.stateSinceUnixMs {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.summary != rhs.summary {return false}
+    if lhs.question != rhs.question {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -16326,7 +16465,7 @@ nonisolated extension Hammock_V1_ProgramStatus: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Hammock_V1_AttentionItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AttentionItem"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}pane_id\0\u{1}state\0\u{1}summary\0\u{3}created_unix_ms\0\u{1}question\0\u{1}program\0\u{3}prompt_id\0\u{1}detail\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}pane_id\0\u{1}state\0\u{1}summary\0\u{3}created_unix_ms\0\u{1}question\0\u{1}program\0\u{3}prompt_id\0\u{1}detail\0\u{3}put_back\0\u{1}reminder\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -16343,6 +16482,8 @@ nonisolated extension Hammock_V1_AttentionItem: SwiftProtobuf.Message, SwiftProt
       case 7: try { try decoder.decodeSingularBoolField(value: &self.program) }()
       case 8: try { try decoder.decodeSingularStringField(value: &self.promptID) }()
       case 9: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.putBack) }()
+      case 11: try { try decoder.decodeSingularBoolField(value: &self.reminder) }()
       default: break
       }
     }
@@ -16376,6 +16517,12 @@ nonisolated extension Hammock_V1_AttentionItem: SwiftProtobuf.Message, SwiftProt
     if !self.detail.isEmpty {
       try visitor.visitSingularStringField(value: self.detail, fieldNumber: 9)
     }
+    if self.putBack != false {
+      try visitor.visitSingularBoolField(value: self.putBack, fieldNumber: 10)
+    }
+    if self.reminder != false {
+      try visitor.visitSingularBoolField(value: self.reminder, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -16389,6 +16536,8 @@ nonisolated extension Hammock_V1_AttentionItem: SwiftProtobuf.Message, SwiftProt
     if lhs.program != rhs.program {return false}
     if lhs.promptID != rhs.promptID {return false}
     if lhs.detail != rhs.detail {return false}
+    if lhs.putBack != rhs.putBack {return false}
+    if lhs.reminder != rhs.reminder {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -17001,7 +17150,7 @@ nonisolated extension Hammock_V1_UsageWindow: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ClientMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{2}\u{9}hello\0\u{1}subscribe\0\u{3}create_group\0\u{3}rename_group\0\u{3}close_group\0\u{3}create_tab\0\u{3}rename_tab\0\u{3}close_tab\0\u{3}create_pane\0\u{3}close_pane\0\u{3}attach_pane\0\u{3}detach_pane\0\u{1}input\0\u{1}resize\0\u{1}focus\0\u{3}read_pane\0\u{3}signal_pane\0\u{1}presence\0\u{3}clear_attention\0\u{3}set_layout\0\u{3}request_grant\0\u{3}respond_grant\0\u{3}move_tab\0\u{3}create_pairing\0\u{3}list_devices\0\u{3}revoke_device\0\u{1}pair\0\u{1}authenticate\0\u{3}set_remote_access\0\u{3}switch_agent\0\u{3}set_colors\0\u{3}set_group_icon\0\u{3}shutdown_daemon\0\u{3}list_audit\0\u{3}browser_navigate\0\u{3}watch_agent\0\u{3}agent_answer\0\u{3}agent_send\0\u{3}read_agent_file\0\u{3}create_invite\0\u{3}revoke_invite\0\u{3}respond_join\0\u{3}set_member\0\u{3}stop_sharing\0\u{4}\u{2}set_profile\0\u{3}join_shared\0\u{3}leave_shared\0\u{3}peer_hello\0\u{3}peer_join\0\u{3}upload_file\0\u{3}move_group\0\u{3}register_push\0\u{3}browser_call\0\u{3}browser_logs\0\u{3}simulator_call\0\u{3}merge_tab\0\u{3}break_out_pane\0\u{3}replace_pane\0\u{3}show_pairing\0\u{3}open_media\0\u{3}close_media\0\u{3}media_ack\0\u{3}browser_input\0\u{3}browser_menu_choice\0\u{3}list_sessions\0\u{3}resume_session\0\u{3}watch_log\0\u{3}read_log\0\u{3}clear_log\0\u{3}start_agent\0\u{3}list_folders\0\u{3}read_session\0\u{3}read_group_icon\0\u{3}set_group_icon_image\0\u{3}session_excerpts\0\u{3}reopen_closed\0\u{3}discover_computers\0\u{3}link_computer\0\u{3}respond_link\0\u{3}unlink_computer\0\u{3}set_computer_tint\0\u{3}create_link_invite\0\u{3}peer_link_hello\0\u{3}peer_link_reveal\0\u{3}peer_link_confirm\0\u{4}\u{2}introduce_computers\0\u{3}peer_intro_link\0\u{3}unlink_request\0\u{3}ssh_agent_call\0\u{3}set_group_folder\0\u{3}list_displays\0\u{3}screen_input\0\u{3}set_media_view\0\u{3}server_status\0\u{3}end_screen_session\0\u{3}screen_snapshot\0\u{3}save_schedule\0\u{3}delete_schedule\0\u{3}run_schedule\0\u{3}set_schedule_paused\0\u{3}skip_schedule_run\0\u{3}show_output\0\u{3}float_pane\0\u{3}hammock_key_command\0\u{3}respond_hammock_key\0\u{3}set_approval_key\0\u{3}ssh_setup\0\u{3}set_remote_networks\0\u{3}editor_push\0\u{3}editor_select\0\u{3}editor_command\0\u{3}read_editor\0\u{3}list_files\0\u{3}config_written\0\u{3}prove_app\0\u{3}read_diff\0\u{3}read_diff_file\0\u{3}diff_command\0\u{3}read_review\0\u{3}list_reviews\0\u{3}review_command\0\u{3}read_repo\0\u{3}hold_pane\0\u{3}sleep_pane\0\u{3}open_window\0\u{3}read_editor_image\0\u{3}restart_pane\0\u{3}list_dir\0\u{3}files_command\0\u{3}resolve_editor_links\0\u{3}restart_remote_access\0\u{3}set_composer_draft\0\u{3}cancel_limit_resume\0\u{4}\u{6}schedule_webhook\0\u{3}calendar_events\0\u{4}\u{13}remove_worktree\0\u{4}\u{5}pin_command\0\u{3}peer_record\0\u{3}mac_app_state\0\u{3}slack_command\0\u{3}quick_reply_command\0\u{3}reopen_group\0\u{3}restart_agent\0\u{3}web_processes\0\u{3}ssh_agent_answer\0\u{3}rename_pane\0\u{3}write_profile\0\u{3}browser_extension_command\0\u{3}browser_history_query\0\u{3}clear_browsing_data\0\u{3}preview_schedule\0\u{b}set_group_agents\0\u{c}6\u{1}\u{c}`\u{1}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{2}\u{9}hello\0\u{1}subscribe\0\u{3}create_group\0\u{3}rename_group\0\u{3}close_group\0\u{3}create_tab\0\u{3}rename_tab\0\u{3}close_tab\0\u{3}create_pane\0\u{3}close_pane\0\u{3}attach_pane\0\u{3}detach_pane\0\u{1}input\0\u{1}resize\0\u{1}focus\0\u{3}read_pane\0\u{3}signal_pane\0\u{1}presence\0\u{3}clear_attention\0\u{3}set_layout\0\u{3}request_grant\0\u{3}respond_grant\0\u{3}move_tab\0\u{3}create_pairing\0\u{3}list_devices\0\u{3}revoke_device\0\u{1}pair\0\u{1}authenticate\0\u{3}set_remote_access\0\u{3}switch_agent\0\u{3}set_colors\0\u{3}set_group_icon\0\u{3}shutdown_daemon\0\u{3}list_audit\0\u{3}browser_navigate\0\u{3}watch_agent\0\u{3}agent_answer\0\u{3}agent_send\0\u{3}read_agent_file\0\u{3}create_invite\0\u{3}revoke_invite\0\u{3}respond_join\0\u{3}set_member\0\u{3}stop_sharing\0\u{4}\u{2}set_profile\0\u{3}join_shared\0\u{3}leave_shared\0\u{3}peer_hello\0\u{3}peer_join\0\u{3}upload_file\0\u{3}move_group\0\u{3}register_push\0\u{3}browser_call\0\u{3}browser_logs\0\u{3}simulator_call\0\u{3}merge_tab\0\u{3}break_out_pane\0\u{3}replace_pane\0\u{3}show_pairing\0\u{3}open_media\0\u{3}close_media\0\u{3}media_ack\0\u{3}browser_input\0\u{3}browser_menu_choice\0\u{3}list_sessions\0\u{3}resume_session\0\u{3}watch_log\0\u{3}read_log\0\u{3}clear_log\0\u{3}start_agent\0\u{3}list_folders\0\u{3}read_session\0\u{3}read_group_icon\0\u{3}set_group_icon_image\0\u{3}session_excerpts\0\u{3}reopen_closed\0\u{3}discover_computers\0\u{3}link_computer\0\u{3}respond_link\0\u{3}unlink_computer\0\u{3}set_computer_tint\0\u{3}create_link_invite\0\u{3}peer_link_hello\0\u{3}peer_link_reveal\0\u{3}peer_link_confirm\0\u{4}\u{2}introduce_computers\0\u{3}peer_intro_link\0\u{3}unlink_request\0\u{3}ssh_agent_call\0\u{3}set_group_folder\0\u{3}list_displays\0\u{3}screen_input\0\u{3}set_media_view\0\u{3}server_status\0\u{3}end_screen_session\0\u{3}screen_snapshot\0\u{3}save_schedule\0\u{3}delete_schedule\0\u{3}run_schedule\0\u{3}set_schedule_paused\0\u{3}skip_schedule_run\0\u{3}show_output\0\u{3}float_pane\0\u{3}hammock_key_command\0\u{3}respond_hammock_key\0\u{3}set_approval_key\0\u{3}ssh_setup\0\u{3}set_remote_networks\0\u{3}editor_push\0\u{3}editor_select\0\u{3}editor_command\0\u{3}read_editor\0\u{3}list_files\0\u{3}config_written\0\u{3}prove_app\0\u{3}read_diff\0\u{3}read_diff_file\0\u{3}diff_command\0\u{3}read_review\0\u{3}list_reviews\0\u{3}review_command\0\u{3}read_repo\0\u{3}hold_pane\0\u{3}sleep_pane\0\u{3}open_window\0\u{3}read_editor_image\0\u{3}restart_pane\0\u{3}list_dir\0\u{3}files_command\0\u{3}resolve_editor_links\0\u{3}restart_remote_access\0\u{3}set_composer_draft\0\u{3}cancel_limit_resume\0\u{4}\u{6}schedule_webhook\0\u{3}calendar_events\0\u{4}\u{13}remove_worktree\0\u{4}\u{5}pin_command\0\u{3}peer_record\0\u{3}mac_app_state\0\u{3}slack_command\0\u{3}quick_reply_command\0\u{3}reopen_group\0\u{3}restart_agent\0\u{3}web_processes\0\u{3}ssh_agent_answer\0\u{3}rename_pane\0\u{3}write_profile\0\u{3}browser_extension_command\0\u{3}browser_history_query\0\u{3}clear_browsing_data\0\u{3}preview_schedule\0\u{4}\u{2}mark_agent\0\u{b}set_group_agents\0\u{c}6\u{1}\u{c}`\u{1}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -18973,6 +19122,19 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
           self.msg = .previewSchedule(v)
         }
       }()
+      case 191: try {
+        var v: Hammock_V1_MarkAgent?
+        var hadOneofValue = false
+        if let current = self.msg {
+          hadOneofValue = true
+          if case .markAgent(let m) = current {v = m; self.msg = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.msg = .markAgent(v)
+        }
+      }()
       default: break
       }
     }
@@ -19590,6 +19752,10 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
     case .previewSchedule?: try {
       guard case .previewSchedule(let v)? = self.msg else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 189)
+    }()
+    case .markAgent?: try {
+      guard case .markAgent(let v)? = self.msg else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 191)
     }()
     case nil: break
     }
@@ -20872,6 +21038,46 @@ nonisolated extension Hammock_V1_ClearAttention: SwiftProtobuf.Message, SwiftPro
 
   public static func ==(lhs: Hammock_V1_ClearAttention, rhs: Hammock_V1_ClearAttention) -> Bool {
     if lhs.id != rhs.id {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_MarkAgent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MarkAgent"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0\u{1}seen\0\u{3}remind_at_unix_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.paneID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.seen) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.remindAtUnixMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.paneID.isEmpty {
+      try visitor.visitSingularStringField(value: self.paneID, fieldNumber: 1)
+    }
+    if self.seen != false {
+      try visitor.visitSingularBoolField(value: self.seen, fieldNumber: 2)
+    }
+    if self.remindAtUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.remindAtUnixMs, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_MarkAgent, rhs: Hammock_V1_MarkAgent) -> Bool {
+    if lhs.paneID != rhs.paneID {return false}
+    if lhs.seen != rhs.seen {return false}
+    if lhs.remindAtUnixMs != rhs.remindAtUnixMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

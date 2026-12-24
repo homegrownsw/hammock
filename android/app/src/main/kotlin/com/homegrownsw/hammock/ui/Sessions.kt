@@ -101,6 +101,8 @@ import com.homegrownsw.hammock.client.label
 import com.homegrownsw.hammock.client.originText
 import com.homegrownsw.hammock.client.shownState
 import com.homegrownsw.hammock.client.waitingOnLimit
+import com.homegrownsw.hammock.client.UnreadMark
+import com.homegrownsw.hammock.client.unreadMark
 import hammock.v1.Hammock
 import hammock.v1.Hammock.AgentState
 import hammock.v1.Hammock.Group
@@ -237,7 +239,7 @@ fun SessionsScreen(session: Session, model: AppModel, nav: Nav) {
                         }
                     }
                 }
-                cardItems(others, key = { "need:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now) }
+                cardItems(others, key = { "need:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now, w.unreadMark(r.pane.id)) }
             }
             if (ready.isNotEmpty()) {
                 section("Ready for You")
@@ -246,12 +248,12 @@ fun SessionsScreen(session: Session, model: AppModel, nav: Nav) {
             val working = rows.working.filter { it.pane.id !in readyPanes }
             if (working.isNotEmpty()) {
                 section("Working")
-                cardItems(working, key = { "work:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now) }
+                cardItems(working, key = { "work:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now, w.unreadMark(r.pane.id)) }
             }
             val finished = rows.finished.filter { it.pane.id !in readyPanes }
             if (finished.isNotEmpty()) {
                 section("Finished")
-                cardItems(finished, key = { "done:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now) }
+                cardItems(finished, key = { "done:" + it.tab.id }) { r -> SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now, w.unreadMark(r.pane.id)) }
             }
             val recentAll = rows.recent.filter { it.pane.id !in readyPanes }
             if (recentAll.isNotEmpty()) {
@@ -263,7 +265,7 @@ fun SessionsScreen(session: Session, model: AppModel, nav: Nav) {
                 val more = fresh.isNotEmpty() && fresh.size < recentAll.size
                 val n = shown.size + if (more) 1 else 0
                 shown.forEachIndexed { i, r ->
-                    item(key = "recent:" + r.tab.id) { CardRow(i, n, modifier = Modifier.animateItem()) { SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now) } }
+                    item(key = "recent:" + r.tab.id) { CardRow(i, n, modifier = Modifier.animateItem()) { SessionLink(model, r, labels(r), nav, canClose(r.pane), closeRow, now, w.unreadMark(r.pane.id)) } }
                 }
                 if (more) {
                     item(key = "more") {
@@ -318,39 +320,47 @@ class SwipeAction(val label: String, val icon: ImageVector, val color: Color)
 
 /**
  * Swipe left to close, where you can (your own Groups, or ones you drive), or to do [action]
- * instead. The row springs back either way.
+ * instead; swipe right to do [start], if there is one. The row springs back either way.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Swipeable(enabled: Boolean, onSwipe: () -> Unit, action: SwipeAction? = null, content: @Composable () -> Unit) {
-    if (!enabled) return content()
+fun Swipeable(enabled: Boolean, onSwipe: () -> Unit, action: SwipeAction? = null, start: SwipeAction? = null, onStart: () -> Unit = {},
+              content: @Composable () -> Unit) {
+    if (!enabled && start == null) return content()
+    val currentStart by rememberUpdatedState(onStart)
     val state = rememberSwipeToDismissBoxState(confirmValueChange = {
         if (it == SwipeToDismissBoxValue.EndToStart) onSwipe()
+        if (it == SwipeToDismissBoxValue.StartToEnd) currentStart()
         false // the row goes when the computer says it's closed, or stays when it asks first
     })
     // A tap as the swipe passes the point where letting go closes (not on
     // the way back: it springs back after every close, asked first or not).
     val view = LocalView.current
     LaunchedEffect(state) {
-        snapshotFlow { state.targetValue == SwipeToDismissBoxValue.EndToStart }
+        snapshotFlow { state.targetValue != SwipeToDismissBoxValue.Settled }
             .drop(1)
             .collect { if (it) view.hapticThreshold() }
     }
     SwipeToDismissBox(
         state = state,
-        enableDismissFromStartToEnd = false,
+        enableDismissFromStartToEnd = start != null,
+        enableDismissFromEndToStart = enabled,
         backgroundContent = {
             // Only while it's swiped: drawn at rest, it shows round a card's corners.
             if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
                 Box(Modifier.fillMaxSize().background(action?.color ?: ErrorColor).padding(horizontal = 24.dp), contentAlignment = Alignment.CenterEnd) {
                     Icon(action?.icon ?: Icons.Default.Close, action?.label ?: "Close", tint = Color.White)
                 }
+            } else if (start != null && state.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
+                Box(Modifier.fillMaxSize().background(start.color).padding(horizontal = 24.dp), contentAlignment = Alignment.CenterStart) {
+                    Icon(start.icon, start.label, tint = MaterialTheme.colorScheme.onPrimary)
+                }
             }
         },
     ) {
         Box(Modifier.background(cardColor())) {
             // The row's TalkBack Close (closeAction); another action's row offers its own.
-            if (action == null) CompositionLocalProvider(LocalSwipeClose provides onSwipe) { content() } else content()
+            if (action == null && enabled) CompositionLocalProvider(LocalSwipeClose provides onSwipe) { content() } else content()
         }
     }
 }
@@ -374,11 +384,12 @@ data class SessionLabels(val title: String, val group: Group?, val groupTitle: S
 @Composable
 private fun SessionLink(
     model: AppModel, r: SessionRow, labels: SessionLabels, nav: Nav,
-    canClose: Boolean, close: (Pane) -> Unit, now: Long,
+    canClose: Boolean, close: (Pane) -> Unit, now: Long, mark: UnreadMark?,
 ) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        Swipeable(enabled = canClose, onSwipe = { close(r.pane) }) {
+        Swipeable(enabled = canClose, onSwipe = { close(r.pane) }, start = mark?.let { SwipeAction(it.title, it.icon, MaterialTheme.colorScheme.primary) },
+            onStart = { mark?.let { model.mark(r.pane.id, it) } }) {
             SessionRowView(labels, r, now, selected = nav.stack.lastOrNull() == "pane:" + r.pane.id, onLongClick = { menu = true }) { nav.open("pane:" + r.pane.id) }
         }
         SessionHoldMenu(model, r.pane.id, nav, menu) { menu = false }

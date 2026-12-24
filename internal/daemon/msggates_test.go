@@ -75,6 +75,7 @@ var gateExempt = map[string][]string{
 		"BrowserExtensionCommand", // code in every page: yours to add
 		"BrowserHistoryQuery",     // where you've been: not an agent's to read
 		"ClearBrowsingData",       // signs you out of every site in a Group
+		"MarkAgent",               // whether you've seen it is yours to say
 	},
 	// computers.go: what your other computers may ask of this one. Not named: refused to them.
 	"ownerCheck": {

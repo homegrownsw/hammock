@@ -130,6 +130,9 @@ struct TabActions: View {
                           kind: .action { model.moveTab(tab.id, to: g.id, index: g.tabIds.count) })
             }))
         }
+        if agentActions, let p = model.shownAgentPane(of: tab) {
+            out += UnreadActions.entries(model: model, paneID: p.id)
+        }
         // The agent the row stands for, at rest or asleep.
         if agentActions, let p = model.shownAgentPane(of: tab), p.asleep || p.canSleep, model.group(of: tab)?.canDrive != false {
             if p.asleep {

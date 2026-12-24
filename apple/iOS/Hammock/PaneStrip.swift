@@ -483,6 +483,8 @@ struct PaneMenu: View {
                 out.append(.button("Copy Session Link", systemImage: "link") { UIPasteboard.general.url = url })
             }
         }
+        let unread = UnreadActions.entries(model: model, paneID: paneID)
+        if !unread.isEmpty { out.append(.section(unread)) }
         // A terminal this phone has on screen (or kept): its text as it shows.
         if model.hasScreen(paneID) {
             out.append(.button("Copy Screen", systemImage: "doc.on.doc") { if let text = model.screenText(paneID) { UIPasteboard.general.string = text } })

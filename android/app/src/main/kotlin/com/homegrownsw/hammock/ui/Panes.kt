@@ -403,6 +403,7 @@ fun PaneMenuItems(
         if (pane.canSleep) DropdownMenuItem(text = { Text("Restart Agent") }, leadingIcon = { Icon(Icons.Outlined.RestartAlt, null) },
             onClick = { close(); model.restartAgent(pane.id) })
     }
+    UnreadMenuItems(model, w, pane.id, icons = true, close)
     pane.sessionURL?.let { url ->
         DropdownMenuItem(text = { Text("Copy Session Link") }, leadingIcon = { Icon(Icons.Default.Link, null) }, onClick = {
             close()

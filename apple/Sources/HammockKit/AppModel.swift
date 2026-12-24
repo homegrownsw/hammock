@@ -173,6 +173,7 @@ public final class AppModel {
             UserDefaults.standard.set(selectedTabID, forKey: "selectedTab")
             if selectedTabID != nil, selectedGroupID != nil { selectedGroupID = nil }
             if let id = selectedTabID, id != oldValue { noteOpened(id) }
+            if selectedTabID != oldValue { leftPane() }
             keepFocus()
         }
     }
@@ -197,6 +198,8 @@ public final class AppModel {
     /// Start an Agent's first message as you've typed it: kept when the sheet
     /// is closed without starting, or the agent couldn't start.
     var startAgentDraft = ""
+    /// The pane you're in, marked as unread (Unread.swift).
+    @ObservationIgnored var keptUnread: KeptUnread?
     /// A pane this app is splitting: the new pane takes focus as it arrives,
     /// before the split's rebuilt views can hand it back to the old one.
     var splitting: String?
@@ -1311,6 +1314,7 @@ public final class AppModel {
 
     public func focus(_ paneID: String) {
         focusedPaneID = paneID
+        if keptUnread?.paneID != paneID { leftPane() }
         // A float comes to the front (off the shelf), as the daemon will have
         // it. (A split pane on the shelf goes back in the splits: the daemon's.)
         if let tid = panes[paneID]?.tabID, var t = tabs[tid], let i = t.floating.firstIndex(where: { $0.paneID == paneID }),
@@ -1320,7 +1324,9 @@ public final class AppModel {
             f.minimisedByAll = false
             t.floating.append(f)
             tabs[tid] = t
+            leftPane() // it was behind another
         }
+        guard !isKeptUnread(paneID) else { return }
         conn?.send { $0.focus = .with { $0.paneID = paneID } }
     }
 
@@ -1330,6 +1336,7 @@ public final class AppModel {
     public func viewed(_ paneID: String) {
         guard floating(paneID)?.minimised == true else { return focus(paneID) }
         focusedPaneID = paneID
+        guard !isKeptUnread(paneID) else { return }
         conn?.send { $0.focus = .with { $0.paneID = paneID; $0.keepShelved = true } }
     }
 
@@ -1980,6 +1987,7 @@ public final class AppModel {
     /// Selects the tab containing pane and focuses it.
     public func reveal(paneID: String) {
         guard let p = panes[paneID] else { return }
+        leftPane() // you came to it
         selectedTabID = p.tabID
         focus(paneID)
     }

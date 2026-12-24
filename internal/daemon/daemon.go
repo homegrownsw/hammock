@@ -524,7 +524,9 @@ func (d *Daemon) reviveInterrupted(p *pane) bool {
 	}
 	info.Exited, info.ExitStatus, info.Interrupted = false, 0, false
 	if a := info.Agent; a != nil && a.State == pb.AgentState_AGENT_STATE_ERRORED {
+		carry := carryReminder(a, true)
 		a.State, a.StateSinceUnixMs, a.Summary = pb.AgentState_AGENT_STATE_STARTING, time.Now().UnixMilli(), ""
+		carry()
 	}
 	p.mu.Unlock()
 	d.persist(d.store.PutPane(p.snapshotInfo()))
@@ -1238,29 +1240,11 @@ func (d *Daemon) focusPane(id string, keepShelved bool) {
 		d.persist(d.store.PutGroup(s))
 		u.Groups = append(u.Groups, proto.CloneOf(s))
 	}
-	// Looking at a finished agent acknowledges it: the checkmark and its
-	// "finished" item in Needs You go away. So does looking at what a
-	// program reported it finished, or failed at.
-	d.statusSeen(p)
-	p.mu.Lock()
-	a := p.info.Agent
-	ack := a != nil && !a.Seen && a.State == pb.AgentState_AGENT_STATE_IDLE
-	if ack {
-		a.Seen = true
-	}
-	p.mu.Unlock()
-	// So does looking at one stopped at its usage limit: it's waiting
-	// calmly now, out of Needs You (limitresume.go).
-	if d.seeLimitWait(p, u) {
-		ack = true
-	}
-	if ack {
+	// Looking at a finished agent acknowledges it.
+	if d.agentSeen(p, u) {
 		info := p.snapshotInfo()
 		d.persist(d.store.PutPane(info))
 		u.Panes = append(u.Panes, info)
-		if at := d.attention["at_"+id]; at != nil && at.State == pb.AgentState_AGENT_STATE_IDLE {
-			d.clearAttentionForPane(id, u)
-		}
 	}
 	if len(u.Tabs)+len(u.Groups)+len(u.Panes) > 0 {
 		d.publish(u)
@@ -1386,6 +1370,9 @@ func (d *Daemon) pollCwds() {
 		d.detectAgents(found)
 		d.resumeLimitedAgents()
 		d.restartDueAgents()
+		if time.Since(d.started) > remindSettle {
+			d.remindDue(time.Now())
+		}
 		d.keepAwake()
 		d.refreshTabNames()
 		d.refreshTabGitSoon() // (off the lock: it reads git's files)
