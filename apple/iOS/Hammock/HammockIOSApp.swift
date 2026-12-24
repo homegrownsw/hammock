@@ -39,6 +39,7 @@ struct HammockIOSApp: App {
                 .sheet(item: $session.offered) { PairConfirmSheet(session: session, offer: $0) }
                 // Settings ▸ Theme (by default, the Mac's) colours the whole app.
                 .phoneTheme(PhoneTheme.resolve(pref: themePref, host: session.model?.hostTheme))
+                .onChange(of: !session.hosts.isEmpty, initial: true) { _, paired in QuickActions.shared.offer(paired) }
                 .onChange(of: session.model?.hostTheme) { PhoneTheme.remember($1) }
                 // The Live Activities' too, even those the Mac starts by push.
                 .onChange(of: themePref, initial: true) {

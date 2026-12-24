@@ -70,6 +70,16 @@ struct CockpitView: View {
         // A notification opened over the Mac's screen: the screen minimises.
         .onChange(of: Push.shared.openPane) { _, pane in if pane != nil { tab = "sessions"; ScreenShare.shared.minimise() } }
         .onChange(of: Push.shared.openNeedsYou) { _, on in if on { tab = "sessions" } }
+        // The Home Screen's Start an Agent or Find a Session (SessionsView shows the finder).
+        .onChange(of: model.connected ? QuickActions.shared.chosen : nil, initial: true) { _, action in
+            guard let action else { return }
+            tab = "sessions"
+            ScreenShare.shared.minimise()
+            if action == .startAgent {
+                QuickActions.shared.chosen = nil
+                AgentStarter.shared.start(groupID: nil)
+            }
+        }
         .sheet(item: Binding(get: { AgentStarter.shared.request }, set: { AgentStarter.shared.request = $0 })) { r in
             let origin = tab
             StartAgentView(model: model, groupID: r.groupID, split: r.split, onDone: { _ in AgentStarter.shared.request = nil },
@@ -251,6 +261,11 @@ struct SessionsView: View {
                 guard let pane else { return }
                 if model.panes[pane] != nil { path = [pane] }
                 Push.shared.openPane = nil
+            }
+            .onChange(of: model.connected ? QuickActions.shared.chosen : nil, initial: true) { _, action in
+                guard action == .findSession else { return }
+                QuickActions.shared.chosen = nil
+                finding = true
             }
             // A permission or a join: answered here, at the top of Needs You.
             .onChange(of: Push.shared.openNeedsYou, initial: true) { _, on in
