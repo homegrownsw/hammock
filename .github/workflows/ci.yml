@@ -48,8 +48,12 @@ jobs:
       # daemon's whole suite under -race takes too long to run on every push.
       - name: Race (holder)
         run: just race ./internal/holder/
+      # A lower floor than bench-gate.sh's 0.5: on these shared Intel runners, runs with nothing wrong get 0.44 to 0.97 of
+      # the raw PTY's throughput.
       - name: Benchmark gate
         run: just bench-gate
+        env:
+          BENCH_MIN_RATIO: "0.35"
 
   go-linux:
     runs-on: ubuntu-latest
