@@ -42,6 +42,7 @@ let order = [] // files in the tree's order
 const byPath = new Map() // path → file
 const texts = new Map() // path → its sides, for content's generation
 const asked = new Set() // paths asked for and not yet back
+const onlyRead = new Set() // of those, ones find asked for to look in: not drawn for it
 const mounted = new Map() // path → { destroy, views }
 // Per file, kept across refreshes: open or closed, whole file or changes only.
 const fileUI = new Map()
@@ -746,6 +747,7 @@ function observers() {
 // screen). keepScroll: stay on the file that was at the top.
 function renderFiles(keepScroll) {
   const box = $("files")
+  const typing = typingAt()
   if (keepScroll) { pinTop(); holdCursor(2000) }
   const anchor = keepScroll ? pin : null
   for (const p of [...mounted.keys()]) unmount(p, false)
@@ -770,12 +772,14 @@ function renderFiles(keepScroll) {
   // Those on screen whose text is here: drawn now (as renderSection's).
   for (const [path, sec] of sections) if (texts.has(path) && uiFor(byPath.get(path)).open && (nearScreen(sec) || cur?.path === path)) mount(path)
   holdPin()
+  typing?.()
   redrawCursor()
   onScroll()
   findSoon()
 }
 
 function renderSection(sec, f) {
+  const typing = typingAt()
   unmount(f.path, false)
   const old = sec.querySelector(".fbody")
   if (old) { mountObserver?.unobserve(old); unmountObserver?.unobserve(old) }
@@ -868,6 +872,7 @@ function renderSection(sec, f) {
   // "Loading…" at a guessed height (the page would jump, then jump back).
   // (And the cursor's file, wherever it's gone: it's what the scroll holds to.)
   if (sec.isConnected && texts.has(f.path) && (nearScreen(sec) || cur?.path === f.path)) mount(f.path)
+  typing?.()
 }
 
 function nearScreen(sec) {
@@ -902,6 +907,7 @@ function want(path) {
   const f = byPath.get(path)
   if (!f || mounted.has(path) || !uiFor(f).open) return
   if (texts.has(path)) { mount(path); return }
+  onlyRead.delete(path)
   if (asked.has(path)) return
   asked.add(path)
   post({ type: "needFile", path, generation: content.generation })
@@ -1089,6 +1095,7 @@ let review = { id: "", threads: [] }
 let composer = null // { path, side, line, endLine } (line 0: the file)
 const drafts = new Map() // "new:path:side:line" or "reply:threadID" → text
 const openReplies = new Set() // threads whose reply box is open
+let openingReply = "" // the one just opened: it takes the keyboard as it's drawn
 const shownResolved = new Set() // resolved threads opened to read
 const shownOutdated = new Set()
 const editing = new Set() // your comments being edited
@@ -1217,6 +1224,7 @@ const threadKey = (t) => JSON.stringify([t, openReplies.has(t.id), shownResolved
 function refreshThreads(path) {
   const m = mounted.get(path)
   if (!m) return
+  const typing = typingAt()
   if (kbUsed && cur) holdCursor(800)
   const all = threadsOf(path)
   const placed = new Set()
@@ -1259,6 +1267,26 @@ function refreshThreads(path) {
   for (const t of all) if (!placed.has(t.id)) m.top.append(threadDOM(t))
   if (composer && composer.path === path && composer.line === 0) m.top.append(composerDOM(composer))
   m.top.style.display = m.top.childNodes.length ? "" : "none"
+  typing?.()
+}
+
+/** The box being typed in, if its thread is about to be drawn again: called after, puts the cursor back in it. */
+let refocusing = false
+function typingAt() {
+  const was = document.activeElement
+  if (!(was instanceof HTMLTextAreaElement) || !was.dataset.draft) return null
+  const { selectionStart, selectionEnd, selectionDirection, scrollTop } = was
+  return () => {
+    if (was.isConnected) return
+    const now = document.querySelector(`#files textarea[data-draft="${CSS.escape(was.dataset.draft)}"]`)
+    if (!now) return
+    refocusing = true // (not scrolled to again: you may be reading elsewhere)
+    now.focus({ preventScroll: true })
+    refocusing = false
+    now.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+    grow(now)
+    now.scrollTop = scrollTop
+  }
 }
 
 function refreshAllThreads() {
@@ -1582,10 +1610,12 @@ for (const target of [window.visualViewport, window].filter(Boolean)) {
 function textBox(key, placeholder, submit, cancel) { // submit(other): ⌘Return (or ⇧⌘Return, as on GitHub); other: ⌥⌘Return
   const ta = el("textarea")
   ta.addEventListener("focus", () => {
+    if (refocusing) return
     // Now, and once the keyboard has finished coming up.
     for (const ms of [50, 350, 700]) setTimeout(() => { if (document.activeElement === ta) keepInView(ta.closest(".composer, .thread") || ta) }, ms)
   })
   ta.placeholder = placeholder
+  ta.dataset.draft = key
   ta.value = drafts.get(key) || ""
   ta.rows = 3
   ta.oninput = () => { drafts.set(key, ta.value); grow(ta) }
@@ -1705,10 +1735,10 @@ function threadDOM(t) {
     needsText(ta, b.row)
     actions.append(ta, b.row)
     actions.classList.add("open")
-    requestAnimationFrame(() => ta.focus({ preventScroll: true }))
+    if (openingReply === t.id) { openingReply = ""; requestAnimationFrame(() => ta.focus({ preventScroll: true })) }
   } else if (config.canDrive) {
     const reply = el("button", "replybox", "Reply…")
-    reply.onclick = () => { openReplies.add(t.id); refreshThreads(t.path) }
+    reply.onclick = () => openReply(t)
     actions.append(reply)
     const st = el("button", "btn")
     if (t.state === "resolved") {
@@ -2580,7 +2610,12 @@ function replyTo(t) {
   noteReturn()
   const sel = String(window.getSelection() || "").trim()
   if (sel && !drafts.get("reply:" + t.id)) drafts.set("reply:" + t.id, sel.split("\n").map((l) => "> " + l).join("\n") + "\n\n")
+  openReply(t)
+}
+
+function openReply(t) {
   openReplies.add(t.id)
+  openingReply = t.id
   refreshThreads(t.path)
 }
 
@@ -3105,7 +3140,9 @@ window.hammock = {
     order = treeOrder(buildTree(c.files))
     byPath.clear()
     for (const f of c.files) byPath.set(f.path, f)
-    if (fresh) { texts.clear(); asked.clear() }
+    if (fresh) { texts.clear(); asked.clear(); onlyRead.clear() }
+    // Read again (the link's back, say): files that couldn't be are asked for again.
+    for (const [p, t] of texts) if (t.error) texts.delete(p)
     // Files that have gone forget their state.
     for (const p of [...fileUI.keys()]) if (!byPath.has(p)) fileUI.delete(p)
     renderBar()
@@ -3119,7 +3156,7 @@ window.hammock = {
     if (!content || t.generation !== content.generation) return
     asked.delete(t.path)
     texts.set(t.path, t)
-    mount(t.path)
+    if (!onlyRead.delete(t.path)) mount(t.path)
     findSoon()
   },
 
@@ -3127,7 +3164,7 @@ window.hammock = {
     if (!content || generation !== content.generation) return
     asked.delete(path)
     texts.set(path, { error: message })
-    mount(path)
+    if (!onlyRead.delete(path)) mount(path)
   },
 
   /** Scroll to a file (an agent pointing at one). */
@@ -3178,7 +3215,7 @@ function fileMatches(f) {
   if (f.binary || ((f.generated || big(f)) && !u.loaded)) return []
   if (!t) {
     // Its sides, to look in: asked for once.
-    if (!asked.has(f.path)) { asked.add(f.path); post({ type: "needFile", path: f.path, generation: content.generation }) }
+    if (!asked.has(f.path)) { asked.add(f.path); onlyRead.add(f.path); post({ type: "needFile", path: f.path, generation: content.generation }) }
     return []
   }
   const ignore = config.view.whitespace === "ignore"
