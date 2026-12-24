@@ -21,10 +21,10 @@ func TestStartAgent(t *testing.T) {
 	t.Setenv("PATH", bin+":/usr/bin:/bin") // nothing real called claude
 	plainShell(t)
 	t.Setenv("ENV", "")
-	agentsCache.at = time.Time{}
 	oldDirs := agentInstallDirs
 	agentInstallDirs = nil // nor where they're usually installed
 	t.Cleanup(func() { agentInstallDirs = oldDirs })
+	forgetAgents()
 	work := t.TempDir()
 	os.Mkdir(filepath.Join(work, "app"), 0o755)
 	os.Mkdir(filepath.Join(work, ".hidden"), 0o755)
@@ -212,7 +212,7 @@ func TestAgentCommandFallsBackToInstalled(t *testing.T) {
 	oldDirs := agentInstallDirs
 	agentInstallDirs = []string{planted, inst}
 	reset := func() {
-		agentsCache.at = time.Time{}
+		forgetAgents()
 		interactiveCache.Lock()
 		interactiveCache.at = nil
 		interactiveCache.Unlock()
@@ -266,4 +266,12 @@ func TestCommandPath(t *testing.T) {
 			t.Errorf("%q: %q, want %q", out, got, want)
 		}
 	}
+}
+
+// forgetAgents has the installed agents looked up afresh, with the shell and
+// PATH set by now: one an earlier test's daemon is still at ends first.
+func forgetAgents() {
+	agentsCache.Lock()
+	defer agentsCache.Unlock()
+	agentsCache.at = time.Time{}
 }
