@@ -23,7 +23,7 @@ extension AppConfig {
         #   terminal-renderer = metal              (or coretext: CoreGraphics, as before Metal; for terminal panes opened after it's set; Mac only)
         #   adjust-cell-height = 20%               (terminal line spacing: a percentage of the line height, or points; negative: tighter; unset: your Ghostty config's, else none; Mac only)
         #   cursor-style = block | bar | bar_thin | underline | block_hollow   (the terminal's cursor; unset: your Ghostty config's; Mac only)
-        #   cursor-style-blink = true              (false: a steady cursor; unset: your Ghostty config's; Mac only)
+        #   cursor-style-blink = true              (false: a steady cursor (a blinking one rests after 10 seconds with nothing typed or printed); unset: your Ghostty config's; Mac only)
         #   copy-on-select = false                 (true (or clipboard): copy text as soon as it's selected; your Ghostty config's isn't followed; Mac only)
         #   clipboard-paste-protection = true      (ask before a paste that could run commands; unset: your Ghostty config's; Mac only)
         #   clipboard-paste-bracketed-safe = true   (no need to ask when the program takes bracketed pastes; unset: your Ghostty config's; Mac only)

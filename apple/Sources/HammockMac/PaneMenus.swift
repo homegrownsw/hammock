@@ -713,9 +713,10 @@ struct NewTabMenuItems: View {
 struct PaneCloseButton: View {
     let model: AppModel
     let paneID: String
+    var shows: PaneButtons?
 
     var body: some View {
-        if let t = model.panes[paneID].flatMap({ model.tabs[$0.tabID] }), AppModel.paneIDs(of: t).count > 1 {
+        if (shows ?? PaneButtons(model, paneID)).close {
             Button {
                 CloseGuard.confirm(model, panes: [paneID]) { Task { await model.closePane(paneID) } }
             } label: {
@@ -920,17 +921,42 @@ final class PaneZoom {
     }
 }
 
+/// Which buttons a pane's header shows. A header that measures its buttons
+/// (PaneHeaderControls) passes it to them, so they aren't drawn again, and
+/// measured again, whenever any pane changes.
+struct PaneButtons: Equatable {
+    /// Its tab has another pane to keep.
+    var close: Bool
+    var zoom: Bool
+    var zoomed: Bool
+    var minimise: Bool
+    var floats: Bool
+    var canFloat: Bool
+
+    @MainActor init(_ model: AppModel, _ paneID: String) {
+        let tab = model.panes[paneID].flatMap { model.tabs[$0.tabID] }
+        close = tab.map { AppModel.paneIDs(of: $0).count > 1 } ?? false
+        let floats = model.floating(paneID) != nil
+        self.floats = floats
+        zoom = tab.map { floats || AppModel.paneIDs($0.layout).count > 1 } ?? false
+        zoomed = PaneZoom.shared.isZoomed(paneID, model: model)
+        minimise = model.canMinimise(paneID)
+        canFloat = model.canFloat(paneID)
+    }
+}
+
 /// Zoom in a pane's header: shown when its tab has another pane to fold away.
 struct ZoomButton: View {
     let model: AppModel
     let paneID: String
-    private var zoom: PaneZoom { .shared }
+    var shows: PaneButtons?
 
     var body: some View {
-        FloatButtons(model: model, paneID: paneID)
-        if let tab = model.panes[paneID].flatMap({ model.tabs[$0.tabID] }), model.floating(paneID) != nil || AppModel.paneIDs(tab.layout).count > 1 {
-            let on = zoom.isZoomed(paneID, model: model)
-            Button { zoom.toggle(paneID, model: model) } label: {
+        let shows = shows ?? PaneButtons(model, paneID)
+        FloatButtons(model: model, paneID: paneID, shows: shows)
+        if shows.zoom {
+            let on = shows.zoomed
+            Button { PaneZoom.shared.toggle(paneID, model: model) } label: {
                 Image(systemName: on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 11, weight: .medium))
                     .frame(width: 22, height: 20)

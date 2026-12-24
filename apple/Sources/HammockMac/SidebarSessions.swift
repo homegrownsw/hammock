@@ -264,21 +264,10 @@ struct SidebarModePicker: View {
     private var state: SidebarModeState { .shared }
 
     var body: some View {
-        // Read here, not only in the binding, so the control follows the
-        // mode however it changes (the View menu, the palette).
-        let mode = state.mode
-        Picker("Sidebar", selection: Binding(get: { mode }, set: { state.show($0) })) {
-            segment("Groups", "square.stack.3d.up").tag(SidebarMode.groups)
-            segment("Sessions", "bubble.left.and.text.bubble.right").tag(SidebarMode.sessions)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        IconSegments("Sidebar", [(SidebarMode.groups, symbol: "square.stack.3d.up", label: "Groups"),
+                                 (.sessions, symbol: "bubble.left.and.text.bubble.right", label: "Sessions")],
+                     selection: state.mode, tint: .themeAccent) { state.show($0) }
         .help("\(Keys.hint("Groups", "show_groups")) or \(Keys.hint("Sessions", "show_sessions"))")
-    }
-
-    private func segment(_ title: String, _ symbol: String) -> some View {
-        Image(systemName: symbol).accessibilityLabel(title)
     }
 }
 

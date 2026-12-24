@@ -120,3 +120,27 @@ private func pixel(_ r: (pixels: [UInt8], width: Int), _ x: CGFloat, _ y: CGFloa
     #expect(r.stats.rows == built && built >= 1)
 }
 }
+
+/// An atlas started afresh holds just the new glyph in its place, whatever was there.
+@MainActor @Test func atlasGlyphsReplaceThoseBeforeAReset() throws {
+    guard let device = MTLCreateSystemDefaultDevice() else { return }
+    let font = CTFontCreateWithName("Menlo" as CFString, 26, nil)
+    func glyph(_ c: Character) -> CGGlyph {
+        var u = Array(String(c).utf16), g = CGGlyph(0)
+        CTFontGetGlyphsForCharacters(font, &u, &g, 1)
+        return g
+    }
+    func pixels(_ atlas: GlyphAtlas, _ c: Character) throws -> [UInt8] {
+        let e = try #require(atlas.glyph(font, glyph(c), .identity, thicken: false, darkText: false))
+        let w = Int(e.uv.width), h = Int(e.uv.height)
+        var out = [UInt8](repeating: 0, count: w * h * 4)
+        atlas.texture.getBytes(&out, bytesPerRow: w * 4, from: MTLRegionMake2D(Int(e.uv.minX), Int(e.uv.minY), w, h), mipmapLevel: 0)
+        return out
+    }
+    let fresh = try #require(GlyphAtlas(device: device)), reused = try #require(GlyphAtlas(device: device))
+    for c in "MW@#%&" { _ = try pixels(reused, c) }
+    reused.reset()
+    let i = try pixels(fresh, "i")
+    #expect(i.contains { $0 > 0 })
+    #expect(try pixels(reused, "i") == i)
+}

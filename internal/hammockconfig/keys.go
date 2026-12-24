@@ -76,7 +76,7 @@ var Keys = []Key{
 	{Name: "cursor-style", Group: "Terminal", Value: "block | bar | bar_thin | underline | block_hollow", Default: "block",
 		Doc: "the terminal's cursor; unset: your Ghostty config's", Only: "Mac"},
 	{Name: "cursor-style-blink", Group: "Terminal", Value: "true", Default: "true",
-		Doc: "false: a steady cursor; unset: your Ghostty config's", Only: "Mac"},
+		Doc: "false: a steady cursor (a blinking one rests after 10 seconds with nothing typed or printed); unset: your Ghostty config's", Only: "Mac"},
 	{Name: "copy-on-select", Group: "Terminal", Value: "false", Default: "false",
 		Doc: "true (or clipboard): copy text as soon as it's selected; your Ghostty config's isn't followed", Only: "Mac"},
 	{Name: "clipboard-paste-protection", Group: "Terminal", Value: "true", Default: "true",

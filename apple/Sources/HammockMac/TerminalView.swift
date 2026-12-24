@@ -70,7 +70,7 @@ final class TerminalNSView: NSView {
                 find?.close()
             }
             session?.observe(self) { [weak self] in
-                self?.blinkOn = true // solid while output arrives
+                self?.cursorActive() // solid while output arrives
                 self?.redrawChanges()
                 if self?.session?.engine.searching == true { self?.keepFinding() }
             }
@@ -467,10 +467,13 @@ final class TerminalNSView: NSView {
 
     // Blinking: the cursor blinks while focused if the terminal says so
     // (cursor-style-blink, or a program's request), and stays solid while
-    // typing or output is arriving.
+    // typing or output is arriving, and once nothing has for blinkFor.
     // The timer runs only while it's wanted (set as the cursor's drawn): not
     // one per terminal, every pane waking the app to do nothing.
+    private static let blinkFor: TimeInterval = 10
     private var blinkOn = true
+    /// When the cursor last had a reason to blink: focus, typing or output.
+    private var blinkSince = Date.distantPast
     private var blinkWanted = false {
         didSet {
             guard blinkWanted != oldValue else { return }
@@ -484,13 +487,25 @@ final class TerminalNSView: NSView {
     private var blinkTimer: Timer?
 
     private func startBlinking() {
+        blinkSince = Date()
         guard blinkTimer == nil else { return }
         blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if self.blinkWanted { self.blinkOn.toggle(); self.redrawCursor() } else { self.stopBlinking() }
+                if self.blinkWanted, Date().timeIntervalSince(self.blinkSince) < Self.blinkFor {
+                    self.blinkOn.toggle()
+                    self.redrawCursor()
+                } else {
+                    self.stopBlinking()
+                }
             }
         }
+    }
+
+    /// Typing or output: solid now, then blinking again if it's wanted.
+    private func cursorActive() {
+        blinkOn = true
+        if blinkWanted, window != nil { startBlinking() }
     }
 
     /// Stops the timer, leaving the cursor shown.
@@ -1122,7 +1137,7 @@ final class TerminalNSView: NSView {
 
     override func keyDown(with event: NSEvent) {
         onInteract?()
-        blinkOn = true
+        cursorActive()
         guard session != nil else { return }
         let flags = event.modifierFlags
         if flags.contains(.command) {

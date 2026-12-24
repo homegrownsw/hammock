@@ -545,88 +545,67 @@ struct WinterLights: View {
     /// Leaves a gap over the workspace window's title (TitleArea).
     var titleGap = true
     private var config: AppConfig { .shared }
-    /// Some of its window can be seen: out of sight, the lights stand still.
-    @State private var windowShown = true
 
     var body: some View {
         let pattern = Winter.reduceMotion ? "steady" : config.winterLightsPattern
         let colors = (LightColors(rawValue: config.winterLightsColors) ?? .complementary).colors
         let title = preview || !titleGap ? [] : TitleArea.shared.spans
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: pattern == "steady" || !windowShown)) { tl in
-            LightString(frame: .init(t: tl.date.timeIntervalSinceReferenceDate, pattern: pattern, title: title, preview: preview),
-                        colors: colors, hdr: config.winterLightsHDR)
-        }
-        .background(WindowVisibility { windowShown = $0 })
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        LightString(look: .init(pattern: pattern, title: title, preview: preview), colors: colors, hdr: config.winterLightsHDR)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
-/// Says whether any of the window it's in can be seen (its occlusion
-/// state), as that changes: for animations to stop while it can't.
-struct WindowVisibility: NSViewRepresentable {
-    let changed: (Bool) -> Void
-
-    func makeNSView(context: Context) -> Probe { Probe() }
-    func updateNSView(_ v: Probe, context: Context) { v.changed = changed }
-
-    final class Probe: NSView {
-        var changed: ((Bool) -> Void)?
-        private var observer: NSObjectProtocol?
-        private var shown = true
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = nil
-            guard let w = window else { return }
-            observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.update() }
-            }
-            update()
-        }
-
-        private func update() {
-            let now = window?.occlusionState.contains(.visible) ?? true
-            guard now != shown else { return }
-            shown = now
-            // Not within SwiftUI's update that put it in the window.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.shown == now else { return }
-                self.changed?(now)
-            }
-        }
-
-        deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
-    }
-}
-
-/// What a frame of the lights shows, besides their colours.
-private struct LightsFrame: Equatable {
-    var t: Double
+/// What the lights show, besides their colours.
+private struct LightsLook: Equatable {
     var pattern: String
     var title: [ClosedRange<CGFloat>]
     var preview: Bool
 }
 
+/// Ticks itself, not from a TimelineView, whose every frame SwiftUI lays the
+/// window out for.
 private struct LightString: NSViewRepresentable {
-    let frame: LightsFrame
+    let look: LightsLook
     let colors: [Color]
     let hdr: Bool
 
     func makeNSView(context: Context) -> LightsView { LightsView() }
     func updateNSView(_ view: LightsView, context: Context) {
         let env = context.environment
-        view.lights.update(frame: frame, colors: colors.map { $0.resolve(in: env) },
+        view.lights.update(look: look, colors: colors.map { $0.resolve(in: env) },
                            wire: Color.primary.opacity(0.55).resolve(in: env), hdr: hdr)
+        view.moves = look.pattern != "steady"
     }
+
+    static func dismantleNSView(_ view: LightsView, coordinator: ()) { view.moves = false }
 
     final class LightsView: NSView {
         let lights = LightsLayer()
+        var moves = false {
+            didSet { if moves != oldValue { updateLink() } }
+        }
+        private var link: CADisplayLink?
+
+        /// Ticks while the lights move and some of the window can be seen.
+        private func updateLink() {
+            guard moves, let window, window.occlusionState.contains(.visible) else {
+                link?.invalidate()
+                link = nil
+                return
+            }
+            guard link == nil else { return }
+            let l = displayLink(target: self, selector: #selector(tick(_:)))
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 24)
+            l.add(to: .main, forMode: .common)
+            link = l
+        }
+
+        @objc private func tick(_ link: CADisplayLink) {
+            lights.time = Date().timeIntervalSinceReferenceDate
+        }
+
+        @objc private func occlusionChanged(_ note: Notification) { updateLink() }
 
         override init(frame: NSRect) {
             super.init(frame: frame)
@@ -657,6 +636,10 @@ private struct LightString: NSViewRepresentable {
             super.viewDidMoveToWindow()
             lights.screen = { [weak self] in self?.window?.screen }
             viewDidChangeBackingProperties()
+            let center = NotificationCenter.default, name = NSWindow.didChangeOcclusionStateNotification
+            center.removeObserver(self, name: name, object: nil)
+            if let window { center.addObserver(self, selector: #selector(occlusionChanged(_:)), name: name, object: window) }
+            updateLink()
         }
     }
 }
@@ -666,7 +649,11 @@ private struct LightString: NSViewRepresentable {
 /// its hue, rather than clipping towards white), its core to the peak's
 /// white, and its glow half as far.
 private final class LightsLayer: CALayer {
-    private var frameInfo = LightsFrame(t: 0, pattern: "steady", title: [], preview: false)
+    private var look = LightsLook(pattern: "steady", title: [], preview: false)
+    /// The moment of the pattern shown.
+    var time = Date().timeIntervalSinceReferenceDate {
+        didSet { setNeedsDisplay() }
+    }
     private var colors: [Color.Resolved] = []
     private var wire = Color.Resolved(red: 0.5, green: 0.5, blue: 0.5)
     private var hdr = false
@@ -687,9 +674,9 @@ private final class LightsLayer: CALayer {
 
     override func action(forKey event: String) -> CAAction? { nil }
 
-    func update(frame: LightsFrame, colors: [Color.Resolved], wire: Color.Resolved, hdr: Bool) {
-        guard frame != frameInfo || colors != self.colors || wire != self.wire || hdr != self.hdr else { return }
-        frameInfo = frame
+    func update(look: LightsLook, colors: [Color.Resolved], wire: Color.Resolved, hdr: Bool) {
+        guard look != self.look || colors != self.colors || wire != self.wire || hdr != self.hdr else { return }
+        self.look = look
         self.colors = colors
         self.wire = wire
         if hdr != self.hdr {
@@ -759,7 +746,7 @@ private final class LightsLayer: CALayer {
     }
 
     private func draw(_ ctx: CGContext, size: CGSize, headroom: Double) {
-        let preview = frameInfo.preview, t = frameInfo.t, title = frameInfo.title
+        let preview = look.preview, t = time, title = look.title
         guard !colors.isEmpty else { return }
         // HDR: each colour's gain, fully lit, to take its brightest channel
         // to the display's peak. 1 without HDR.
@@ -796,7 +783,7 @@ private final class LightsLayer: CALayer {
                     continue
                 }
                 let color = colors[i % colors.count]
-                let b = Self.brightness(i, t: t, pattern: frameInfo.pattern)
+                let b = Self.brightness(i, t: t, pattern: look.pattern)
                 let peak = peaks[i % colors.count]
                 // As bright as it's lit (the glow half as far: a bloom, not a blob).
                 let lit = pow(peak, b), halo = pow(peak, b / 2)

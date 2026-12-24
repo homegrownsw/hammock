@@ -71,14 +71,9 @@ struct LogViewToggle: View {
     var ui = LogUI.shared
 
     var body: some View {
-        Picker("View", selection: Binding(get: { ui.showsRaw(paneID) }, set: { ui.setRaw(paneID, $0) })) {
-            Image(systemName: "apple.terminal").accessibilityLabel("Terminal").tag(true)
-            Image(systemName: "list.bullet.rectangle").accessibilityLabel("Log").tag(false)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        IconSegments("View", [(true, symbol: "apple.terminal", label: "Terminal"), (false, symbol: "list.bullet.rectangle", label: "Log")],
+                     selection: ui.showsRaw(paneID), tint: .themeAccent) { ui.setRaw(paneID, $0) }
         .controlSize(.small)
-        .fixedSize()
         .tooltip(Keys.hint("Log or raw terminal", "toggle_agent_view"))
     }
 }

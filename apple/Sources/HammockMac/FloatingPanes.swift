@@ -672,15 +672,16 @@ private struct ShelfChip: View {
 struct FloatButtons: View {
     let model: AppModel
     let paneID: String
+    let shows: PaneButtons
 
     var body: some View {
-        let floats = model.floating(paneID) != nil
-        if model.canMinimise(paneID) {
+        let floats = shows.floats
+        if shows.minimise {
             button("minus", Keys.hint("Minimise", "minimise_float"), label: "Minimise", on: false) {
                 FloatMotion.shared.minimise(model, paneID)
             }
         }
-        if floats || model.canFloat(paneID) {
+        if floats || shows.canFloat {
             button("macwindow.on.rectangle", floats ? Keys.hint("Dock Pane", "float_or_dock") + "; or drag it with ⌥ held" : Keys.hint("Float Pane", "float_or_dock"), label: floats ? "Dock Pane" : "Float Pane", on: floats) {
                 FloatMotion.shared.toggle(model, paneID)
             }

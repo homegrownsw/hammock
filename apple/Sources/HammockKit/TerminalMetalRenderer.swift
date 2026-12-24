@@ -20,7 +20,7 @@ public final class TerminalMetalRenderer {
     public static let pixelFormat = MTLPixelFormat.bgra8Unorm
 
     /// What every pane shares: the device, its queue, the pipeline and the
-    /// glyph atlas (one per app, not per pane: 16 MB on the GPU and its copy here). Use it, and every
+    /// glyph atlas (one per app, not per pane: 16 MB on the GPU). Use it, and every
     /// renderer, from one thread (the main one): the atlas isn't locked.
     public final class Context {
         public let device: MTLDevice
@@ -185,7 +185,6 @@ public final class TerminalMetalRenderer {
             // than start afresh on every frame.
             atlas.acceptOverflow()
         }
-        atlas.upload()
 
         guard let cb = context.queue.makeCommandBuffer() else { return nil }
         let pass = MTLRenderPassDescriptor()
@@ -497,8 +496,6 @@ final class GlyphAtlas {
 
     let texture: MTLTexture
     let width = 2048, height = 2048
-    private var pixels: [UInt8]
-    private var dirty: (minY: Int, maxY: Int)?
     private var entries: [Key: Entry?] = [:]
     private var shelfX = 1, shelfY = 1, shelfH = 0
     private(set) var overflowed = false
@@ -513,20 +510,19 @@ final class GlyphAtlas {
         desc.usage = .shaderRead
         guard let t = device.makeTexture(descriptor: desc) else { return nil }
         texture = t
-        pixels = [UInt8](repeating: 0, count: 2048 * 2048 * 4)
     }
 
     /// A frame needed more glyphs than the atlas holds even empty: carry on
     /// with what fitted (the rest go undrawn until it's reset again).
     func acceptOverflow() { overflowed = false }
 
+    /// Leaves the old glyphs' pixels where they are: each is written over as
+    /// its place is taken, and nothing samples outside a glyph's own pixels.
     func reset() {
         generation += 1
         entries = [:]
         shelfX = 1; shelfY = 1; shelfH = 0
         overflowed = false
-        pixels.withUnsafeMutableBytes { _ = memset($0.baseAddress!, 0, $0.count) }
-        dirty = (0, height - 1)
     }
 
     /// The glyph drawn with `m` (its linear part, and a translation under a
@@ -588,12 +584,9 @@ final class GlyphAtlas {
                 src[i] = a; src[i + 1] = a; src[i + 2] = a; src[i + 3] = a
             }
         }
-        pixels.withUnsafeMutableBytes { buf in
-            for row in 0..<h {
-                memcpy(buf.baseAddress! + ((slot.y + row) * width + slot.x) * 4, src + row * w * 4, w * 4)
-            }
-        }
-        dirty = (min(dirty?.minY ?? slot.y, slot.y), max(dirty?.maxY ?? 0, slot.y + h - 1))
+        // Straight to the texture: a copy of it all here, to upload from, was
+        // another 16 MB.
+        texture.replace(region: MTLRegionMake2D(slot.x, slot.y, w, h), mipmapLevel: 0, withBytes: src, bytesPerRow: w * 4)
         return Entry(uv: CGRect(x: slot.x, y: slot.y, width: w, height: h), origin: CGPoint(x: x0, y: y0),
                      size: CGSize(width: w, height: h), colored: colored)
     }
@@ -609,15 +602,5 @@ final class GlyphAtlas {
         shelfX += w + 1
         shelfH = max(shelfH, h)
         return at
-    }
-
-    /// Copies what's changed to the texture.
-    func upload() {
-        guard let d = dirty else { return }
-        dirty = nil
-        pixels.withUnsafeBytes { buf in
-            texture.replace(region: MTLRegionMake2D(0, d.minY, width, d.maxY - d.minY + 1), mipmapLevel: 0,
-                            withBytes: buf.baseAddress! + d.minY * width * 4, bytesPerRow: width * 4)
-        }
     }
 }

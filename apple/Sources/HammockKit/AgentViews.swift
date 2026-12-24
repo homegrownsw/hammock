@@ -2926,11 +2926,17 @@ struct AgentStatusBar: View {
     var body: some View {
         // As room runs out, the context's words go (its ring stays), then the
         // effort level, then the model.
-        ViewThatFits(in: .horizontal) {
+        FirstThatFits {
             bar(model: .full, contextWords: true)
-            bar(model: .full, contextWords: false)
-            bar(model: .nameOnly, contextWords: false)
-            bar(model: .hidden, contextWords: false)
+                .firstThatFitsChoice()
+            Group {
+                bar(model: .full, contextWords: false)
+                bar(model: .nameOnly, contextWords: false)
+                bar(model: .hidden, contextWords: false)
+            }
+            // VoiceOver finds the first's, whichever shows.
+            .firstThatFitsChoice()
+            .accessibilityHidden(true)
         }
         .font(fonts.body(inline ? 0.76 : 0.82))
         .foregroundStyle(inline ? .secondary : .primary)
@@ -3071,7 +3077,7 @@ struct AgentStatusBar: View {
         let inline: Bool
         func body(content: Content) -> some View {
             if inline {
-                // Not fixed in size: ViewThatFits picks what fits the room.
+                // Not fixed in size: FirstThatFits picks what fits the room.
                 content.lineLimit(1)
             } else {
                 content

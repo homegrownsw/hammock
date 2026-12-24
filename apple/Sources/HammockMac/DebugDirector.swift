@@ -38,6 +38,8 @@ import HammockKit
 ///	sidebar scroll Y               scrolls the sidebar's Groups list to Y points from its top, as the wheel does
 ///	sidebar dump PATH             its scroll view's frame (in the window), insets and scroll, to PATH
 ///	sidebar clamp                 fits the list's table to its rows and its scroll within them, as Focus does after it changes
+///	typing N                      types N characters in the message box shown, then deletes them, and reports the main thread's time a key to stderr
+///	cpu SECONDS                   reports the main thread's time a second over SECONDS, to stderr
 ///	wait SECONDS
 @MainActor enum DebugDirector {
     /// What the palette's search field should hold, set as it's typed.
@@ -111,6 +113,34 @@ import HammockKit
         let line = String(format: "PaneDrag: %d steps, median %.1f ms, p95 %.1f, max %.1f, %d over 33 ms, %.0f ms late in all\n",
                           gaps.count, sorted[sorted.count / 2], sorted[sorted.count * 95 / 100], sorted.last ?? 0, over, late)
         FileHandle.standardError.write(Data(line.utf8))
+    }
+
+    /// The main thread's own CPU time: what else the Mac is doing doesn't count.
+    private static func mainThreadMs() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
+
+    private static func report(_ text: String) { FileHandle.standardError.write(Data(text.utf8)) }
+
+    /// typing N: N characters typed into the message box that's showing, one
+    /// every 60 ms, then deleted: what each cost the main thread, SwiftUI's
+    /// update and layout after it included.
+    private static func typing(_ n: Int) async {
+        func box(_ v: NSView) -> NSTextView? {
+            if let t = v as? NSTextView, "\(type(of: t))".contains("Composer"), !t.isHiddenOrHasHiddenAncestor { return t }
+            return v.subviews.lazy.compactMap(box).first
+        }
+        guard n > 0, let t = mainWindow?.contentView.flatMap(box) else { return report("typing: no message box showing\n") }
+        t.window?.makeFirstResponder(t)
+        let words = Array("the quick brown fox jumps over the lazy dog ")
+        var costs: [Double] = []
+        for i in 0..<n {
+            let start = mainThreadMs()
+            t.insertText(String(words[i % words.count]), replacementRange: NSRange(location: NSNotFound, length: 0))
+            try? await Task.sleep(for: .milliseconds(60))
+            costs.append(mainThreadMs() - start)
+        }
+        for _ in 0..<n { t.deleteBackward(nil) }
+        let s = RenderBench.Stats(costs)
+        report(String(format: "typing: %d keys, main thread ms a key: p50 %.2f p99 %.2f mean %.2f\n", n, s.p50, s.p99, s.mean))
     }
 
     private static func run(_ line: String) async {
@@ -229,6 +259,13 @@ import HammockKit
             Onboarding.shared.finish()
         case "drag":
             await ResizeDrag.run(seconds: Double(arg) ?? 4)
+        case "typing":
+            await typing(Int(arg) ?? 60)
+        case "cpu":
+            // cpu SECONDS: what the main thread uses, left alone.
+            let seconds = Double(arg) ?? 5, start = mainThreadMs()
+            try? await Task.sleep(for: .seconds(seconds))
+            report(String(format: "cpu: %.2f ms a second\n", (mainThreadMs() - start) / seconds))
         case "pane":
             // pane float|dock|minimise|restore N: the selected tab's Nth pane
             // (in the splits, then the floats), moved as the menus move it.

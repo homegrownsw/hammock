@@ -766,22 +766,10 @@ struct PaneHeader: View {
                     .background(.quaternary, in: Capsule())
                     .help("You can watch this Group; its host hasn't let you type")
             }
-            // As much as fits, after the name keeps headerTitleMin: in a thin
-            // pane the agent's state becomes its icon, then Float and Zoom go
-            // (they're in the pane's menu and the Pane menu), then the toggle.
-            FirstThatFits {
-                HStack(spacing: 8) { state(compact: false); viewToggle; ZoomButton(model: model, paneID: paneID); PaneCloseButton(model: model, paneID: paneID) }
-                    .firstThatFitsChoice()
-                Group {
-                    HStack(spacing: 8) { state(compact: true); viewToggle; ZoomButton(model: model, paneID: paneID); PaneCloseButton(model: model, paneID: paneID) }
-                    HStack(spacing: 8) { state(compact: true); viewToggle; PaneCloseButton(model: model, paneID: paneID) }
-                    HStack(spacing: 8) { state(compact: true); PaneCloseButton(model: model, paneID: paneID) }
-                }
-                // VoiceOver finds the first's, whichever shows.
-                .firstThatFitsChoice()
-                .accessibilityHidden(true)
-            }
-            .layoutPriority(2)
+            PaneHeaderControls(model: model, paneID: paneID, state: .init(pane), toggle: agentCapable ? .agent : isLog ? .log : nil,
+                               buttons: PaneButtons(model, paneID))
+                .equatable()
+                .layoutPriority(2)
         }
         .font(.callout)
         // The header's icon lines up with the window title above.
@@ -793,16 +781,79 @@ struct PaneHeader: View {
         // On the terminal's background: its text light or dark as that is.
         .environment(\.colorScheme, PaneLook.backgroundScheme(dark: colorScheme == .dark))
     }
+}
+
+/// A pane header's state, view toggle and buttons, as much of them as fits.
+/// Given only what they show, and compared by it: the header is drawn again
+/// whenever any pane changes (its title, its folder), and measuring every
+/// button of every header each time was most of what a busy pane cost.
+private struct PaneHeaderControls: View, Equatable {
+    /// What the header says of the pane's state.
+    enum State: Equatable {
+        case none, exited(String), asleep, waitingOnLimit
+        case agent(AgentState, label: String, progress: Int?, needsYou: Bool)
+
+        init(_ pane: Pane?) {
+            guard let pane else { self = .none; return }
+            if pane.exited {
+                self = .exited("Exited \(pane.exitStatus)")
+            } else if pane.asleep {
+                self = .asleep
+            } else if pane.hasAgent, pane.agent.waitingOnLimit {
+                self = .waitingOnLimit
+            } else if pane.hasAgent, pane.agent.state != .unspecified, !(pane.agent.shownState == .idle && pane.agent.seen) {
+                let label = pane.agent.runningCommand ? "Running a command"
+                    : pane.limitResumeLabel() != nil ? "Usage limit"
+                    : pane.agent.state.label + (pane.agentProgress.map { " \($0)%" } ?? "")
+                self = .agent(pane.agent.shownState, label: label, progress: pane.agentProgress, needsYou: pane.agent.state == .needsInput)
+            } else {
+                self = .none
+            }
+        }
+    }
+
+    enum Toggle { case agent, log }
+
+    let model: AppModel
+    let paneID: String
+    let state: State
+    let toggle: Toggle?
+    let buttons: PaneButtons
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.model === b.model && a.paneID == b.paneID && a.state == b.state && a.toggle == b.toggle && a.buttons == b.buttons
+    }
+
+    var body: some View {
+        // After the name keeps headerTitleMin: in a thin pane the agent's
+        // state becomes its icon, then Float and Zoom go (they're in the
+        // pane's menu and the Pane menu), then the toggle.
+        FirstThatFits {
+            HStack(spacing: 8) { stateView(compact: false); viewToggle; ZoomButton(model: model, paneID: paneID, shows: buttons); PaneCloseButton(model: model, paneID: paneID, shows: buttons) }
+                .firstThatFitsChoice()
+            Group {
+                HStack(spacing: 8) { stateView(compact: true); viewToggle; ZoomButton(model: model, paneID: paneID, shows: buttons); PaneCloseButton(model: model, paneID: paneID, shows: buttons) }
+                HStack(spacing: 8) { stateView(compact: true); viewToggle; PaneCloseButton(model: model, paneID: paneID, shows: buttons) }
+                HStack(spacing: 8) { stateView(compact: true); PaneCloseButton(model: model, paneID: paneID, shows: buttons) }
+            }
+            // VoiceOver finds the first's, whichever shows.
+            .firstThatFitsChoice()
+            .accessibilityHidden(true)
+        }
+    }
 
     /// The pane's state, before the buttons so they stay put as it comes and
     /// goes. Compact, an agent's is only its icon.
-    @ViewBuilder private func state(compact: Bool) -> some View {
-        if let pane, pane.exited {
-            Text("Exited \(pane.exitStatus)")
+    @ViewBuilder private func stateView(compact: Bool) -> some View {
+        switch state {
+        case .none:
+            EmptyView()
+        case .exited(let label):
+            Text(label)
                 .foregroundStyle(.secondary)
-        } else if let pane, pane.asleep {
+        case .asleep:
             SleepBadge(model: model, paneID: paneID)
-        } else if let pane, pane.hasAgent, pane.agent.waitingOnLimit {
+        case .waitingOnLimit:
             // Its usage limit, seen: a calm wait (LimitResumeBar says when).
             HStack(spacing: 5) {
                 StatusIcon(state: nil, size: 12, waiting: true)
@@ -810,25 +861,22 @@ struct PaneHeader: View {
             }
             .foregroundStyle(.secondary)
             .tooltip(compact ? "Waiting for limit" : "")
-        } else if let pane, pane.hasAgent, pane.agent.state != .unspecified, !(pane.agent.shownState == .idle && pane.agent.seen) {
-            let label = pane.agent.runningCommand ? "Running a command"
-                : pane.limitResumeLabel() != nil ? "Usage limit"
-                : pane.agent.state.label + (pane.agentProgress.map { " \($0)%" } ?? "")
+        case let .agent(shown, label, progress, needsYou):
             HStack(spacing: 5) {
-                StatusIcon(state: pane.agent.shownState, size: 12, progress: pane.agentProgress)
+                StatusIcon(state: shown, size: 12, progress: progress)
                 if !compact { Text(label) }
             }
-            .foregroundStyle(pane.agent.state == .needsInput ? Color.orange : .secondary)
-            .fontWeight(pane.agent.state == .needsInput ? .semibold : .regular)
+            .foregroundStyle(needsYou ? Color.orange : .secondary)
+            .fontWeight(needsYou ? .semibold : .regular)
             .tooltip(compact ? label : "")
         }
     }
 
     @ViewBuilder private var viewToggle: some View {
-        if agentCapable {
-            AgentViewToggle(paneID: paneID)
-        } else if isLog {
-            LogViewToggle(paneID: paneID)
+        switch toggle {
+        case .agent: AgentViewToggle(paneID: paneID)
+        case .log: LogViewToggle(paneID: paneID)
+        case nil: EmptyView()
         }
     }
 }
@@ -854,46 +902,5 @@ private struct SleepBadge: View {
         .onHover { hover = $0 }
         .tooltip("Asleep, to free its memory: click to wake it")
         .accessibilityLabel("Asleep")
-    }
-}
-
-/// ViewThatFits, for the pane header's buttons: the first child whose
-/// width fits, measured once (and again only when a child changes) rather
-/// than each time the header's width does, which while a pane's dragged is
-/// at every spot tried, for every header at once. The others are there at
-/// no size, cut off (firstThatFitsChoice).
-struct FirstThatFits: Layout {
-    struct Cache { var ideal: [CGSize] }
-
-    func makeCache(subviews: Subviews) -> Cache {
-        Cache(ideal: subviews.map { $0.sizeThatFits(.unspecified) })
-    }
-
-    private func choice(_ width: CGFloat?, _ cache: Cache) -> Int {
-        guard let width, !cache.ideal.isEmpty else { return 0 }
-        return cache.ideal.firstIndex { $0.width <= width + 0.5 } ?? cache.ideal.count - 1
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        guard !cache.ideal.isEmpty else { return .zero }
-        return cache.ideal[choice(proposal.width, cache)]
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
-        // What it's given, not what it was asked about: a stack asks its
-        // children about more room than it then gives them.
-        let c = choice(bounds.width, cache)
-        for (i, s) in subviews.enumerated() {
-            let size = i == c ? cache.ideal[i] : .zero
-            s.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
-        }
-    }
-}
-
-extension View {
-    /// A child of FirstThatFits: its own size when it's the one shown,
-    /// none (and cut off) when it isn't.
-    func firstThatFitsChoice() -> some View {
-        frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .leading).clipped()
     }
 }

@@ -54,17 +54,10 @@ struct AgentViewToggle: View {
     var modes = AgentModes.shared
 
     var body: some View {
-        let on = modes.showsAgent(paneID)
-        Picker("View", selection: Binding(get: { on }, set: { modes.set(paneID, $0) })) {
-            Image(systemName: "apple.terminal").accessibilityLabel("Terminal").tag(false)
-            Image(systemName: "text.bubble").accessibilityLabel("Agent View").tag(true)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.small)
-        .fixedSize()
         // The theme's colour, as the agent view itself (not the app's green).
-        .tint(AppConfig.shared.agentColors.color)
+        IconSegments("View", [(false, symbol: "apple.terminal", label: "Terminal"), (true, symbol: "text.bubble", label: "Agent View")],
+                     selection: modes.showsAgent(paneID), tint: AppConfig.shared.agentColors.color) { modes.set(paneID, $0) }
+        .controlSize(.small)
         .tooltip(Keys.hint("Terminal or agent view", "toggle_agent_view"))
     }
 }
