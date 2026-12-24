@@ -173,7 +173,9 @@ func TestSaveFileInReadOnlyFolder(t *testing.T) {
 		t.Fatal("not saved in place")
 	}
 	onlyFiles(t, dir, "f")
-	onlyFiles(t, tmp) // the backup, removed
+	if left, _ := filepath.Glob(filepath.Join(tmp, ".f.hammock-backup-*")); len(left) > 0 {
+		t.Fatalf("the backup was left: %q", left) // (anything in this process may put other files there)
+	}
 }
 
 func TestSaveFileThroughSymlink(t *testing.T) {
