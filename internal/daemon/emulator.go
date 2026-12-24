@@ -3,8 +3,10 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -30,15 +32,91 @@ type emuHub struct {
 	d        *Daemon
 	mu       sync.Mutex
 	sessions map[string]*emuSession // by pane
-	// AVDs Hammock booted: shut down a while after their last pane closes,
-	// as simulators are. Emulators already running are left alone.
-	started  map[string]bool
+	// AVDs Hammock booted, and each one's emulator: shut down a while after
+	// their last pane closes, as simulators are. Emulators already running
+	// are left alone. Kept in the store, so a daemon that restarts (an
+	// update) still knows.
+	started  map[string]bootedEmu
 	shutdown map[string]*time.Timer
 	seq      int // makes each session's frames file its own
 }
 
+// bootedEmu is the process of an emulator Hammock booted: zero until it's
+// known. Both are needed: after a restart, its pid may be another process's.
+type bootedEmu struct {
+	Pid     int       `json:"pid"`
+	Started time.Time `json:"started"`
+}
+
+func (b bootedEmu) known() bool { return b.Pid > 0 && !b.Started.IsZero() }
+
+// emuStartedKey is the store setting holding emuHub.started, as JSON.
+const emuStartedKey = "emulators-booted"
+
+// An AVD's emulator, if it's running, and stopping one. Variables, for tests.
+var (
+	emuRunning = func(avd string) (emulator.Running, bool) { return emulator.RunningAVD(emulator.DiscoveryDir(), avd) }
+	emuStop    = func(r emulator.Running) { emulator.Stop(emulatorSDK(), r) }
+)
+
 func newEmuHub(d *Daemon) *emuHub {
-	return &emuHub{d: d, sessions: map[string]*emuSession{}, started: map[string]bool{}, shutdown: map[string]*time.Timer{}}
+	h := &emuHub{d: d, sessions: map[string]*emuSession{}, started: map[string]bootedEmu{}, shutdown: map[string]*time.Timer{}}
+	if s := d.store.Setting(emuStartedKey); s != "" {
+		if err := json.Unmarshal([]byte(s), &h.started); err != nil {
+			d.log.Warn("emulators Hammock booted: unreadable", "err", err)
+			h.started = map[string]bootedEmu{}
+		}
+		// One whose process wasn't known yet can't be told from someone else's.
+		maps.DeleteFunc(h.started, func(_ string, b bootedEmu) bool { return !b.known() })
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for avd := range h.started {
+		h.scheduleLocked(avd) // their panes, reopened by then, keep them
+	}
+	return h
+}
+
+// setStartedLocked records the emulator Hammock booted for an AVD. Callers
+// hold h.mu.
+func (h *emuHub) setStartedLocked(avd string, b bootedEmu) {
+	h.started[avd] = b
+	h.saveStartedLocked()
+}
+
+// forgetLocked: the AVD's emulator is no longer Hammock's. Callers hold h.mu.
+func (h *emuHub) forgetLocked(avd string) {
+	if _, ok := h.started[avd]; ok {
+		delete(h.started, avd)
+		h.saveStartedLocked()
+	}
+}
+
+func (h *emuHub) saveStartedLocked() {
+	b, _ := json.Marshal(h.started)
+	h.d.persist(h.d.store.SetSetting(emuStartedKey, string(b)))
+}
+
+// found records which emulator is the one Hammock was booting for an AVD.
+func (h *emuHub) found(avd string, r emulator.Running) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	b := bootedEmu{r.Pid, r.Started}
+	if was, ok := h.started[avd]; ok && !was.known() && b.known() {
+		h.setStartedLocked(avd, b)
+	}
+}
+
+// scheduleLocked shuts an AVD Hammock booted down in a while, if no pane
+// shows it then. Callers hold h.mu.
+func (h *emuHub) scheduleLocked(avd string) {
+	if !simulatorAutoShutdown() {
+		return
+	}
+	if t := h.shutdown[avd]; t != nil {
+		t.Stop()
+	}
+	h.shutdown[avd] = time.AfterFunc(simulatorShutdownDelay, func() { h.shutDownIfUnused(avd) })
 }
 
 // emuSession drives one pane's emulator.
@@ -128,12 +206,8 @@ func (h *emuHub) close(id string) {
 	}
 	s.cancel()
 	delete(h.sessions, id)
-	if h.started[s.avd] && simulatorAutoShutdown() && !h.inUseLocked(s.avd) {
-		if t := h.shutdown[s.avd]; t != nil {
-			t.Stop()
-		}
-		avd := s.avd
-		h.shutdown[avd] = time.AfterFunc(simulatorShutdownDelay, func() { h.shutDownIfUnused(avd) })
+	if _, ok := h.started[s.avd]; ok && !h.inUseLocked(s.avd) {
+		h.scheduleLocked(s.avd)
 	}
 }
 
@@ -147,25 +221,61 @@ func (h *emuHub) inUseLocked(avd string) bool {
 }
 
 func (h *emuHub) shutDownIfUnused(avd string) {
+	h.d.mu.Lock()
+	stopped := h.d.stopped
+	h.d.mu.Unlock()
 	h.mu.Lock()
-	inUse := h.inUseLocked(avd)
 	delete(h.shutdown, avd)
-	if !inUse {
-		delete(h.started, avd)
+	b, ok := h.started[avd]
+	if stopped || !ok || h.inUseLocked(avd) {
+		h.mu.Unlock()
+		return // a pane closing schedules it again
+	}
+	if !b.known() {
+		h.scheduleLocked(avd) // still booting
+		h.mu.Unlock()
+		return
+	}
+	h.forgetLocked(avd)
+	h.mu.Unlock()
+	h.end(avd, b)
+}
+
+// end stops the emulator Hammock booted for an AVD, unless that one has gone
+// and another runs it now.
+func (h *emuHub) end(avd string, b bootedEmu) {
+	if r, ok := emuRunning(avd); ok && r.Reachable() && r.SameProcess(b.Pid, b.Started) {
+		h.d.log.Info("shutting down the emulator Hammock booted", "avd", avd)
+		emuStop(r)
+	}
+}
+
+// endAll: every pane is ending with the daemon, so the emulators Hammock
+// booted go too, as its simulators do (simHub.endAll).
+func (h *emuHub) endAll() {
+	if !simulatorAutoShutdown() {
+		return
+	}
+	h.mu.Lock()
+	started := maps.Clone(h.started)
+	for avd := range started {
+		h.forgetLocked(avd)
 	}
 	h.mu.Unlock()
-	if !inUse {
-		h.shutDown(avd)
+	var wg sync.WaitGroup
+	for avd, b := range started {
+		wg.Go(func() { h.end(avd, b) })
 	}
+	wg.Wait()
 }
 
 // shutDown stops an AVD's emulator now: only one Hammock can drive (started
 // with a token), never one Android Studio runs (that's the pane's take over,
 // which asks first).
 func (h *emuHub) shutDown(avd string) {
-	if r, ok := emulator.RunningAVD(emulator.DiscoveryDir(), avd); ok && r.Reachable() {
+	if r, ok := emuRunning(avd); ok && r.Reachable() {
 		h.d.log.Info("shutting emulator down", "avd", avd)
-		emulator.Stop(emulatorSDK(), r)
+		emuStop(r)
 	}
 }
 
@@ -338,6 +448,7 @@ func (s *emuSession) attach(log interface{ Info(string, ...any) }) (emulator.Run
 	for {
 		r, ok := emulator.RunningAVD(dir, s.avd)
 		if ok && r.Reachable() {
+			s.hub.found(s.avd, r)
 			return r, nil
 		}
 		s.mu.Lock()
@@ -393,13 +504,23 @@ func (s *emuSession) boot(log interface{ Info(string, ...any) }) (emulator.Runni
 	}
 	log.Info("booting emulator")
 	s.hub.mu.Lock()
-	s.hub.started[s.avd] = true
+	s.hub.setStartedLocked(s.avd, bootedEmu{})
 	s.hub.mu.Unlock()
 	r, err := emulator.WaitRunning(emulator.DiscoveryDir(), s.avd, 2*time.Minute)
 	if err != nil {
 		s.note("The emulator didn't start (see "+logPath+")", true)
+		s.hub.mu.Lock()
+		s.hub.forgetLocked(s.avd) // one that turns up later may be anyone's
+		s.hub.mu.Unlock()
+		return r, err
 	}
-	return r, err
+	s.hub.found(s.avd, r)
+	s.hub.mu.Lock()
+	if b, ok := s.hub.started[s.avd]; ok && !b.known() {
+		s.hub.forgetLocked(s.avd) // its process can't be told: left running
+	}
+	s.hub.mu.Unlock()
+	return r, nil
 }
 
 // waitBooted waits for Android to finish booting, telling the host when it

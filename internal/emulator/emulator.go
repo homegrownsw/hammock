@@ -14,6 +14,7 @@ package emulator
 import (
 	"bufio"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -26,6 +27,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/homegrownsw/hammock/internal/procinfo"
 )
 
 // Prefix marks an AVD where a simulator's UDID would be (a pane's
@@ -173,6 +176,31 @@ type Running struct {
 	Token    string // its gRPC token; empty when it uses JWTs (Studio's) or none
 	JWT      bool   // signed tokens only: Android Studio's
 	Serial   int    // the console port: adb knows it as emulator-<serial>
+	// Started is when its process started, or zero if that can't be read, or
+	// the process isn't an emulator: a crash leaves the discovery file
+	// behind, and its pid may since have gone to another process.
+	Started time.Time
+}
+
+// SameProcess reports whether r is the emulator that had this pid and start:
+// a pid alone may have been given out again. Unknown (zero) is never the
+// same. (Linux works a start out from the clock, so two daemons can differ
+// by a moment.)
+func (r Running) SameProcess(pid int, started time.Time) bool {
+	return r.Pid > 0 && r.Pid == pid && !r.Started.IsZero() && !started.IsZero() && r.Started.Sub(started).Abs() < 2*time.Second
+}
+
+// startedAt is Running.Started for pid.
+func startedAt(pid int) time.Time {
+	path, err := procinfo.Path(pid)
+	if err != nil || !strings.HasPrefix(filepath.Base(path), "qemu-system-") {
+		return time.Time{}
+	}
+	t, err := procinfo.StartTime(pid)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 // Reachable reports whether Hammock may drive it: by a token of its own.
@@ -203,7 +231,7 @@ func ListRunning(dir string) []Running {
 		c := readINI(f)
 		out = append(out, Running{
 			AVD: c["avd.id"], Pid: pid, GRPCPort: atoi(c["grpc.port"]), Token: c["grpc.token"],
-			JWT: c["grpc.jwks"] != "", Serial: atoi(c["port.serial"]),
+			JWT: c["grpc.jwks"] != "", Serial: atoi(c["port.serial"]), Started: startedAt(pid),
 		})
 	}
 	return out
@@ -257,16 +285,20 @@ func WaitRunning(dir, avd string, timeout time.Duration) (Running, error) {
 
 // Stop ends an emulator: adb's emu kill shuts it down cleanly, but one that's
 // only just booted can ignore it, so SIGTERM if it's still there after a
-// while (or adb can't reach it).
+// while (or adb can't reach it). It does nothing unless r's process is still
+// that emulator: its port and pid may be something else's by now.
 func Stop(sdk string, r Running) {
-	_ = exec.Command(ADB(sdk), "-s", r.ADBSerial(), "emu", "kill").Run()
-	if r.Pid <= 0 {
+	still := func() bool { return r.SameProcess(r.Pid, startedAt(r.Pid)) }
+	if !still() {
 		return
 	}
-	for i := 0; i < 40 && alive(r.Pid); i++ {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = exec.CommandContext(ctx, ADB(sdk), "-s", r.ADBSerial(), "emu", "kill").Run()
+	for i := 0; i < 40 && still(); i++ {
 		time.Sleep(250 * time.Millisecond)
 	}
-	if alive(r.Pid) {
+	if still() {
 		_ = syscall.Kill(r.Pid, syscall.SIGTERM)
 	}
 }
