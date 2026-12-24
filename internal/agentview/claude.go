@@ -93,12 +93,16 @@ type Claude struct {
 	// marked sidechain (the main transcript's are skipped).
 	Sidechain bool
 
-	blocks  []*pb.AgentBlock
-	byID    map[string]int
-	byTool  map[string]string // tool_use id -> block id
-	images  map[string]Image
-	pasted  map[int]string  // a pasted image's number ("[Image #2]") -> its ref
-	files   map[string]bool // paths the session referenced
+	blocks []*pb.AgentBlock
+	byID   map[string]int
+	byTool map[string]string // tool_use id -> block id
+	images map[string]Image
+	pasted map[int]string  // a pasted image's number ("[Image #2]") -> its ref
+	files  map[string]bool // paths the session referenced
+	// The folder Claude was in when it wrote a message with pictures, by its
+	// block (Dir), and as the line being fed says.
+	dirs    map[string]string
+	dir     string
 	turn    string
 	agentOf map[string]string // tool_use id -> subagent id
 	// Where each of your messages branched from (its parent line): one sent
@@ -176,7 +180,7 @@ func oneMillionWindow(model string) bool {
 
 func NewClaude(cwd string) *Claude {
 	return &Claude{Cwd: cwd, byID: map[string]int{}, byTool: map[string]string{}, images: map[string]Image{}, pasted: map[int]string{},
-		files: map[string]bool{}, agentOf: map[string]string{}, branchAt: map[string]int{}, shellAt: map[string]int{}}
+		files: map[string]bool{}, agentOf: map[string]string{}, dirs: map[string]string{}, branchAt: map[string]int{}, shellAt: map[string]int{}}
 }
 
 // Rewound reports (once) whether a branch was dropped since the last call,
@@ -191,6 +195,7 @@ func (c *Claude) Rewound() bool {
 func (c *Claude) rewind(i int) {
 	for _, b := range c.blocks[i:] {
 		delete(c.byID, b.Id)
+		delete(c.dirs, b.Id)
 	}
 	for t, id := range c.byTool {
 		if _, ok := c.byID[id]; !ok {
@@ -234,6 +239,10 @@ func (c *Claude) FeedAt(line []byte, path string, at int64) []*pb.AgentBlock {
 // edited, searched or mentioned it), which is what may be served to clients.
 func (c *Claude) Referenced(path string) bool { return c.files[filepath.Clean(path)] }
 
+// Dir is the folder Claude was in when it wrote a block with pictures
+// (Placer): it can move, and its messages name files from where it is.
+func (c *Claude) Dir(blockID string) string { return c.dirs[blockID] }
+
 // Pending is the newest tool call still waiting for its result.
 func (c *Claude) Pending() *pb.AgentBlock {
 	for i := len(c.blocks) - 1; i >= 0; i-- {
@@ -252,6 +261,7 @@ type ccLine struct {
 	Type        string          `json:"type"`
 	Subtype     string          `json:"subtype"`
 	UUID        string          `json:"uuid"`
+	Cwd         string          `json:"cwd"`
 	ParentUUID  string          `json:"parentUuid"`
 	Timestamp   time.Time       `json:"timestamp"`
 	IsMeta      bool            `json:"isMeta"`
@@ -323,6 +333,7 @@ func (c *Claude) Feed(line []byte) []*pb.AgentBlock {
 		return nil
 	}
 	ms := l.Timestamp.UnixMilli()
+	c.dir = l.Cwd
 	switch l.Type {
 	case "system":
 		if l.Subtype == "compact_boundary" {
@@ -359,6 +370,9 @@ func (c *Claude) add(b *pb.AgentBlock) []*pb.AgentBlock {
 	}
 	if b.TurnId == "" {
 		b.TurnId = c.turn
+	}
+	if c.dir != "" && hasPicture(b) {
+		c.dirs[b.Id] = c.dir
 	}
 	if i, ok := c.byID[b.Id]; ok {
 		c.blocks[i] = b

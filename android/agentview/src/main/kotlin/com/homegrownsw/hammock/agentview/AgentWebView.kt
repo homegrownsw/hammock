@@ -340,8 +340,13 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
             "copy" -> onCopy(m.optString("text"))
             "image" -> {
                 val ref = m.optString("ref")
+                // On the web: fetched when you've asked for it, else only if it was before.
+                if (ref.startsWith(WebPictures.PREFIX) && m.optBoolean("kept") && WebPictures.picture(ref) == null) return
                 scope.launch {
-                    val url = withContext(Dispatchers.IO) { picture(ref) }
+                    val url = withContext(Dispatchers.IO) {
+                        if (ref.startsWith(WebPictures.PREFIX)) WebPictures.load(ref)
+                        picture(ref)
+                    }
                     page.call("image", ref, url)
                 }
             }
@@ -349,7 +354,9 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
                 val ref = m.optString("ref")
                 scope.launch {
                     val bitmap = withContext(Dispatchers.IO) {
-                        val data = localData(ref) ?: session.file(ref) ?: return@withContext null
+                        // One you'd loaded, if it's been let go since.
+                        if (ref.startsWith(WebPictures.PREFIX)) WebPictures.load(ref)
+                        val data = drawn(m.optString("png")) ?: bytes(ref) ?: return@withContext null
                         if (isVideo(ref, data)) poster(data) else ImageCodec.decode(data, maxPixels = ImageCodec.VIEWER_PIXELS)
                     }
                     bitmap?.let(onOpenImage)
@@ -365,9 +372,17 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         return state?.pendingSends?.firstOrNull { it.id == id }?.attachments?.getOrNull(i)?.data
     }
 
+    /** A picture's file: here (a waiting message's, one on the web already loaded), or from the daemon. */
+    private suspend fun bytes(ref: String): ByteArray? =
+        if (ref.startsWith(WebPictures.PREFIX)) WebPictures.picture(ref) else localData(ref) ?: session.file(ref)
+
+    /** The PNG the page drew of a picture the viewer can't show (an SVG). */
+    private fun drawn(url: String): ByteArray? =
+        url.takeIf { it.startsWith(PNG_URL) }?.let { runCatching { Base64.decode(it.substring(PNG_URL.length), Base64.DEFAULT) }.getOrNull() }
+
     /** A picture as a data URL for the page: a video's first frame; "" when it can't be shown. */
     private suspend fun picture(ref: String): String {
-        val data = localData(ref) ?: session.file(ref) ?: return ""
+        val data = bytes(ref) ?: return ""
         if (!isVideo(ref, data)) {
             shrunk(data)?.let { return it }
             val type = mediaType(data).ifEmpty { "application/octet-stream" }
@@ -392,7 +407,8 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
         val w = bounds.outWidth
         val h = bounds.outHeight
-        if (w <= 0 || h <= 0 || maxOf(w, h) <= PAGE_PIXELS) return null
+        // (The page can't draw a HEIF picture, whatever its size.)
+        if (w <= 0 || h <= 0 || (maxOf(w, h) <= PAGE_PIXELS && type != "image/heic")) return null
         val decoded = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sampleSize(w, h) }) ?: return null
         val scale = PAGE_PIXELS.toFloat() / maxOf(decoded.width, decoded.height)
         val bitmap = if (scale < 1) Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true) else decoded
@@ -430,6 +446,7 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         const val TAG = "HammockAgentPage"
         /** How a waiting message's attachments are named for the page. */
         const val LOCAL = "local:"
+        private const val PNG_URL = "data:image/png;base64,"
         /** The longest side, in pixels, of a picture sent to the page (opened, it's the original). */
         const val PAGE_PIXELS = 1600
 
@@ -441,7 +458,7 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
         }
 
         private fun isVideo(ref: String, data: ByteArray): Boolean =
-            ref.substringAfterLast('.', "").lowercase() in setOf("mp4", "mov", "m4v", "webm") || mediaType(data).startsWith("video/")
+            !ref.startsWith("pic:") && !ref.startsWith(WebPictures.PREFIX) && ref.substringAfterLast('.', "").lowercase() in setOf("mp4", "mov", "m4v", "webm") || mediaType(data).startsWith("video/")
 
         /** What a file is, by its first bytes ("" when it can't tell). */
         fun mediaType(d: ByteArray): String {
@@ -458,7 +475,29 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
                 if (brand == "avif") return "image/avif"
                 return if (brand == "qt  ") "video/quicktime" else "video/mp4"
             }
-            return ""
+            if (starts(0x42, 0x4D)) return "image/bmp"
+            if (starts(0x00, 0x00, 0x01, 0x00)) return "image/x-icon"
+            return if (isSVG(d)) "image/svg+xml" else ""
+        }
+
+        /** Text whose first element is <svg>, after what may come before it (an XML declaration, comments, a doctype). */
+        fun isSVG(d: ByteArray): Boolean {
+            var s = String(d, 0, minOf(d.size, 16 shl 10), Charsets.UTF_8)
+            while (true) {
+                s = s.trimStart { it.isWhitespace() || it == '\uFEFF' }
+                val end = when {
+                    s.startsWith("<!--") -> "-->"
+                    s.startsWith("<?") -> "?>"
+                    s.startsWith("<!doctype", ignoreCase = true) -> ">"
+                    else -> break
+                }
+                // (A doctype may have declarations of its own, in [].)
+                val inside = s.indexOf('[').takeIf { end == ">" && it >= 0 && it < s.indexOf('>') }
+                val at = s.indexOf(end, inside?.let { s.indexOf(']', it) } ?: 0)
+                if (at < 0) return false
+                s = s.substring(at + end.length)
+            }
+            return s.startsWith("<svg") && s.length > 4 && (s[4].isWhitespace() || s[4] == '>' || s[4] == '/')
         }
 
         /**

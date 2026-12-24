@@ -15965,9 +15965,10 @@ func (x *SetComposerDraft) GetWriter() string {
 	return ""
 }
 
-// Fetches an image or a file the session referenced: the pane's agent's, or
-// (with subagent_id or shell_id) the subagent's or background shell's view's,
-// as WatchAgent.
+// Fetches an image, a picture in a message ("pic:" its block's id ":" its
+// address, both percent-encoded) or a file the session referenced: the
+// pane's agent's, or (with subagent_id or shell_id) the subagent's or
+// background shell's view's, as WatchAgent.
 type ReadAgentFile struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PaneId        string                 `protobuf:"bytes,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`

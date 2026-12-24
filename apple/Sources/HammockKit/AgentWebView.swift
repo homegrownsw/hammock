@@ -560,7 +560,12 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "copy":
             if let text = m["text"] as? String { HammockKit.copy(text) }
         case "image":
-            guard let ref = m["ref"] as? String, let s = session else { return }
+            guard let ref = m["ref"] as? String else { return }
+            if ref.hasPrefix(WebPictures.prefix) {
+                webPicture(ref, load: m["kept"] as? Bool != true)
+                return
+            }
+            guard let s = session else { return }
             if let url = s.pageImages[ref] {
                 call("hammock.image(r, u)", ["r": ref, "u": url])
                 return
@@ -570,8 +575,11 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 // that can't be read, what it is ("").
                 var url = ""
                 let local = await localData(ref)
+                let link = s.model?.connection
                 var fetched = local == nil ? await s.file(ref) : nil
-                if local == nil, fetched == nil {
+                // (A message's picture that isn't there is an ordinary answer, and others wait behind it.)
+                let answered = Self.isSaid(ref) && link != nil && s.model?.connected == true && s.model?.connection === link
+                if local == nil, fetched == nil, !answered {
                     // Asked as the link dropped, maybe: once more, when it's back.
                     repeat { try? await Task.sleep(for: .seconds(1)) } while s.model.map { !$0.connected && !$0.stopped } == true && session === s
                     if session === s { fetched = await s.file(ref) }
@@ -594,13 +602,22 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             // Named as what it is (a ref has no extension of its own), so
             // Quick Look knows how to show it.
             guard let ref = m["ref"] as? String, let s = session else { return }
+            if let png = (m["png"] as? String).flatMap(Self.pngData) {
+                onOpenImage?(s, s.keepDrawn(ref, png), (Self.pictureName(ref) as NSString).deletingPathExtension + ".png", false)
+                return
+            }
             Task { @MainActor in
+                // One you'd loaded, if it's been let go since.
+                if ref.hasPrefix(WebPictures.prefix) { _ = await WebPictures.shared.load(ref) }
                 let local = await localData(ref)
                 let fetched = local == nil ? await s.file(ref) : nil
                 guard let data = local ?? fetched else { return }
                 let type = Self.mediaType(data)
-                let last = (ref as NSString).lastPathComponent
-                let name = (last as NSString).pathExtension.isEmpty ? "attachment." + PreviewFiles.ext(type.isEmpty ? "image/png" : type) : last
+                let last = Self.pictureName(ref)
+                // A message's picture is what it holds, not what the message
+                // calls it: Quick Look goes by the name.
+                let name = Self.isSaid(ref) ? ((last as NSString).deletingPathExtension) + "." + PreviewFiles.ext(type)
+                    : (last as NSString).pathExtension.isEmpty ? "attachment." + PreviewFiles.ext(type.isEmpty ? "image/png" : type) : last
                 onOpenImage?(s, ref, name, Self.isVideo(ref, data))
             }
         case "openDiff":
@@ -613,6 +630,41 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         default:
             break
         }
+    }
+
+    /// A picture on the web, for the page: fetched when you've asked for it
+    /// (load), else only if it was before.
+    private func webPicture(_ ref: String, load: Bool) {
+        Task { @MainActor in
+            let data = load ? await WebPictures.shared.load(ref) : WebPictures.shared.picture(ref)
+            guard let data else {
+                if load { call("hammock.image(r, u)", ["r": ref, "u": ""]) }
+                return
+            }
+            let url = await Task.detached(priority: .userInitiated) { Self.dataURL(Self.pageImage(data) ?? data) }.value
+            call("hammock.image(r, u)", ["r": ref, "u": url])
+        }
+    }
+
+    /// A picture in a message's Markdown.
+    nonisolated static func isSaid(_ ref: String) -> Bool { ref.hasPrefix("pic:") || ref.hasPrefix(WebPictures.prefix) }
+
+    /// What a picture's file is called, by its ref: a message's is its
+    /// address as written, percent-encoded and perhaps with a query.
+    nonisolated static func pictureName(_ ref: String) -> String {
+        guard isSaid(ref) else { return (ref as NSString).lastPathComponent }
+        var path = Substring(ref)
+        if ref.hasPrefix(WebPictures.prefix) { path = path.prefix { $0 != "?" } }
+        let last = path.split(separator: "/").last.map(String.init) ?? ""
+        let name = (last.split(separator: ":").last.map(String.init) ?? "").removingPercentEncoding ?? ""
+        return name.replacingOccurrences(of: "/", with: "-").prefix(200).description
+    }
+
+    /// The PNG in a data: URL the page drew.
+    nonisolated static func pngData(_ url: String) -> Data? {
+        let head = "data:image/png;base64,"
+        guard url.hasPrefix(head), let d = Data(base64Encoded: String(url.dropFirst(head.count))), mediaType(d) == "image/png" else { return nil }
+        return d
     }
 
     /// The page shows agent.html and nothing else.
@@ -665,7 +717,7 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     /// A video, by its name or its first bytes.
     private static func isVideo(_ ref: String, _ data: Data) -> Bool {
-        if ["mp4", "mov", "m4v", "webm"].contains((ref as NSString).pathExtension.lowercased()) { return true }
+        if !isSaid(ref), ["mp4", "mov", "m4v", "webm"].contains((ref as NSString).pathExtension.lowercased()) { return true }
         return mediaType(data).hasPrefix("video/")
     }
 
@@ -698,7 +750,27 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             if brand == "avif" { return "image/avif" }
             return brand == "qt  " ? "video/quicktime" : "video/mp4"
         }
-        return ""
+        if m.starts(with: [0x42, 0x4D]) { return "image/bmp" }
+        if m.starts(with: [0x49, 0x49, 0x2A, 0x00]) || m.starts(with: [0x4D, 0x4D, 0x00, 0x2A]) { return "image/tiff" }
+        if m.starts(with: [0x00, 0x00, 0x01, 0x00]) { return "image/x-icon" }
+        return isSVG(d) ? "image/svg+xml" : ""
+    }
+
+    /// Text whose first element is <svg>, after what may come before it (an
+    /// XML declaration, comments, a doctype).
+    nonisolated static func isSVG(_ d: Data) -> Bool {
+        var s = String(decoding: d.prefix(16 << 10), as: UTF8.self)[...]
+        while true {
+            s = s.drop { $0.isWhitespace || $0 == "\u{FEFF}" }
+            let end = s.hasPrefix("<!--") ? "-->" : s.hasPrefix("<?") ? "?>" : s.lowercased().hasPrefix("<!doctype") ? ">" : ""
+            guard !end.isEmpty else { break }
+            // (A doctype may have declarations of its own, in [].)
+            var from = s.startIndex
+            if end == ">", let i = s.firstIndex(of: "["), let e = s.firstIndex(of: ">"), i < e { from = s[i...].firstIndex(of: "]") ?? from }
+            guard let r = s[from...].range(of: end) else { return false }
+            s = s[r.upperBound...]
+        }
+        return s.hasPrefix("<svg") && s.dropFirst(4).first.map { $0.isWhitespace || $0 == ">" || $0 == "/" } == true
     }
 
     /// The longest side, in pixels, of a picture sent to the page: it shows

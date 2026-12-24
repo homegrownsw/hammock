@@ -140,6 +140,9 @@ enum PreviewFiles {
         case "image/heic": "heic"
         case "image/avif": "avif"
         case "video/webm": "webm"
+        case "image/tiff": "tiff"
+        case "image/bmp": "bmp"
+        case "image/x-icon": "ico"
         default: "bin"
         }
     }
