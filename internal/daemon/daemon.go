@@ -675,6 +675,7 @@ func (d *Daemon) shutdown() {
 	d.mu.Unlock()
 	if endPanes {
 		d.simulators.endAll(sims) // the simulators Hammock booted end with their panes
+		d.emulators.endAll()      // and its emulators
 	}
 	if len(ending) > 0 {
 		d.log.Info("ending pane holders", "count", len(ending))

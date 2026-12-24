@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -105,6 +106,85 @@ func TestListRunning(t *testing.T) {
 	write(t, filepath.Join(dir, fmt.Sprintf("pid_%d.ini", me)), "avd.id=Pixel_9\ngrpc.port=8554\ngrpc.jwks=/x/jwks\n")
 	if r, ok := RunningAVD(dir, "Pixel_9"); !ok || r.Reachable() || !r.JWT {
 		t.Errorf("studio's: %+v %v", r, ok)
+	}
+}
+
+func TestHelperEmulator(t *testing.T) {
+	if os.Getenv("HMK_TEST_EMULATOR") == "" {
+		t.Skip("run by TestStop")
+	}
+	time.Sleep(time.Minute)
+}
+
+// Stop ends the emulator it's given, and touches nothing (no adb, no signal)
+// when its pid has gone to another emulator or another program since.
+func TestStop(t *testing.T) {
+	sdk, dir := t.TempDir(), t.TempDir()
+	calls := filepath.Join(sdk, "calls")
+	os.MkdirAll(filepath.Join(sdk, "platform-tools"), 0o755)
+	adb := "#!/bin/sh\necho \"$@\" >> '" + calls + "'\nkill $(cat '" + sdk + "/pid')\n"
+	if err := os.WriteFile(filepath.Join(sdk, "platform-tools", "adb"), []byte(adb), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(name string) (int, chan error) {
+		b, err := os.ReadFile(os.Args[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		exe := filepath.Join(t.TempDir(), name)
+		os.WriteFile(exe, b, 0o755)
+		cmd := exec.Command(exe, "-test.run=^TestHelperEmulator$")
+		cmd.Env = append(os.Environ(), "HMK_TEST_EMULATOR=1")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		t.Cleanup(func() { cmd.Process.Kill() })
+		write(t, filepath.Join(dir, fmt.Sprintf("pid_%d.ini", cmd.Process.Pid)),
+			"avd.id="+name+"\ngrpc.port=8554\ngrpc.token=abc\nport.serial=5554\n")
+		return cmd.Process.Pid, done
+	}
+	running := func(done chan error) bool {
+		select {
+		case <-done:
+			return false
+		case <-time.After(300 * time.Millisecond):
+			return true
+		}
+	}
+
+	_, done := run("someone-elses")
+	other, _ := RunningAVD(dir, "someone-elses")
+	if !other.Started.IsZero() {
+		t.Errorf("another program's start is given: %+v", other)
+	}
+	Stop(sdk, other)
+	if !running(done) {
+		t.Error("stopped another program")
+	}
+
+	pid, done := run("qemu-system-test")
+	write(t, filepath.Join(sdk, "pid"), fmt.Sprint(pid))
+	emu, ok := RunningAVD(dir, "qemu-system-test")
+	if !ok || emu.Started.IsZero() || !emu.SameProcess(pid, emu.Started) {
+		t.Fatalf("the emulator: %+v %v", emu, ok)
+	}
+	before := emu
+	before.Started = emu.Started.Add(-time.Hour)
+	Stop(sdk, before)
+	if !running(done) {
+		t.Fatal("stopped the emulator that has the pid now")
+	}
+	if b, _ := os.ReadFile(calls); len(b) > 0 {
+		t.Fatalf("adb was asked: %s", b)
+	}
+	Stop(sdk, emu)
+	if running(done) {
+		t.Error("still running")
+	}
+	if b, _ := os.ReadFile(calls); strings.TrimSpace(string(b)) != "-s emulator-5554 emu kill" {
+		t.Errorf("adb: %q", b)
 	}
 }
 
