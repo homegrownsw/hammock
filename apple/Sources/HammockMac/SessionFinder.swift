@@ -52,8 +52,7 @@ struct SessionFinder: View {
                             resume(in: other)
                             return .handled
                         }
-                        .onKeyPress(.downArrow) { move(1); return .handled }
-                        .onKeyPress(.upArrow) { move(-1); return .handled }
+                        .listKeys(selection: $selection, count: results.count)
                         .onKeyPress(.escape) { close(); return .handled }
                         // ⌫ in an empty field takes the Group's filter off
                         // (a fresh press: not ⌫ held down to clear the query).
@@ -231,11 +230,6 @@ struct SessionFinder: View {
         .foregroundStyle(.secondary)
     }
 
-    private func move(_ delta: Int) {
-        guard !results.isEmpty else { return }
-        selection = (selection + delta + results.count) % results.count
-    }
-
     /// The linked computer whose sessions these are: the one the Group it
     /// was opened for is on ("" for this one).
     private var computerID: String {
@@ -247,7 +241,7 @@ struct SessionFinder: View {
     private func resume(in target: String?) {
         guard let s = selected else { return }
         confirming = s.key
-        var group = state.sessionGroupID ?? model.currentGroup?.id
+        var group = state.sessionGroupID ?? model.groupHere?.id
         // A session goes into a Group on its own computer, else its folder's there.
         if let g = group.flatMap({ id in model.groups.first { $0.id == id } }), (model.computer(of: g)?.userID ?? "") != computerID { group = nil }
         Task { await model.resumeSession(s, in: target, groupID: group, computerID: computerID) }

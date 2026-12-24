@@ -123,7 +123,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Clicking a card about a pane: as clicking its macOS notification does.
     private static func reveal(_ paneID: String) -> @MainActor () -> Void {
-        { NSApp.activate(); AppModelRegistry.shared?.reveal(paneID: paneID) }
+        { WorkspaceWindow.show(); AppModelRegistry.shared?.reveal(paneID: paneID) }
     }
 
     func notify(_ item: AttentionItem, pane: Pane?, model: AppModel) {
@@ -138,8 +138,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         default: break
         }
         // Presence-aware: if the app is active and the pane is on screen, don't interrupt.
-        if !NotifyPrefs.on(NotifyPrefs.whenVisible), NSApp.isActive, let tab = model.selectedTab,
-           AppModel.shownPaneIDs(of: tab).contains(item.paneID) { return }
+        if !NotifyPrefs.on(NotifyPrefs.whenVisible), WorkspacePresence.watching(item.paneID, model) { return }
         // A permission prompt the daemon hasn't read off the screen yet (the
         // agent says it's asking just before it draws the menu): wait a
         // moment for it, so the notification can offer Allow and Deny.
@@ -187,7 +186,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// while you're not looking at it.
     func notifyReview(_ pane: Pane, new: Int, model: AppModel) {
         guard model.notifiesHere, NotifyPrefs.on(NotifyPrefs.reviewReplies), new > 0, !model.mutedByFocus(paneID: pane.id) else { return }
-        if NSApp.isActive, let tab = model.selectedTab, AppModel.shownPaneIDs(of: tab).contains(pane.id) { return }
+        if WorkspacePresence.watching(pane.id, model) { return }
         let content = UNMutableNotificationContent()
         let tab = model.tab(of: pane)
         content.title = tab.map { model.title(of: $0) } ?? "Review"
@@ -206,7 +205,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func notifyRun(_ run: ScheduleRun, of s: Schedule, model: AppModel) {
         guard model.notifiesHere, s.notifies(run.status), !model.mutedByFocus(tabID: run.tabID) else { return }
         // Its tab in front of you: you saw it end.
-        if !NotifyPrefs.on(NotifyPrefs.whenVisible), NSApp.isActive, let tab = model.selectedTab, tab.id == run.tabID { return }
+        if !NotifyPrefs.on(NotifyPrefs.whenVisible), let tab = model.tabs[run.tabID],
+           AppModel.shownPaneIDs(of: tab).contains(where: { WorkspacePresence.watching($0, model) }) { return }
         let content = UNMutableNotificationContent()
         content.title = s.name
         content.subtitle = ScheduleText.groupName(model, s)
@@ -232,6 +232,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         NSApp.activate()
         guard let model = AppModelRegistry.shared, let s = model.schedules[scheduleID] else { return }
         if let run = s.runs.first(where: { $0.id == runID }), run.hasTab(in: model) || (s.kind != "command" && !run.sessionID.isEmpty) {
+            WorkspaceWindow.show()
             Task { await model.open(run, of: s) }
         } else {
             ScheduleUI.shared.showList(select: scheduleID)
@@ -270,7 +271,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.userInfo = ["joinID": req.id, Self.live: true]
         content.threadIdentifier = "join-" + req.groupID // a Group's requests together
         // As a card, a click opens Hammock, where the join card in Needs You decides.
-        deliver(UNNotificationRequest(identifier: req.id, content: content, trigger: nil), sound: NotifyPrefs.soundOther, icon: .symbol("person.badge.plus"), open: { NSApp.activate() })
+        deliver(UNNotificationRequest(identifier: req.id, content: content, trigger: nil), sound: NotifyPrefs.soundOther, icon: .symbol("person.badge.plus"), open: { WorkspaceWindow.show() })
     }
 
     /// Another computer of yours asks to link: its code, to check on both.
@@ -381,7 +382,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 // Driving is decided on the join card in Needs You, with the key in view.
                 case "join.view": model.respond(to: req, role: .viewer)
                 case "join.decline": model.respond(to: req, role: nil)
-                default: NSApp.activate() // decide in Needs You
+                default: WorkspaceWindow.show() // decide in Needs You
                 }
             }
             return
@@ -399,7 +400,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         await MainActor.run {
-            NSApp.activate()
+            WorkspaceWindow.show()
             AppModelRegistry.shared?.reveal(paneID: paneID)
         }
     }

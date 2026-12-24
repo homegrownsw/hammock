@@ -1334,7 +1334,8 @@ public final class AppModel {
     }
 
     public func reportPresence(visible: [String], foreground: Bool) {
-        let focused = focusedPaneID ?? selectedTab?.focusedPaneID ?? ""
+        // (The daemon takes the focused pane as seen too: not one whose window is away.)
+        let focused = (focusedPaneID ?? selectedTab?.focusedPaneID).flatMap { visible.contains($0) ? $0 : nil } ?? ""
         conn?.send { $0.presence = .with { $0.visiblePaneIds = visible; $0.foreground = foreground; $0.focusedPaneID = focused } }
     }
 

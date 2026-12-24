@@ -33,8 +33,7 @@ struct HammockApp: App {
             // clicking into it would (the daemon can miss that you were
             // watching), rather than leave its checkmark until you click out
             // and back.
-            if item.state == .idle, NSApp.isActive, let tab = m.selectedTab, tab.focusedPaneID == item.paneID,
-               AppModel.shownPaneIDs(of: tab).contains(item.paneID) {
+            if item.state == .idle, m.paneHere == item.paneID, WorkspacePresence.watching(item.paneID, m) {
                 m.focus(item.paneID)
                 return
             }
@@ -200,15 +199,15 @@ struct HammockApp: App {
                     // Asks which file (or a new one); ⌥: a new, empty one straight away.
                     Button("New Editor Tab…", systemImage: PaneKindSymbol.editor) { EditorUI.shared.showQuickOpen(model) }.keyboardShortcut(Keys.newEditorTab)
                         .emptyEditorAlternate("New Empty Editor Tab", Keys.newEditorTab) { EditorUI.shared.newTab(model) }
-                        .disabled(model.currentGroup?.canAddTabs == false || (model.currentGroup == nil && model.groups.isEmpty))
+                        .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
                 }
                 if HammockTool.files.on {
                     Button("New Files Tab", systemImage: PaneKindSymbol.files) { FilesUI.newTab(model) }.keyboardShortcut(Keys.newFilesTab)
-                        .disabled(model.currentGroup?.canAddTabs == false || (model.currentGroup == nil && model.groups.isEmpty))
+                        .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
                 }
                 if HammockTool.diff.on {
                     Button("New Diff Tab…", systemImage: PaneKindSymbol.diff) { DiffLauncher.shared.newTab(model) }.keyboardShortcut(Keys.newDiffTab)
-                        .disabled(model.currentGroup?.canAddTabs == false || (model.currentGroup == nil && model.groups.isEmpty))
+                        .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
                 }
                 if HammockTool.log.on {
                     Divider()
@@ -217,9 +216,9 @@ struct HammockApp: App {
                 if HammockTool.editor.on {
                     Divider()
                     Button("Quick Open…") { EditorUI.shared.showQuickOpen(model) }.keyboardShortcut(Keys.quickOpen)
-                        .disabled(model.currentGroup == nil && model.groups.isEmpty)
+                        .disabled(currentGroup == nil && model.groups.isEmpty)
                     Button("Open File…") { EditorUI.shared.openFile(model) }.keyboardShortcut(Keys.openFile)
-                        .disabled(model.currentGroup == nil && model.groups.isEmpty)
+                        .disabled(currentGroup == nil && model.groups.isEmpty)
                 }
                 Divider()
                 if HammockTool.schedules.on {
@@ -250,6 +249,15 @@ struct HammockApp: App {
                 Button("Move Tab Down") { if let tab = shownTab { model.moveTab(tab.id, by: 1) } }
                     .keyboardShortcut(Keys.moveTabDown)
                     .disabled(shownTab.flatMap { model.tabMoveIndex($0.id, by: 1) } == nil)
+                Button("Open Pull Request") { if let url = shownTab?.git.pullRequestURL { NSWorkspace.shared.open(url) } }
+                    .keyboardShortcut(Keys.openPullRequest)
+                    .disabled(shownTab?.git.pullRequestURL == nil)
+                Button("Copy Pull Request Link") { if let url = shownTab?.git.pullRequestURL { PaneActions.copy(url.absoluteString) } }
+                    .keyboardShortcut(Keys.copyPullRequestLink)
+                    .disabled(shownTab?.git.pullRequestURL == nil)
+                Button("Copy Branch Name") { if let tab = shownTab { PaneActions.copy(tab.git.branch) } }
+                    .keyboardShortcut(Keys.copyBranchName)
+                    .disabled(shownTab?.git.branch.isEmpty != false)
                 Button("Remove Worktree…") { if let tab = shownTab { WorktreeUI.remove(model, tab) } }
                     .keyboardShortcut(Keys.removeWorktree)
                     .disabled(!(shownTab.map(model.canRemoveWorktree) ?? false))
@@ -388,23 +396,23 @@ struct HammockApp: App {
                 }
                 if HammockTool.diff.on {
                     Button("Review Changes") { DiffUI.review(model) }.keyboardShortcut(Keys.reviewChanges)
-                        .disabled(model.currentGroup?.canAddTabs == false || (model.currentGroup == nil && model.groups.isEmpty))
+                        .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
                 }
                 Divider()
-                Button("Next Tab") { cycleTab(by: 1) }.keyboardShortcut(Keys.nextTab)
-                Button("Previous Tab") { cycleTab(by: -1) }.keyboardShortcut(Keys.previousTab)
+                Button("Next Tab") { model.cycleTabHere(by: 1) }.keyboardShortcut(Keys.nextTab)
+                Button("Previous Tab") { model.cycleTabHere(by: -1) }.keyboardShortcut(Keys.previousTab)
                 Button("Next Group") { if keyScope == nil { model.cycleGroup(by: 1) } }.keyboardShortcut(Keys.nextGroup)
                 Button("Previous Group") { if keyScope == nil { model.cycleGroup(by: -1) } }.keyboardShortcut(Keys.previousGroup)
                 Button(model.focusedGroup == nil ? "Focus on Group" : "Turn Off Focus") { if keyScope == nil { FocusMotion.toggle(model) } }
                     .keyboardShortcut(Keys.focusGroup)
                     .disabled(keyScope != nil || model.focusedGroup == nil && model.currentGroup == nil)
-                Button("Next Agent That Needs You") { model.revealNeedingYou(by: 1) }.keyboardShortcut(Keys.nextNeedsYou)
+                Button("Next Agent That Needs You") { model.revealNeedingYouFromHere(by: 1) }.keyboardShortcut(Keys.nextNeedsYou)
                     .disabled(model.needsYou.isEmpty)
-                Button("Previous Agent That Needs You") { model.revealNeedingYou(by: -1) }.keyboardShortcut(Keys.previousNeedsYou)
+                Button("Previous Agent That Needs You") { model.revealNeedingYouFromHere(by: -1) }.keyboardShortcut(Keys.previousNeedsYou)
                     .disabled(model.needsYou.isEmpty)
                 Divider()
                 ForEach(0..<9) { i in
-                    Button("Tab \(i + 1)") { selectTab(at: i) }.keyboardShortcut(Keys.tab(i))
+                    Button("Tab \(i + 1)") { model.selectTabHere(at: i) }.keyboardShortcut(Keys.tab(i))
                 }
                 Divider()
                 Menu("Theme") {
@@ -474,8 +482,8 @@ struct HammockApp: App {
 
     /// Next and previous, and splits.
     @ViewBuilder private var paneSplits: some View {
-        Button("Next Pane") { cyclePane(by: 1) }.keyboardShortcut(Keys.nextPane)
-        Button("Previous Pane") { cyclePane(by: -1) }.keyboardShortcut(Keys.previousPane)
+        Button("Next Pane") { model.cyclePaneHere(by: 1) }.keyboardShortcut(Keys.nextPane)
+        Button("Previous Pane") { model.cyclePaneHere(by: -1) }.keyboardShortcut(Keys.previousPane)
         Divider()
         Group {
             Button("Split Right", systemImage: SplitSymbol.right) { split(.horizontal) }.keyboardShortcut(Keys.splitRight)
@@ -603,6 +611,9 @@ struct HammockApp: App {
         Button("Copy Path") { PaneActions.copyPath(model, focused) }
             .keyboardShortcut(Keys.copyPath)
             .disabled(!PaneActions.canCopyPath(model, focused))
+        Button("Copy Screen") { PaneActions.copyScreen(model, focused) }
+            .keyboardShortcut(Keys.copyScreen)
+            .disabled(!PaneActions.canCopyScreen(model, focused))
         Button("Reveal in Finder") { PaneActions.reveal(model, focused) }
             .keyboardShortcut(Keys.revealInFinder)
             .disabled(!PaneActions.canReveal(model, focused))
@@ -722,16 +733,8 @@ struct HammockApp: App {
             .keyboardShortcut(Keys.closePane)
     }
 
-    /// The focused pane of the tab on screen, or none (an empty Group
-    /// shown): the model's focus outlives the tab it was in, and pane
-    /// commands mustn't reach a tab you can't see.
-    private var focused: String? {
-        // In a window of its own: what it shows.
-        if let s = keyScope { return s.focused(in: model) }
-        guard let tab = model.selectedTab else { return nil }
-        if let id = model.focusedPaneID, model.panes[id]?.tabID == tab.id { return id }
-        return tab.focusedPaneID
-    }
+    /// Where you are, in the main window or one of its own.
+    private var focused: String? { model.paneHere }
 
     private var focusedIsLog: Bool { focused.flatMap { model.panes[$0] }?.isLog == true }
 
@@ -796,7 +799,7 @@ struct HammockApp: App {
     }
 
     private func newTab(browser: Bool = false) {
-        let group = keyScope?.group(in: model)?.id ?? model.currentGroup?.id ?? model.groups.first?.id
+        let group = currentGroup?.id ?? model.groups.first?.id
         Task {
             var id = group
             if id == nil { id = await model.createGroup(name: "Home") }
@@ -810,48 +813,13 @@ struct HammockApp: App {
     }
 
     /// The Group of the tab you're on, or the empty one shown.
-    private var currentGroup: WorkspaceGroup? { keyScope.map { $0.group(in: model) } ?? model.currentGroup }
+    private var currentGroup: WorkspaceGroup? { model.groupHere }
 
     /// The window of its own you're in (nil: the main window).
     private var keyScope: WindowScope? { DetachedWindows.shared.keyScope }
 
     /// The tab on screen where you are.
-    private var shownTab: WorkspaceTab? { keyScope.map { $0.tab(in: model) } ?? model.selectedTab }
-
-    /// Next or Previous Pane, through the tab where you are (a pane's own window has only it).
-    private func cyclePane(by delta: Int) {
-        guard let s = keyScope else { model.cyclePane(by: delta); return }
-        guard case .pane = s.subject else {
-            guard let tab = s.tab(in: model) else { return }
-            let ids = AppModel.shownPaneIDs(of: tab)
-            guard !ids.isEmpty else { return }
-            let i = s.focused(in: model).flatMap { ids.firstIndex(of: $0) } ?? 0
-            model.focus(ids[(i + delta + ids.count) % ids.count])
-            return
-        }
-    }
-
-    /// Next or Previous Tab, or Tab 1…9: in a Group's window, its tabs; in
-    /// a tab's or pane's, nothing (the main window's would change unseen).
-    private func selectTab(_ pick: ([WorkspaceTab], Int?) -> Int?) {
-        guard let s = keyScope else { return }
-        guard s.isGroup, let g = s.group(in: model) else { return }
-        let tabs = model.tabs(in: g)
-        let current = s.tab(in: model).flatMap { t in tabs.firstIndex { $0.id == t.id } }
-        guard let i = pick(tabs, current), tabs.indices.contains(i) else { return }
-        s.selectedTabID = tabs[i].id
-        model.focus(tabs[i].focusedPaneID)
-    }
-
-    private func cycleTab(by delta: Int) {
-        guard keyScope != nil else { model.cycleTab(by: delta); return }
-        selectTab { tabs, i in tabs.isEmpty ? nil : ((i ?? 0) + delta + tabs.count) % tabs.count }
-    }
-
-    private func selectTab(at index: Int) {
-        guard keyScope != nil else { model.selectTab(at: index); return }
-        selectTab { _, _ in index }
-    }
+    private var shownTab: WorkspaceTab? { model.tabHere }
 
     /// Open in New Window, from the menu bar: what's where you are.
     private func openInNewWindow(_ kind: String) {
@@ -887,6 +855,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { AppModelRegistry.shared.map(DockMenu.make) }
 }
 
 struct ContentView: View {
@@ -1082,6 +1052,18 @@ struct WorkspaceWindow: NSViewRepresentable {
     /// The window you're in: a window of its own (DetachedWindows), else
     /// the workspace window. Sheets and confirmations open there.
     @MainActor static var current: NSWindow? { DetachedWindows.shared.keyScope?.window ?? window }
+
+    /// The workspace window, in front, out of the Dock if it was minimised:
+    /// a new one if it was closed (as any hammock:// link opens one).
+    @MainActor static func show() {
+        if NSApp.isHidden { NSApp.unhide(nil) } // (its windows don't count as visible while it is)
+        NSApp.activate()
+        if let w = window, w.isVisible || w.isMiniaturized {
+            w.makeKeyAndOrderFront(nil)
+        } else if let link = URL(string: "hammock://show") {
+            NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
 
     final class Marker: NSView {
         /// The window's size and position, kept across launches. Not AppKit's

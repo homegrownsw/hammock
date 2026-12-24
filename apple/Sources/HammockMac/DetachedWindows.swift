@@ -115,6 +115,88 @@ final class WindowScope: Identifiable {
     }
 }
 
+/// Where you are: the window of its own you're in, else the main window.
+/// What the menu bar, the command palette and the shortcuts act on.
+extension AppModel {
+    private var scopeHere: WindowScope? { DetachedWindows.shared.keyScope }
+
+    /// The tab on screen there.
+    var tabHere: WorkspaceTab? { scopeHere.map { $0.tab(in: self) } ?? selectedTab }
+
+    /// Its Group, or the empty one shown.
+    var groupHere: WorkspaceGroup? { scopeHere.map { $0.group(in: self) } ?? currentGroup }
+
+    /// The focused pane of the tab on screen, or none (an empty Group
+    /// shown): the model's focus outlives the tab it was in, and pane
+    /// commands mustn't reach a tab you can't see.
+    var paneHere: String? {
+        if let s = scopeHere { return s.focused(in: self) }
+        guard let tab = selectedTab else { return nil }
+        if let id = focusedPaneID, panes[id]?.tabID == tab.id { return id }
+        return tab.focusedPaneID
+    }
+
+    /// Next or Previous Pane, through the tab there (a pane's own window has only it).
+    func cyclePaneHere(by delta: Int) {
+        guard let s = scopeHere else { cyclePane(by: delta); return }
+        if case .pane = s.subject { return }
+        guard let tab = s.tab(in: self) else { return }
+        let ids = AppModel.shownPaneIDs(of: tab)
+        guard !ids.isEmpty else { return }
+        let i = s.focused(in: self).flatMap { ids.firstIndex(of: $0) } ?? 0
+        focus(ids[(i + delta + ids.count) % ids.count])
+    }
+
+    /// Next or Previous Tab.
+    func cycleTabHere(by delta: Int) {
+        guard scopeHere != nil else { cycleTab(by: delta); return }
+        selectTabInWindow { tabs, i in tabs.isEmpty ? nil : ((i ?? 0) + delta + tabs.count) % tabs.count }
+    }
+
+    /// Tab 1…9.
+    func selectTabHere(at index: Int) {
+        guard scopeHere != nil else { selectTab(at: index); return }
+        selectTabInWindow { _, _ in index }
+    }
+
+    /// In a Group's window, one of its tabs; in a tab's or pane's, nothing
+    /// (the main window's would change unseen).
+    private func selectTabInWindow(_ pick: ([WorkspaceTab], Int?) -> Int?) {
+        guard let s = scopeHere, s.isGroup, let g = s.group(in: self) else { return }
+        let all = self.tabs(in: g)
+        let current = s.tab(in: self).flatMap { t in all.firstIndex { $0.id == t.id } }
+        guard let i = pick(all, current), all.indices.contains(i) else { return }
+        s.selectedTabID = all[i].id
+        focus(all[i].focusedPaneID)
+    }
+
+    /// Goes to a tab: in the Group's window you're in, if it's there, else
+    /// in the main window, brought forward.
+    func showTabFromHere(_ tab: WorkspaceTab) {
+        if let s = scopeHere {
+            if s.isGroup, s.group(in: self)?.id == tab.groupID {
+                s.selectedTabID = tab.id
+                focus(tab.focusedPaneID)
+                return
+            }
+            WorkspaceWindow.show()
+        }
+        selectedTabID = tab.id
+    }
+
+    /// Goes to a Group, or the next (or previous) agent that needs you: in
+    /// the main window, brought forward.
+    func showGroupFromHere(_ id: String) {
+        if scopeHere != nil { WorkspaceWindow.show() }
+        selectGroup(id)
+    }
+
+    func revealNeedingYouFromHere(by delta: Int) {
+        if scopeHere != nil { WorkspaceWindow.show() }
+        revealNeedingYou(by: delta)
+    }
+}
+
 private struct WindowScopeKey: EnvironmentKey {
     static let defaultValue: WindowScope? = nil
 }
@@ -169,6 +251,14 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { DetachedWindows.terminating = true }
         })
+        // A window opened, closed, or in or out of the Dock: its panes are or
+        // aren't on screen.
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak model] _ in
+                // (Once it has closed.)
+                DispatchQueue.main.async { if let model { WorkspacePresence.report(model) } }
+            })
+        }
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated {
                 guard let self, let w = n.object as? NSWindow else { return }
@@ -241,7 +331,7 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
 
     /// The panes on screen in these windows (presence).
     func shownPaneIDs(in model: AppModel) -> [String] {
-        scopes.filter { $0.window?.isVisible == true && $0.window?.isMiniaturized == false }.flatMap { $0.shownPaneIDs(in: model) }
+        scopes.filter { $0.window.map { $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace } ?? false }.flatMap { $0.shownPaneIDs(in: model) }
     }
 
     /// The windows open when Hammock last quit, once the workspace has
@@ -519,8 +609,22 @@ struct OpenInNewWindowButton: View {
 @MainActor
 enum WorkspacePresence {
     static func report(_ model: AppModel) {
-        var visible = model.selectedTab.map { AppModel.shownPaneIDs(of: $0) } ?? []
-        for id in DetachedWindows.shared.shownPaneIDs(in: model) where !visible.contains(id) { visible.append(id) }
-        model.reportPresence(visible: visible, foreground: NSApp.isActive)
+        // With every window closed or in the Dock, Hammock can still be the
+        // app in front: no one's watching.
+        let shown = visible(model)
+        model.reportPresence(visible: shown, foreground: NSApp.isActive && !shown.isEmpty)
+    }
+
+    static func visible(_ model: AppModel) -> [String] {
+        // (Not the main window's while it's closed or in the Dock.)
+        let main = WorkspaceWindow.window.map { $0.isVisible && !$0.isMiniaturized } ?? false
+        var out = main ? model.selectedTab.map { AppModel.shownPaneIDs(of: $0) } ?? [] : []
+        for id in DetachedWindows.shared.shownPaneIDs(in: model) where !out.contains(id) { out.append(id) }
+        return out
+    }
+
+    /// Whether you're looking at the pane: it's on screen, with Hammock in front.
+    static func watching(_ paneID: String, _ model: AppModel) -> Bool {
+        NSApp.isActive && visible(model).contains(paneID)
     }
 }

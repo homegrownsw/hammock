@@ -64,6 +64,9 @@ enum Keys {
     static var renameTab: KeyboardShortcut? { shortcut("rename_tab") }
     static var moveTabUp: KeyboardShortcut? { shortcut("move_tab_up") }
     static var moveTabDown: KeyboardShortcut? { shortcut("move_tab_down") }
+    static var openPullRequest: KeyboardShortcut? { shortcut("open_pull_request") }
+    static var copyPullRequestLink: KeyboardShortcut? { shortcut("copy_pull_request_link") }
+    static var copyBranchName: KeyboardShortcut? { shortcut("copy_branch_name") }
     static var removeWorktree: KeyboardShortcut? { shortcut("remove_worktree") }
     static var configureGroup: KeyboardShortcut? { shortcut("configure_group") }
     static var changeGroupFolder: KeyboardShortcut? { shortcut("change_group_folder") }
@@ -113,6 +116,7 @@ enum Keys {
     static var interruptAgent: KeyboardShortcut? { shortcut("interrupt_agent") }
     static var continueInOtherAgent: KeyboardShortcut? { shortcut("continue_in_other_agent") }
     static var copyPath: KeyboardShortcut? { shortcut("copy_path") }
+    static var copyScreen: KeyboardShortcut? { shortcut("copy_screen") }
     static var revealInFinder: KeyboardShortcut? { shortcut("reveal_in_finder") }
     static var splitBrowserRight: KeyboardShortcut? { shortcut("split_browser_right") }
     static var splitBrowserDown: KeyboardShortcut? { shortcut("split_browser_down") }

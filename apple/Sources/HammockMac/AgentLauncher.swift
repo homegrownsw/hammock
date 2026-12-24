@@ -56,11 +56,11 @@ final class AgentLauncher {
         request = Request(split: split)
     }
 
-    private func current(_ model: AppModel) -> String? { model.currentGroup?.id ?? model.shownGroups.first?.id }
+    private func current(_ model: AppModel) -> String? { model.groupHere?.id ?? model.shownGroups.first?.id }
 
     /// On a computer: one of its Groups (the one you're in, if it's there).
     private func mine(_ model: AppModel, on computerID: String) -> String? {
-        model.currentGroup.flatMap { g in
+        model.groupHere.flatMap { g in
             (computerID.isEmpty ? !g.isOnLinkedComputer : g.hostUserID == computerID) ? g.id : nil
         }
     }

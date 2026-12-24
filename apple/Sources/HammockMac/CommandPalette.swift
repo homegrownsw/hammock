@@ -109,8 +109,7 @@ struct CommandPalette: View {
                         .font(.system(size: 20))
                         .focused($fieldFocused)
                         .onSubmit { confirm(results) }
-                        .onKeyPress(.downArrow) { move(1, results.count); return .handled }
-                        .onKeyPress(.upArrow) { move(-1, results.count); return .handled }
+                        .listKeys(selection: $selection, count: results.count)
                         .onKeyPress(.escape) { close(); return .handled }
                         .onChange(of: query) { selection = 0 }
                 }
@@ -176,7 +175,7 @@ struct CommandPalette: View {
         // the tabs you opened most recently.
         let tabs = model.paletteOrderedTabs
         // ⌘1…⌘9 pick the tabs of the Group you're in: shown on those rows.
-        let here = (model.currentGroup ?? model.groups.first).map { model.tabs(in: $0).map(\.id) } ?? []
+        let here = (model.groupHere ?? model.groups.first).map { model.tabs(in: $0).map(\.id) } ?? []
         for tab in tabs {
             let group = model.group(of: tab)
             let cwd = model.panes(in: tab).first?.shortCwd ?? ""
@@ -187,13 +186,13 @@ struct CommandPalette: View {
                                    icon: browser != nil ? .symbol("globe", .secondary) : model.hasRestingAgent(tab) ? .symbol("circle", .secondary) : .program(model.focusedProgram(of: tab)), badge: model.agentState(of: tab),
                                    keywords: groupTitle + " " + detail + " " + model.panes(in: tab).map(\.displayName).joined(separator: " "),
                                    shortcut: here.firstIndex(of: tab.id).flatMap(Keys.tab)) {
-                model.selectedTabID = tab.id
+                model.showTabFromHere(tab)
             })
         }
         for group in model.groups {
             out.append(PaletteItem(id: "group:" + group.id, title: model.title(of: group), subtitle: "Group · \(group.tabIds.count) tab\(group.tabIds.count == 1 ? "" : "s")",
                                    icon: !group.icon.isEmpty ? .emoji(group.icon) : model.groupImage(group).map { .picture($0) } ?? .symbol("square.stack.3d.up", Color.themeAccent)) {
-                model.selectGroup(group.id) // its tab you were last on, or the empty Group itself
+                model.showGroupFromHere(group.id) // its tab you were last on, or the empty Group itself
             })
         }
         for closed in model.closedGroups {
@@ -205,8 +204,8 @@ struct CommandPalette: View {
                 Task { await model.reopenGroup(g.id) }
             })
         }
-        let focused = model.focusedPaneID ?? model.selectedTab?.focusedPaneID
-        let group = model.currentGroup?.id ?? model.groups.first?.id
+        let focused = model.paneHere
+        let group = model.groupHere?.id ?? model.groups.first?.id
         let toolsOff = Set(HammockTool.allCases.filter { !$0.on })
         func action(_ id: String, _ title: String, _ symbol: String, _ color: Color, _ keywords: String = "", keys: KeyboardShortcut? = nil, emoji: String? = nil, run: @escaping () -> Void) {
             if let t = Self.tool(ofAction: id), toolsOff.contains(t) { return } // turned off in Settings ▸ Tools
@@ -215,7 +214,7 @@ struct CommandPalette: View {
         action("new-tab", "New Tab", "plus.square", .blue, "create", keys: Keys.newTab) { if let group { Task { await model.createTab(in: group) } } }
         action("new-browser-tab", "New Browser Tab", "globe", .blue, "create web", keys: Keys.newBrowserTab) { if let group { Task { await model.createBrowserTab(in: group) } } }
         action("reopen-closed", "Reopen Closed Tab or Pane", "arrow.uturn.backward", .blue, "undo close restore", keys: Keys.reopenClosed) { Task { await model.reopenClosed() } }
-        if let tab = model.selectedTab {
+        if let tab = model.tabHere {
             action("open-tab-window", "Open Tab in New Window", "macwindow.badge.plus", .blue, "detach pop out separate screen share present mirror window", keys: Keys.openTabInNewWindow) {
                 DetachedWindows.shared.open(.tab(tab.id), model: model)
             }
@@ -289,7 +288,7 @@ struct CommandPalette: View {
         action("new-scheduled-task", "New Automation…", "clock.badge.plus", .indigo, "create automation schedule scheduled task cron timer recurring trigger", keys: Keys.newScheduledTask) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ScheduleUI.shared.new(model) }
         }
-        if let tab = model.selectedTab, ScheduleUI.canSchedule(model, tab) {
+        if let tab = model.tabHere, ScheduleUI.canSchedule(model, tab) {
             action("schedule-this", "Automate This Tab…", "clock.arrow.circlepath", .indigo, "automate automation schedule this scheduled task cron timer recurring") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ScheduleUI.shared.scheduleThis(model, tab) }
             }
@@ -319,21 +318,34 @@ struct CommandPalette: View {
             }
         }
         // Getting about.
-        action("next-tab", "Next Tab", "arrow.right.square", .gray, "switch cycle go", keys: Keys.nextTab) { model.cycleTab(by: 1) }
-        action("previous-tab", "Previous Tab", "arrow.left.square", .gray, "switch cycle go back", keys: Keys.previousTab) { model.cycleTab(by: -1) }
+        action("next-tab", "Next Tab", "arrow.right.square", .gray, "switch cycle go", keys: Keys.nextTab) { model.cycleTabHere(by: 1) }
+        action("previous-tab", "Previous Tab", "arrow.left.square", .gray, "switch cycle go back", keys: Keys.previousTab) { model.cycleTabHere(by: -1) }
         if !model.needsYou.isEmpty {
-            action("next-needs-you", "Next Agent That Needs You", "exclamationmark.bubble", .orange, "needs you waiting attention question permission jump go agent queue inbox", keys: Keys.nextNeedsYou) { model.revealNeedingYou(by: 1) }
-            action("previous-needs-you", "Previous Agent That Needs You", "exclamationmark.bubble", .orange, "needs you waiting attention question permission jump go back agent queue", keys: Keys.previousNeedsYou) { model.revealNeedingYou(by: -1) }
+            action("next-needs-you", "Next Agent That Needs You", "exclamationmark.bubble", .orange, "needs you waiting attention question permission jump go agent queue inbox", keys: Keys.nextNeedsYou) { model.revealNeedingYouFromHere(by: 1) }
+            action("previous-needs-you", "Previous Agent That Needs You", "exclamationmark.bubble", .orange, "needs you waiting attention question permission jump go back agent queue", keys: Keys.previousNeedsYou) { model.revealNeedingYouFromHere(by: -1) }
         }
-        if model.groups.count > 1 {
+        // The focused pane's permission prompt, answered as its card would.
+        if let focused, model.group(ofPane: focused)?.canDrive != false, let (item, answers) = model.promptAnswers(forPane: focused) {
+            if answers.contains(.allow) {
+                action("allow-request", "Allow Request", "checkmark.circle", .green, "permission prompt approve yes accept agent needs you") { model.decide(item, .allow) }
+            }
+            action("deny-request", "Deny Request", "xmark.circle", .red, "permission prompt refuse no reject agent needs you") { model.decide(item, .deny) }
+        }
+        if !NeedsYouView.finished(model).isEmpty {
+            action("clear-finished", "Clear Finished Agents", "checkmark.circle", .green, "dismiss done sidebar needs you attention list") {
+                NeedsYouView.finished(model).forEach { model.clearAttention($0.id) }
+            }
+        }
+        // (Not from a window of its own: the main one's would change unseen.)
+        if model.groups.count > 1, DetachedWindows.shared.keyScope == nil {
             action("next-group", "Next Group", "arrow.down.square", .gray, "switch cycle go", keys: Keys.nextGroup) { model.cycleGroup(by: 1) }
             action("previous-group", "Previous Group", "arrow.up.square", .gray, "switch cycle go back", keys: Keys.previousGroup) { model.cycleGroup(by: -1) }
         }
         // The tab you're on, and its Group (as their right-click menus); or
         // the empty Group you're in.
-        if let g = model.currentGroup {
+        if let g = model.groupHere {
             let name = model.title(of: g)
-            let tab = model.selectedTab
+            let tab = model.tabHere
             if let tab {
                 action("rename-tab", "Rename Tab…", "pencil", .blue, "name title label", keys: Keys.renameTab) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { TabSheets.shared.rename(tab) }
@@ -554,6 +566,11 @@ struct CommandPalette: View {
                 PaneActions.copyPath(model, focused)
             }
         }
+        if PaneActions.canCopyScreen(model, focused) {
+            action("copy-screen", "Copy Screen", "doc.on.doc", .cyan, "terminal text output contents clipboard", keys: Keys.copyScreen) {
+                PaneActions.copyScreen(model, focused)
+            }
+        }
         if PaneActions.canReveal(model, focused) {
             action("reveal-in-finder", "Reveal in Finder", "folder", .cyan, "show file folder directory cwd repository finder open", keys: Keys.revealInFinder) {
                 PaneActions.reveal(model, focused)
@@ -578,7 +595,7 @@ struct CommandPalette: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaletteState.shared.open(.sessions) }
         }
         // Only the sessions in the folders open in the Group you're in.
-        if let g = model.selectedTab.flatMap({ model.group(of: $0) }), g.canResumeSessions {
+        if let g = model.tabHere.flatMap({ model.group(of: $0) }), g.canResumeSessions {
             action("find-session-in-group", "Resume Session from This Group…", "clock.arrow.circlepath", .orange,
                    "find session resume history claude codex thread conversation group folder \(g.name)", keys: Keys.findSessionInGroup) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { PaletteState.shared.open(.sessions, group: g.id, inGroup: true) }
@@ -587,7 +604,7 @@ struct CommandPalette: View {
         // What ⌘W closes here (the pane, or the tab it's alone in), to show
         // it beside that command.
         let closeKey: String = {
-            guard let t = model.selectedTab else { return "" }
+            guard DetachedWindows.shared.keyScope == nil, let t = model.selectedTab else { return "" }
             if AppModel.paneIDs(of: t).count > 1 { return "pane" }
             return (model.group(of: t)?.tabIds.count ?? 0) > 1 ? "tab" : ""
         }()
@@ -775,9 +792,9 @@ struct CommandPalette: View {
                     Task { await model.splitSimulator(focused, direction: .horizontal, udid: d.udid) }
                 }
             }
-            if let tab = model.selectedTab, AppModel.shownPaneIDs(of: tab).count > 1 {
-                action("next-pane", "Next Pane", "arrow.right.circle", .teal, "switch cycle go focus", keys: Keys.nextPane) { model.cyclePane(by: 1) }
-                action("previous-pane", "Previous Pane", "arrow.left.circle", .teal, "switch cycle go back focus", keys: Keys.previousPane) { model.cyclePane(by: -1) }
+            if let tab = model.tabHere, AppModel.shownPaneIDs(of: tab).count > 1 {
+                action("next-pane", "Next Pane", "arrow.right.circle", .teal, "switch cycle go focus", keys: Keys.nextPane) { model.cyclePaneHere(by: 1) }
+                action("previous-pane", "Previous Pane", "arrow.left.circle", .teal, "switch cycle go back focus", keys: Keys.previousPane) { model.cyclePaneHere(by: -1) }
                 let zoomed = PaneZoom.shared.isZoomed(focused, model: model)
                 action("zoom", zoomed ? "Unzoom Pane" : "Zoom Pane", "arrow.up.left.and.arrow.down.right", .teal, "pane maximize fill focus", keys: Keys.zoomPane) {
                     PaneZoom.shared.toggle(focused, model: model)
@@ -808,7 +825,7 @@ struct CommandPalette: View {
                     FloatMotion.shared.minimise(model, focused)
                 }
             }
-            if let tab = model.selectedTab, case let floats = AppModel.floats(of: tab), !floats.isEmpty {
+            if let tab = model.tabHere, case let floats = AppModel.floats(of: tab), !floats.isEmpty {
                 let hidden = floats.allSatisfy(\.minimised)
                 action("toggle-floats", hidden ? "Show Floating Panes" : "Hide Floating Panes", "square.stack", .teal, "float floating minimize restore all shelf", keys: Keys.toggleFloats) {
                     FloatMotion.shared.toggleAll(model, tab)
@@ -819,7 +836,7 @@ struct CommandPalette: View {
             }
             action("close-pane", "Close Pane", "xmark.square", .red, "close", keys: Keys.closePane ?? (closeKey == "pane" ? Keys.close : nil)) { CloseGuard.confirm(model, panes: [focused]) { Task { await model.closePane(focused) } } }
         }
-        if let tab = model.selectedTab {
+        if let tab = model.tabHere {
             // Merge this tab into another of its Group's (side by side).
             for other in model.group(of: tab).map(model.tabs(in:)) ?? [] where other.id != tab.id {
                 action("merge:" + other.id, "Merge Tab into “\(model.title(of: other))”", "rectangle.split.2x1", .teal, "combine join split pane") {
@@ -827,6 +844,19 @@ struct CommandPalette: View {
                 }
             }
             action("close-tab", "Close Tab", "xmark.rectangle", .red, "close", keys: closeKey == "tab" ? Keys.close : nil) { CloseGuard.confirm(model, tab: tab) { Task { await model.closeTab(tab.id) } } }
+            if let url = tab.git.pullRequestURL {
+                action("open-pull-request", "Open Pull Request", "arrow.triangle.pull", .purple, "git github branch pr web page browser #\(tab.git.pr.number) \(tab.git.pr.title)", keys: Keys.openPullRequest) {
+                    NSWorkspace.shared.open(url)
+                }
+                action("copy-pull-request-link", "Copy Pull Request Link", "link", .purple, "git github branch pr url address clipboard", keys: Keys.copyPullRequestLink) {
+                    PaneActions.copy(url.absoluteString)
+                }
+            }
+            if !tab.git.branch.isEmpty {
+                action("copy-branch-name", "Copy Branch Name", "arrow.triangle.branch", .purple, "git worktree clipboard \(tab.git.branch)", keys: Keys.copyBranchName) {
+                    PaneActions.copy(tab.git.branch)
+                }
+            }
             if model.canRemoveWorktree(tab) {
                 action("remove-worktree", "Remove Worktree…", "trash", .red, "git worktree branch merged pull request delete clean up", keys: Keys.removeWorktree) {
                     WorktreeUI.remove(model, tab)
@@ -926,7 +956,7 @@ struct CommandPalette: View {
         // else after the matches, as a search.
         let typed = query.trimmingCharacters(in: .whitespaces)
         let looksLikeURL = !typed.contains(" ") && (typed.contains(".") || typed.contains("://") || typed.hasPrefix("localhost"))
-        if HammockTool.browser.on, let group = model.currentGroup?.id ?? model.groups.first?.id {
+        if HammockTool.browser.on, let group = model.groupHere?.id ?? model.groups.first?.id {
             let open = PaletteItem(id: "open:" + typed, title: looksLikeURL ? "Open \(typed)" : "Search the web for “\(typed)”",
                                    subtitle: "New browser tab", icon: .symbol(looksLikeURL ? "globe" : "magnifyingglass", .blue)) {
                 Task { await model.createBrowserTab(in: group, url: typed) }
@@ -979,11 +1009,6 @@ struct CommandPalette: View {
     }
 
     // MARK: Actions
-
-    private func move(_ delta: Int, _ count: Int) {
-        guard count > 0 else { return }
-        selection = (selection + delta + count) % count
-    }
 
     private func confirm(_ results: [PaletteItem]) {
         guard selection < results.count else { return }

@@ -18,8 +18,24 @@ enum PaneActions {
     static func copyPath(_ model: AppModel, _ paneID: String?) {
         let p = paths(model, paneID)
         guard !p.isEmpty else { return }
+        copy(p.joined(separator: "\n"))
+    }
+
+    static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(p.joined(separator: "\n"), forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// A terminal showing its screen (not its agent view, nor a log's list).
+    static func canCopyScreen(_ model: AppModel, _ paneID: String?) -> Bool {
+        guard let paneID, let p = model.panes[paneID], p.kind == .terminal, model.hasScreen(paneID) else { return false }
+        if p.isLog { return LogUI.shared.showsRaw(paneID) }
+        return !(model.supportsAgentView(p) && AgentModes.shared.showsAgent(paneID))
+    }
+
+    static func copyScreen(_ model: AppModel, _ paneID: String?) {
+        guard let paneID, let text = model.screenText(paneID) else { return }
+        copy(text)
     }
 
     /// Only for files on this Mac, not a guest's or a linked computer's.

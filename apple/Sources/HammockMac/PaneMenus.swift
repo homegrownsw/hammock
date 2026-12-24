@@ -470,6 +470,9 @@ struct PaneMenuItems: View {
         if PaneActions.canCopyPath(model, paneID) {
             Button("Copy Path") { PaneActions.copyPath(model, paneID) }.keyboardShortcut(Keys.copyPath)
         }
+        if PaneActions.canCopyScreen(model, paneID) {
+            Button("Copy Screen") { PaneActions.copyScreen(model, paneID) }.keyboardShortcut(Keys.copyScreen)
+        }
         if PaneActions.canReveal(model, paneID) {
             Button("Reveal in Finder") { PaneActions.reveal(model, paneID) }.keyboardShortcut(Keys.revealInFinder)
         }
@@ -619,6 +622,17 @@ struct TabMenuItems: View {
             }
         } else if ScheduleUI.canSchedule(model, tab) {
             Button("Automate This…") { ScheduleUI.shared.scheduleThis(model, tab) }
+        }
+
+        if tab.hasGit, tab.git.pullRequestURL != nil || !tab.git.branch.isEmpty {
+            Divider()
+            if let url = tab.git.pullRequestURL {
+                Button("Open Pull Request") { NSWorkspace.shared.open(url) }.keyboardShortcut(Keys.openPullRequest)
+                Button("Copy Pull Request Link") { PaneActions.copy(url.absoluteString) }.keyboardShortcut(Keys.copyPullRequestLink)
+            }
+            if !tab.git.branch.isEmpty {
+                Button("Copy Branch Name") { PaneActions.copy(tab.git.branch) }.keyboardShortcut(Keys.copyBranchName)
+            }
         }
 
         Divider()

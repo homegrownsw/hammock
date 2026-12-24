@@ -116,7 +116,7 @@ final class ScheduleUI {
     /// in, if it's this computer's), in its folder.
     func new(_ model: AppModel, groupID: String? = nil, cwd: String? = nil, kind: String = "claude") {
         let local = model.scheduleGroups(on: "")
-        let group = (groupID ?? model.currentGroup?.id).flatMap { id in local.first { $0.id == id } }
+        let group = (groupID ?? model.groupHere?.id).flatMap { id in local.first { $0.id == id } }
         let folder = cwd ?? group.map { model.groupFolder($0) } ?? ""
         editing = ScheduleDraft(model: model, original: .with {
             $0.kind = kind

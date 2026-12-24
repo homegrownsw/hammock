@@ -268,6 +268,9 @@ public enum Keybinds {
             // No defaults: no Mac convention for these, and the arrows' are taken.
             .init("move_tab_up", "Move Tab Up", "File", nil, "reorder order earlier left before sidebar tab bar"),
             .init("move_tab_down", "Move Tab Down", "File", nil, "reorder order later right after sidebar tab bar"),
+            .init("open_pull_request", "Open Pull Request", "File", nil, "git github branch pr web page browser"),
+            .init("copy_pull_request_link", "Copy Pull Request Link", "File", nil, "git github branch pr url address clipboard"),
+            .init("copy_branch_name", "Copy Branch Name", "File", nil, "git worktree clipboard"),
             .init("remove_worktree", "Remove Worktree…", "File", nil, "git worktree branch merged pull request delete clean up"),
             .init("configure_group", "Configure Group…", "File", c("g", co), "rename name icon emoji picture edit settings"),
             .init("change_group_folder", "Change Group Folder…", "File", nil, "directory cwd path"),
@@ -333,6 +336,7 @@ public enum Keybinds {
             // What the focused pane has: a terminal's folder, an editor's file,
             // a files pane's selection, a diff's repository (Pane.paths).
             .init("copy_path", "Copy Path", "Pane", nil, "file folder directory cwd repository location clipboard"),
+            .init("copy_screen", "Copy Screen", "Pane", nil, "terminal text output contents clipboard"),
             .init("reveal_in_finder", "Reveal in Finder", "Pane", nil, "show file folder directory cwd repository finder open"),
             .init("split_browser_right", "Split Right with Browser", "Pane", c("b", co), "web divide"),
             .init("split_browser_down", "Split Down with Browser", "Pane", c("b", cos), "web divide"),

@@ -1,6 +1,34 @@
 import AppKit
 import SwiftUI
 
+extension View {
+    /// The keys that move through a KeyboardList, on its search field: the
+    /// arrows and ⌃N, ⌃P a row at a time, round from the last to the first;
+    /// Page Up and Page Down several, stopping at the ends.
+    func listKeys(selection: Binding<Int>, count: Int) -> some View {
+        func step(_ d: Int) -> KeyPress.Result {
+            if count > 0 { selection.wrappedValue = (selection.wrappedValue + d + count) % count }
+            return .handled
+        }
+        func page(_ d: Int) -> KeyPress.Result {
+            if count > 0 { selection.wrappedValue = min(max(selection.wrappedValue + d, 0), count - 1) }
+            return .handled
+        }
+        return onKeyPress(.downArrow) { step(1) }
+            .onKeyPress(.upArrow) { step(-1) }
+            .onKeyPress(.pageDown) { page(7) }
+            .onKeyPress(.pageUp) { page(-7) }
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                guard press.modifiers == .control else { return .ignored }
+                switch press.key.character {
+                case "n", "\u{0e}": return step(1) // (⌃N as the letter, or the control character it types)
+                case "p", "\u{10}": return step(-1)
+                default: return .ignored
+                }
+            }
+    }
+}
+
 /// The results list of the ⌘K palette and the session finder: moved through
 /// with the arrow keys from the search field, picked by pointer or click.
 ///

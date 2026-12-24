@@ -507,7 +507,8 @@ struct TabPreviewCard: View {
 }
 
 /// What a tab is up to, a line each, each only when it has something to
-/// say: its agent, who's in it and where it runs, its panes and last output.
+/// say: its agent, who's in it and where it runs, its branch and pull
+/// request, its panes and last output.
 private struct TabPreviewDetails: View {
     let model: AppModel
     let tab: WorkspaceTab
@@ -519,6 +520,14 @@ private struct TabPreviewDetails: View {
                     agentLine(p, now: context.date)
                 }
                 people
+                if tab.hasGit, !tab.git.summary.isEmpty {
+                    HStack(spacing: 6) {
+                        GitMark(tab.git, size: 10.5)
+                            .frame(width: 12)
+                            .accessibilityHidden(true)
+                        Text(tab.git.summary).foregroundStyle(.secondary)
+                    }
+                }
                 Text(panesLine(now: context.date))
                     .foregroundStyle(.secondary)
             }

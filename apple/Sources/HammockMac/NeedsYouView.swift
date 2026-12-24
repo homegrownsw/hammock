@@ -23,13 +23,18 @@ struct NeedsYouView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var needs: [AttentionItem] { Self.attention(model).filter { $0.state != .idle } }
-    private var finished: [AttentionItem] { showFinished ? Self.attention(model).filter { $0.state == .idle } : [] }
+    private var finished: [AttentionItem] { Self.finished(model) }
     private var grants: [GrantRequest] { Self.grants(model) }
 
     /// The agents it lists: all of them, or, with Focus muting the other
     /// Groups, the focused one's.
     static func attention(_ model: AppModel) -> [AttentionItem] {
         model.focusMutes ? model.attention.filter { !model.outsideFocus(paneID: $0.paneID) } : model.attention
+    }
+
+    /// The finished ones, while they're shown.
+    static func finished(_ model: AppModel) -> [AttentionItem] {
+        Prefs.shared.bool(FinishedPrefs.pref) ? attention(model).filter { $0.state == .idle } : []
     }
 
     /// Permission requests, the same way.
@@ -151,14 +156,20 @@ struct AttentionCard: View {
     @State private var exit = CardExit.fade
     @State private var hovered = false
 
-    /// A finished agent's card, which can be dismissed on its own (✕, or
-    /// right-click ▸ Dismiss) as well as with Clear.
-    private var finished: Bool { item.state == .idle }
+    /// Any card but one asking for input can be dismissed on its own (✕, or
+    /// right-click ▸ Dismiss); finished ones with Clear too.
+    private var dismissible: Bool { item.state != .needsInput }
+    /// A finished agent's changes can be reviewed: its tab's in a repository.
+    private var reviewable: Bool {
+        guard item.state == .idle, HammockTool.diff.on, let pane, model.group(ofPane: pane.id)?.canDrive != false else { return false }
+        return model.tab(of: pane)?.hasGit == true
+    }
 
     private var pane: Pane? { model.panes[item.paneID] }
     /// The schedule this is a run of.
     private var schedule: Schedule? { pane.flatMap { model.schedule(for: $0) } }
     private var tabName: String { pane.flatMap { model.tab(of: $0) }.map { model.title(of: $0) } ?? (item.paneID.isEmpty ? "Hammock" : "Pane") }
+    private var groupName: String? { model.group(ofPane: item.paneID).map { model.title(of: $0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -183,14 +194,16 @@ struct AttentionCard: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
+                // Two Groups' tabs can share a name.
+                .help(groupName.map { "\($0) ▸ \(tabName)" } ?? "")
                 Spacer(minLength: 4)
-                // A finished card under the pointer: ✕ to dismiss it, in its time's place.
+                // One that can be dismissed, under the pointer: ✕ to dismiss it, in its time's place.
                 ElapsedText(sinceUnixMs: item.createdUnixMs)
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .opacity(finished && hovered ? 0 : 1)
+                    .opacity(dismissible && hovered ? 0 : 1)
                     .overlay(alignment: .trailing) {
-                        if finished, hovered {
+                        if dismissible, hovered {
                             Button { dismiss() } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.system(size: 14))
@@ -258,18 +271,22 @@ struct AttentionCard: View {
         .onTapGesture { open() }
         .contextMenu {
             Button(item.state == .needsInput ? "Show" : "Show Pane") { open() }
-            if finished {
+            if reviewable {
+                Button("Review Changes") { DiffUI.review(model, pane: item.paneID) }
+            }
+            if dismissible {
                 Button("Dismiss") { dismiss() }
             }
         }
         // VoiceOver: one button that opens the pane, its own buttons (Allow,
-        // Deny, Answer…) still inside it, and Dismiss for a finished one.
+        // Deny, Answer…) still inside it, and its menu's Review and Dismiss.
         .accessibilityElement(children: .contain)
-        .accessibilityLabel([tabName, schedule.map { "Automation, \($0.name)" }, subtitle].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([tabName, groupName, schedule.map { "Automation, \($0.name)" }, subtitle].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
         .accessibilityActions {
-            if finished { Button("Dismiss") { dismiss() } }
+            if reviewable { Button("Review Changes") { DiffUI.review(model, pane: item.paneID) } }
+            if dismissible { Button("Dismiss") { dismiss() } }
         }
         .cardMotion(exit, cornerRadius: 11)
     }

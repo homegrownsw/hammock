@@ -27,7 +27,7 @@ final class EditorUI {
     var saveAsPane: String?
 
     private func groupID(_ model: AppModel) -> String? {
-        model.currentGroup?.id ?? model.groups.first?.id
+        model.groupHere?.id ?? model.groups.first?.id
     }
 
     // MARK: Opening
@@ -49,7 +49,7 @@ final class EditorUI {
     /// The open panel: this Mac's files (a Group elsewhere opens through
     /// Quick Open). With replacePane, the file opens in that pane instead.
     func openFile(_ model: AppModel, replacePane: String? = nil) {
-        guard let g = replacePane.flatMap({ model.group(ofPane: $0) }) ?? model.currentGroup ?? model.groups.first else { return }
+        guard let g = replacePane.flatMap({ model.group(ofPane: $0) }) ?? model.groupHere ?? model.groups.first else { return }
         if g.isRemote || model.isOnLinkedComputer(g) {
             showQuickOpen(model, replacePane: replacePane)
             return

@@ -11,12 +11,13 @@ enum DiffUI {
     /// Opens a diff of the repository the focused pane is in, in a new tab
     /// just after the current one. source nil: what a pull request from its
     /// branch would show (uncommitted changes too), else what's uncommitted.
-    static func review(_ model: AppModel, source: Hammock_V1_DiffSource? = nil) {
-        guard let group = model.currentGroup ?? model.groups.first else { return }
-        let tab = model.selectedTab
+    /// pane: the repository that pane is in instead, beside its tab.
+    static func review(_ model: AppModel, source: Hammock_V1_DiffSource? = nil, pane: String? = nil) {
+        guard let group = pane.map({ model.group(ofPane: $0) }) ?? model.groupHere ?? model.groups.first else { return }
+        let tab = pane.map { model.panes[$0].flatMap { model.tab(of: $0) } } ?? model.tabHere
         Task {
             do {
-                try await model.openDiff(repo: repoFolder(model) ?? "", groupID: group.id, afterTab: tab?.id, source: source)
+                try await model.openDiff(repo: repoFolder(model, pane: pane) ?? "", groupID: group.id, afterTab: tab?.id, source: source)
             } catch {
                 // No diff pane to show it in yet: a note in the window.
                 model.showToast("Couldn't show the changes: \(PaneNotices.why(error))")
@@ -24,15 +25,15 @@ enum DiffUI {
         }
     }
 
-    /// Where to look for a repository: the focused pane's folder (an
-    /// editor's file's, a diff's repository), else the Group's.
-    static func repoFolder(_ model: AppModel) -> String? {
-        if let id = model.selectedTab?.focusedPaneID, let p = model.panes[id] {
+    /// Where to look for a repository: the pane's (or the focused one's)
+    /// folder (an editor's file's, a diff's repository), else the Group's.
+    static func repoFolder(_ model: AppModel, pane: String? = nil) -> String? {
+        if let id = pane ?? model.paneHere, let p = model.panes[id] {
             if p.isEditor, !p.editor.path.isEmpty { return (p.editor.path as NSString).deletingLastPathComponent }
             if p.isDiff, !p.diff.repo.isEmpty { return p.diff.repo }
             if !p.cwd.isEmpty { return p.cwd }
         }
-        if let g = model.currentGroup, !g.folder.isEmpty { return g.folder }
+        if let g = pane.map({ model.group(ofPane: $0) }) ?? model.groupHere, !g.folder.isEmpty { return g.folder }
         return nil
     }
 

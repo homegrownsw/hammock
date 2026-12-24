@@ -24,7 +24,7 @@ final class LogUI {
 
     /// New Log Tab… in the Group you're in.
     func newTab(_ model: AppModel) {
-        request = LogRequest(groupID: model.currentGroup?.id ?? model.groups.first?.id)
+        request = LogRequest(groupID: model.groupHere?.id ?? model.groups.first?.id)
     }
 
     /// The log sheet, for a split beside pane.

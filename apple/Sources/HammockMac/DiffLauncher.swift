@@ -41,9 +41,9 @@ final class DiffLauncher {
 
     /// A new tab in groupID (the Group you're in), after the current tab.
     func newTab(_ model: AppModel, groupID: String? = nil) {
-        guard let g = groupID ?? model.currentGroup?.id ?? model.shownGroups.first?.id else { return }
-        let tab = model.selectedTab.flatMap { $0.groupID == g ? $0 : nil }
-        let folder = g == model.currentGroup?.id ? DiffUI.repoFolder(model) ?? "" : ""
+        guard let g = groupID ?? model.groupHere?.id ?? model.shownGroups.first?.id else { return }
+        let tab = model.tabHere.flatMap { $0.groupID == g ? $0 : nil }
+        let folder = g == model.groupHere?.id ? DiffUI.repoFolder(model) ?? "" : ""
         request = Request(groupID: g, afterTab: tab?.id, folder: folder)
     }
 

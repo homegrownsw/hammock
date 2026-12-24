@@ -24,7 +24,7 @@ Run a coding agent in any Hammock pane and Hammock notices it. You see at a glan
 | Exited | The agent quit. |
 | Asleep | Hammock ended its process to free memory. See [Sleep and wake](#sleep-and-wake). |
 
-You see them on each tab's icon in the sidebar, in the sidebar's **Needs You** and **Finished** lists, as notifications, as a count on the Dock icon, as an orange count beside Hammock's menu bar icon (whose menu lists them, opening each agent's tab when you choose it), and on your paired [iPhone](/hammock/docs/iphone/) or [Android phone](/hammock/docs/android/). Each can be turned off in Settings.
+You see them on each tab's icon in the sidebar, in the sidebar's **Needs You** and **Finished** lists, as notifications, as a count on the Dock icon, as an orange count beside Hammock's menu bar icon and in the Dock icon's menu (both list them, opening each agent's tab when you choose it), and on your paired [iPhone](/hammock/docs/iphone/) or [Android phone](/hammock/docs/android/). All but the Dock icon's menu can be turned off in Settings.
 
 ## The agent view
 
@@ -70,7 +70,7 @@ In a [jj](https://docs.jj-vcs.dev) repository, with `jj` installed, the switch i
 
 A worktree of that name that's there already is used again. Recipes and commands run in your login shell in the repository, outside any agent's sandbox.
 
-A tab shows its branch's pull request (open, merged or closed, when [`gh`](https://cli.github.com) can see it) or, in a worktree, a branch. A minute after the branch is merged or its pull request closed, a worktree's tab offers **Remove Worktree…**: in its row, its right-click menu, File, the command palette, or `hmk worktree remove`. It always asks first, showing the command that will run: the repository's `worktree-remove` command or recipe (`worktree-rm` too, given the worktree's name), else `git worktree remove`, which also deletes the branch if it's merged. Then the tabs in it close. Hammock never removes one by itself. With uncommitted changes, `git worktree remove` can drop them once you confirm; a repository's own command can't, so commit or discard them first.
+A tab shows its branch's pull request (open, merged or closed, when [`gh`](https://cli.github.com) can see it) or, in a worktree, a branch. **Open Pull Request**, **Copy Pull Request Link** and **Copy Branch Name** are in the tab's right-click menu, File and the command palette. A minute after the branch is merged or its pull request closed, a worktree's tab offers **Remove Worktree…**: in its row, its right-click menu, File, the command palette, or `hmk worktree remove`. It always asks first, showing the command that will run: the repository's `worktree-remove` command or recipe (`worktree-rm` too, given the worktree's name), else `git worktree remove`, which also deletes the branch if it's merged. Then the tabs in it close. Hammock never removes one by itself. With uncommitted changes, `git worktree remove` can drop them once you confirm; a repository's own command can't, so commit or discard them first.
 
 ```ini
 # .hammock/config

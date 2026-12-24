@@ -16,7 +16,7 @@ enum FilesUI {
 
     /// A new tab of the Group's folder.
     static func newTab(_ model: AppModel, groupID: String? = nil) {
-        guard let g = groupID ?? model.currentGroup?.id ?? model.groups.first?.id else { return }
+        guard let g = groupID ?? model.groupHere?.id ?? model.groups.first?.id else { return }
         Task { await model.openFiles(groupID: g) }
     }
 
