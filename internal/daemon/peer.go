@@ -409,15 +409,16 @@ func (l *peerLink) run() {
 // that network: worthTrying), the first to sign in kept.
 func (l *peerLink) dial() (*client.Client, error) {
 	l.d.mu.Lock()
-	addrs := slices.Clone(l.tok.Addresses) // (ensureLink updates them, under d.mu)
+	addrs := slices.Clone(l.tok.Addresses) // (ensureLink updates them, and setProfile the name, under d.mu)
 	lan := slices.Clone(l.tok.LanSubnets)
+	name := l.d.id.me.DeviceName
 	l.d.mu.Unlock()
 	try := worthTrying(addrs, lan)
 	if len(try) == 0 {
 		return nil, errors.New("not on any network it's reached on")
 	}
 	cl, addr, err, errs := raceDial(context.Background(), try, 10*time.Second, func(ctx context.Context, addr string) (*client.Client, error) {
-		cl, err := client.DialRemote(ctx, addr, l.tok.CertSha256, "peer", l.d.id.me.DeviceName)
+		cl, err := client.DialRemote(ctx, addr, l.tok.CertSha256, "peer", name)
 		if err != nil {
 			return nil, err
 		}

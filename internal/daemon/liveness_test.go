@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"net"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -344,5 +345,41 @@ func TestSlowMessageIsNotSilence(t *testing.T) {
 	}
 	if took < 2000*time.Millisecond {
 		t.Fatalf("sent in %v: not slow enough to tell", took)
+	}
+}
+
+// This computer renamed while a link dials (for -race).
+func TestRenameWhileDialling(t *testing.T) {
+	d := startDaemon(t, shortDir(t))
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close() // nobody there: each dial fails at once
+	l := newLink(d, &pb.InviteToken{HostName: "Studio", HostUserId: "us_studio", CertSha256: "cert_studio", Addresses: []string{addr}})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 50 {
+			if cl, err := l.dial(); err == nil {
+				cl.Close()
+				t.Error("dialled a computer that isn't there")
+			}
+		}
+	}()
+	for i := 0; ; i++ {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		d.mu.Lock()
+		name := "Mac " + strconv.Itoa(i%2)
+		err := d.setProfile(&pb.SetProfile{Name: "Sam", DeviceName: &name})
+		d.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }
