@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -474,6 +475,52 @@ func (w *world) resolve(ref, kind string) (string, error) {
 		return matches[0], nil
 	}
 	return "", fmt.Errorf("%q is ambiguous: %s", ref, strings.Join(matches, ", "))
+}
+
+// ids are a list's ids: join requests', devices'.
+func ids[T interface{ GetId() string }](list []T) []string {
+	out := make([]string, len(list))
+	for i, x := range list {
+		out[i] = x.GetId()
+	}
+	return out
+}
+
+// byPrefix is the id ref abbreviates. One that could be several is an
+// error, never a guess: it lets someone in, or allows something. So is one
+// too short to say which: it would take whoever is waiting. One that matches
+// nothing is left for the daemon, which says so.
+func byPrefix(ref string, ids []string) (string, error) {
+	var matches []string
+	for _, id := range ids {
+		if id == ref {
+			return id, nil
+		}
+		if strings.HasPrefix(id, ref) {
+			matches = append(matches, id)
+		}
+	}
+	if _, rest, _ := strings.Cut(ref, "_"); len(rest) < 3 {
+		return "", fmt.Errorf("%q is too short to say which: give more of the ID", ref)
+	}
+	switch len(matches) {
+	case 0:
+		return ref, nil
+	case 1:
+		return matches[0], nil
+	}
+	return "", fmt.Errorf("%q is ambiguous: %s", ref, strings.Join(matches, ", "))
+}
+
+// pairedDevice is the paired device ref means, whole or shortened. The
+// daemon revokes any id it's given and says nothing, so one that isn't
+// paired is an error here.
+func pairedDevice(ref string, paired []string) (string, error) {
+	id, err := byPrefix(ref, paired)
+	if err == nil && !slices.Contains(paired, id) {
+		return "", fmt.Errorf("no paired device matches %q (hmk devices lists them)", ref)
+	}
+	return id, err
 }
 
 // closedGroupTitle is how a closed Group is shown: its emoji and name, else
@@ -1040,7 +1087,11 @@ func runCommand(args []string) error {
 		if dec == 0 {
 			return fmt.Errorf("decision must be allow, always or deny")
 		}
-		_, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_RespondGrant{RespondGrant: &pb.RespondGrant{Id: args[2], Decision: dec}}})
+		id, err := byPrefix(args[2], ids(w.grants))
+		if err != nil {
+			return err
+		}
+		_, err = call(&pb.ClientMessage{Msg: &pb.ClientMessage_RespondGrant{RespondGrant: &pb.RespondGrant{Id: id, Decision: dec}}})
 		return err
 
 	case "switch":
@@ -1274,13 +1325,11 @@ func runCommand(args []string) error {
 		if !ok {
 			return fmt.Errorf("hmk approve: %q isn't drive, view or decline", args[2])
 		}
-		id := args[1]
-		for _, j := range w.joins {
-			if strings.HasPrefix(j.Id, id) {
-				id = j.Id
-			}
+		id, err := byPrefix(args[1], ids(w.joins))
+		if err != nil {
+			return err
 		}
-		_, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_RespondJoin{RespondJoin: &pb.RespondJoin{Id: id, Role: role}}})
+		_, err = call(&pb.ClientMessage{Msg: &pb.ClientMessage_RespondJoin{RespondJoin: &pb.RespondJoin{Id: id, Role: role}}})
 		return err
 
 	case "unshare":
@@ -1321,7 +1370,15 @@ func runCommand(args []string) error {
 
 	case "devices":
 		if len(args) >= 3 && args[1] == "revoke" {
-			_, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_RevokeDevice{RevokeDevice: &pb.RevokeDevice{DeviceId: args[2]}}})
+			r, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_ListDevices{ListDevices: &pb.ListDevices{}}})
+			if err != nil {
+				return err
+			}
+			id, err := pairedDevice(args[2], ids(r.GetDevices().GetDevices()))
+			if err != nil {
+				return err
+			}
+			_, err = call(&pb.ClientMessage{Msg: &pb.ClientMessage_RevokeDevice{RevokeDevice: &pb.RevokeDevice{DeviceId: id}}})
 			return err
 		}
 		r, err := call(&pb.ClientMessage{Msg: &pb.ClientMessage_ListDevices{ListDevices: &pb.ListDevices{}}})
