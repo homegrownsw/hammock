@@ -162,6 +162,9 @@ func (d *Daemon) serveConnWith(t transport, setup func(*conn)) {
 	}
 	d.mu.Lock()
 	d.conns[c] = struct{}{}
+	if d.stopped {
+		cancel() // it came as the daemon shut down, which has dropped the others already
+	}
 	d.mu.Unlock()
 
 	go c.writeLoop()

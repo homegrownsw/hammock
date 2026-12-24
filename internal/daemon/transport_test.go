@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // unixPair is two connected Unix sockets, so each end's peer pid is ours.
@@ -75,5 +77,19 @@ func BenchmarkFrameWrite(b *testing.B) {
 		if err := t.Write(context.Background(), msg); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// A connection that gets in just as the daemon shuts down is dropped too: a stopped daemon answering a linked
+// computer would keep it from dialling the one started after it.
+func TestConnAsDaemonStops(t *testing.T) {
+	d := startDaemon(t, shortDir(t))
+	d.Shutdown()
+	ours, theirs := net.Pipe()
+	defer theirs.Close()
+	go d.serveConnWith(&frameTransport{c: ours, r: bufio.NewReader(ours)}, nil)
+	_ = theirs.SetReadDeadline(time.Now().Add(slow(5 * time.Second)))
+	if _, err := theirs.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("still connected to a stopped daemon: %v", err)
 	}
 }
