@@ -360,6 +360,8 @@ func TestGitHubTrigger(t *testing.T) {
 	d.mu.Lock()
 	d.sched.lastEvent = map[string]time.Time{}
 	d.mu.Unlock()
+	// (Its command has written its file, but may not have ended: the next waits for that.)
+	waitFor(t, "the first run to end", func() bool { return !runActive(schedOf(d, id).Runs[0]) })
 	d.pollGitHub()
 	if s := schedOf(d, id); len(s.Runs) != 2 || s.Runs[0].Trigger != "CI failed on #11" {
 		t.Fatalf("after #9 came back and a checkout: %v", s.Runs)
