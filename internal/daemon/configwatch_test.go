@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,6 +33,13 @@ func TestConfigLoosenedIsSaid(t *testing.T) {
 	dir := shortDir(t)
 	d := startDaemon(t, dir)
 	defer d.Shutdown()
+	looked := func() { // the daemon's own look, soon after it starts, is over: the rest are the test's
+		waitFor(t, "the daemon's look at the config", func() bool {
+			d.cfgw.mu.Lock()
+			defer d.cfgw.mu.Unlock()
+			return d.cfgw.digest != [sha256.Size]byte{}
+		})
+	}
 	check := func() {
 		d.checkConfig()
 		d.cfgw.mu.Lock()
@@ -50,6 +58,7 @@ func TestConfigLoosenedIsSaid(t *testing.T) {
 		}
 		return ""
 	}
+	looked()
 	check() // what it was at the start: yours
 
 	write("screen-sharing = true\nbrowser-open-schemes = zoommtg,vscode")
@@ -130,6 +139,7 @@ func TestConfigLoosenedIsSaid(t *testing.T) {
 	d.Shutdown()
 	write("screen-sharing = false\nclipboard-paste-protection = false\nremote-network = 192.168.7.0/24\nremote-network = 10.0.0.0/8\nbrowser-open-schemes = slack")
 	d = startDaemon(t, dir)
+	looked()
 	check()
 	if s := said("browser-open-schemes"); !strings.Contains(s, "slack:") {
 		t.Fatalf("a change made while the daemon was stopped: %q", s)
