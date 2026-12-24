@@ -44,6 +44,19 @@ final class AgentBlockUpdateTests: XCTestCase {
         XCTAssertEqual(texts(s), ["a=a", "b=b", "c=c"])
     }
 
+    /// The whole conversation loaded, a turn that began in an earlier page
+    /// has all its edits, even when that page brought nothing more.
+    func testATurnsEditsAreListedOnceItsStartIsLoaded() {
+        let s = AgentSession(paneID: "p1", model: AppModel(socketPath: "/nonexistent", clientKind: "test"))
+        let edit = AgentBlock.with { $0.id = "e"; $0.kind = .tool; $0.tool = "Edit"; $0.input = "a.go"; $0.diff = "+x" }
+        let done = AgentBlock.with { $0.id = "d"; $0.kind = .done; $0.durationMs = 60_000 }
+        s.apply(.with { $0.replace = true; $0.hasMore_p = true; $0.blocks = [edit, done] })
+        XCTAssertEqual(s.items.last?.edits, [])
+        s.apply(.with { $0.older = true })
+        XCTAssertFalse(s.hasMore)
+        XCTAssertEqual(s.items.last?.edits, ["e"])
+    }
+
     func testThinkingWithWordsStandsOnItsOwnAndBlankThinkingFolds() {
         let tool = block("t1", "", .tool), tool2 = block("t2", "", .tool)
         let items = AgentItem.group([tool, block("k1", " \n\t", .thinking), tool2, block("k2", "\nNow.", .thinking)])

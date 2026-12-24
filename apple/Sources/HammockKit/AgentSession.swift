@@ -262,13 +262,16 @@ public final class AgentSession {
                 }
             }
         }
+        let more = (v.replace && !keptAbove) || v.older ? v.hasMore_p : hasMore
         if changed {
             blocks = bs
             if v.replace || v.older { blockIndex = Self.index(bs) }
-            let grouped = AgentItem.group(bs)
+        }
+        if changed || more != hasMore {
+            let grouped = AgentItem.group(bs, hasMore: more)
             if grouped != items { items = grouped }
         }
-        if (v.replace && !keptAbove) || v.older { set(\.hasMore, v.hasMore_p) }
+        set(\.hasMore, more)
         if v.replace, !heard { heard = true }
         if v.replace || !v.subagents.isEmpty { set(\.subagents, v.subagents) }
         if v.replace || !v.shells.isEmpty { set(\.shells, v.shells) }

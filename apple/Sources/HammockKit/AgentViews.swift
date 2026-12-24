@@ -504,14 +504,18 @@ public struct AgentItem: Identifiable, Equatable {
     var block: AgentBlock?
     var tools: [AgentBlock] = []
     var thoughtSeconds: Int?
+    /// A turn's end: the turn's edits, by their blocks' ids (TurnEdits).
+    var edits: [String] = []
 
-    /// A turn shorter than this ends without a "Worked for" line.
+    /// A turn shorter than this ends without a "Worked for" line, unless it edited files.
     static let doneShownFromMs: Int64 = 30_000
 
-    static func group(_ blocks: [AgentBlock]) -> [AgentItem] {
+    /// `hasMore`: there are blocks before these, not loaded yet.
+    static func group(_ blocks: [AgentBlock], hasMore: Bool = false) -> [AgentItem] {
         let blank = CharacterSet.whitespacesAndNewlines
         var out: [AgentItem] = []
         var run: [AgentBlock] = []
+        var turn = TurnEdits(whole: !hasMore)
         // A run of tool calls is one row from its first call on, whatever
         // it grows to: its identity doesn't change when a second call joins
         // (which swapped one row for another, fading out and in).
@@ -520,6 +524,7 @@ public struct AgentItem: Identifiable, Equatable {
             run = []
         }
         for (i, b) in blocks.enumerated() {
+            turn.add(b)
             switch b.kind {
             case .tool where !b.diff.isEmpty || b.tool == "SendUserFile":
                 // Edits stand on their own, so you see what changed (the diff
@@ -537,9 +542,12 @@ public struct AgentItem: Identifiable, Equatable {
                 // between tool calls.
                 flush()
                 out.append(AgentItem(id: b.id, block: b))
-            case .done where b.durationMs < doneShownFromMs:
+            case .done:
+                let edits = turn.end(b)
                 // A quick reply doesn't need to say how long it took.
-                continue
+                if b.durationMs < doneShownFromMs, edits.isEmpty { continue }
+                flush()
+                out.append(AgentItem(id: b.id, block: b, edits: edits))
             case .thinking:
                 // Silent thinking between tool calls folds into the run.
                 if !run.isEmpty { continue }
@@ -558,6 +566,53 @@ public struct AgentItem: Identifiable, Equatable {
         }
         flush()
         return out
+    }
+}
+
+/// The edits of the turn being read, block by block: those its agent's edit
+/// tools made (not files a command changed, nor a subagent's edits, which
+/// aren't in this conversation), without any that failed or were refused.
+struct TurnEdits {
+    private var ids: [String] = []
+    /// What you sent since the last turn's end, and how many edits came before it.
+    private var sent: [(at: Int64, edits: Int)] = []
+    /// Whether the turn's first block is known to be among those read.
+    private var whole: Bool
+    /// Whether a tool edits files, by its name.
+    private var editing: [String: Bool] = [:]
+    /// It has a Codex patch: one that failed can come without its error (codex.go), so what was edited isn't known.
+    private var unsure = false
+
+    init(whole: Bool) { self.whole = whole }
+
+    mutating func add(_ b: AgentBlock) {
+        if b.kind == .user { sent.append((b.timeUnixMs, ids.count)) }
+        // Interrupted: that turn has no end of its own, and what follows is another's.
+        if b.kind == .note, b.text == "Interrupted" { restart() }
+        if b.tool == "apply_patch" { unsure = true }
+        guard b.kind == .tool, !b.error, !b.pending, !b.input.isEmpty else { return }
+        if editing[b.tool] == nil { editing[b.tool] = [.edit, .write].contains(ToolSummary.Kind(tool: b.tool)) }
+        if editing[b.tool] == true { ids.append(b.id) }
+    }
+
+    /// The turn that ended at `done`: its edits, or none when it began
+    /// before the blocks read (they'd be only some). It began with the
+    /// message sent when its time says it did: ones sent while the agent
+    /// worked are part of it. Failing that, it's all since the last turn's end.
+    mutating func end(_ done: AgentBlock) -> [String] {
+        let began = done.timeUnixMs - done.durationMs
+        let first = done.timeUnixMs > 0 ? sent.min { abs($0.at - began) < abs($1.at - began) } : nil
+        defer { restart() }
+        if unsure { return [] }
+        if let first, abs(first.at - began) < 3_000 { return Array(ids[first.edits...]) }
+        return whole ? ids : []
+    }
+
+    private mutating func restart() {
+        ids = []
+        sent = []
+        whole = true
+        unsure = false
     }
 }
 

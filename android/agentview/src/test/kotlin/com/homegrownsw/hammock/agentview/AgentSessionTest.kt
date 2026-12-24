@@ -259,6 +259,63 @@ class AgentSessionTest {
         assertEquals("text", items[5].kind)
     }
 
+    private fun edit(id: String, tool: String = "Edit", set: AgentBlock.Builder.() -> Unit = {}) =
+        block(id, Kind.KIND_TOOL) { this.tool = tool; input = "a.go"; diff = "-x\n+y"; apply(set) }
+    private fun user(id: String, at: Long) = block(id, Kind.KIND_USER, id) { timeUnixMs = at * 1000 }
+    private fun done(id: String, at: Long, worked: Long) = block(id, Kind.KIND_DONE) { timeUnixMs = at * 1000; durationMs = worked * 1000 }
+    private fun edits(blocks: List<AgentBlock>, hasMore: Boolean = false) =
+        AgentItem.group(blocks, hasMore).filter { it.kind == "done" }.associate { it.id to it.edits }
+
+    @Test
+    fun aTurnsEndListsTheEditsItsToolsMade() {
+        val blocks = listOf(
+            user("u", 100), edit("e1"), edit("w", "Write"),
+            edit("failed") { error = true }, edit("never") { pending = true },
+            // A command's changes aren't an edit tool's, though it may come with a diff.
+            edit("sh", "Bash"), edit("nb", "NotebookEdit") { diff = "" },
+            // Sent while it worked: part of the turn.
+            user("q", 150), edit("e2"), done("d", 200, worked = 100),
+        )
+        assertEquals(mapOf("d" to listOf("e1", "w", "nb", "e2")), edits(blocks))
+    }
+
+    @Test
+    fun anInterruptedTurnsEditsArentTheNextOnes() {
+        val blocks = listOf(user("u1", 100), edit("e1"), user("u2", 150), edit("e2"), done("d", 200, worked = 50))
+        assertEquals(mapOf("d" to listOf("e2")), edits(blocks))
+        // The next one's start not known by its time either.
+        val task = listOf(user("u1", 100), edit("e1"), block("i", Kind.KIND_NOTE, "Interrupted"), edit("e2"), done("d", 200, worked = 50))
+        assertEquals(mapOf("d" to listOf("e2")), edits(task))
+    }
+
+    @Test
+    fun aTurnWithACodexPatchListsNoEdits() {
+        val blocks = listOf(user("u", 100), edit("e"), edit("p", "apply_patch"), done("d", 200, worked = 100),
+            user("u2", 300), edit("e2"), done("d2", 400, worked = 100))
+        assertEquals(mapOf("d" to emptyList(), "d2" to listOf("e2")), edits(blocks))
+    }
+
+    @Test
+    fun aTurnWhoseStartIsntLoadedListsNoEdits() {
+        val s = session()
+        val tail = arrayOf(edit("e2"), done("d1", 200, worked = 100), edit("e3"), done("d2", 300, worked = 60))
+        s.apply(view(*tail) { replace = true; hasMore = true })
+        assertEquals(listOf(emptyList(), listOf("e3")), s.state.value.items.filter { it.kind == "done" }.map { it.edits })
+        // The rest of it, and then all of it even when a page brings nothing more.
+        s.apply(view(edit("e1")) { older = true; hasMore = true })
+        assertEquals(emptyList(), s.state.value.items.first { it.id == "d1" }.edits)
+        s.apply(view { older = true })
+        assertEquals(listOf("e1", "e2"), s.state.value.items.first { it.id == "d1" }.edits)
+    }
+
+    @Test
+    fun aQuickTurnThatEditedHasAnEnd() {
+        val quick = listOf(user("u", 100), edit("e"), done("d", 105, worked = 5))
+        assertEquals(listOf("u", "g:e", "d"), AgentItem.group(quick).map { it.id })
+        // Not one that may have edited more than is loaded.
+        assertEquals(listOf("g:e"), AgentItem.group(quick.drop(1), hasMore = true).map { it.id })
+    }
+
     @Test
     fun aFailedSendIsTheComposersErrorNotThePromptCards(): Unit = runBlocking {
         val s = session()

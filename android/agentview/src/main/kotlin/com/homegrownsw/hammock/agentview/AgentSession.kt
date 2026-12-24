@@ -275,14 +275,14 @@ class AgentSession(
             bs = list
         }
         var items = s.items
-        if (bs != s.blocks) {
-            val grouped = AgentItem.group(bs)
+        val hasMore = if ((v.replace && !keptAbove) || v.older) v.hasMore else s.hasMore
+        if (bs != s.blocks || hasMore != s.hasMore) {
+            val grouped = AgentItem.group(bs, hasMore)
             if (grouped != items) items = grouped
         } else {
             bs = s.blocks
         }
-        var n = s.copy(blocks = bs, items = items, commands = commands, startCommands = startCommands, loadingOlder = loadingOlder)
-        if ((v.replace && !keptAbove) || v.older) n = n.copy(hasMore = v.hasMore)
+        var n = s.copy(blocks = bs, items = items, commands = commands, startCommands = startCommands, loadingOlder = loadingOlder, hasMore = hasMore)
         if (v.replace) n = n.copy(heard = true)
         if (v.replace || v.subagentsCount > 0) n = n.copy(subagents = v.subagentsList)
         if (v.replace || v.shellsCount > 0) n = n.copy(shells = v.shellsList)
