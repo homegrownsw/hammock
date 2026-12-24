@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -1140,6 +1141,52 @@ func (a *App) cyclePane(d int) {
 	a.setFocus(ids[(i+d+len(ids))%len(ids)])
 }
 
+// focusToward goes to the pane that way (dx, dy: one of them -1 or 1) from
+// the focused one; at the edge, on to the next or previous pane.
+func (a *App) focusToward(dx, dy int) {
+	if id := paneToward(a.paneRects, a.focus, dx, dy); id != "" {
+		a.setFocus(id)
+		return
+	}
+	a.cyclePane(dx + dy)
+}
+
+// paneToward is the nearest pane beside from on that side (sharing some of
+// its rows, or its columns for up and down): by the gap between them, then
+// by how far its middle is from from's. "" when there's none.
+func paneToward(rects map[string]rect, from string, dx, dy int) string {
+	f, ok := rects[from]
+	if !ok {
+		return ""
+	}
+	best, bestScore := "", [2]int{}
+	for _, id := range slices.Sorted(maps.Keys(rects)) {
+		r := rects[id]
+		// Along the way it's going, then across it; in halves of a cell.
+		along := dx*(2*r.x+r.w-2*f.x-f.w) + dy*(2*r.y+r.h-2*f.y-f.h)
+		if id == from || along <= 0 {
+			continue
+		}
+		var gap, across int
+		var beside bool
+		if dx != 0 {
+			gap, across = along-r.w-f.w, 2*r.y+r.h-2*f.y-f.h
+			beside = r.y < f.y+f.h && f.y < r.y+r.h
+		} else {
+			gap, across = along-r.h-f.h, 2*r.x+r.w-2*f.x-f.w
+			beside = r.x < f.x+f.w && f.x < r.x+r.w
+		}
+		score := [2]int{max(gap, 0), max(across, -across)}
+		if !beside {
+			continue
+		}
+		if best == "" || slices.Compare(score[:], bestScore[:]) < 0 {
+			best, bestScore = id, score
+		}
+	}
+	return best
+}
+
 // reveal shows a pane: its tab selected, the pane focused, its Group open.
 func (a *App) reveal(paneID string) {
 	p := a.panes[paneID]
@@ -1356,10 +1403,14 @@ func (a *App) command(b []byte) int {
 		// Prefix + arrow keys move between panes.
 		if len(b) >= 3 && b[1] == '[' {
 			switch b[2] {
-			case 'A', 'D':
-				a.cyclePane(-1)
-			case 'B', 'C':
-				a.cyclePane(1)
+			case 'A':
+				a.focusToward(0, -1)
+			case 'B':
+				a.focusToward(0, 1)
+			case 'C':
+				a.focusToward(1, 0)
+			case 'D':
+				a.focusToward(-1, 0)
 			}
 			return 3
 		}

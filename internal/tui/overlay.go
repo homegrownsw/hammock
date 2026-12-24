@@ -1358,7 +1358,7 @@ func (a *App) openHelp() {
 		"⌃B m   Minimise pane              ⌃B j   Hide / show floats",
 		"⌃B z   Zoom floating pane",
 		"⌃B n/p Next / previous tab        ⌃B 1-9 Tab in this Group",
-		"⌃B o   Next pane                  ⌃B ←→  Move between panes",
+		"⌃B o   Next pane                  ⌃B ←↑↓→ The pane that way",
 		"⌃B [ ] Scroll back / forward      ⌃B y/Y/N  Answer a request",
 		"⌃B ⌃B  Send ⌃B to the pane        ⌃B q   Quit",
 		"",
