@@ -79,7 +79,7 @@ var gateExempt = map[string][]string{
 	// computers.go: what your other computers may ask of this one. Not named: refused to them.
 	"ownerCheck": {
 		"Authenticate", "BrowserCall", "BrowserLogs", "CalendarEvents", "MacAppState", "WebProcesses", "ConfigWritten", "CreateInvite", "CreateLinkInvite",
-		"CreatePairing", "DiscoverComputers", "EndScreenSession", "FloatPane", "HammockKeyCommand", "HoldPane",
+		"CreatePairing", "DiscoverComputers", "EndScreenSession", "HammockKeyCommand", "HoldPane",
 		"IntroduceComputers", "JoinShared", "LeaveShared", "LinkComputer", "ListAudit", "ListDevices", "MoveGroup",
 		"OpenWindow", "Pair", "PeerHello", "PeerIntroLink", "PeerJoin", "PeerLinkConfirm", "PeerLinkHello", "PeerLinkReveal",
 		"ProveApp", "RegisterPush", "RequestGrant", "RespondHammockKey", "RespondJoin", "RespondLink", "RestartRemoteAccess",

@@ -270,6 +270,27 @@ func TestLinkedComputers(t *testing.T) {
 		t.Fatal("the tab A made isn't on B")
 	}
 
+	// A pane split off in it, floated and docked from A.
+	b.d.mu.Lock()
+	first := t2.FocusedPaneId
+	b.d.mu.Unlock()
+	split := client.CreatedID(call(t, a.c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreatePane{CreatePane: &pb.CreatePane{SplitPaneId: first,
+		Spec: &pb.PaneSpec{Command: []string{"/bin/sh", "-c", "exec cat"}}}}}))
+	waitFor(t, "the split pane to show on A", func() bool {
+		a.d.mu.Lock()
+		defer a.d.mu.Unlock()
+		return a.d.routes[split] != nil
+	})
+	for _, act := range []pb.FloatPane_Action{pb.FloatPane_ACTION_FLOAT, pb.FloatPane_ACTION_DOCK} {
+		call(t, a.c, &pb.ClientMessage{Msg: &pb.ClientMessage_FloatPane{FloatPane: &pb.FloatPane{PaneId: split, Action: act}}})
+		b.d.mu.Lock()
+		floating := floatIndex(b.d.tabs[tab], split) >= 0
+		b.d.mu.Unlock()
+		if want := act == pb.FloatPane_ACTION_FLOAT; floating != want {
+			t.Fatalf("after %v from A: floating on B %v, want %v", act, floating, want)
+		}
+	}
+
 	// Sessions and folders of B, asked from A.
 	if r := call(t, a.c, &pb.ClientMessage{Msg: &pb.ClientMessage_ListFolders{ListFolders: &pb.ListFolders{ComputerId: b.uid}}}); r.GetFolderList() == nil {
 		t.Fatalf("folders: %v", r)
@@ -520,6 +541,7 @@ func TestOwnerCheck(t *testing.T) {
 		{&pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{ComputerId: "us_third"}}}, false},
 		{&pb.ClientMessage{Msg: &pb.ClientMessage_ListSessions{ListSessions: &pb.ListSessions{}}}, true},
 		{&pb.ClientMessage{Msg: &pb.ClientMessage_RenameGroup{RenameGroup: &pb.RenameGroup{GroupId: "gp_elsewhere"}}}, false},
+		{&pb.ClientMessage{Msg: &pb.ClientMessage_FloatPane{FloatPane: &pb.FloatPane{PaneId: "pn_elsewhere", Action: pb.FloatPane_ACTION_FLOAT}}}, false},
 		{&pb.ClientMessage{Msg: &pb.ClientMessage_RespondGrant{RespondGrant: &pb.RespondGrant{Id: "x"}}}, false},
 		{&pb.ClientMessage{Msg: &pb.ClientMessage_RequestGrant{RequestGrant: &pb.RequestGrant{}}}, false},
 		{&pb.ClientMessage{Msg: &pb.ClientMessage_SetRemoteAccess{SetRemoteAccess: &pb.SetRemoteAccess{}}}, false},
