@@ -28,6 +28,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/homegrownsw/hammock/internal/schedtrig"
 )
 
@@ -280,7 +282,7 @@ func listFolder(dir string) ([]string, error) {
 func stampMatching(dir string, list []string, re *regexp.Regexp) (map[string]watchStamp, error) {
 	out := map[string]watchStamp{}
 	for _, rel := range list {
-		if !re.MatchString(rel) {
+		if !re.MatchString(norm.NFC.String(rel)) {
 			continue
 		}
 		info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel)))

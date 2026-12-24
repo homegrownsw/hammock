@@ -96,6 +96,28 @@ func TestCheckWordsAndStatus(t *testing.T) {
 	}
 }
 
+// Yesterday is yesterday, however long the clocks made it.
+func TestWhenAcrossClockChanges(t *testing.T) {
+	loc, err := time.LoadLocation("Europe/London")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 14, 2, 0, 0, loc) }
+	for _, c := range []struct {
+		at, now time.Time
+		want    string
+	}{
+		{at(3, 29), at(3, 30), "yesterday 14:02"}, // 23 hours long
+		{at(3, 28), at(3, 30), "Sat 14:02"},
+		{at(10, 25), at(10, 26), "yesterday 14:02"}, // 25 hours
+		{at(10, 26), at(10, 26), "14:02"},
+	} {
+		if got := When(c.at, c.now); got != c.want {
+			t.Errorf("%s from %s: %q, want %q", c.at, c.now, got, c.want)
+		}
+	}
+}
+
 // A schedule's when in words, as hmk (days joined by ", ") and the TUI
 // (by ",") say it.
 func TestScheduleWhen(t *testing.T) {

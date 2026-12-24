@@ -34,6 +34,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -42,6 +43,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
@@ -665,7 +668,7 @@ func When(at, now time.Time) string {
 	at = at.In(now.Location())
 	y1, m1, d1 := at.Date()
 	day := func(t time.Time) time.Time { y, m, d := t.Date(); return time.Date(y, m, d, 0, 0, 0, 0, t.Location()) }
-	days := int(day(now).Sub(day(at)).Hours() / 24)
+	days := int(math.Round(day(now).Sub(day(at)).Hours() / 24)) // (a day the clocks change isn't 24 hours)
 	switch {
 	case days <= 0:
 		return at.Format("15:04")
@@ -749,7 +752,8 @@ func CheckGlob(glob string) error {
 
 // GlobRegexp is glob as a regular expression for slash-separated paths
 // relative to the folder: * and ? within a name, ** across folders, {a,b}
-// either. A glob with no / matches a file's name, wherever it is.
+// either. A glob with no / matches a file's name, wherever it is. Paths are
+// matched in NFC (norm.NFC), as macOS may keep "é" as "e" and an accent.
 func GlobRegexp(glob string) (*regexp.Regexp, error) {
 	var b strings.Builder
 	b.WriteString("^")
@@ -757,12 +761,13 @@ func GlobRegexp(glob string) (*regexp.Regexp, error) {
 		b.WriteString("(?:.*/)?")
 	}
 	depth := 0
-	for i := 0; i < len(glob); i++ {
-		c := glob[i]
+	chars := []rune(norm.NFC.String(glob))
+	for i := 0; i < len(chars); i++ {
+		c := chars[i]
 		switch {
-		case c == '*' && i+1 < len(glob) && glob[i+1] == '*':
+		case c == '*' && i+1 < len(chars) && chars[i+1] == '*':
 			i++
-			if i+1 < len(glob) && glob[i+1] == '/' {
+			if i+1 < len(chars) && chars[i+1] == '/' {
 				i++
 				b.WriteString("(?:.*/)?")
 			} else {

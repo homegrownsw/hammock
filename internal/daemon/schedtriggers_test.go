@@ -109,6 +109,7 @@ func TestTriggerSpecs(t *testing.T) {
 	for glob, cases := range map[string]map[string]bool{
 		"*.go":            {"a.go": true, "x/y/b.go": true, "a.gox": false},
 		"src/**/*.ts":     {"src/a.ts": true, "src/x/y/a.ts": true, "lib/a.ts": false},
+		"café-*.md":       {"notes/café-1.md": true, "notes/cafe-1.md": false},
 		"docs/*.{md,txt}": {"docs/a.md": true, "docs/a.txt": true, "docs/x/a.md": false},
 	} {
 		re, err := schedtrig.GlobRegexp(glob)
@@ -876,5 +877,25 @@ func TestFilesTriggerGitignore(t *testing.T) {
 	}
 	if !slices.Contains(files, "a.go") || slices.Contains(files, "gen/x.go") {
 		t.Fatalf("listed: %v", files)
+	}
+}
+
+// A files trigger's pattern matches a name however its accents are written:
+// macOS may keep "é" as "e" and a combining accent.
+func TestStampMatchingAccents(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{"cafe\u0301-1.md", "tea-1.md"}
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	re, err := schedtrig.GlobRegexp("caf\u00e9-*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := stampMatching(dir, names, re)
+	if _, ok := files[names[0]]; err != nil || !ok || len(files) != 1 {
+		t.Fatalf("matched %v, %v", files, err)
 	}
 }
