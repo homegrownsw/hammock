@@ -410,7 +410,8 @@ func phoneAction(msg *pb.ClientMessage) bool {
 	return false
 }
 
-// phoneShowing: the phone has Hammock open in front (it shows things itself).
+// phoneShowing: the phone says Hammock's in front there, and shows Hammock Key
+// requests itself (an iPhone doesn't say so: Presence.on_screen).
 // Callers hold d.mu.
 func (d *Daemon) phoneShowing(deviceID string) bool {
 	for c := range d.conns {

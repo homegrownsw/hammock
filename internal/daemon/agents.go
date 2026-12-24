@@ -966,6 +966,10 @@ func shellQuote(s string) string { return agents.Quote(s) }
 
 func hostname() (string, error) { return os.Hostname() }
 
+// inFront reports whether the panes c says it shows are ones you can be
+// looking at. Callers hold d.mu.
+func (c *conn) inFront() bool { return c.presence.GetForeground() || c.presence.GetOnScreen() }
+
 // watched reports whether a foreground client is showing the pane, so an
 // agent finishing in front of the user is already seen. Callers hold d.mu.
 func (d *Daemon) watched(paneID string) bool {
@@ -975,7 +979,7 @@ func (d *Daemon) watched(paneID string) bool {
 		}
 		// On screen in a client that's in front, or the pane it has focused:
 		// a linked computer's presence names only that.
-		if c.presence != nil && c.presence.Foreground &&
+		if c.inFront() &&
 			(slices.Contains(c.presence.VisiblePaneIds, paneID) || c.presence.FocusedPaneId == paneID) {
 			return true
 		}

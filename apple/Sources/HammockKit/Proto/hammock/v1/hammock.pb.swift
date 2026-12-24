@@ -3996,9 +3996,17 @@ public nonisolated struct Hammock_V1_Presence: Sendable {
 
   public var visiblePaneIds: [String] = []
 
+  /// In front. A phone's then left to ask about Hammock Key requests itself,
+  /// and an iPhone to update its Live Activity; other notices are still pushed.
   public var foreground: Bool = false
 
   public var focusedPaneID: String = String()
+
+  /// An iPhone's: someone can be looking at visible_pane_ids. Not whether the
+  /// app's open (with only a list on screen it's false). An iPhone doesn't
+  /// say foreground: an older daemon then pushes it nothing, and its banners
+  /// are pushes.
+  public var onScreen: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -20809,7 +20817,7 @@ nonisolated extension Hammock_V1_SignalPane: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Hammock_V1_Presence: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Presence"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}visible_pane_ids\0\u{1}foreground\0\u{3}focused_pane_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}visible_pane_ids\0\u{1}foreground\0\u{3}focused_pane_id\0\u{3}on_screen\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -20820,6 +20828,7 @@ nonisolated extension Hammock_V1_Presence: SwiftProtobuf.Message, SwiftProtobuf.
       case 1: try { try decoder.decodeRepeatedStringField(value: &self.visiblePaneIds) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.foreground) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.focusedPaneID) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.onScreen) }()
       default: break
       }
     }
@@ -20835,6 +20844,9 @@ nonisolated extension Hammock_V1_Presence: SwiftProtobuf.Message, SwiftProtobuf.
     if !self.focusedPaneID.isEmpty {
       try visitor.visitSingularStringField(value: self.focusedPaneID, fieldNumber: 3)
     }
+    if self.onScreen != false {
+      try visitor.visitSingularBoolField(value: self.onScreen, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -20842,6 +20854,7 @@ nonisolated extension Hammock_V1_Presence: SwiftProtobuf.Message, SwiftProtobuf.
     if lhs.visiblePaneIds != rhs.visiblePaneIds {return false}
     if lhs.foreground != rhs.foreground {return false}
     if lhs.focusedPaneID != rhs.focusedPaneID {return false}
+    if lhs.onScreen != rhs.onScreen {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

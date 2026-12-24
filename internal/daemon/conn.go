@@ -1472,6 +1472,15 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 	case *pb.ClientMessage_Presence:
 		d.mu.Lock()
 		c.presence = m.Presence
+		if c.deviceID != "" {
+			// The phone's on this connection now: one it lost, not yet
+			// noticed (liveness.go), no longer says what it shows.
+			for o := range d.conns {
+				if o != c && o.deviceID == c.deviceID {
+					o.presence = nil
+				}
+			}
+		}
 		switch {
 		case c.peer != "":
 			d.peerPresence(c.peer, m.Presence.FocusedPaneId)
