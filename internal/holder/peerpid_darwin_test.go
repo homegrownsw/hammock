@@ -59,6 +59,15 @@ func TestPeerIsWhoConnected(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer nc.Close()
+	// The holder takes note of who connected as it accepts. It accepts in
+	// turn, so once it has refused a later connection (an attach with no
+	// proof), it has this one.
+	if later, err := net.Dial("unix", sock); err != nil {
+		t.Fatal(err)
+	} else if c, err := attach(later, 0, []byte("s3cret"), false); err == nil {
+		c.Close()
+		t.Fatal("attached with no proof")
+	}
 	f, err := nc.(*net.UnixConn).File()
 	if err != nil {
 		t.Fatal(err)
