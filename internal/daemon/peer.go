@@ -561,7 +561,10 @@ func (l *peerLink) signIn(ctx context.Context, cl *client.Client) error {
 // sendRecord sends cs (this computer's own record, as linked computers are
 // sent it) up the link, if it's connected: else it goes when it connects
 // (signIn). One sender per link, always sending the latest, so an older
-// record never lands after a newer one. Callers hold d.mu.
+// record never lands after a newer one: nor one the other computer had
+// meanwhile down its own link to this one, which may overtake it (once it
+// has taken a record, it's sent another if that's out of date).
+// Callers hold d.mu.
 func (l *peerLink) sendRecord(cs *pb.Computers) {
 	l.rec = cs
 	if l.recSending {
@@ -575,7 +578,7 @@ func (l *peerLink) sendRecord(cs *pb.Computers) {
 			cl, err := l.connected(ctx, 5*time.Second)
 			d.mu.Lock()
 			cs := l.rec
-			if err != nil || cs == nil {
+			if err != nil || cl == nil || cs == nil { // (no cl: let go of, unlinking)
 				l.recSending = false // (kept: signIn sends the latest)
 				d.mu.Unlock()
 				cancel()
@@ -583,10 +586,25 @@ func (l *peerLink) sendRecord(cs *pb.Computers) {
 			}
 			l.rec = nil
 			d.mu.Unlock()
-			_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_PeerRecord{PeerRecord: cs}})
+			_, err = cl.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_PeerRecord{PeerRecord: cs}})
 			cancel()
+			d.mu.Lock()
+			if now := d.computersState(true); err == nil && l.rec == nil && outdated(cs, now) {
+				l.rec = now
+			}
+			d.mu.Unlock()
 		}
 	}()
+}
+
+// outdated: this computer's own record as it was sent, sent, is no longer
+// what it is, now: something changed, or it's been used since (else it's
+// only been idle for longer).
+func outdated(sent, now *pb.Computers) bool {
+	was, is := proto.CloneOf(sent.List[0]), proto.CloneOf(now.List[0])
+	used := is.IdleMs < was.IdleMs
+	was.IdleMs, is.IdleMs = 0, 0
+	return used || !proto.Equal(was, is)
 }
 
 // serve relays what the host sends until the connection ends.

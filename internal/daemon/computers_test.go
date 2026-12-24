@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -990,6 +991,17 @@ func TestHeldInputTimeSentLater(t *testing.T) {
 // others stop holding pushes for it, at once rather than once its idle
 // time runs out: you've left it.
 func TestLockedComputerHandsOver(t *testing.T) {
+	var locked atomic.Bool // (as watchInput finds it, too, should it look)
+	old := screenLocked
+	screenLocked = locked.Load
+	t.Cleanup(func() { screenLocked = old })
+	setLocked := func(d *Daemon, on bool) {
+		locked.Store(on)
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.comp.locked = on
+		d.appChanged()
+	}
 	a, b := startComputer(t), startComputer(t)
 	link(t, a, b)
 	openApp(t, a)
@@ -1000,10 +1012,7 @@ func TestLockedComputerHandsOver(t *testing.T) {
 		defer b.d.mu.Unlock()
 		return b.d.inUseElsewhere()
 	})
-	a.d.mu.Lock()
-	a.d.comp.locked = true
-	a.d.appChanged()
-	a.d.mu.Unlock()
+	setLocked(a.d, true)
 	waitComputers(t, b, "a locked: nobody's active", func(cs *pb.Computers) bool { return cs.ActiveId == "" })
 	b.d.mu.Lock()
 	elsewhere := b.d.inUseElsewhere()
@@ -1011,11 +1020,56 @@ func TestLockedComputerHandsOver(t *testing.T) {
 	if elsewhere {
 		t.Fatal("a's locked, yet b still counts you there")
 	}
-	a.d.mu.Lock()
-	a.d.comp.locked = false
-	a.d.appChanged()
-	a.d.mu.Unlock()
+	setLocked(a.d, false)
 	waitComputers(t, b, "a unlocked: active again", func(cs *pb.Computers) bool { return cs.ActiveId == a.uid })
+}
+
+// A computer's record sent up its link can land after newer news of it that
+// went down the other's link to it (here, that its app closed): the latest
+// follows.
+func TestOvertakenRecordPutRight(t *testing.T) {
+	a, b := startComputer(t), startComputer(t)
+	link(t, a, b)
+	app := openApp(t, a)
+	waitComputers(t, b, "a (app open) is active", func(cs *pb.Computers) bool { return cs.ActiveId == a.uid })
+	a.d.mu.Lock()
+	l, earlier := a.d.linkOf(b.uid), a.d.computersState(true)
+	a.d.mu.Unlock()
+	if _, err := l.connected(context.Background(), slow(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	app.Close()
+	nobody := func(cs *pb.Computers) bool { return cs.ActiveId == "" }
+	waitComputers(t, b, "a's app closed: nobody's active", nobody)
+	a.d.mu.Lock()
+	l.sendRecord(earlier)
+	a.d.mu.Unlock()
+	waitFor(t, "the records sent", func() bool {
+		a.d.mu.Lock()
+		defer a.d.mu.Unlock()
+		return !l.recSending
+	})
+	holdComputers(t, b, "nobody's active still", 500*time.Millisecond, nobody)
+}
+
+func TestOutdatedRecord(t *testing.T) {
+	record := func(notifies bool, idleMs int64) *pb.Computers {
+		return &pb.Computers{List: []*pb.Computer{{UserId: "us_a", Notifies: notifies, IdleMs: idleMs}}}
+	}
+	sent := record(true, 60_000)
+	for _, x := range []struct {
+		what string
+		now  *pb.Computers
+		want bool
+	}{
+		{"idle for longer", record(true, 61_000), false},
+		{"used since", record(true, 500), true},
+		{"locked since", record(false, 0), true},
+	} {
+		if outdated(sent, x.now) != x.want {
+			t.Errorf("%s: outdated %v", x.what, !x.want)
+		}
+	}
 }
 
 // An agent on B that's still waiting stays in A's Needs You when A's link
