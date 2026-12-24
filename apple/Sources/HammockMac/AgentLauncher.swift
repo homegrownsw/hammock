@@ -109,10 +109,11 @@ struct NewAgentTabItems: View {
 struct StartAgentSheet: View {
     let model: AppModel
     let request: AgentLauncher.Request
+    var height: CGFloat = 600
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        StartAgentView(model: model, groupID: request.groupID, computerID: request.computerID, harness: request.harness, split: request.split, chooseLocal: {
+        StartAgentView(model: model, groupID: request.groupID, computerID: request.computerID, harness: request.harness, split: request.split, allowsSeveral: true, chooseLocal: {
             let panel = NSOpenPanel()
             panel.canChooseFiles = false
             panel.canChooseDirectories = true
@@ -120,6 +121,6 @@ struct StartAgentSheet: View {
             panel.prompt = "Choose"
             return panel.runModal() == .OK ? panel.url?.path : nil
         }) { _ in dismiss() }
-            .frame(width: 520, height: 600)
+            .frame(width: 520, height: height)
     }
 }

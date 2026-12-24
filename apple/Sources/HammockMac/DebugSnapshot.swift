@@ -324,8 +324,9 @@ enum DebugSnapshot {
         }
         // HMK_DEBUG_START_AGENT=1: the Start an Agent sheet opened on the
         // current Group; with HMK_DEBUG_SNAPSHOT also rendered on its own to
-        // <prefix>-start-agent-<light|dark>.png.
-        if env["HMK_DEBUG_START_AGENT"] != nil {
+        // <prefix>-start-agent-<light|dark>.png. several: with made-up tasks,
+        // drawn whole; failed: once one of them couldn't start.
+        if let kind = env["HMK_DEBUG_START_AGENT"] {
             Task { @MainActor in
                 // Once the daemon's state (and its Groups) is in.
                 for _ in 0..<40 {
@@ -333,11 +334,14 @@ enum DebugSnapshot {
                     if AppModelRegistry.shared?.groups.isEmpty == false { break }
                 }
                 guard let model = AppModelRegistry.shared else { return }
+                if kind == "several" || kind == "failed" { await sampleTasks(model.agentTasks, failing: kind == "failed") }
                 AgentLauncher.shared.open(model)
                 guard let prefix = env["HMK_DEBUG_SNAPSHOT"], let request = AgentLauncher.shared.request else { return }
                 // Its Groups' pictures, fetched as the sheet shows them.
                 try? await Task.sleep(for: .seconds(3))
-                render(StartAgentSheet(model: model, request: request), size: NSSize(width: 520, height: 600), to: "\(prefix)-start-agent")
+                let height: CGFloat = model.agentTasks.isEmpty ? 600 : 1000
+                await render(StartAgentSheet(model: model, request: request, height: height), size: NSSize(width: 520, height: height), to: "\(prefix)-start-agent",
+                             after: .seconds(3)) // its folder, and whether that's in a repository
             }
         }
         // HMK_DEBUG_PAIRING=code|paired: the Pair a Phone sheet with a
@@ -541,14 +545,43 @@ enum DebugSnapshot {
 }
 
 extension DebugSnapshot {
+    /// Start an Agent's made-up tasks; failing: the second couldn't start.
+    @MainActor private static func sampleTasks(_ tasks: AgentTaskList, failing: Bool) async {
+        tasks.begin(message: "Fix the login redirect", branch: nil)
+        tasks.add()
+        for (item, message) in zip(tasks.items.dropFirst(), ["Add a dark theme to Settings", "Speed up the search index"]) {
+            tasks.setMessage(message, of: item.id)
+        }
+        guard failing else { return }
+        await tasks.start(worktrees: true) { task in
+            task.message.contains("dark") ? .failure(.init("“add-dark-theme-to-settings” is already checked out")) : .success(())
+        }
+    }
+
     /// Renders a view in a window of its own, light then dark, to <path>-<light|dark>.png.
     @MainActor static func render(_ view: some View, size: NSSize, to path: String) {
+        draw(renderWindow(view, size: size), to: path)
+    }
+
+    /// render, for a view that asks the daemon for what it shows: drawn after a while.
+    @MainActor static func render(_ view: some View, size: NSSize, to path: String, after wait: Duration) async {
+        let window = renderWindow(view, size: size)
+        try? await Task.sleep(for: wait)
+        draw(window, to: path)
+    }
+
+    @MainActor private static func renderWindow(_ view: some View, size: NSSize) -> NSWindow {
         // A sheet's own background (a hosting view alone paints none).
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false // ARC owns it; AppKit releasing it too crashes
         window.contentView = host
         window.orderFront(nil)
+        return window
+    }
+
+    @MainActor private static func draw(_ window: NSWindow, to path: String) {
+        guard let host = window.contentView else { return }
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             window.appearance = NSAppearance(named: appearance)
             host.layoutSubtreeIfNeeded()
