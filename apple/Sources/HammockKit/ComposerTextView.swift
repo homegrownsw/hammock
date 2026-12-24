@@ -76,7 +76,7 @@ final class ComposerTextController: NSObject {
     #else
     fileprivate typealias PlatformComposerView = ComposerUITextView
     #endif
-    fileprivate weak var view: PlatformComposerView?
+    fileprivate weak var view: PlatformComposerView? { didSet { if let view { storage(view).delegate = self } } }
 
     var font: PlatformFont = .systemFont(ofSize: 14)
     var lineSpacing: CGFloat = 0
@@ -548,29 +548,103 @@ final class ComposerTextController: NSObject {
         if v.markedTextRange != nil { return }
         #endif
         let st = storage(v)
-        let all = NSRange(location: 0, length: st.length)
-        st.beginEditing()
-        // Only its own look: pasted text's backgrounds, links and underlines
-        // go. It's rich text only to hold the chips.
-        let plain = typing()
-        st.enumerateAttribute(.attachment, in: all) { val, r, _ in
-            var a = plain
-            if let val { a[.attachment] = val }
-            st.setAttributes(a, range: r)
-        }
-        for r in highlighted(st.string) where NSMaxRange(r) <= st.length {
-            st.addAttribute(.foregroundColor, value: highlight, range: r)
-        }
-        // Dictated words the recogniser may still change: dimmed.
+        // The text's colours: the commands', and dictated words the recogniser
+        // may still change, dimmed (a command among them too).
+        var colours = highlighted(st.string).map { ($0, highlight) }
         if dictating, dictVolatile > 0 {
-            let r = NSRange(location: dictCaret - dictVolatile, length: dictVolatile)
             #if os(macOS)
-            if NSMaxRange(r) <= st.length { st.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: r) }
+            let dim = NSColor.tertiaryLabelColor
             #else
-            if NSMaxRange(r) <= st.length { st.addAttribute(.foregroundColor, value: UIColor.tertiaryLabel, range: r) }
+            let dim = UIColor.tertiaryLabel
             #endif
+            let r = NSRange(location: dictCaret - dictVolatile, length: dictVolatile)
+            colours = colours.flatMap { c, colour in
+                let end = min(NSMaxRange(c), r.location), start = max(c.location, NSMaxRange(r))
+                return [NSRange(location: c.location, length: max(0, end - c.location)), NSRange(location: start, length: max(0, NSMaxRange(c) - start))]
+                    .filter { $0.length > 0 }.map { ($0, colour) }
+            }
+            colours.append((r, dim))
         }
+        // Only its own look: pasted text's backgrounds, links and underlines
+        // go. It's rich text only to hold the chips. What looks right already
+        // is left alone: setting it lays the text out again, all of it, which
+        // a long message can't afford at each key.
+        let plain = typing()
+        // A font the text system put in (for emoji, Chinese) is checked where
+        // the text changed, or everywhere for a new font.
+        // (A character either side too: what's put in for it may depend on what follows.)
+        let text = st.string as NSString
+        var edited = NSRange(location: 0, length: text.length)
+        if styledFont == font {
+            edited = edits.map { r in
+                let from = max(0, r.location - 1), to = min(text.length, NSMaxRange(r) + 1)
+                return from < to ? text.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: to - from)) : NSRange()
+            } ?? NSRange()
+        }
+        var wrong: [(NSRange, [NSAttributedString.Key: Any])] = []
+        func want(_ colour: PlatformColor?, in r: NSRange) {
+            guard r.length > 0 else { return }
+            var look = plain
+            if let colour { look[.foregroundColor] = colour }
+            st.enumerateAttributes(in: r) { has, run, _ in
+                var run = run
+                if Self.looks(has, like: look) {
+                    guard let own = has[.font] as? PlatformFont, own != font else { return }
+                    run = NSIntersectionRange(run, edited)
+                    guard run.length > 0, !Self.puts(own, for: font, in: text.substring(with: run)) else { return }
+                }
+                var a = look
+                if let chip = has[.attachment] { a[.attachment] = chip }
+                wrong.append((run, a))
+            }
+        }
+        var at = 0
+        for (r, colour) in colours.sorted(by: { $0.0.location < $1.0.location }) where r.location >= at && NSMaxRange(r) <= st.length {
+            want(nil, in: NSRange(location: at, length: r.location - at))
+            want(colour, in: r)
+            at = NSMaxRange(r)
+        }
+        want(nil, in: NSRange(location: at, length: st.length - at))
+        styledFont = font
+        edits = nil
+        guard !wrong.isEmpty else { return }
+        st.beginEditing()
+        for (r, a) in wrong { st.setAttributes(a, range: r) }
         st.endEditing()
+    }
+
+    /// The font `restyle` last gave the text, and where the text has been
+    /// edited since (nil: nowhere).
+    private var styledFont: PlatformFont?
+    private var edits: NSRange?
+
+    /// Notes an edit: `r`, in the text as it now is, `delta` longer than what was there.
+    fileprivate func edited(_ r: NSRange, delta: Int) {
+        guard let was = edits else { edits = r; return }
+        let end = NSMaxRange(was) <= r.location ? NSMaxRange(was) : NSMaxRange(was) + delta
+        let from = min(was.location, r.location)
+        edits = NSRange(location: from, length: max(end, NSMaxRange(r)) - from)
+    }
+
+    /// Whether text with these attributes looks like `look`, a chip and its font aside.
+    private static func looks(_ has: [NSAttributedString.Key: Any], like look: [NSAttributedString.Key: Any]) -> Bool {
+        var has = has, look = look
+        // (UIKit notes the font asked for beside the one it put in.)
+        for k in [NSAttributedString.Key.attachment, .font, .init("NSOriginalFont")] { has[k] = nil; look[k] = nil }
+        return (has as NSDictionary).isEqual(look as NSDictionary)
+    }
+
+    /// Whether `other` is the font the text system puts in for all of `s`, asked
+    /// for `font`. (A digit typed after an emoji has the emoji's, and needn't.)
+    private static func puts(_ other: PlatformFont, for font: PlatformFont, in s: String) -> Bool {
+        let fixed = NSMutableAttributedString(string: s, attributes: [.font: font])
+        let all = NSRange(location: 0, length: fixed.length)
+        fixed.fixAttributes(in: all)
+        var same = true
+        fixed.enumerateAttribute(.font, in: all) { f, _, stop in
+            if f as? PlatformFont != other { same = false; stop.pointee = true }
+        }
+        return same
     }
 
     fileprivate func report() {
@@ -719,6 +793,19 @@ final class ComposerTextController: NSObject {
         let target = address.replacingOccurrences(of: " ", with: "%20")
             .replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
         return lead + "[" + escaped + "](" + target + ")" + trail
+    }
+}
+
+#if os(macOS)
+typealias TextEditActions = NSTextStorageEditActions
+#else
+typealias TextEditActions = NSTextStorage.EditActions
+#endif
+
+extension ComposerTextController: NSTextStorageDelegate {
+    nonisolated func textStorage(_ st: NSTextStorage, didProcessEditing mask: TextEditActions, range: NSRange, changeInLength delta: Int) {
+        guard mask.contains(.editedCharacters) else { return }
+        MainActor.assumeIsolated { edited(range, delta: delta) }
     }
 }
 
