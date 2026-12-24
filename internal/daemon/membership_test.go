@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -101,6 +102,23 @@ func unlink(t *testing.T, on *testComputer, uid string) {
 }
 
 func offline(uid string) func(*pb.Computers) bool { return notWith(uid) }
+
+// A request still on its way as its daemon stops doesn't get there: it's
+// for the daemon that runs next.
+func TestMembershipNothingSentOnceStopped(t *testing.T) {
+	t.Parallel()
+	a, b, c := mesh(t)
+	to := recordOf(b)
+	stop(b)
+	waitComputers(t, a, "b off", offline(b.uid))
+	stop(a)
+	b = restartComputer(t, b)
+	waitComputers(t, b, "b with c", linkedWith(c.uid))
+	if _, err := a.d.deliverUnlink(&pb.PendingUnlink{UserId: c.uid, To: b.uid, ToRecord: to, ToCert: to.CertSha256, Origin: a.uid}); !errors.Is(err, errStopped) {
+		t.Errorf("a stopped daemon's request: %v", err)
+	}
+	holdComputers(t, b, "b keeps c", hold, linkedWith(c.uid))
+}
 
 // A leaves (Unlink This Computer), and a person links A with B again: A
 // gets C back too (leaving isn't an unlink: nobody refuses A's key).

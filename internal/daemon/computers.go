@@ -1352,6 +1352,9 @@ func (d *Daemon) runLink(addrs, lan []string, cert, want string) error {
 	}
 }
 
+// errStopped: this daemon stopped as it dialled another computer.
+var errStopped = errors.New("shutting down")
+
 // peerSignIn signs in to another daemon's remote listener with this
 // computer's key, and has it prove its own (bound to its certificate fp),
 // returning its user id and key. want, if set, is the id it must have.
@@ -1374,6 +1377,12 @@ func (d *Daemon) peerSignIn(ctx context.Context, cl *client.Client, fp, want str
 		}
 	}
 	d.mu.Lock()
+	if d.stopped {
+		// This daemon stopped as it dialled: what it was about to send is
+		// kept, and the next one's to send.
+		d.mu.Unlock()
+		return "", nil, errStopped
+	}
 	me := proto.CloneOf(d.id.me)
 	key := d.id.key
 	d.mu.Unlock()
