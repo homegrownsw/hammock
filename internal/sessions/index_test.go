@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/homegrownsw/hammock/internal/agents"
 	"github.com/homegrownsw/hammock/internal/thread"
@@ -95,6 +96,33 @@ func TestClaudeSessionsIndexAsTheyGrow(t *testing.T) {
 	x.Refresh()
 	if r, _ := x.Search("", 5); len(r) != 0 {
 		t.Fatalf("deleted session still listed: %v", r)
+	}
+}
+
+// A session indexed before anything's said in it has what came before its
+// first prompt (its name) once it does, and when it began.
+func TestIndexedBeforeItsFirstPrompt(t *testing.T) {
+	x, claude, _ := setup(t)
+	dir := filepath.Join(claude, "projects", "-work-app")
+	os.MkdirAll(dir, 0o755)
+	path := filepath.Join(dir, "s1.jsonl")
+	appendTo(t, path, ccLine("custom-title", "Login fix")+ccLine("user", "<command-name>/clear</command-name>"))
+	x.Refresh()
+	appendTo(t, path, ccLine("user", "Fix the flaky login test"))
+	x.Refresh()
+	s, err := x.Get("claude", "s1")
+	if err != nil || s.Title != "Login fix" || !s.Created.Equal(time.Date(2026, 11, 1, 8, 0, 0, 0, time.UTC)) {
+		t.Fatalf("title %q, created %s, %v", s.Title, s.Created, err)
+	}
+	// One an earlier version indexed without them is read again, once.
+	x.db.Exec(`UPDATE files SET created = 0, title = ''`)
+	for _, want := range []int{1, 0} {
+		if n, err := x.Refresh(); n != want || err != nil {
+			t.Fatalf("read %d, want %d: %v", n, want, err)
+		}
+	}
+	if s, _ := x.Get("claude", "s1"); s.Title != "Login fix" || s.Created.Year() != 2026 {
+		t.Fatalf("read again: title %q, created %s", s.Title, s.Created)
 	}
 }
 
@@ -257,6 +285,17 @@ func TestSameFolderTwice(t *testing.T) {
 	x.Refresh()
 	if s, err := x.Get("claude", "s1"); err != nil || s.Messages != 4 {
 		t.Fatalf("messages %d (want 4) %v", s.Messages, err)
+	}
+}
+
+// A long session's text is cut between characters.
+func TestBodyTextCutsBetweenCharacters(t *testing.T) {
+	for pad := range 3 {
+		var b bodyText
+		b.WriteString(strings.Repeat("x", pad) + strings.Repeat("日本語", maxBody/3))
+		if s := b.String(); !utf8.ValidString(s) {
+			t.Errorf("after %d bytes: not valid UTF-8", pad)
+		}
 	}
 }
 

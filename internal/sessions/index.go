@@ -146,12 +146,12 @@ func (b *bodyText) WriteString(s string) {
 func (b *bodyText) WriteByte(c byte) error { b.WriteString(string(c)); return nil }
 
 // String is the text to index: whole, or its beginning and its most recent
-// part with "…" between.
+// part with "…" between (without the characters it's cut inside).
 func (b *bodyText) String() string {
 	if b.total <= maxBody {
 		return string(b.head) + string(b.tail)
 	}
-	return string(b.head) + "\n…\n" + string(b.tail[len(b.tail)-(maxBody-keepHead):])
+	return strings.ToValidUTF8(string(b.head), "") + "\n…\n" + strings.ToValidUTF8(string(b.tail[len(b.tail)-(maxBody-keepHead):]), "")
 }
 
 type file struct {
@@ -167,16 +167,16 @@ func (x *Index) Refresh() (int, error) {
 	defer x.mu.Unlock()
 	files := x.list()
 	known := map[string]struct {
-		id, size, mtime, offset int64
+		id, size, mtime, offset, created, messages int64
 	}{}
-	rows, err := x.db.Query(`SELECT id, path, size, mtime, offset FROM files`)
+	rows, err := x.db.Query(`SELECT id, path, size, mtime, offset, created, messages FROM files`)
 	if err != nil {
 		return 0, err
 	}
 	for rows.Next() {
 		var p string
-		var k struct{ id, size, mtime, offset int64 }
-		if rows.Scan(&k.id, &p, &k.size, &k.mtime, &k.offset) == nil {
+		var k struct{ id, size, mtime, offset, created, messages int64 }
+		if rows.Scan(&k.id, &p, &k.size, &k.mtime, &k.offset, &k.created, &k.messages) == nil {
 			known[p] = k
 		}
 	}
@@ -193,12 +193,17 @@ func (x *Index) Refresh() (int, error) {
 		}
 		seen[f.path] = true
 		k, ok := known[f.path]
-		if ok && k.size == f.size && k.mtime == f.mtime {
+		// (One with something said but no date was carried on from before
+		// anything was, by an earlier version: it's read again.)
+		undated := k.messages > 0 && k.created == 0
+		if ok && k.size == f.size && k.mtime == f.mtime && !undated {
 			continue
 		}
-		// A Claude session that only grew is read from where it was left.
+		// A Claude session that only grew is read from where it was left
+		// (from the start if it isn't known when it began: nothing was said
+		// in it then, and what came before isn't kept).
 		from := int64(0)
-		if ok && x.source(f.harness).Appends && f.size > k.size && k.offset > 0 {
+		if ok && x.source(f.harness).Appends && f.size > k.size && k.offset > 0 && k.created > 0 {
 			from = k.offset
 		}
 		if err := x.read(f, from); err == nil {
@@ -460,7 +465,7 @@ func (x *Index) SearchIn(query, folder string, among []string, limit int) ([]Ses
 			return nil, err
 		}
 		s.Created, s.Updated = time.UnixMilli(created), time.UnixMilli(updated)
-		s.Snippet = oneLine(s.Snippet, 240)
+		s.Snippet = oneLine(strings.ToValidUTF8(s.Snippet, ""), 240)
 		out = append(out, s)
 	}
 	return out, rows.Err()
