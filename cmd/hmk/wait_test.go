@@ -48,7 +48,7 @@ func TestWaitSurvivesDaemonRestart(t *testing.T) {
 		return nil
 	}
 	var status exitStatus
-	if err := waitPane(context.Background(), "pn_1", fetch, redial); !errors.As(err, &status) || status != 3 {
+	if err := waitPane(context.Background(), "pn_1", nil, fetch, redial); !errors.As(err, &status) || status != 3 {
 		t.Fatalf("got %v, want the command's exit status 3", err)
 	}
 }
@@ -58,7 +58,7 @@ func TestWaitGivesUpWhenDaemonStaysAway(t *testing.T) {
 	fastWait(t, 20*time.Millisecond)
 	fetch := func(context.Context) (*pb.Pane, error) { return nil, errors.New("EOF") }
 	redial := func(context.Context) error { return errors.New("connection refused") }
-	if err := waitPane(context.Background(), "pn_1", fetch, redial); err == nil {
+	if err := waitPane(context.Background(), "pn_1", nil, fetch, redial); err == nil {
 		t.Fatal("waited forever for a daemon that's gone")
 	}
 }
@@ -70,8 +70,58 @@ func TestWaitDoesNotRetryTheDaemonsError(t *testing.T) {
 	redials := 0
 	fetch := func(context.Context) (*pb.Pane, error) { return nil, errors.New("refused") }
 	redial := func(context.Context) error { redials++; return nil }
-	if err := waitPane(context.Background(), "pn_1", fetch, redial); err == nil || redials != 1 {
+	if err := waitPane(context.Background(), "pn_1", nil, fetch, redial); err == nil || redials != 1 {
 		t.Fatalf("got %v after %d redials, want an error after one", err, redials)
+	}
+}
+
+// --wait ends as soon as the daemon says the pane has, not at its next look.
+func TestWaitLooksWhenThePaneEnds(t *testing.T) {
+	events, changed := make(chan *pb.ServerMessage, 4), make(chan struct{}, 1)
+	go watchPane(events, "pn_1", changed)
+	say := func(u *pb.StateUpdate) {
+		events <- &pb.ServerMessage{Msg: &pb.ServerMessage_State{State: u}}
+	}
+	looks := 0
+	fetch := func(context.Context) (*pb.Pane, error) {
+		if looks++; looks > 1 {
+			return &pb.Pane{Id: "pn_1", Exited: true, ExitStatus: 3}, nil
+		}
+		say(&pb.StateUpdate{Panes: []*pb.Pane{{Id: "pn_2", Exited: true}, {Id: "pn_1", Title: "building"}}})
+		say(&pb.StateUpdate{Panes: []*pb.Pane{{Id: "pn_1", Exited: true}}})
+		return &pb.Pane{Id: "pn_1"}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second) // well within waitPoll
+	defer cancel()
+	var status exitStatus
+	if err := waitPane(ctx, "pn_1", changed, fetch, nil); !errors.As(err, &status) || status != 3 || looks != 2 {
+		t.Fatalf("got %v after %d looks, want exit status 3 after 2", err, looks)
+	}
+	// Nothing to look at when another pane ends; gone, or the connection is: look.
+	for _, c := range []struct {
+		update *pb.StateUpdate
+		want   bool
+	}{
+		{&pb.StateUpdate{DeletedPaneIds: []string{"pn_2"}}, false},
+		{&pb.StateUpdate{DeletedPaneIds: []string{"pn_1"}}, true},
+	} {
+		say(c.update)
+		select {
+		case <-changed:
+			if !c.want {
+				t.Errorf("looked for %v", c.update)
+			}
+		case <-time.After(map[bool]time.Duration{false: 50 * time.Millisecond, true: 5 * time.Second}[c.want]):
+			if c.want {
+				t.Errorf("didn't look for %v", c.update)
+			}
+		}
+	}
+	close(events)
+	select {
+	case <-changed:
+	case <-time.After(5 * time.Second):
+		t.Error("didn't look when the connection ended")
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -27,9 +28,10 @@ func (e exitStatus) Error() string { return fmt.Sprintf("exit status %d", int(e)
 // panes running, so the command is still going and still worth waiting for.
 var waitBackWithin = 5 * time.Minute
 
-// waitPoll is how often --wait looks at the pane, and waitRedial how often it
-// tries the daemon again while it's away.
-var waitPoll, waitRedial = 300 * time.Millisecond, time.Second
+// waitPoll is how often --wait looks at the pane whatever the daemon sent (it
+// looks at once when an update says it ended), and waitRedial how often it tries
+// the daemon again while it's away.
+var waitPoll, waitRedial = 30 * time.Second, time.Second
 
 // waitForExit blocks until pane id's command ends, for --wait: a launcher
 // (a diff viewer's, say) opens a tab, waits, and carries on. A clean exit
@@ -39,9 +41,8 @@ var waitPoll, waitRedial = 300 * time.Millisecond, time.Second
 func waitForExit(c *client.Client, id string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	// Each poll subscribes, so every change in Hammock comes too: unread,
-	// they'd fill Events and the next poll's reply would never be read.
-	c.DiscardEvents()
+	changed := make(chan struct{}, 1)
+	go watchPane(c.Events, id, changed)
 	fetch := func(ctx context.Context) (*pb.Pane, error) {
 		w, err := fetchWorld(ctx, c)
 		if err != nil {
@@ -56,15 +57,37 @@ func waitForExit(c *client.Client, id string) error {
 		}
 		_ = c.Close()
 		c = n
-		c.DiscardEvents()
+		go watchPane(c.Events, id, changed)
 		return nil
 	}
-	return waitPane(ctx, id, fetch, redial)
+	return waitPane(ctx, id, changed, fetch, redial)
+}
+
+// watchPane signals changed when one of a connection's events says pane id
+// has exited or gone, and when the connection ends. Looking at the pane
+// subscribed it, so every change in Hammock comes; all of them are read, or
+// it would stop getting replies.
+func watchPane(events <-chan *pb.ServerMessage, id string, changed chan<- struct{}) {
+	look := func() {
+		select {
+		case changed <- struct{}{}:
+		default: // it's about to look already
+		}
+	}
+	for m := range events {
+		u := m.GetState()
+		if u.GetFull() || slices.Contains(u.GetDeletedPaneIds(), id) ||
+			slices.ContainsFunc(u.GetPanes(), func(p *pb.Pane) bool { return p.Id == id && p.Exited }) {
+			look()
+		}
+	}
+	look()
 }
 
 // waitPane is waitForExit's loop: fetch says how the pane is (nil: gone),
-// and redial connects again when fetching fails (the daemon restarting).
-func waitPane(ctx context.Context, id string, fetch func(context.Context) (*pb.Pane, error), redial func(context.Context) error) error {
+// changed when to look again, and redial connects again when fetching fails
+// (the daemon restarting).
+func waitPane(ctx context.Context, id string, changed <-chan struct{}, fetch func(context.Context) (*pb.Pane, error), redial func(context.Context) error) error {
 	redialed := false
 	for {
 		p, err := fetch(ctx)
@@ -99,6 +122,7 @@ func waitPane(ctx context.Context, id string, fetch func(context.Context) (*pb.P
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-changed:
 		case <-time.After(waitPoll):
 		}
 	}

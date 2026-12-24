@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -366,6 +367,9 @@ func socketPath() string {
 func connect(ctx context.Context) (*client.Client, error) {
 	c, err := client.Dial(ctx, socketPath(), "cli", "hmk")
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+			return nil, fmt.Errorf("the Hammock Server isn't running (hmk start starts it): nothing is listening on %s", socketPath())
+		}
 		return nil, fmt.Errorf("cannot reach hmkd at %s: %w", socketPath(), err)
 	}
 	c.OnApproval = waitingForYou
@@ -426,11 +430,20 @@ func subscribe(ctx context.Context, c *client.Client) (*pb.StateUpdate, error) {
 	return r.GetState(), nil
 }
 
-// resolve finds an entity by exact id, unique id prefix, or (groups/tabs) name.
+// resolve finds an entity by exact id, else (groups/tabs) name, else unique
+// id prefix.
 func (w *world) resolve(ref, kind string) (string, error) {
-	var matches []string
+	if ref == "" { // an unset variable, not the only one there is
+		return "", fmt.Errorf("which %s? The ID is empty", cmp.Or(kind, "one"))
+	}
+	var exact, named, matches []string
 	add := func(id, name string) {
-		if id == ref || name == ref || strings.HasPrefix(id, ref) {
+		switch {
+		case id == ref:
+			exact = append(exact, id)
+		case name == ref:
+			named = append(named, id)
+		case strings.HasPrefix(id, ref):
 			matches = append(matches, id)
 		}
 	}
@@ -448,6 +461,11 @@ func (w *world) resolve(ref, kind string) (string, error) {
 		for _, p := range w.panes {
 			add(p.Id, "")
 		}
+	}
+	if len(exact) > 0 {
+		matches = exact
+	} else if len(named) > 0 {
+		matches = named
 	}
 	switch len(matches) {
 	case 0:
@@ -1349,7 +1367,7 @@ func runCommand(args []string) error {
 
 	case "float", "dock", "minimise", "minimize", "restore":
 		if len(args) < 2 {
-			return fmt.Errorf("usage: hammock %s PANE (see hmk --help)", args[0])
+			return fmt.Errorf("usage: hmk %s PANE (see hmk --help)", args[0])
 		}
 		pid, err := w.resolve(args[1], "pane")
 		if err != nil {

@@ -11,7 +11,7 @@ On a Mac, setup puts `hmk` on your `PATH`; if you skipped that, use **Install** 
 
 ## IDs and names
 
-Groups, tabs and panes have IDs starting `gr_`, `tb_` and `pn_`. Any unique prefix will do (`pn_k3` for `pn_k3x9q2ma`), and Groups and tabs can be named by their titles. Inside a pane, `HMK_PANE_ID` holds that pane's ID. Commands that make something print its ID:
+Groups, tabs and panes have IDs starting `gp_`, `tb_` and `pn_`. Any unique prefix will do (`pn_k3` for `pn_k3x9q2ma`), and Groups and tabs can be named by their titles. Inside a pane, `HMK_PANE_ID` holds that pane's ID. Commands that make something print its ID:
 
 ```sh
 pane=$(hmk split "$HMK_PANE_ID" --down -- npm run dev)

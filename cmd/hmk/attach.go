@@ -53,6 +53,9 @@ func attach(c *client.Client, paneID string) error {
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)
 	defer signal.Stop(winch)
+	end := make(chan os.Signal, 1) // ended from outside: the terminal is put back
+	signal.Notify(end, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
+	defer signal.Stop(end)
 
 	stdin := make(chan []byte)
 	go func() {
@@ -106,6 +109,8 @@ func attach(c *client.Client, paneID string) error {
 				return nil
 			}
 			_ = c.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: paneID, Data: b}}})
+		case <-end:
+			return nil
 		case <-winch:
 			sendSize()
 		}

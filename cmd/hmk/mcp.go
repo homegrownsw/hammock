@@ -542,7 +542,7 @@ func (s *mcpServer) register(server *mcp.Server) {
 		if err != nil {
 			return nil, nil, err
 		}
-		var out []paneView
+		out := []paneView{} // none is [], not null
 		for _, sp := range w.groups {
 			for _, tid := range sp.TabIds {
 				if t := w.tabs[tid]; t != nil {
