@@ -5,10 +5,10 @@ on:
   push:
     branches: [main]
   pull_request:
-# A pull request's new push replaces its last run. On main a run finishes, and of those waiting only the
-# newest is kept, so main always gets a result however fast it moves.
+# A pull request's new push replaces its last run. On main each commit runs by itself: a run can wait half an
+# hour for a Mac, and the ones after it mustn't wait for that, or replace it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # On Intel: nothing here needs Xcode 27, and GitHub often has no Apple silicon Mac to give.
