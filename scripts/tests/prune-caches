@@ -45,4 +45,22 @@ check "Ghostty builds pinned by a checkout, used lately or being made" \
 check "CEF builds pinned by a checkout, and their samples" "2.0+a 3.0+a 3.0+a-client" "$(left cef)"
 check "a finished build without Zig's cache" "out src" "$(cd "$tmp/ghostty/g-main" && ls -1 | paste -sd' ' -)$(ls -A "$tmp/ghostty/g-main/src")"
 
+# Interrupted: an rm that's killed, with the script, part of the way through a folder.
+build "$tmp/ghostty/g-cut"
+mkdir "$tmp/ghostty/g-cut/linux-amd64"
+touch "$tmp/ghostty/g-cut/linux-amd64/.ok"
+build "$tmp/cef/0.9+a"
+mkdir "$tmp/bin"
+cat >"$tmp/bin/rm" <<'RM'
+#!/bin/bash
+case "$1" in -rf) case "${!#}" in */g-cut | */0.9+a) /bin/rm -rf "${!#}/out"; kill -KILL $PPID; exit 1 ;; esac ;; esac
+exec /bin/rm "$@"
+RM
+chmod +x "$tmp/bin/rm"
+for _ in ghostty cef; do (PATH="$tmp/bin:$PATH" "$repo/scripts/prune-caches" >/dev/null 2>&1) || true; done 2>/dev/null
+check "an interrupted delete leaves no build marked finished" "g-cut: linux-amd64 src, 0 .ok; 0.9+a: src, 0 .ok" \
+  "$(for d in "$tmp/ghostty/g-cut" "$tmp/cef/0.9+a"; do
+    printf '%s: %s, %s .ok\n' "${d##*/}" "$(ls "$d" | xargs)" "$(find "$d" -name .ok | wc -l | tr -d ' ')"
+  done | paste -sd';' - | sed 's/;/; /')"
+
 [ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }
