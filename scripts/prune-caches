@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Deletes builds from the caches every checkout shares (~/Library/Caches/hammock) that nothing needs now:
+# `just prune-caches`, and `just worktree-remove` runs it, as the last worktree on an old version goes.
+#
+#   ghostty/<commit>         libghostty-vt (scripts/ghostty-deps.sh), ~1 GB each
+#   cef/<version>[-client]   the browser's Chromium (scripts/fetch-cef.sh), ~390 MB each
+#
+# One goes when no checkout of this repo (the main one or a worktree) pins it and it was last used over two
+# weeks ago (its .ok, touched at each use: another clone may pin it). One being built (its lock) is left.
+# Finished builds, pinned or not, lose a Zig cache that old (src/.zig-cache, most of their size). Whatever's deleted
+# is built or fetched again if it's wanted.
+#   --dry-run             list them only
+#   HMK_CACHE_DAYS=N      N days instead of 14
+set -euo pipefail
+shopt -s nullglob
+root="$(cd "$(dirname "$0")/.." && pwd)"
+. "$root/scripts/lib/ghostty-lock.sh"
+ghostty="${HMK_GHOSTTY_CACHE:-$HOME/Library/Caches/hammock/ghostty}"
+cef="${HMK_CEF_CACHE:-$HOME/Library/Caches/hammock/cef}"
+days="${HMK_CACHE_DAYS:-14}"
+[[ "$days" =~ ^[0-9]+$ ]] || { echo "prune-caches: HMK_CACHE_DAYS must be a number." >&2; exit 2; }
+dry=""
+case "${1:-}" in "") ;; --dry-run) dry=1 ;; *) echo "usage: scripts/prune-caches [--dry-run]" >&2; exit 2 ;; esac
+
+pinned="$(git -C "$root" worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r wt; do
+  for v in "$wt/third_party/ghostty/VERSION" "$wt/third_party/cef/VERSION"; do
+    [ ! -f "$v" ] || grep -v '^#' "$v" | sed -n 1p
+  done
+done)"
+[ -n "$pinned" ] || { echo "prune-caches: no checkout says what it pins; leaving the caches alone." >&2; exit 1; }
+
+idle() { [ -n "$(find "$1" -maxdepth 0 -mmin "+$((days * 1440))")" ]; }
+drop() { # drop PATH WHY
+  local size
+  size="$(du -sh "$1" | cut -f1 | tr -d ' ')"
+  if [ -n "$dry" ]; then echo "would delete $1 ($size): $2"; return; fi
+  rm -rf -- "$1"
+  echo "deleted $1 ($size): $2"
+}
+
+for d in "$ghostty"/*/ "$cef"/*/; do
+  d="${d%/}"
+  name="$(basename "$d")"
+  # Only finished builds: one with no .ok is being made, or is remade by the next that wants it.
+  if [ ! -f "$d/.ok" ] || [ -e "$d.lock" ]; then continue; fi
+  if ! grep -qxF -- "${name%-client}" <<<"$pinned"; then
+    idle "$d/.ok" || continue
+    what="$d" why="no checkout pins it"
+  elif [ -d "$d/src/.zig-cache" ] && idle "$d/src/.zig-cache"; then
+    what="$d/src/.zig-cache" why="it's built"
+  else
+    continue
+  fi
+  # Held while it goes, so no checkout starts building in it.
+  if [ -z "$dry" ] && [ "${d%/*}" = "$ghostty" ]; then ghostty_lock "$d"; fi
+  drop "$what" "$why"
+  ghostty_unlock
+done

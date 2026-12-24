@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Tests for scripts/prune-caches on made-up caches and a throwaway repo: `just test-release` runs it.
+set -euo pipefail
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+check() {
+  if [ "$2" = "$3" ]; then echo "  ok: $1"; else echo "  FAIL: $1"; echo "    want: $2"; echo "    got:  $3"; fails=$((fails + 1)); fi
+}
+left() { (cd "$tmp/$1" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||' | LC_ALL=C sort | paste -sd' ' -); }
+export HMK_GHOSTTY_CACHE="$tmp/ghostty" HMK_CEF_CACHE="$tmp/cef"
+long_ago="$(date -v-20d +%Y%m%d%H%M)"
+
+repo="$tmp/repo"
+mkdir -p "$repo/scripts/lib" "$repo/third_party/ghostty" "$repo/third_party/cef"
+cp "$REPO/scripts/prune-caches" "$repo/scripts/"
+cp "$REPO/scripts/lib/ghostty-lock.sh" "$repo/scripts/lib/"
+pin() { printf '# pinned\n%s\n' "$2" >"$1/third_party/ghostty/VERSION"; printf '# pinned\n%s\nsha\n' "$3" >"$1/third_party/cef/VERSION"; }
+pin "$repo" g-main 3.0+a
+git -C "$repo" init -q -b main
+git -C "$repo" add .
+git -C "$repo" -c user.name=Test -c user.email=you@example.com -c core.hooksPath=/dev/null commit -qm init
+git -C "$repo" worktree add -q "$tmp/old-branch" -b old-branch
+pin "$tmp/old-branch" g-branch 2.0+a
+
+build() { # build PATH [recent]
+  mkdir -p "$1/src/.zig-cache" "$1/out"
+  touch "$1/.ok"
+  [ "${2:-}" = recent ] || touch -t "$long_ago" "$1/.ok" "$1/src/.zig-cache"
+}
+for g in g-main g-branch g-gone g-building; do build "$tmp/ghostty/$g"; done
+build "$tmp/ghostty/g-other-clone" recent
+touch "$tmp/ghostty/g-main/.ok" # pinned and in use, its Zig cache old
+mkdir -p "$tmp/ghostty/g-building.lock" "$tmp/ghostty/g-unfinished"
+for c in 3.0+a 3.0+a-client 2.0+a 1.0+a 1.0+a-client; do build "$tmp/cef/$c"; done
+
+all="$(left ghostty) $(left cef)"
+"$repo/scripts/prune-caches" --dry-run >"$tmp/dry"
+check "--dry-run deletes nothing" "$all" "$(left ghostty) $(left cef)"
+"$repo/scripts/prune-caches" >"$tmp/out"
+check "it lists what a run deletes" "$(sed 's/^would delete/deleted/' "$tmp/dry")" "$(cat "$tmp/out")"
+check "Ghostty builds pinned by a checkout, used lately or being made" \
+  "g-branch g-building g-building.lock g-main g-other-clone g-unfinished" "$(left ghostty)"
+check "CEF builds pinned by a checkout, and their samples" "2.0+a 3.0+a 3.0+a-client" "$(left cef)"
+check "a finished build without Zig's cache" "out src" "$(cd "$tmp/ghostty/g-main" && ls -1 | paste -sd' ' -)$(ls -A "$tmp/ghostty/g-main/src")"
+
+[ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }
