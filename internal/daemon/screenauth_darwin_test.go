@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/homegrownsw/hammock/internal/codesign"
 )
 
 func testScreenHub(t *testing.T, path string) *screenHub {
@@ -26,6 +28,9 @@ func testScreenHub(t *testing.T, path string) *screenHub {
 // else) gets nothing; one from that program gets the secret and the socket
 // to serve.
 func TestScreenRendezvous(t *testing.T) {
+	if _, ok := codesign.Check(os.Getpid(), ""); !ok {
+		t.Skip("this test's program isn't validly signed (Go signs one only for Apple silicon), so it can't be the screen host")
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
