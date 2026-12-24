@@ -139,6 +139,17 @@ struct TabActions: View {
                 out.append(.button("Restart Agent", systemImage: "arrow.triangle.2.circlepath") { model.restartAgent(p.id) })
             }
         }
+        if tab.hasGit {
+            var git: [MenuEntry] = []
+            if let url = tab.git.pullRequestURL {
+                git.append(.button("Open Pull Request", systemImage: "arrow.triangle.pull") { UIApplication.shared.open(url) })
+                git.append(.button("Copy Pull Request Link", systemImage: "link") { UIPasteboard.general.string = url.absoluteString })
+            }
+            if !tab.git.branch.isEmpty {
+                git.append(.button("Copy Branch Name", systemImage: "arrow.triangle.branch") { UIPasteboard.general.string = tab.git.branch })
+            }
+            if !git.isEmpty { out += [.divider] + git }
+        }
         out.append(.divider)
         if model.canRemoveWorktree(tab) {
             out.append(.button("Remove Worktree…", systemImage: "trash", destructive: true) { askRemove(tab) })
@@ -418,8 +429,7 @@ struct GroupEditor: View {
                     .onChange(of: photo) {
                         Task {
                             if let d = try? await photo?.loadTransferable(type: Data.self) {
-                                // A phone's photo may be HEIC: the Mac reads PNG and JPEG.
-                                picture = UIImage(data: d)?.jpegData(compressionQuality: 0.9) ?? d
+                                picture = await Task.detached(priority: .userInitiated) { GroupPictureFile.prepared(d) }.value ?? d
                                 icon = "" // the picture replaces the emoji, which would show instead
                             }
                         }

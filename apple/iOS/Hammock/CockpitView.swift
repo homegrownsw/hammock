@@ -445,6 +445,8 @@ struct GroupsView: View {
                 }
                 ForEach(model.shownGroups) { group in
                     let isCollapsed = collapsed.contains(group.id)
+                    // As Sessions' swipe: not in a Group you can only watch, nor offline.
+                    let arrange = group.canAddTabs && model.connected
                     Section {
                         let tabs = isCollapsed ? [] : model.tabs(in: group)
                         if group.tabIds.isEmpty, !isCollapsed {
@@ -455,10 +457,12 @@ struct GroupsView: View {
                                 TabRowIOS(model: model, tab: tab)
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                // Red, but not .destructive: that role takes the row away at
-                                // once, before it's asked whether to.
-                                Button("Close", systemImage: "xmark") { requestCloseTab(model, tab) { closingTab = $0 } }.tint(.red)
-                                Button("Rename", systemImage: "pencil") { renaming = tab }.tint(.orange)
+                                if arrange {
+                                    // Red, but not .destructive: that role takes the row away at
+                                    // once, before it's asked whether to.
+                                    Button("Close", systemImage: "xmark") { requestCloseTab(model, tab) { closingTab = $0 } }.tint(.red)
+                                    Button("Rename", systemImage: "pencil") { renaming = tab }.tint(.orange)
+                                }
                             }
                             // Touch and hold: the tab's pane, large and live (tap it to open the tab).
                             .modifier(HoldMenu(model: model, paneID: previewPane(of: tab), open: { path = [tab.id] }) {
@@ -467,11 +471,11 @@ struct GroupsView: View {
                                                    askRemove: { removingWorktree = $0 }, askClose: { closingTab = $0 })
                             })
                         }
-                        .onMove { from, to in
+                        .onMove(perform: arrange ? { from, to in
                             guard let i = from.first, i < tabs.count else { return }
                             // SwiftUI's destination counts the moved row; the daemon's index doesn't.
                             model.moveTab(tabs[i].id, to: group.id, index: to > i ? to - 1 : to)
-                        }
+                        } : nil)
                     } header: {
                         GroupHeader(model: model, group: group, collapsed: isCollapsed, toggle: { toggle(group) },
                                     newTab: { newTab(in: group) }, edit: { editing = group },

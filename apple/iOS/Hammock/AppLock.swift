@@ -99,7 +99,7 @@ private struct AppLockCover: ViewModifier {
             // full-screen covers and alerts too, which an overlay here isn't.
             .background {
                 CoverWindow(covered: covered, locked: locked,
-                            cover: LockScreen(asking: asking, opening: opening, showButton: locked && phase == .active && !asking && !opening) { ask() }
+                            cover: LockScreen(covered: covered, asking: asking, opening: opening, showButton: locked && phase == .active && !asking && !opening) { ask() }
                                 .phoneTheme(theme))
             }
             .onChange(of: locked, initial: true) { _, now in AppLockState.shared.shut = now }
@@ -170,6 +170,7 @@ private struct AppLockCover: ViewModifier {
 
 /// The cover: the app's colour drifting behind a glass lock.
 private struct LockScreen: View {
+    let covered: Bool
     let asking: Bool
     let opening: Bool
     let showButton: Bool
@@ -177,7 +178,7 @@ private struct LockScreen: View {
 
     var body: some View {
         ZStack {
-            Backdrop().ignoresSafeArea()
+            Backdrop(moving: covered).ignoresSafeArea()
             VStack(spacing: 0) {
                 Spacer()
                 Image(systemName: opening ? "lock.open.fill" : "lock.fill")
@@ -373,8 +374,10 @@ final class CoverWindowController {
 }
 
 /// A slow mesh of the theme's colour (Settings ▸ Theme; Hammock's forest
-/// greens by default), still under Reduce Motion.
+/// greens by default), still under Reduce Motion, and while the cover
+/// isn't up (its window is kept, hidden).
 private struct Backdrop: View {
+    let moving: Bool
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.phoneTheme) private var theme
 
@@ -400,7 +403,7 @@ private struct Backdrop: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { t in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: still || !moving)) { t in
             let s = still ? 0 : t.date.timeIntervalSinceReferenceDate
             let w = { (k: Double, a: Double) in Float(sin(s * k) * a) }
             MeshGradient(width: 3, height: 3, points: [

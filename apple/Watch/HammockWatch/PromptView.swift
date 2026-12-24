@@ -69,6 +69,7 @@ struct PromptView: View {
                 label(option, description, systemImage: ticked.contains(n) ? "checkmark.circle.fill" : "circle")
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(ticked.contains(n) ? .isSelected : [])
         } else {
             Button { Task { await answer(option: n, ticking: []) } } label: {
                 label(option, description, systemImage: nil, prominent: n == 1, destructive: Self.isNo(option))

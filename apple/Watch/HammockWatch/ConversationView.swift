@@ -79,10 +79,10 @@ struct ConversationView: View {
     private func actions(_ c: WatchConversation) -> some View {
         VStack(spacing: 6) {
             ForEach(c.suggestions.prefix(3), id: \.self) { s in
-                SendButton(title: s, canSendNow: c.canSendNow && c.working) { now in await send(s, now: now) }
+                SendButton(title: s, canSendNow: c.canSendNow && c.working) { now in _ = await send(s, now: now) }
             }
             NavigationLink {
-                ReplyView(session: shown, conversation: c) { text, now in await send(text, now: now) }
+                ReplyView(session: shown, conversation: c) { text, now in await send(text, now: now) ? nil : problem }
             } label: {
                 Label("Reply", systemImage: "mic.fill").frame(maxWidth: .infinity)
             }
@@ -111,16 +111,19 @@ struct ConversationView: View {
         }
     }
 
-    private func send(_ text: String, now: Bool) async {
+    /// False, saying why, when it couldn't be.
+    private func send(_ text: String, now: Bool) async -> Bool {
         sending = true
         defer { sending = false }
         do {
             _ = try await PhoneLink.shared.ask(.send(host: session.host, pane: session.paneID, text: text, now: now))
             WKInterfaceDevice.current().play(.success)
-            await load()
+            Task { await load() }
+            return true
         } catch {
             WKInterfaceDevice.current().play(.failure)
             problem = error.localizedDescription
+            return false
         }
     }
 
@@ -147,6 +150,7 @@ struct SendButton: View {
     let canSendNow: Bool
     let send: (_ now: Bool) async -> Void
     @State private var held = false
+    @State private var sending = false
 
     var body: some View {
         Text(title)
@@ -157,15 +161,27 @@ struct SendButton: View {
             .padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 18).fill(.white.opacity(held ? 0.28 : 0.14)))
             .contentShape(RoundedRectangle(cornerRadius: 18))
-            .onTapGesture { Task { await send(false) } }
+            .opacity(sending ? 0.4 : 1)
+            .overlay { if sending { ProgressView() } }
+            .onTapGesture { sendOnce(now: false) }
             .onLongPressGesture(minimumDuration: 0.5) {
                 guard canSendNow else { return }
                 WKInterfaceDevice.current().play(.click)
-                Task { await send(true) }
+                sendOnce(now: true)
             } onPressingChanged: { held = $0 }
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: "Send Now") { Task { await send(true) } }
+            .accessibilityAction(named: "Send Now") { sendOnce(now: true) }
             .accessibilityHint(canSendNow ? "Touch and hold to send it now." : "")
+    }
+
+    /// Tapped again while it's going, it isn't sent twice.
+    private func sendOnce(now: Bool) {
+        guard !sending else { return }
+        sending = true
+        Task {
+            await send(now)
+            sending = false
+        }
     }
 }
 

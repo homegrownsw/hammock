@@ -189,9 +189,11 @@ struct PairingScreen: View {
                     .font(.system(.footnote, design: .monospaced))
                 Button("Pair") { pair(code) }.disabled(code.isEmpty)
             }
-            if started, let m = session.pending ?? (session.host?.deviceID == nil ? session.model : nil) {
+            if started, let problem = session.pairingProblem {
+                Section { Text(problem).foregroundStyle(.red) }
+            } else if started, session.isPairing {
                 Section {
-                    Label(m.lastError ?? "Pairing…", systemImage: "antenna.radiowaves.left.and.right").foregroundStyle(.secondary)
+                    Label("Pairing…", systemImage: "antenna.radiowaves.left.and.right").foregroundStyle(.secondary)
                 }
             }
             if let error = session.pairingError {
@@ -216,7 +218,10 @@ struct PairingScreen: View {
         .themedScreenBackground()
         .navigationTitle("Add Computer")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: session.hosts.count) { old, new in if started, new > old { done() } }
+        // Paired: a new computer, or one paired before with its new id.
+        .onChange(of: session.hosts.map(\.deviceID)) { if started { done() } }
+        // Left before it finished: nothing goes on trying a code that was refused.
+        .onDisappear { if started { session.cancelPairing() } }
     }
 
     /// The camera, or (Debug, in the simulator) a pretend one.
@@ -228,16 +233,21 @@ struct PairingScreen: View {
         }
     }
 
-    private func pair(_ c: String) {
-        guard !started || session.pending == nil else { return }
+    /// Pairs with a code, unless one's being tried; true if it's taken.
+    @discardableResult
+    private func pair(_ c: String) -> Bool {
+        guard !session.isPairing else { return false }
         started = true
         session.pair(with: c.trimmingCharacters(in: .whitespacesAndNewlines))
+        return true
     }
 }
 
-/// The camera, reading the first hammock:// QR code it sees.
+/// The camera, reading the hammock:// QR codes it sees: after one that
+/// didn't work, another (or the same again) can be scanned.
 struct QRScanner: UIViewControllerRepresentable {
-    let found: (String) -> Void
+    /// Whether it took the code.
+    let found: (String) -> Bool
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let vc = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
@@ -251,17 +261,25 @@ struct QRScanner: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(found: found) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        let found: (String) -> Void
-        private var done = false
-        init(found: @escaping (String) -> Void) { self.found = found }
+        let found: (String) -> Bool
+        /// The last one taken: not again while it stays in view.
+        private var taken: String?
+        init(found: @escaping (String) -> Bool) { self.found = found }
 
         func dataScanner(_ s: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            read(items, again: true)
+        }
+
+        // Still in view: a code that came while another was being tried gets its turn.
+        func dataScanner(_ s: DataScannerViewController, didUpdate items: [RecognizedItem], allItems: [RecognizedItem]) {
+            read(items, again: false)
+        }
+
+        private func read(_ items: [RecognizedItem], again: Bool) {
             for case .barcode(let b) in items {
-                if !done, let v = b.payloadStringValue, v.hasPrefix("hammock://pair/") {
-                    done = true
-                    Haptics.success()
-                    found(v)
-                }
+                guard let v = b.payloadStringValue, v.hasPrefix("hammock://pair/"), again || v != taken, found(v) else { continue }
+                taken = v
+                Haptics.success()
             }
         }
     }
@@ -317,9 +335,9 @@ private struct ScreenCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: "\(computer.userID) \(viewed)") {
-            // Every few seconds while it's shown.
+            // Every few seconds while it's shown, and not under the screen itself.
             while !Task.isCancelled {
-                await refresh()
+                if ScreenShare.shared.state.phase != .open { await refresh() }
                 try? await Task.sleep(for: .seconds(asleep ? 10 : 5))
             }
         }

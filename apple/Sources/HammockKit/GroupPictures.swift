@@ -1,4 +1,29 @@
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// A picture chosen for a Group, made ready to send to its computer.
+public enum GroupPictureFile {
+    /// Its longest side at most: twice what the daemon keeps (iconWritten).
+    static let side = 512
+
+    /// The picture, small and upright, as a PNG if any of it is see-through,
+    /// else a JPEG (a phone's photo may be HEIC, which the daemon can't
+    /// read, and tens of megabytes). Nil if it isn't a picture.
+    public static func prepared(_ data: Data) -> Data? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: side,
+              ] as CFDictionary) else { return nil }
+        let alpha = ![.none, .noneSkipFirst, .noneSkipLast].contains(img.alphaInfo)
+        let out = NSMutableData()
+        guard let dst = CGImageDestinationCreateWithData(out, (alpha ? UTType.png : .jpeg).identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dst, img, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        return CGImageDestinationFinalize(dst) ? out as Data : nil
+    }
+}
 
 /// Groups' pictures: from .hammock/icon.png in a Group's folder, served
 /// small by the daemon and fetched once per change (the Group has its hash).

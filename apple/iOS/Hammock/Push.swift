@@ -51,8 +51,29 @@ final class Push: NSObject {
         setCategories()
         Task {
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-            status = granted ? "Registering…" : "Notifications are off for Hammock in iOS Settings"
-            if granted { UIApplication.shared.registerForRemoteNotifications() }
+            if granted { registerWithApple() } else { status = Self.refused }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in await Push.shared.checkAgain() }
+        }
+    }
+
+    private static let registering = "Registering…", on = "On", refused = "Notifications are off for Hammock in iOS Settings"
+
+    private func registerWithApple() {
+        guard status != Self.registering, status != Self.on else { return }
+        status = Self.registering
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    /// Back in front: notifications may have been turned on or off in iOS
+    /// Settings, and a relay that couldn't be reached may be now.
+    private func checkAgain() async {
+        let allowed = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        switch allowed {
+        case .denied: status = Self.refused
+        case .authorized, .provisional, .ephemeral: registerWithApple()
+        default: break // not asked yet
         }
     }
 
@@ -89,7 +110,7 @@ final class Push: NSObject {
                     }
                 }
             }
-            status = "On"
+            status = Self.on
             await forgetOldID()
             await turnAwayForgotten()
             await registerWithMac()

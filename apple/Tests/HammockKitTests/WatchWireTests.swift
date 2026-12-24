@@ -109,4 +109,18 @@ final class WatchWireTests: XCTestCase {
         XCTAssertEqual(sub.state, .working)
         XCTAssertFalse(sub.resting)
     }
+
+    func testTheShownMacsSessionsFollowIt() {
+        func session(_ host: String, _ pane: String) -> WatchSession {
+            WatchSession(host: host, hostName: host, paneID: pane, title: pane, harness: "claude", state: .working)
+        }
+        var s = WatchSnapshot(sessions: [session("studio", "old"), session("laptop", "kept"), session("gone", "forgotten")],
+                              schedules: [WatchSchedule(host: "gone", hostName: "Gone", scheduleID: "1", name: "Tests", nextRun: .now)],
+                              macs: ["Studio", "Laptop", "Gone"], unreachable: ["Gone"])
+        s.follow(host: "studio", sessions: [session("studio", "new")], paired: [("studio", "Studio"), ("laptop", "Laptop")])
+        XCTAssertEqual(Set(s.sessions.map(\.paneID)), ["new", "kept"])
+        XCTAssertTrue(s.schedules.isEmpty)
+        XCTAssertEqual(s.macs, ["Studio", "Laptop"])
+        XCTAssertTrue(s.unreachable.isEmpty)
+    }
 }

@@ -190,7 +190,8 @@ final class WatchBridge: NSObject {
               WCSession.default.activationState == .activated, WCSession.default.isWatchAppInstalled else { return }
         var s = (WCSession.default.applicationContext[WatchWire.snapshotKey] as? Data).flatMap { try? WatchWire.decode(WatchSnapshot.self, from: $0) }
             ?? WatchSnapshot(macs: session.hosts.map(Self.name))
-        s.sessions = WatchSnapshot.ordered(s.sessions.filter { $0.host != h.id } + WatchSnapshots.sessions(model, host: h.id, hostName: Self.name(h)))
+        s.follow(host: h.id, sessions: WatchSnapshots.sessions(model, host: h.id, hostName: Self.name(h)),
+                 paired: session.hosts.map { ($0.id, Self.name($0)) })
         s.at = .now
         publish(s)
     }
@@ -418,6 +419,10 @@ enum QuickRepliesError: LocalizedError {
 /// agents in one tap, kept on each of your Macs.
 struct QuickRepliesScreen: View {
     @State private var replies: [String] = []
+    /// As the Macs have them.
+    @State private var saved: [String] = []
+    /// Changes that couldn't be saved, and why: there again when the screen's next opened.
+    @MainActor private static var unsaved: (replies: [String], why: String)?
     @State private var loaded = false
     @State private var error: String?
     @State private var saving = false
@@ -427,25 +432,22 @@ struct QuickRepliesScreen: View {
     var body: some View {
         Form {
             if let error {
-                Section { Text(error).foregroundStyle(.red) }
+                Section {
+                    Text(error).foregroundStyle(.red)
+                    Button("Try Again") { if loaded { save(replies) } else { Task { await load() } } }
+                }
             }
             Section {
                 ForEach(replies.indices, id: \.self) { i in
-                    TextField("Reply", text: Binding(get: { replies.indices.contains(i) ? replies[i] : "" }, set: { replies[i] = $0 }))
+                    TextField("Reply", text: Binding(get: { replies.indices.contains(i) ? replies[i] : "" }, set: { if replies.indices.contains(i) { replies[i] = $0 } }))
                         .submitLabel(.done)
-                        .onSubmit { save() }
+                        .onSubmit { save(replies) }
                 }
-                .onDelete { replies.remove(atOffsets: $0); save() }
-                .onMove { replies.move(fromOffsets: $0, toOffset: $1); save() }
+                .onDelete { replies.remove(atOffsets: $0); save(replies) }
+                .onMove { replies.move(fromOffsets: $0, toOffset: $1); save(replies) }
                 TextField("New Reply", text: $adding)
                     .submitLabel(.done)
-                    .onSubmit {
-                        let t = adding.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !t.isEmpty else { return }
-                        replies.append(t)
-                        adding = ""
-                        save()
-                    }
+                    .onSubmit { add() }
             }
             .disabled(!loaded)
         }
@@ -455,23 +457,52 @@ struct QuickRepliesScreen: View {
             if saving { ToolbarItem(placement: .topBarTrailing) { ProgressView() } }
             ToolbarItem(placement: .topBarTrailing) { EditButton().tint(theme.accent) }
         }
-        .task {
-            do {
-                replies = try await WatchBridge.shared.loadQuickReplies()
-                loaded = true
-            } catch {
-                self.error = error.localizedDescription
-            }
+        .task { if !loaded { await load() } }
+        // What was typed is kept, Return pressed or not.
+        .onDisappear {
+            guard loaded else { return }
+            var now = replies
+            if !adding.isEmpty { now.append(adding) }
+            guard Self.tidied(now) != saved else { return }
+            adding = ""
+            save(now)
         }
     }
 
-    private func save() {
-        let list = replies.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    private func load() async {
+        error = nil
+        do {
+            replies = try await WatchBridge.shared.loadQuickReplies()
+            saved = replies
+            if let u = Self.unsaved { (replies, error) = (u.replies, u.why) }
+            loaded = true
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func add() {
+        let t = adding.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        replies.append(t)
+        adding = ""
+        save(replies)
+    }
+
+    private static func tidied(_ replies: [String]) -> [String] {
+        replies.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private func save(_ replies: [String]) {
+        let list = Self.tidied(replies)
+        self.replies = list
         saving = true
         Task {
             let failed = await WatchBridge.shared.saveQuickReplies(list)
             saving = false
             error = failed.isEmpty ? nil : "Couldn't save to \(ListFormatter.localizedString(byJoining: failed)). Try again when it's on."
+            Self.unsaved = error.map { (list, $0) }
+            if failed.isEmpty { saved = list }
         }
     }
 }

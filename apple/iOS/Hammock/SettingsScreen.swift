@@ -35,8 +35,9 @@ struct SettingsScreen: View {
         return WatchBridge.shared.watchAppInstalled
     }
 
-    private let families = UIFont.familyNames.sorted()
-    private let monoFamilies = TerminalPrefs.monospacedFamilies
+    // Once, when Settings is first shown: finding them opens every font.
+    private static let families = UIFont.familyNames.sorted()
+    private static let monoFamilies = TerminalPrefs.monospacedFamilies
 
     var body: some View {
         NavigationStack {
@@ -96,7 +97,7 @@ struct SettingsScreen: View {
                     Text("Each session remembers your choice once you switch it.")
                 }
                 Section("Text") {
-                    FontPickerLink(title: "Font", selection: $fontName, defaultName: "System", families: families)
+                    FontPickerLink(title: "Font", selection: $fontName, defaultName: "System", families: Self.families)
                     Stepper("Size: \(Int(fontSize))", value: $fontSize, in: 12...28)
                     Stepper("Line spacing: \(Int(lineSpacing))", value: $lineSpacing, in: 0...12)
                     Stepper("Code size: \(Int(codeFontSize))", value: $codeFontSize, in: 10...26)
@@ -128,7 +129,7 @@ struct SettingsScreen: View {
                 }
             } trailing: {
                 Section {
-                    FontPickerLink(title: "Font", selection: $terminalFont, defaultName: "SF Mono", families: monoFamilies)
+                    FontPickerLink(title: "Font", selection: $terminalFont, defaultName: "SF Mono", families: Self.monoFamilies)
                     Stepper("Size: \(Int(terminalSize))", value: $terminalSize, in: TerminalFontSize.range)
                     Stepper("Line spacing: \(terminalSpacing == 0 ? "Normal" : "\(terminalSpacing > 0 ? "+" : "")\(Int(terminalSpacing))%")",
                             value: $terminalSpacing, in: -20...100, step: 5)
@@ -143,7 +144,7 @@ struct SettingsScreen: View {
                     Text("Smaller text fits more columns. Panes wider than your screen shrink to fit.")
                 }
                 Section("Editors and Diffs") {
-                    FontPickerLink(title: "Font", selection: Prefs.shared.stringBinding(.editorFontFamily), defaultName: "Same as Terminal", families: monoFamilies)
+                    FontPickerLink(title: "Font", selection: Prefs.shared.stringBinding(.editorFontFamily), defaultName: "Same as Terminal", families: Self.monoFamilies)
                     Picker("Main Comment Button", selection: Prefs.shared.stringBinding(.diffCommentAction)) {
                         Text("Send to Agent").tag("send")
                         Text("Add Comment").tag("comment")

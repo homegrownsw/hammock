@@ -47,9 +47,12 @@ struct NeedsYouView: View {
 
     var body: some View {
         let s = entry.snapshot
+        // With none listed, there may still be some (a request to join, a
+        // permission): they're answered in the app.
+        let count = s.badge == 0 ? "Nothing needs you" : "\(s.badge) need\(s.badge == 1 ? "s" : "") you"
         switch family {
         case .accessoryInline:
-            Text(s.badge == 0 ? "Nothing needs you" : "\(s.badge) need\(s.badge == 1 ? "s" : "") you")
+            Text(count).widgetURL(s.top(1).first?.url)
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
@@ -67,7 +70,7 @@ struct NeedsYouView: View {
                 }
                 .widgetURL(first.url)
             } else {
-                Text("Nothing needs you").font(.caption)
+                Text(count).font(.caption)
             }
         default:
             let items = s.top(family == .systemSmall ? 1 : 2)
@@ -80,7 +83,7 @@ struct NeedsYouView: View {
                 }
                 if items.isEmpty {
                     Spacer()
-                    Text("Nothing needs you").font(.callout).foregroundStyle(.secondary)
+                    Text(count).font(.callout).foregroundStyle(.secondary)
                     Spacer()
                 } else {
                     ForEach(items) { item in
@@ -96,6 +99,8 @@ struct NeedsYouView: View {
                     Spacer(minLength: 0)
                 }
             }
+            // A small widget has one tap, not links.
+            .widgetURL(family == .systemSmall ? items.first?.url : nil)
         }
     }
 }

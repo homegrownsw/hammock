@@ -71,6 +71,13 @@ extension Hammock_V1_TabGit {
         return parts.joined(separator: " · ")
     }
 
+    /// Its pull request's page, to open or copy: a web address only (a
+    /// Group shared with you says what its host's `gh` found).
+    public var pullRequestURL: URL? {
+        guard hasPr, pr.number > 0, let u = URL(string: pr.url), u.scheme?.lowercased() == "https", u.host()?.isEmpty == false else { return nil }
+        return u
+    }
+
     /// Whether the tab shows a git mark: a linked worktree, or a pull request.
     public var shown: Bool { !worktree.isEmpty || (hasPr && pr.number > 0) }
 

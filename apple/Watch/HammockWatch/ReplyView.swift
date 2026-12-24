@@ -6,8 +6,10 @@ import WatchKit
 struct ReplyView: View {
     let session: WatchSession
     let conversation: WatchConversation
-    let send: (_ text: String, _ now: Bool) async -> Void
+    /// Sends it, or says why it couldn't.
+    let send: (_ text: String, _ now: Bool) async -> String?
     @State private var draft: String?
+    @State private var problem: String?
     @State private var stopping = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.watchTheme) private var theme
@@ -37,6 +39,7 @@ struct ReplyView: View {
                     }
                 }
                 .padding(.bottom, 4)
+                problemLabel
                 if !conversation.suggestions.isEmpty {
                     Text("Suggested").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,19 +59,23 @@ struct ReplyView: View {
             ScrollView {
                 VStack(spacing: 10) {
                     Text(d.text).frame(maxWidth: .infinity, alignment: .leading)
-                    SendButton(title: "Send", canSendNow: canSendNow) { now in
-                        draft = nil
-                        await done(d.text, now: now)
-                    }
+                    problemLabel
+                    // Kept until it's gone: said again is a lot to ask.
+                    SendButton(title: "Send", canSendNow: canSendNow) { now in await done(d.text, now: now) }
                 }
             }
         }
         .confirmationDialog("Stop \(session.agentName) in \(session.title)?", isPresented: $stopping, titleVisibility: .visible) {
             Button("Stop", role: .destructive) {
                 Task {
-                    _ = try? await PhoneLink.shared.ask(.interrupt(host: session.host, pane: session.paneID))
-                    WKInterfaceDevice.current().play(.stop)
-                    dismiss()
+                    do {
+                        _ = try await PhoneLink.shared.ask(.interrupt(host: session.host, pane: session.paneID))
+                        WKInterfaceDevice.current().play(.stop)
+                        dismiss()
+                    } catch {
+                        WKInterfaceDevice.current().play(.failure)
+                        problem = error.localizedDescription
+                    }
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -76,8 +83,20 @@ struct ReplyView: View {
     }
 
     private func done(_ text: String, now: Bool) async {
-        await send(text, now)
+        problem = await send(text, now)
+        guard problem == nil else { return }
+        if draft != nil {
+            // The sheet first, then this screen: both at once, one can stay.
+            draft = nil
+            try? await Task.sleep(for: .milliseconds(400))
+        }
         dismiss()
+    }
+
+    @ViewBuilder private var problemLabel: some View {
+        if let problem {
+            Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(StatusPalette.red)
+        }
     }
 
     private struct Draft: Identifiable {

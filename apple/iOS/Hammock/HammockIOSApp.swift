@@ -106,6 +106,7 @@ final class Session {
             pairingError = "The computer didn't include an address. Is remote access on there, with a network chosen (Hammock ▸ Settings ▸ Remote Access on a Mac, hmk remote networks on a server)?"
             return
         }
+        cancelPairing() // the last code's, refused or not answering
         pairingError = p.remoteEnabled ? nil
             : "Turn on “Allow paired devices to connect” in Hammock ▸ Settings ▸ Remote Access on your Mac (on a server: hmk remote on), then try again."
         // The code lists every address the Mac listens on; pair over the
@@ -128,6 +129,19 @@ final class Session {
 
     /// The pairing still finding a reachable address, if any.
     private var probe: UUID?
+
+    /// The pairing begun last, until it's finished.
+    private var unfinished: AppModel? { pending ?? (host?.deviceID == nil ? model : nil) }
+
+    /// Why it hasn't: its code refused (used, or out of date), or the
+    /// computer not answering.
+    var pairingProblem: String? {
+        guard probe == nil, let m = unfinished else { return nil }
+        return m.lastError ?? m.linkError ?? (m.unreachable ? "The computer isn't answering." : nil)
+    }
+
+    /// One's being tried, with nothing wrong so far: another code waits for it.
+    var isPairing: Bool { probe != nil || (unfinished != nil && pairingProblem == nil) }
 
     private func pair(_ p: Pairing, address: String, switching: Bool) {
         let h = StoredHost(hostName: p.hostName, address: address, certSHA256: p.certSha256,
@@ -337,7 +351,8 @@ final class Session {
     private func connect(_ h: StoredHost, secret: Data?) -> AppModel {
         let m = AppModel(remote: identity(h, secret: secret), clientKind: "ios")
         m.onPaired = { [weak self, weak m] deviceID in
-            guard let self, let m else { return }
+            // Cancelled just as it was answered: not taken up.
+            guard let self, let m, self.pending === m || self.model === m else { return }
             var paired = h
             paired.deviceID = deviceID
             self.hosts.removeAll { $0.id == paired.id }

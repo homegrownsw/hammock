@@ -157,6 +157,16 @@ public struct WatchSnapshot: Codable, Sendable, Hashable {
         sessions.first { $0.host.lowercased() == host.lowercased() && $0.paneID == pane }
     }
 
+    /// One Mac's sessions as they are now, the others' as they were: only
+    /// those of the Macs still paired (id and name).
+    public mutating func follow(host: String, sessions now: [WatchSession], paired: [(id: String, name: String)]) {
+        let ids = Set(paired.map(\.id)), names = paired.map(\.name)
+        sessions = Self.ordered(sessions.filter { $0.host != host && ids.contains($0.host) } + now)
+        schedules.removeAll { !ids.contains($0.host) }
+        macs = names
+        unreachable.removeAll { !names.contains($0) }
+    }
+
     /// Hammock's own theme, dark (AppTheme's): until the phone says otherwise.
     public static let hammockGreen: UInt32 = 0x3FB88A
     public static let hammockBubble: UInt32 = 0x1F6A4C

@@ -27,7 +27,7 @@ Tap a session to open it, or swipe left to close it. Touch and hold one to see i
 
 Groups shows each Group with its tabs, as on your Mac. Each Group's header has buttons for a new tab (**Terminal** or **Agent…**) and a menu to edit, delete or leave it. The button at the top right makes a new Group.
 
-Tap a tab to open it, swipe left to close or rename it, or touch and hold it to see its pane, live, with the rest of its actions. **Edit** at the top reorders tabs.
+Tap a tab to open it, swipe left to close or rename it, or touch and hold it to see its pane, live, with the rest of its actions. For a tab on a git branch those include **Open Pull Request**, **Copy Pull Request Link** and **Copy Branch Name**. **Edit** at the top reorders tabs.
 
 A tab with several panes opens on the one you last had open there. A strip along the bottom has a pill for each pane, its floating ones after a divider: tap one to switch, or swipe sideways across the pane (beside a simulator's screen or a browser's page, not on it). A pill turns orange when its agent is waiting on you, and shows a dot when one has finished. Touch and hold a pill for more, such as **Interrupt**, **Copy Path**, **Put Agent to Sleep** or **Move to New Tab**.
 
@@ -37,7 +37,7 @@ If you've [linked computers](/hammock/docs/remote/#linked-computers), Groups sho
 
 ## Terminals
 
-Tap a terminal to bring up the keyboard, with a row above it of the keys a phone lacks: **esc**, **tab**, **ctrl** and **⌥** (which apply to the next key), the arrows and delete. Swipe the row for symbols such as `|` and `~`, Home and End. Drag to scroll back. Touch and hold to select a word, keep dragging or move its handles to select more, then **Copy**; **Select All** selects the screen, and **Paste** pastes. Touch and hold a terminal's pill for **Copy Screen**. In programs that use the mouse, a tap is a click. A hardware keyboard works too, and ⌥ with a letter sends Esc and the letter, as in a shell's ⌥B and ⌥F. While the iPhone can't reach your Mac, keys do nothing and **Offline** shows above the keyboard: tap it to try again. When a terminal's program fails, a bar along its bottom has **Run Again** (or **Resume**, for an agent) and **Close**.
+Tap a terminal to bring up the keyboard, with a row above it of the keys a phone lacks: **esc**, **tab**, **ctrl** and **⌥** (which apply to the next key), the arrows and delete. Swipe the row for symbols such as `|` and `~`, Home and End. Drag to scroll back. Touch and hold to select a word, keep dragging or move its handles to select more, then **Copy**; **Select All** selects the screen, and **Paste** pastes. Touch and hold a terminal's pill for **Copy Screen**. In programs that use the mouse, a tap is a click. A hardware keyboard works too, with Home, End, Page Up and Page Down (Fn and an arrow on most iPad keyboards) and the function keys, and ⌥ with a letter sends Esc and the letter, as in a shell's ⌥B and ⌥F. VoiceOver reads the terminal's screen: double-tap for the keyboard, and swipe with three fingers to scroll. While the iPhone can't reach your Mac, keys do nothing and **Offline** shows above the keyboard: tap it to try again. When a terminal's program fails, a bar along its bottom has **Run Again** (or **Resume**, for an agent) and **Close**.
 
 Panes keep the size your Mac gave them, shrunk to fit if they're wider than the screen. A smaller font fits more columns: pinch a terminal to change the size, for every terminal, or set it in Settings.
 
