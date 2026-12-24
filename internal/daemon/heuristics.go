@@ -195,7 +195,8 @@ func (d *Daemon) detectAgents(found map[*pane]foundAgent) {
 		}
 		harness := f.harness
 		u := &pb.StateUpdate{}
-		changed := false
+		changed, hold := false, false
+		look := d.lookerAtFinish(p)
 
 		p.mu.Lock()
 		a := p.info.Agent
@@ -214,14 +215,17 @@ func (d *Daemon) detectAgents(found map[*pane]foundAgent) {
 			if a.Heuristic && a.State != state {
 				prev := a.State
 				a.State, a.StateSinceUnixMs = state, time.Now().UnixMilli()
-				a.Seen = state == pb.AgentState_AGENT_STATE_IDLE && (prev != pb.AgentState_AGENT_STATE_WORKING || d.watched(p.id))
+				a.Seen = state == pb.AgentState_AGENT_STATE_IDLE && (prev != pb.AgentState_AGENT_STATE_WORKING || look != notLooking)
 				a.Summary = summary
 				changed = true
-				seen := a.Seen
+				finished := state == pb.AgentState_AGENT_STATE_IDLE && prev == pb.AgentState_AGENT_STATE_WORKING
+				hold = finished && look == maybeLooking
 				p.mu.Unlock()
+				if finished {
+					d.schedAgentFinished(p, summary)
+				}
 				switch {
-				case state == pb.AgentState_AGENT_STATE_NEEDS_INPUT,
-					state == pb.AgentState_AGENT_STATE_IDLE && prev == pb.AgentState_AGENT_STATE_WORKING && !seen:
+				case state == pb.AgentState_AGENT_STATE_NEEDS_INPUT, finished && look == notLooking:
 					d.raiseAttention(p, state, summary, u)
 				case state == pb.AgentState_AGENT_STATE_WORKING:
 					d.clearAttentionForPane(p.id, u)
@@ -239,6 +243,9 @@ func (d *Daemon) detectAgents(found map[*pane]foundAgent) {
 			d.persist(d.store.PutPane(info))
 			u.Panes = append(u.Panes, info)
 			d.publish(u)
+			if hold {
+				d.holdFinish(p) // seen, if a phone showing it says so (seen.go)
+			}
 			d.scheduleAgentChanged(p) // a scheduled run: started, waiting or done
 		}
 	}

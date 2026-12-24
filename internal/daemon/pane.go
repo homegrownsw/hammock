@@ -155,6 +155,7 @@ type pane struct {
 	statusQueue  []statusEvent
 	shellFront   bool
 	statusRaised time.Time
+	statusDone   map[string]bool // its records, by id, reported done since it was last shown as done
 	statusTimer  *time.Timer
 }
 

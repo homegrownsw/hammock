@@ -23,6 +23,7 @@ import (
 
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 	"github.com/homegrownsw/hammock/internal/schedtrig"
+	"github.com/homegrownsw/hammock/internal/vt"
 )
 
 // An event's details go into an agent's prompt fenced, as data, with
@@ -746,8 +747,9 @@ func TestLogTrigger(t *testing.T) {
 	}
 }
 
-// An agent finishing in the pane a trigger names starts a run; needing you
-// doesn't, unless the trigger says so.
+// An agent finishing in the pane a trigger names starts a run, once for each
+// finish, whether or not you're watching it; needing you doesn't, unless the
+// trigger says so.
 func TestAgentTrigger(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	t.Setenv("ENV", "")
@@ -755,7 +757,6 @@ func TestAgentTrigger(t *testing.T) {
 	useSchedClock(t, time.Now())
 	dir := shortDir(t)
 	d := startDaemon(t, dir)
-	defer d.Shutdown()
 	c := dial(t, dir)
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}})
 	gid := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "g"}}}))
@@ -763,15 +764,102 @@ func TestAgentTrigger(t *testing.T) {
 	d.mu.Lock()
 	pane := d.tabs[tid].FocusedPaneId
 	d.mu.Unlock()
-	eventSchedule(t, c, work, &pb.EventTrigger{Kind: &pb.EventTrigger_Agent{Agent: &pb.AgentTrigger{Finished: true, PaneId: pane}}})
-	d.mu.Lock()
-	p := d.panes[pane]
-	d.schedAgentEvent(p, &pb.AttentionItem{PaneId: pane, State: pb.AgentState_AGENT_STATE_NEEDS_INPUT, Summary: "May I?"})
-	d.schedAgentEvent(p, &pb.AttentionItem{PaneId: pane, State: pb.AgentState_AGENT_STATE_IDLE, Summary: "All done"})
-	d.mu.Unlock()
-	out := eventOutputs(t, work, 1)
-	if out[0] != "agent|An agent finished in “agent”|All done" {
+	id := eventSchedule(t, c, work, &pb.EventTrigger{Kind: &pb.EventTrigger_Agent{Agent: &pb.AgentTrigger{Finished: true, PaneId: pane}}})
+	// The runs started, and those waiting for the cooldown.
+	fired := func(what string, want int) {
+		t.Helper()
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if n := len(d.sched.list[id].Runs) + len(d.sched.pending[id]); n != want {
+			t.Fatalf("%s: fired %d times, want %d", what, n, want)
+		}
+	}
+	turn := func(says string) {
+		hook(d, pane, "UserPromptSubmit", map[string]any{"prompt": "go"})
+		hook(d, pane, "Stop", map[string]any{"last_assistant_message": says})
+	}
+	watch := func(on bool) {
+		t.Helper()
+		call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Presence{Presence: &pb.Presence{Foreground: on, VisiblePaneIds: []string{pane}}}})
+	}
+
+	hook(d, pane, "UserPromptSubmit", map[string]any{"prompt": "go"})
+	hook(d, pane, "Notification", map[string]any{"message": "Claude needs your permission to use Bash", "notification_type": "permission_prompt"})
+	fired("asking", 0)
+	watch(true)
+	turn("All done")
+	fired("watched", 1)
+	if out := eventOutputs(t, work, 1); out[0] != "agent|Claude Code finished in “agent”|All done" {
 		t.Fatalf("env: %q", out)
+	}
+	watch(false)
+	turn("Again")
+	fired("not watched", 2)
+	hook(d, pane, "Stop", map[string]any{"last_assistant_message": "Again"})
+	hook(d, pane, "Notification", map[string]any{"message": "Claude is waiting for your input", "notification_type": "idle_prompt"})
+	fired("the same finish said again", 2)
+
+	// Put back in Needs You, by hand or as a phone that had it turns out to be gone.
+	d.mu.Lock()
+	d.raiseAttention(d.panes[pane], pb.AgentState_AGENT_STATE_IDLE, "Again", &pb.StateUpdate{})
+	d.mu.Unlock()
+	fired("put back in Needs You", 2)
+	phone := phoneOn(t, d, "dv_a")
+	phone.shows(pane)
+	turn("On the phone")
+	fired("on a phone", 3)
+	d.mu.Lock()
+	d.holdTimedOut(d.holds[pane], pane)
+	d.mu.Unlock()
+	fired("on a phone that's gone", 3)
+	phone.drop()
+
+	// A new daemon finds the agent finished.
+	d.Shutdown()
+	d = startDaemon(t, dir)
+	hook(d, pane, "Stop", map[string]any{"last_assistant_message": "On the phone"})
+	fired("after a restart", 3)
+}
+
+// An agent that reports its status itself (OSC 7501) finishes once however
+// often it's looked at, or something else of its own comes up over it.
+func TestAgentTriggerReported(t *testing.T) {
+	s := newSeenPane(t)
+	useSchedClock(t, time.Now())
+	id := eventSchedule(t, s.app, t.TempDir(), &pb.EventTrigger{Kind: &pb.EventTrigger_Agent{Agent: &pb.AgentTrigger{Finished: true, PaneId: s.id}}})
+	n := 0
+	const working, done, asks, end = vt.StatusWorking, vt.StatusDone, vt.StatusBlocked, vt.StatusClear
+	type reports []vt.StatusReport // in one write
+	for _, x := range []struct {
+		what  string
+		write reports
+		fires bool
+	}{
+		{"working", reports{{State: working}}, false},
+		{"done", reports{{State: done, Message: "Built"}}, true},
+		{"its title changed", reports{{State: done, Message: "Built", Title: "Build"}}, false},
+		{"part of it done too", reports{{State: done, ID: "docs"}}, false},
+		{"another part asks", reports{{State: asks, ID: "eu"}}, false},
+		{"and is answered", reports{{State: end, ID: "eu"}}, false},
+		{"working again", reports{{State: working}, {State: end, ID: "docs"}}, false},
+		{"done again", reports{{State: done, Message: "Built"}}, true},
+		{"working and done at once", reports{{State: working}, {State: done, Message: "Built"}}, true},
+		{"done with something else", reports{{State: done, Message: "Tested"}}, true},
+	} {
+		var evs []statusEvent
+		for _, r := range x.write {
+			r.App, r.Progress = "claude-code", -1
+			evs = append(evs, statusEvent{report: r})
+		}
+		s.d.mu.Lock()
+		s.d.applyStatus(s.d.panes[s.id], evs)
+		if x.fires {
+			n++
+		}
+		if got := len(s.d.sched.list[id].Runs) + len(s.d.sched.pending[id]); got != n {
+			t.Errorf("%s: fired %d times in all, want %d", x.what, got, n)
+		}
+		s.d.mu.Unlock()
 	}
 }
 

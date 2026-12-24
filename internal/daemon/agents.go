@@ -330,6 +330,7 @@ func (h *agentHub) handle(ev HookEvent) {
 		}
 	}
 
+	look := h.d.lookerAtFinish(p)
 	p.mu.Lock()
 	before := proto.CloneOf(p.info.Agent) // (all of the pane's info a hook changes)
 	p.hookAt = time.Now()
@@ -431,11 +432,15 @@ func (h *agentHub) handle(ev HookEvent) {
 	// Back from a progress turn: nothing new to see, unless you still haven't
 	// seen what came before it.
 	quiet := progress && state == pb.AgentState_AGENT_STATE_IDLE
+	finished := state == pb.AgentState_AGENT_STATE_IDLE && prev == pb.AgentState_AGENT_STATE_WORKING && !quiet
+	hold := false // seen, if a phone showing it says so (seen.go)
 	if a.State != state {
 		a.State = state
 		a.StateSinceUnixMs = time.Now().UnixMilli()
 		// Only finishing work needs acknowledging; a fresh session at its prompt doesn't.
-		a.Seen = state == pb.AgentState_AGENT_STATE_IDLE && (prev != pb.AgentState_AGENT_STATE_WORKING || h.d.watched(p.id) || quiet && !waiting)
+		a.Seen = state == pb.AgentState_AGENT_STATE_IDLE && (prev != pb.AgentState_AGENT_STATE_WORKING ||
+			look == isLooking || finished && look == maybeLooking || quiet && !waiting)
+		hold = finished && look == maybeLooking
 	}
 	// Its usage limit (limitresume.go): seen as it stops (on screen in
 	// front), it's a calm wait at once, not in Needs You.
@@ -445,8 +450,8 @@ func (h *agentHub) handle(ev HookEvent) {
 		a.LimitResume = limit
 		if limit != nil {
 			p.limitHitLocked(a.StateSinceUnixMs)
-			if h.d.watched(p.id) {
-				a.Seen, limitSeen = true, true
+			if look != notLooking {
+				a.Seen, limitSeen, hold = true, true, look == maybeLooking
 			}
 		}
 	case a.State != pb.AgentState_AGENT_STATE_ERRORED:
@@ -465,8 +470,7 @@ func (h *agentHub) handle(ev HookEvent) {
 	switch {
 	case limitSeen:
 		h.d.clearAttentionForPane(p.id, u)
-	case state == pb.AgentState_AGENT_STATE_NEEDS_INPUT, state == pb.AgentState_AGENT_STATE_ERRORED,
-		state == pb.AgentState_AGENT_STATE_IDLE && prev == pb.AgentState_AGENT_STATE_WORKING && !seen && !quiet:
+	case state == pb.AgentState_AGENT_STATE_NEEDS_INPUT, state == pb.AgentState_AGENT_STATE_ERRORED, finished && !seen:
 		h.d.raiseAttention(p, state, summary, u)
 	case (state == pb.AgentState_AGENT_STATE_WORKING || state == pb.AgentState_AGENT_STATE_STARTING) && !progress, answered:
 		// (A progress turn leaves an earlier finish waiting for you.)
@@ -480,6 +484,12 @@ func (h *agentHub) handle(ev HookEvent) {
 	}
 	if proto.Size(u) > 0 {
 		h.d.publish(u)
+	}
+	if hold {
+		h.d.holdFinish(p)
+	}
+	if finished {
+		h.d.schedAgentFinished(p, summary)
 	}
 	if event == "Stop" || event == "agent-turn-complete" {
 		h.d.scheduleTurnDone(p)
@@ -590,6 +600,7 @@ func (h *agentHub) userInput(p *pane) {
 		return
 	}
 	p.mu.Unlock()
+	h.d.endHold(p.id, true)
 	u := &pb.StateUpdate{}
 	h.d.clearAttentionForPane(p.id, u)
 	if len(u.ClearedAttentionIds) > 0 {
@@ -796,6 +807,7 @@ func (d *Daemon) raiseAttentionAs(p *pane, state pb.AgentState, summary string, 
 	if state != pb.AgentState_AGENT_STATE_NEEDS_INPUT && d.scheduleRunActive(p) {
 		return
 	}
+	d.dropHold(p.id) // this takes the place of what was held
 	item := &pb.AttentionItem{
 		Id: "at_" + p.id, PaneId: p.id, State: state, Summary: summary,
 		CreatedUnixMs: time.Now().UnixMilli(), Program: program,
@@ -818,9 +830,11 @@ func (d *Daemon) raiseAttentionAs(p *pane, state pb.AgentState, summary string, 
 	d.persist(d.store.PutRecord(attentionRecord, item.Id, item)) // still there after a restart
 	u.Attention = append(u.Attention, proto.CloneOf(item))
 	d.pushAttention(item)
-	d.schedAgentEvent(p, item) // a scheduled task's agent trigger
-	if item.State == pb.AgentState_AGENT_STATE_NEEDS_INPUT && item.PromptId == "" {
-		go d.awaitPrompt(p, item)
+	if item.State == pb.AgentState_AGENT_STATE_NEEDS_INPUT {
+		d.schedAgentEvent(p, item) // a scheduled task's agent trigger
+		if item.PromptId == "" {
+			go d.awaitPrompt(p, item)
+		}
 	}
 }
 
@@ -906,6 +920,7 @@ const attentionRecord = "attention"
 // clearAttentionForPane removes the pane's attention item, recording it in u.
 // Callers hold d.mu.
 func (d *Daemon) clearAttentionForPane(paneID string, u *pb.StateUpdate) {
+	d.dropHold(paneID)
 	id := "at_" + paneID
 	if _, ok := d.attention[id]; ok {
 		d.forgetAttention(id)
@@ -951,6 +966,11 @@ func (d *Daemon) restoreAttention() {
 			info := p.snapshotInfo()
 			keep = info.Agent.GetState() == item.State &&
 				!(item.State == pb.AgentState_AGENT_STATE_NEEDS_INPUT && info.Exited)
+			if keep && info.Agent.Seen {
+				p.mu.Lock()
+				p.info.Agent.Seen = false // held as the daemon stopped (keepHeld)
+				p.mu.Unlock()
+			}
 		} else {
 			keep = false
 		}
@@ -965,20 +985,3 @@ func (d *Daemon) restoreAttention() {
 func shellQuote(s string) string { return agents.Quote(s) }
 
 func hostname() (string, error) { return os.Hostname() }
-
-// watched reports whether a foreground client is showing the pane, so an
-// agent finishing in front of the user is already seen. Callers hold d.mu.
-func (d *Daemon) watched(paneID string) bool {
-	for c := range d.conns {
-		if c.peer != "" && !d.isLinked(c.peer) {
-			continue // a guest looking at it isn't you looking
-		}
-		// On screen in a client that's in front, or the pane it has focused:
-		// a linked computer's presence names only that.
-		if c.presence != nil && c.presence.Foreground &&
-			(slices.Contains(c.presence.VisiblePaneIds, paneID) || c.presence.FocusedPaneId == paneID) {
-			return true
-		}
-	}
-	return false
-}

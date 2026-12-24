@@ -130,6 +130,11 @@ type conn struct {
 	// message, so isn't reading what comes meanwhile (pongs included).
 	live *linkalive.Watch
 	busy atomic.Bool
+	// ping asks a remote client whether it's there, returning nil once it
+	// answers; nil for a client on this computer. silent (guarded by d.mu):
+	// it didn't as a finish on its screen was held (seen.go).
+	ping   func(context.Context) error
+	silent bool
 }
 
 var engineName = sync.OnceValue(func() string {
@@ -1471,7 +1476,16 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 
 	case *pb.ClientMessage_Presence:
 		d.mu.Lock()
-		c.presence = m.Presence
+		c.presence, c.silent = m.Presence, false
+		if c.deviceID != "" {
+			// The phone's on this connection now: one it lost, not yet
+			// noticed (liveness.go), no longer says what it shows.
+			for o := range d.conns {
+				if o != c && o.deviceID == c.deviceID {
+					o.presence = nil
+				}
+			}
+		}
 		switch {
 		case c.peer != "":
 			d.peerPresence(c.peer, m.Presence.FocusedPaneId)
@@ -1479,6 +1493,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			c.focus = m.Presence.FocusedPaneId
 			d.peerPresence(d.id.me.UserId, m.Presence.FocusedPaneId)
 		}
+		d.heardPresence(c)
 		d.presenceChanged()
 		d.mu.Unlock()
 		return nil, nil

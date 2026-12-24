@@ -84,7 +84,17 @@ func (d *Daemon) applyStatus(p *pane, events []statusEvent) {
 		}
 		// Something reported: a program, not the shell, is in front.
 		p.shellFront = false
-		changed = p.status.Apply(e.report) || changed
+		was, _ := p.status.Get(e.report.ID)
+		if p.status.Apply(e.report) {
+			changed = true
+			// (Not the same finish said again, with another title.)
+			if now, _ := p.status.Get(e.report.ID); now.State == vt.StatusDone && (was.State != now.State || was.Message != now.Message) {
+				if p.statusDone == nil {
+					p.statusDone = map[string]bool{}
+				}
+				p.statusDone[e.report.ID] = true
+			}
+		}
 	}
 	p.mu.Unlock()
 	if changed {
@@ -175,7 +185,7 @@ func reportedHarness(app string) string {
 
 // statusAgentState is the agent state a record stands for, whether it's
 // already been seen, and what to say about it.
-func statusAgentState(r vt.StatusRecord, watched bool) (pb.AgentState, bool, string) {
+func statusAgentState(r vt.StatusRecord) (pb.AgentState, bool, string) {
 	say := r.Message
 	switch r.State {
 	case vt.StatusWorking:
@@ -199,7 +209,7 @@ func statusAgentState(r vt.StatusRecord, watched bool) (pb.AgentState, bool, str
 			return pb.AgentState_AGENT_STATE_ERRORED, false, labelled(r, firstNonBlank(say, "Failed"))
 		}
 	case vt.StatusDone:
-		return pb.AgentState_AGENT_STATE_IDLE, r.Seen || watched, labelled(r, firstNonBlank(say, "Finished"))
+		return pb.AgentState_AGENT_STATE_IDLE, r.Seen, labelled(r, firstNonBlank(say, "Finished"))
 	}
 	return pb.AgentState_AGENT_STATE_IDLE, true, labelled(r, say)
 }
@@ -248,8 +258,11 @@ func (p *pane) restoreStatus() {
 
 // syncStatus makes the pane's agent what its records say, raising or
 // clearing its Needs You item, and publishes it. Callers hold d.mu.
-func (d *Daemon) syncStatus(p *pane) {
-	watched := d.watched(p.id)
+func (d *Daemon) syncStatus(p *pane) { d.syncStatusFor(p, d.lookerAtFinish(p)) }
+
+// syncStatusFor is syncStatus, with who's looking at the pane. Callers hold d.mu.
+func (d *Daemon) syncStatusFor(p *pane, look looking) {
+	held := d.holds[p.id] != nil
 	u := &pb.StateUpdate{}
 	p.mu.Lock()
 	a := p.info.Agent
@@ -259,6 +272,7 @@ func (d *Daemon) syncStatus(p *pane) {
 	case !reportsOwn(a):
 		// Its hooks tell: its reports are only kept.
 		a.Records = statusProto(recs)
+		clear(p.statusDone)
 		p.mu.Unlock()
 		d.publishPane(p, u)
 		return
@@ -278,11 +292,21 @@ func (d *Daemon) syncStatus(p *pane) {
 		d.publishPane(p, u)
 		return
 	}
-	if top.State == vt.StatusDone && !top.Seen && watched {
+	done := top.State == vt.StatusDone && !top.Seen
+	if done && look == isLooking {
 		p.status.Seen() // finished in front of you
 		top.Seen = true
 	}
-	state, seen, summary := statusAgentState(top, watched)
+	state, seen, summary := statusAgentState(top)
+	// Something it finished that you haven't been told of: its records keep
+	// it unseen while a phone showing it is asked (seen.go).
+	finished := done && p.statusDone[top.ID]
+	news := finished || done && (a.GetState() != state || a.GetSummary() != summary || a.GetSeen() && !held)
+	hold := news && look == maybeLooking
+	seen = seen || hold || done && held && !news
+	if done {
+		clear(p.statusDone)
+	}
 	if a == nil {
 		a = &pb.Agent{}
 		p.info.Agent = a
@@ -301,22 +325,35 @@ func (d *Daemon) syncStatus(p *pane) {
 		a.Progress = proto.Int32(int32(top.Progress))
 	}
 	prev, prevSeen, prevSummary := a.State, a.Seen, a.Summary
-	if a.State != state || a.Seen != seen {
+	if a.State != state || a.Seen != seen || hold {
 		a.State, a.StateSinceUnixMs, a.Seen = state, time.Now().UnixMilli(), seen
 	}
 	a.Summary = summary
-	news := prev != state || prevSeen != seen || prevSummary != summary
+	changed := prev != state || prevSeen != seen || prevSummary != summary
+	agent := a.Harness != ""
 	p.mu.Unlock()
 
 	switch {
+	case done && held && !news: // still being asked about
 	case wantsAttention(state, seen):
-		if news {
+		if changed {
 			d.statusAttention(p, u)
 		}
 	default:
 		d.clearAttentionForPane(p.id, u)
 	}
 	d.publishPane(p, u)
+	if hold {
+		d.holdSeen(p.id, func() {
+			if p.snapshotInfo().Agent.GetState() == pb.AgentState_AGENT_STATE_IDLE { // (nothing else has come up)
+				d.statusSeen(p)
+			}
+		}, func() { d.syncStatusFor(p, notLooking) })
+		d.keepHeld(p, p.snapshotInfo().Agent)
+	}
+	if finished && agent {
+		d.schedAgentFinished(p, summary)
+	}
 	d.scheduleAgentChanged(p)
 }
 
@@ -358,7 +395,7 @@ func (d *Daemon) statusAttentionLater(p *pane) {
 	want := a != nil && a.Reported && wantsAttention(a.State, a.Seen)
 	state, summary := a.GetState(), a.GetSummary()
 	p.mu.Unlock()
-	if d.panes[p.id] != p || !want {
+	if d.stopped || d.panes[p.id] != p || !want {
 		return
 	}
 	if at := d.attention["at_"+p.id]; at != nil && at.State == state && at.Summary == summary {

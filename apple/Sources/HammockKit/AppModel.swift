@@ -194,6 +194,10 @@ public final class AppModel {
     }
     var lastColors: Hammock_V1_SetColors?
     public var focusedPaneID: String?
+    /// The panes on this iPhone's screen, by the screen showing each, the latest last (setOnScreen).
+    @ObservationIgnored private var onScreen: [(screen: UUID, paneID: String)] = []
+    /// One's been shown: not a brief connection that only answers a notification.
+    @ObservationIgnored private var reportsScreen = false
     /// Start an Agent's first message as you've typed it: kept when the sheet
     /// is closed without starting, or the agent couldn't start.
     var startAgentDraft = ""
@@ -595,6 +599,7 @@ public final class AppModel {
             reattachEditors()
             reattachDiffs()
             reattachFiles()
+            if reportsScreen { sendOnScreen() } // (none, too: it may have been left while the link was down)
         } catch {
             lastError = error.localizedDescription
             if let why = LinkStatus.reason(for: error) { linkError = why }
@@ -1331,6 +1336,27 @@ public final class AppModel {
         guard floating(paneID)?.minimised == true else { return focus(paneID) }
         focusedPaneID = paneID
         conn?.send { $0.focus = .with { $0.paneID = paneID; $0.keepShelved = true } }
+    }
+
+    /// The pane a screen of this iPhone's app shows (nil: none now, or the
+    /// app isn't in front), told to the daemon now and on every connection:
+    /// an agent finishing there is seen as it does. One screen going can
+    /// overlap the next coming, and an iPad can show several.
+    public func setOnScreen(_ paneID: String?, by screen: UUID) {
+        guard onScreen.first(where: { $0.screen == screen })?.paneID != paneID else { return }
+        reportsScreen = true
+        onScreen.removeAll { $0.screen == screen }
+        if let paneID { onScreen.append((screen, paneID)) }
+        if connected { sendOnScreen() }
+    }
+
+    /// (Not `foreground`: an older daemon would then hold every push, and the
+    /// banners for other panes with them.)
+    private func sendOnScreen() {
+        let ids = onScreen.map(\.paneID)
+        conn?.send {
+            $0.presence = .with { $0.visiblePaneIds = ids; $0.focusedPaneID = ids.last ?? ""; $0.onScreen = !ids.isEmpty }
+        }
     }
 
     public func reportPresence(visible: [String], foreground: Bool) {

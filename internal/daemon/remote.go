@@ -663,6 +663,7 @@ func (d *Daemon) handleRemoteWS(w http.ResponseWriter, r *http.Request) {
 		cc = c
 		c.remote, c.nonce, c.srcIP, c.localAt = true, nonce, ip, localAt
 		c.live, live.Busy = live, c.busy.Load
+		c.ping = ws.Ping
 		go c.keepAlive(ws)
 		d.mu.Lock()
 		if d.remote.preAuth == nil {

@@ -1252,7 +1252,6 @@ struct PaneScreen: View {
     @Environment(\.dismiss) private var dismiss
     /// A log pane showing its terminal instead of the log.
     @State private var logRaw = false
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.phoneTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1396,8 +1395,7 @@ struct PaneScreen: View {
         }
         .onChange(of: chrome) { _, on in if on, !inStrip { cameOnScreen() } }
         .onDisappear { if Push.shared.visiblePane?.pane == paneID { Push.shared.visiblePane = nil } }
-        .onChange(of: unseenFinish) { _, unseen in if unseen, chrome, scenePhase == .active { model.viewed(paneID) } }
-        .onChange(of: scenePhase) { _, phase in if phase == .active, chrome, unseenFinish { model.viewed(paneID) } }
+        .modifier(OnScreen(model: model, paneID: paneID, front: chrome, unseen: unseenFinish))
     }
 
     /// An agent's pane (conversation or terminal) or a log's (log or

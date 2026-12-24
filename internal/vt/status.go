@@ -175,6 +175,15 @@ func (r *StatusRecords) Records() []StatusRecord {
 	return out
 }
 
+// Get is id's record, if there is one.
+func (r *StatusRecords) Get(id string) (StatusRecord, bool) {
+	x := r.recs[id]
+	if x == nil {
+		return StatusRecord{}, false
+	}
+	return *x, true
+}
+
 // Restore puts back records saved with Records (a restarted daemon's).
 func (r *StatusRecords) Restore(recs []StatusRecord) {
 	r.recs = nil
@@ -245,11 +254,7 @@ func (r *StatusRecords) Top() (StatusRecord, bool) {
 
 // Root is the root record, if there is one.
 func (r *StatusRecords) Root() (StatusRecord, bool) {
-	x := r.recs[""]
-	if x == nil {
-		return StatusRecord{}, false
-	}
-	return *x, true
+	return r.Get("")
 }
 
 // CleanStatusText makes a program's text safe to show outside the

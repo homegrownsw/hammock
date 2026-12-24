@@ -273,7 +273,7 @@ extension Push: UNUserNotificationCenterDelegate {
         DispatchQueue.main.async {
             // About the pane you're looking at: you can see it already. A
             // permission or a join is answered elsewhere, so still show it.
-            if !answered, let pane, let v = MainActor.assumeIsolated({ Push.shared.visiblePane }), v.pane == pane, host == nil || v.host.isEmpty || host?.lowercased() == v.host.lowercased() {
+            if !answered, let pane, let v = MainActor.assumeIsolated({ AppLock.locked ? nil : Push.shared.visiblePane }), v.pane == pane, host == nil || v.host.isEmpty || host?.lowercased() == v.host.lowercased() {
                 done([])
             } else {
                 done([.banner, .sound, .list])
