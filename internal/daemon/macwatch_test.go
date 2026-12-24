@@ -461,9 +461,8 @@ func TestOnlyIf(t *testing.T) {
 }
 
 // Free time begins as a stretch of meetings ends, in working hours, with
-// enough time before the next; meetings close together are one stretch;
-// end triggers fire as events end.
-func TestCalendarEndAndFreeTime(t *testing.T) {
+// enough time before the next; meetings close together are one stretch.
+func TestFreeTime(t *testing.T) {
 	loc := time.Local
 	day := time.Date(2026, 11, 26, 0, 0, 0, 0, loc) // a Thursday
 	at := func(h, m int) time.Time { return day.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute) }
@@ -503,7 +502,13 @@ func TestCalendarEndAndFreeTime(t *testing.T) {
 	if !night.in(at(23, 0)) || !night.in(at(5, 0)) || night.in(at(12, 0)) || !night.end(at(23, 0)).Equal(at(30, 0)) {
 		t.Error("overnight working hours")
 	}
+}
 
+// End triggers fire as events end.
+func TestCalendarEndTrigger(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("calendar triggers are the Mac's")
+	}
 	t.Setenv("SHELL", "/bin/sh")
 	t.Setenv("ENV", "")
 	now := time.Now().Truncate(time.Minute)

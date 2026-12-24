@@ -88,13 +88,10 @@ func TestWhyAwake(t *testing.T) {
 	}
 }
 
-// An idle agent put to sleep ends its process and keeps its screen; it
-// stays asleep through a daemon restart; focusing its pane doesn't wake
-// it, typing in it does, resuming its session with the options it was started with, and what
-// was typed meanwhile goes in once it's up.
-func TestSleepAndWake(t *testing.T) {
-	bin := shortDir(t)
-	// An agent by its name: this test, copied as claude, idles (TestMain).
+// fakeClaude puts an agent, by its name, in bin: this test binary, copied as
+// claude, idles (TestMain).
+func fakeClaude(t *testing.T, bin string) {
+	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +103,15 @@ func TestSleepAndWake(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "claude"), b, 0o755); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// An idle agent put to sleep ends its process and keeps its screen; it
+// stays asleep through a daemon restart; focusing its pane doesn't wake
+// it, typing in it does, resuming its session with the options it was started with, and what
+// was typed meanwhile goes in once it's up.
+func TestSleepAndWake(t *testing.T) {
+	bin := shortDir(t)
+	fakeClaude(t, bin)
 	transcript := claudeSession(t, "s1")
 	t.Setenv("SHELL", "/bin/sh") // woken panes' shell, not your own's startup files
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))

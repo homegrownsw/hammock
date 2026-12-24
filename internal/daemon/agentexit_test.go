@@ -13,13 +13,17 @@ import (
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
-// fakeNode is sleep run as node: an agent run by node (Claude Code
-// installed with npm), which nothing knows as an agent by its name. (A
-// link: macOS won't run a copy of its own sleep.)
+// fakeNode is this test binary run as node (TestMain): an agent run by node
+// (Claude Code installed with npm), which nothing knows as an agent by its
+// name.
 func fakeNode(t *testing.T) string {
 	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(t.TempDir(), "node")
-	if err := os.Symlink("/bin/sleep", path); err != nil {
+	if err := os.Symlink(self, path); err != nil {
 		t.Fatal(err)
 	}
 	return path

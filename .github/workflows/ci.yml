@@ -1,5 +1,5 @@
 # Go tests, vet and the benchmark gate on macOS (the daemon's home platform),
-# plus a build of the Swift clients, and the Android app on Linux.
+# plus a build of the Swift clients; on Linux, Go tests too, and the Android app.
 name: ci
 on:
   push:
@@ -61,6 +61,41 @@ jobs:
           cd apple && swift build
       - name: Swift tests
         run: just swift-test
+
+  # Hammock's daemon and CLI ship for Linux too, and GitHub always has a runner for it.
+  go-linux:
+    runs-on: ubuntu-latest
+    env:
+      PKG_CONFIG_PATH: ${{ github.workspace }}/third_party/ghostty/out/lib/pkgconfig
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Restore libghostty-vt
+        id: ghostty
+        uses: actions/cache/restore@v4
+        with:
+          path: third_party/ghostty/out
+          key: ghostty-linux-${{ hashFiles('third_party/ghostty/VERSION', 'scripts/build-libghostty.sh') }}
+      - if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        run: ./scripts/build-libghostty.sh
+      - name: Save libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: third_party/ghostty/out
+          key: ${{ steps.ghostty.outputs.cache-primary-key }}
+      - name: Vet and test
+        run: |
+          go vet -tags ghostty ./...
+          scripts/go-test -tags ghostty -timeout 20m
 
   android:
     # The Android app: libghostty-vt and libhmkquic (Go: its QUIC video) for Android, the app's build, its
