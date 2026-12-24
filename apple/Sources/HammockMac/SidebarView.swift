@@ -700,7 +700,7 @@ struct SidebarView: View {
         }
         // The first agent in a pane brings the Groups | Sessions switch
         // (its auto). Programs reporting their status don't count.
-        .onChange(of: model.panes.values.contains { $0.hasAgent && !$0.agent.harness.isEmpty }, initial: true) {
+        .onChange(of: model.hasAgentPane, initial: true) {
             if $1 { SidebarModeState.shared.sawAgent() }
         }
         .onAppear {

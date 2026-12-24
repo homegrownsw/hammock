@@ -113,7 +113,12 @@ public final class AppModel {
     public internal(set) var remoteEnabled = false
     public internal(set) var groups: [WorkspaceGroup] = []
     public private(set) var tabs: [String: WorkspaceTab] = [:]
-    public private(set) var panes: [String: Pane] = [:]
+    @ObservationIgnored public let panes = PaneTable()
+    /// The real devices' panes an agent is using now, and whether any pane
+    /// has an agent: worked out as panes change, so what shows them (the
+    /// Window menu, the sidebar) isn't woken by every pane's every change.
+    public private(set) var devicesInUse: [String] = []
+    public private(set) var hasAgentPane = false
     public private(set) var attention: [AttentionItem] = []
     public internal(set) var grants: [GrantRequest] = []
     /// This Mac's Hammock Key, and requests to sign with it waiting on you.
@@ -782,7 +787,7 @@ public final class AppModel {
         if u.full {
             groups = []
             tabs = [:]
-            panes = [:]
+            panes.removeAll()
             attention = []
             grants = []
             hammockKeyRequests = []
@@ -892,13 +897,12 @@ public final class AppModel {
         }
         for var p in u.panes {
             if Self.debugAsleep { Self.debugPutToSleep(&p) }
-            let old = panes[p.id]
+            let old = panes.unobserved(p.id)
             if old == p { continue }
             if let old, Self.sameButSize(old, p) {
                 // Only its size changed, as on every step of resizing a
-                // window: no view shows it, so the views reading `panes`
-                // (the whole window, the main menu) aren't woken for it.
-                _panes[p.id] = p
+                // window: no view shows it, so none is woken for it.
+                panes.setQuietly(p)
             } else {
                 panes[p.id] = p
             }
@@ -926,6 +930,13 @@ public final class AppModel {
         // The focused pane closed: follow its tab's focus, which the daemon
         // hands to the pane focused before it.
         if let f = focusedPaneID, panes[f] == nil { focusedPaneID = nil }
+        if u.full || !u.panes.isEmpty || !u.deletedPaneIds.isEmpty {
+            let now = panes.unobservedValues
+            let devices = now.filter { $0.devicePhysical && $0.hasDeviceDriver }.map(\.id).sorted()
+            if devices != devicesInUse { devicesInUse = devices }
+            let agent = now.contains { $0.hasAgent && !$0.agent.harness.isEmpty }
+            if agent != hasAgentPane { hasAgentPane = agent }
+        }
         if u.full {
             // Panes deleted while we were disconnected.
             for id in sessions.keys where panes[id] == nil { sessions[id] = nil }

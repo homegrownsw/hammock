@@ -37,7 +37,7 @@ struct RealDevice: Decodable, Identifiable, Hashable {
 enum DevicesInUse {
     /// The Device panes an agent is using now, by name.
     @MainActor static func panes(_ model: AppModel) -> [Pane] {
-        model.panes.values.filter { $0.devicePhysical && $0.hasDeviceDriver }
+        model.devicesInUse.compactMap { model.panes[$0] }
             .sorted { ($0.title, $0.id) < ($1.title, $1.id) }
     }
 

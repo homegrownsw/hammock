@@ -25,7 +25,7 @@ import Testing
     /// Whether applying `update` told observers of `panes`.
     private func notifies(_ m: AppModel, _ update: Hammock_V1_StateUpdate) -> Bool {
         nonisolated(unsafe) var told = false
-        withObservationTracking { _ = m.panes } onChange: { told = true }
+        withObservationTracking { _ = m.panes.values } onChange: { told = true }
         m.apply(update)
         return told
     }
