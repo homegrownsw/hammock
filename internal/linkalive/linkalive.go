@@ -26,6 +26,7 @@ func now() int64 { return int64(time.Since(base)) }
 type Watch struct {
 	last  atomic.Int64
 	check chan struct{}
+	pings [2]time.Time // when the last two pings went, the latest second (Run's own)
 	// Busy, when set, says the connection's reader is held up (handling a
 	// message, or its reader's queue full): nothing can be heard meanwhile,
 	// so that isn't counted as silence.
@@ -56,8 +57,20 @@ func (w *Watch) silentSince(at int64) bool {
 	return w.last.Load() < at && (w.Busy == nil || !w.Busy())
 }
 
-// Run pings every every and returns ErrSilent once nothing has been heard
-// for two of those (or, after Check, for within), or nil when ctx ends.
+// pingDue is a ping's turn at at: false if nothing has come since the ping
+// before the last went, so two have gone unanswered. Told by the pings, not
+// by how long it's been: when this end was held up itself (a stopped or
+// starved process), no ping went for the other end to answer.
+func (w *Watch) pingDue(at time.Time) bool {
+	if old := w.pings[0]; !old.IsZero() && w.silentSince(int64(old.Sub(base))) {
+		return false
+	}
+	w.pings = [2]time.Time{w.pings[1], at}
+	return true
+}
+
+// Run pings every every and returns ErrSilent once two pings have had no
+// answer (or, after Check, one within within), or nil when ctx ends.
 // ping sends a ping and waits for its pong; its error is ignored (a pong,
 // or anything else that comes, is what counts: Heard).
 func (w *Watch) Run(ctx context.Context, every, within time.Duration, ping func(context.Context) error) error {
@@ -75,10 +88,11 @@ func (w *Watch) Run(ctx context.Context, every, within time.Duration, ping func(
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
-			if w.silentSince(now() - int64(2*every)) {
+			if !w.pingDue(time.Now()) {
 				return ErrSilent
 			}
 			send(2 * every)
+			t.Reset(every) // (a late tick would be followed by the next at once: no time to answer)
 		case <-w.check:
 			at := now()
 			send(within)

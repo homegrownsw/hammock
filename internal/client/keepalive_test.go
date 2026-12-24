@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -13,12 +14,13 @@ import (
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
-// fakeDaemon answers Hello, then keeps reading (and so answering pings)
-// if answer is set, or falls silent: a connection that died without a word.
-func fakeDaemon(t *testing.T, answer bool) string {
+// fakeDaemon is a client of a daemon that answers Hello, then keeps reading
+// (and so answering pings) if answer is set, or falls silent: a connection
+// that died without a word. It's in memory, for a synctest bubble's clock.
+func fakeDaemon(t *testing.T, answer bool) *Client {
 	t.Helper()
 	stop := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ws, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return
@@ -45,15 +47,20 @@ func fakeDaemon(t *testing.T, answer bool) string {
 		}
 		<-stop
 	}))
-	t.Cleanup(func() { close(stop); srv.Close() })
-	return "ws" + srv.URL[len("http"):] + "/v1"
+	t.Cleanup(func() { close(stop) })
+	return dialWith(t, "ws://example.com/v1", srv.Client())
 }
 
 func dialFake(t *testing.T, url string) *Client {
 	t.Helper()
+	return dialWith(t, url, http.DefaultClient)
+}
+
+func dialWith(t *testing.T, url string, hc *http.Client) *Client {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c, err := dialURL(ctx, url, http.DefaultClient, "test", "test")
+	c, err := dialURL(ctx, url, hc, "test", "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,42 +71,45 @@ func dialFake(t *testing.T, url string) *Client {
 // A daemon that stops answering is dropped within a few pings; one that
 // answers stays.
 func TestKeepAliveDropsSilentDaemon(t *testing.T) {
-	alive := dialFake(t, fakeDaemon(t, true))
-	silent := dialFake(t, fakeDaemon(t, false))
-	alive.KeepAlive(50*time.Millisecond, time.Second)
-	silent.KeepAlive(50*time.Millisecond, time.Second)
-	select {
-	case <-silent.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("a daemon answering nothing wasn't dropped")
-	}
-	if _, err := silent.Call(context.Background(), &pb.ClientMessage{}); err == nil {
-		t.Fatal("a call on a dropped connection went through")
-	}
-	select {
-	case <-alive.Done():
-		t.Fatal("a daemon answering its pings was dropped")
-	case <-time.After(500 * time.Millisecond):
-	}
+	synctest.Test(t, func(t *testing.T) {
+		alive, silent := fakeDaemon(t, true), fakeDaemon(t, false)
+		alive.KeepAlive(15*time.Second, 5*time.Second)
+		silent.KeepAlive(15*time.Second, 5*time.Second)
+		select {
+		case <-silent.Done():
+		case <-time.After(46 * time.Second): // three pings' time
+			t.Fatal("a daemon answering nothing wasn't dropped")
+		}
+		if _, err := silent.Call(context.Background(), &pb.ClientMessage{}); err == nil {
+			t.Fatal("a call on a dropped connection went through")
+		}
+		select {
+		case <-alive.Done():
+			t.Fatal("a daemon answering its pings was dropped")
+		case <-time.After(time.Hour):
+		}
+	})
 }
 
 // CheckAlive drops a silent daemon within its own wait, however long the
 // pings' interval; one that answers stays.
 func TestCheckAlive(t *testing.T) {
-	alive := dialFake(t, fakeDaemon(t, true))
-	silent := dialFake(t, fakeDaemon(t, false))
-	alive.KeepAlive(time.Hour, 200*time.Millisecond)
-	silent.KeepAlive(time.Hour, 200*time.Millisecond)
-	alive.CheckAlive()
-	silent.CheckAlive()
-	select {
-	case <-silent.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("a daemon answering nothing wasn't dropped when checked")
-	}
-	select {
-	case <-alive.Done():
-		t.Fatal("a daemon answering its ping was dropped when checked")
-	case <-time.After(500 * time.Millisecond):
-	}
+	synctest.Test(t, func(t *testing.T) {
+		alive, silent := fakeDaemon(t, true), fakeDaemon(t, false)
+		alive.KeepAlive(time.Hour, 5*time.Second)
+		silent.KeepAlive(time.Hour, 5*time.Second)
+		time.Sleep(time.Second) // (since it was last heard from: a bubble's clock stands still otherwise)
+		alive.CheckAlive()
+		silent.CheckAlive()
+		select {
+		case <-silent.Done():
+		case <-time.After(6 * time.Second):
+			t.Fatal("a daemon answering nothing wasn't dropped when checked")
+		}
+		select {
+		case <-alive.Done():
+			t.Fatal("a daemon answering its ping was dropped when checked")
+		case <-time.After(time.Minute):
+		}
+	})
 }
