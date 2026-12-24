@@ -229,6 +229,8 @@ public final class AgentSession {
         var keptAbove = false
         if v.replace {
             bs = v.blocks
+            // Earlier messages asked for on a link that dropped never come: they can be asked for again.
+            set(\.loadingOlder, false)
             if pastSession == nil, let first = v.blocks.first, let k = blockIndex[first.id], k > 0 {
                 bs = Array(blocks[..<k]) + v.blocks
                 keptAbove = true
@@ -237,9 +239,10 @@ public final class AgentSession {
             set(\.commands, v.commands)
             set(\.startCommands, Set(v.startCommands))
         } else if v.older {
-            bs = v.blocks + bs
-            changed = !v.blocks.isEmpty
-            loadingOlder = false
+            let earlier = v.blocks.filter { blockIndex[$0.id] == nil } // (asked for twice, they come twice)
+            bs = earlier + bs
+            changed = !earlier.isEmpty
+            set(\.loadingOlder, false)
         } else {
             // An update: the blocks that changed and those new, found by
             // the index kept up as it goes rather than one made each time.
@@ -333,7 +336,7 @@ public final class AgentSession {
 
     /// Pages in older turns.
     public func loadOlder() {
-        guard hasMore, !loadingOlder, let first = blocks.first else { return }
+        guard hasMore, !loadingOlder, let first = blocks.first, model?.connection != nil else { return }
         loadingOlder = true
         if let past = pastSession {
             // A past session (the finder's preview): read, not watched.

@@ -71,6 +71,9 @@ public final class LogSession {
             // Only the page for the filter asked for last.
             if let a = awaiting, v.filter != a { return }
             awaiting = nil
+            // Older entries asked for with another filter, or on a link that
+            // dropped, aren't coming: they can be asked for again.
+            loadingOlder = false
             entries = v.entries
             hasMore = v.hasMore_p
             loaded = true
@@ -81,7 +84,8 @@ public final class LogSession {
         if v.older {
             loadingOlder = false
             guard v.filter == filter else { return }
-            entries = v.entries + entries
+            let first = entries.first?.seq // (asked for twice, they come twice)
+            entries = v.entries.filter { e in first.map { e.seq < $0 } ?? true } + entries
             hasMore = v.hasMore_p
             return
         }
@@ -142,7 +146,7 @@ public final class LogSession {
     }
 
     public func loadOlder() {
-        guard hasMore, !loadingOlder, let first = entries.first else { return }
+        guard hasMore, !loadingOlder, let first = entries.first, model?.connection != nil else { return }
         loadingOlder = true
         let f = filter
         model?.connection?.send { $0.watchLog = .with { $0.paneID = paneID; $0.watch = true; $0.filter = f; $0.beforeSeq = first.seq; $0.limit = 500 } }

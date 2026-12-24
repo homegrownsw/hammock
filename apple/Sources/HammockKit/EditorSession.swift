@@ -39,7 +39,7 @@ public final class EditorSession {
     @ObservationIgnored private var lastGit: [Hammock_V1_GitMark] = []
     /// The next snapshot replaces what the pages have unconfirmed (the
     /// daemon refused it), rather than their carrying it over.
-    @ObservationIgnored private var discardLocal = false
+    @ObservationIgnored private(set) var discardLocal = false
 
     init(paneID: String, model: AppModel) {
         self.paneID = paneID
@@ -117,7 +117,9 @@ public final class EditorSession {
     func pageFocused(_ b: EditorBridge) { bridge = b }
 
     func push(from page: EditorBridge, version: UInt64, updates: [[String: Any]]) {
-        guard let conn = model?.connection else {
+        // (Dialling or signing in counts as not connected: the page keeps them
+        // to push once the buffer's come again.)
+        guard let model, model.connected, let conn = model.connection else {
             page.pushResult(false)
             return
         }
@@ -133,10 +135,19 @@ public final class EditorSession {
                 switch r {
                 case .success(let m): page?.pushResult(m.editorPushReply.accepted)
                 case .failure(let e):
-                    // Changes the daemon couldn't apply: start again from its buffer.
-                    self.error = e.localizedDescription
-                    page?.pushResult(false)
-                    self.resync(discardLocal: true)
+                    switch e {
+                    case DaemonError.server:
+                        // Changes the daemon couldn't apply: start again from its buffer.
+                        self.error = e.localizedDescription
+                        self.resync(discardLocal: true)
+                    case DaemonError.notConnected: // never sent
+                        page?.pushResult(false)
+                    default:
+                        // The link dropped with them on it: the page keeps what's
+                        // typed, and finds what the daemon took of it in the buffer
+                        // that reconnecting sends (main.js, unsentOver).
+                        break
+                    }
                 }
             }
         }
@@ -157,10 +168,15 @@ public final class EditorSession {
 
     /// Out of step with the daemon: its whole buffer again.
     func resync(discardLocal: Bool = false) {
-        if discardLocal { self.discardLocal = true }
         snapshot = nil
         since = []
-        attach()
+        guard discardLocal, let conn = model?.connection else { return attach() }
+        self.discardLocal = true
+        conn.call({ $0.attachPane = .with { $0.paneID = paneID } }) { [weak self] r in
+            // The pane's computer is offline, so it wasn't the changes: they're
+            // kept for the buffer it sends when it's back.
+            if case .failure = r { Task { @MainActor in self?.discardLocal = false } }
+        }
     }
 
     // MARK: Commands

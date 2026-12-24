@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Immutable
 import com.homegrownsw.hammock.client.AppModel
+import com.homegrownsw.hammock.client.DaemonRefused
+import com.homegrownsw.hammock.client.Link
 import hammock.v1.Hammock
 import hammock.v1.Hammock.EditorCommand
 import hammock.v1.Hammock.EditorInfo
@@ -116,10 +118,20 @@ class EditorSession internal constructor(
 
     /** Out of step with the daemon: its whole buffer again. */
     internal fun resync(discard: Boolean = false) {
-        if (discard) discardLocal = true
         snapshot = null
         since.clear()
-        attach()
+        if (!discard) return attach()
+        discardLocal = true
+        awaitingSnapshot = true
+        model.scope.launch {
+            try {
+                model.call { setAttachPane(Hammock.AttachPane.newBuilder().setPaneId(paneID).build()) }
+            } catch (_: Exception) {
+                // The pane's computer is offline, so it wasn't the changes: they're
+                // kept for the buffer it sends when it's back.
+                onMain { discardLocal = false }
+            }
+        }
     }
 
     internal fun apply(u: EditorUpdate) {
@@ -229,7 +241,9 @@ class EditorSession internal constructor(
     }
 
     private fun push(p: PageBridge, version: Long, updates: List<Hammock.EditorChange>) {
-        if (model.connection == null) {
+        // (Dialling or signing in counts as not connected: the page keeps them to
+        // push once the buffer's come again.)
+        if (model.link.value != Link.Connected) {
             p.call("pushResult", false)
             return
         }
@@ -239,13 +253,16 @@ class EditorSession internal constructor(
                     setEditorPush(Hammock.EditorPush.newBuilder().setPaneId(paneID).setVersion(version).addAllUpdates(updates).build())
                 }
                 onMain { p.call("pushResult", r.editorPushReply.accepted) }
-            } catch (e: Exception) {
+            } catch (e: DaemonRefused) {
                 // Changes the daemon couldn't apply: start again from its buffer.
                 onMain {
                     error.value = e.message ?: "Couldn't save your edit"
-                    p.call("pushResult", false)
                     resync(discard = true)
                 }
+            } catch (_: Exception) {
+                // The link dropped with them on it: the page keeps what's typed, and
+                // finds what the daemon took of it in the buffer that reconnecting
+                // sends (main.js, unsentOver).
             }
         }
     }

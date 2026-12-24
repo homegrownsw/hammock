@@ -26,6 +26,24 @@ final class AgentBlockUpdateTests: XCTestCase {
         XCTAssertEqual(s.items.map(\.id), ["a", "b", "c", "d", "e", "f"])
     }
 
+    /// Earlier messages asked for on a link that dropped can be asked for
+    /// again, and a page that comes twice is shown once.
+    func testEarlierMessagesSurviveADroppedLink() async throws {
+        let m = try await QuietMac().connected()
+        defer { m.stop() }
+        let s = AgentSession(paneID: "p1", model: m)
+        let latest = Hammock_V1_AgentView.with { $0.replace = true; $0.hasMore_p = true; $0.blocks = [block("c", "c")] }
+        s.apply(latest)
+        s.loadOlder()
+        XCTAssertTrue(s.loadingOlder)
+        s.apply(latest)
+        XCTAssertFalse(s.loadingOlder)
+        let earlier = Hammock_V1_AgentView.with { $0.older = true; $0.blocks = [block("a", "a"), block("b", "b")] }
+        s.apply(earlier)
+        s.apply(earlier)
+        XCTAssertEqual(texts(s), ["a=a", "b=b", "c=c"])
+    }
+
     func testThinkingWithWordsStandsOnItsOwnAndBlankThinkingFolds() {
         let tool = block("t1", "", .tool), tool2 = block("t2", "", .tool)
         let items = AgentItem.group([tool, block("k1", " \n\t", .thinking), tool2, block("k2", "\nNow.", .thinking)])

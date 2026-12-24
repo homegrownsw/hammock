@@ -325,7 +325,8 @@ public final class AppModel {
         challengeWaiters = []
         waiting.forEach { $0.resume(returning: Data()) }
         conn = c
-        let inbox = inbox
+        let inbox = Inbox()
+        self.inbox = inbox
         c.onEvent = { [weak self] msg in
             // The first message waiting asks the main thread for them all:
             // under a flood, one hop takes many messages, not one each.
@@ -342,7 +343,7 @@ public final class AppModel {
             // pictures come with it (the daemon has them in memory), so the
             // first frame has them beside their names.
             if ready, !signsIn, let c {
-                Self.greet(c, kind: kind, pictures: true) { result in
+                Self.greet(c, kind: kind, pictures: true, inbox: inbox) { result in
                     DispatchQueue.main.async {
                         guard let self, self.conn === c, !self.stopped else { return }
                         self.greeted(c, result)
@@ -477,20 +478,20 @@ public final class AppModel {
     /// after), then its greeting.
     private func signIn() async {
         guard let conn else { return }
-        let kind = clientKind
+        let kind = clientKind, inbox = inbox
         let result: Result<Greeting, Error>
         do {
             if let id = remoteIdentity {
                 let nonce = await nextChallenge()
                 // Replaced while waiting (the link dropped and was dialled
                 // again): that connection's handshake signs in, not this one.
-                guard self.conn === conn else { return }
+                guard self.conn === conn, !stopped else { return }
                 try await authenticateRemote(id, nonce: nonce)
             }
             result = .success(try await withCheckedThrowingContinuation { cont in
                 // Without pictures: over a network, waiting for them would
                 // hold up connecting (views fetch them as they show).
-                Self.greet(conn, kind: kind, pictures: false) { cont.resume(with: $0) }
+                Self.greet(conn, kind: kind, pictures: false, inbox: inbox) { cont.resume(with: $0) }
             })
         } catch {
             result = .failure(error)
@@ -505,14 +506,16 @@ public final class AppModel {
     /// Hello, then Subscribe as soon as it's answered, then (with
     /// `pictures`) every Group's picture at once, on the connection's queue:
     /// `done` gets them all there. A picture that doesn't come is left to
-    /// the views showing it to fetch.
-    nonisolated static func greet(_ conn: DaemonConnection, kind: String, pictures: Bool,
+    /// the views showing it to fetch. What the daemon sends after that state
+    /// is held in `inbox` until it has been taken in (`greeted`).
+    nonisolated static func greet(_ conn: DaemonConnection, kind: String, pictures: Bool, inbox: Inbox,
                                   done: @escaping (Result<Greeting, Error>) -> Void) {
         conn.call({ $0.hello = .with { $0.protocolVersion = 1; $0.clientKind = kind; $0.clientName = kind } }) { hello in
             switch hello {
             case .failure(let error): done(.failure(error))
             case .success(let hello):
                 conn.call({ $0.subscribe = .init() }) { state in
+                    inbox.hold()
                     guard case .success(let state) = state else { return done(state.map { (hello, $0, [:]) }) }
                     let wanted = pictures ? state.state.groups.filter { !$0.iconImage.isEmpty } : []
                     guard !wanted.isEmpty else { return done(.success((hello, state, [:]))) }
@@ -537,6 +540,12 @@ public final class AppModel {
 
     /// Connected (or not) once greeted: what the daemon said is taken in.
     private func greeted(_ conn: DaemonConnection, _ result: Result<Greeting, Error>) {
+        // A connection since replaced: it says nothing of the link now.
+        guard self.conn === conn, !stopped else { return }
+        defer {
+            let inbox = inbox
+            if inbox.release() { DispatchQueue.main.async { [weak self] in self?.drain(inbox) } }
+        }
         do {
             let (hello, state, pictures) = try result.get()
             hostName = hello.helloReply.hostName
@@ -582,8 +591,6 @@ public final class AppModel {
             reattachDiffs()
             reattachFiles()
         } catch {
-            // A connection since replaced: its failure says nothing of the link now.
-            guard self.conn === conn else { return }
             lastError = error.localizedDescription
             if let why = LinkStatus.reason(for: error) { linkError = why }
             if remoteIdentity?.deviceID != nil, Self.signInRefused(error) {
@@ -605,8 +612,8 @@ public final class AppModel {
         return m.caseInsensitiveCompare("authentication failed") == .orderedSame
     }
 
-    /// Messages from the daemon waiting for the main thread (`start`).
-    @ObservationIgnored private let inbox = Inbox()
+    /// Messages from the daemon waiting for the main thread (`start`): this connection's.
+    @ObservationIgnored private var inbox = Inbox()
 
     final class Inbox: @unchecked Sendable {
         /// How much output one hop to the main thread takes at most, so a
@@ -618,6 +625,27 @@ public final class AppModel {
         private var waiting: [ServerMessage] = []
         private var start = 0
         private var asked = false
+        /// How many of `waiting` came before `hold`: those after stay.
+        private var held: Int?
+
+        /// Keeps what's added from now on until `release`.
+        func hold() {
+            lock.lock()
+            defer { lock.unlock() }
+            held = waiting.count
+        }
+
+        /// Lets what was held go; true if the main thread must be asked to
+        /// take it (it hasn't been already).
+        func release() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            guard held != nil else { return false }
+            held = nil
+            if asked || waiting.isEmpty { return false }
+            asked = true
+            return true
+        }
 
         /// Adds msg; true if the main thread must be asked to take what's
         /// waiting (it hasn't been already).
@@ -625,7 +653,7 @@ public final class AppModel {
             lock.lock()
             defer { lock.unlock() }
             waiting.append(msg)
-            if asked { return false }
+            if asked || held != nil { return false }
             asked = true
             return true
         }
@@ -636,7 +664,8 @@ public final class AppModel {
             lock.lock()
             defer { lock.unlock() }
             var end = start, bytes = 0
-            while end < waiting.count, bytes < Self.maxBytes {
+            let limit = held ?? waiting.count
+            while end < limit, bytes < Self.maxBytes {
                 if case .paneOutput(let o) = waiting[end].msg { bytes += o.data.count }
                 end += 1
             }
@@ -645,15 +674,19 @@ public final class AppModel {
                 waiting = []
                 start = 0
                 asked = false
+                if held != nil { held = 0 }
                 return (batch, false)
             }
             start = end
-            return (batch, true)
+            // Only what's held is left: `release` asks for it.
+            if end == limit { asked = false }
+            return (batch, asked)
         }
     }
 
     /// Handles what's waiting in `inbox`, a batch per turn of the main thread.
     private func drain(_ inbox: Inbox) {
+        guard inbox === self.inbox else { return } // a connection since replaced
         let (batch, more) = inbox.take()
         handle(batch)
         if more { DispatchQueue.main.async { [weak self] in self?.drain(inbox) } }
@@ -2511,6 +2544,10 @@ extension AppModel {
         stopped = true
         connected = false
         connection?.disconnect()
+        // A sign-in still waiting for a challenge: it gives up.
+        let waiting = challengeWaiters
+        challengeWaiters = []
+        waiting.forEach { $0.resume(returning: Data()) }
     }
 }
 

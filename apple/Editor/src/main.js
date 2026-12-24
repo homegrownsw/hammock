@@ -377,15 +377,20 @@ window.hammock = {
 
 // unsentOver is the edits made here the daemon hasn't confirmed, moved onto
 // the text of snapshot m (null: none, or nothing to carry). A push in flight
-// that the snapshot's version could include is taken as included.
+// is in it if its text says so (a daemon that restarted counts versions
+// afresh), or if its version could include it.
 function unsentOver(m) {
   const pending = sendableUpdates(view.state)
   if (!pending.length || !syncedDoc) return null
   if (m.text === view.state.doc.toString()) return null // all of it arrived
   let base = syncedDoc, rest = pending
-  if (pushing && m.version >= pushedAt + pushedCount) {
-    for (const u of pending.slice(0, pushedCount)) base = u.changes.apply(base)
-    rest = pending.slice(pushedCount)
+  if (pushing) {
+    let pushed = base
+    for (const u of pending.slice(0, pushedCount)) pushed = u.changes.apply(pushed)
+    if (m.text === pushed.toString() || (m.version >= pushedAt + pushedCount && m.text !== base.toString())) {
+      base = pushed
+      rest = pending.slice(pushedCount)
+    }
   }
   if (!rest.length) return null
   let mine = rest[0].changes

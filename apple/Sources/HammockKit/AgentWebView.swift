@@ -560,7 +560,12 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
                 // that can't be read, what it is ("").
                 var url = ""
                 let local = await localData(ref)
-                let fetched = local == nil ? await s.file(ref) : nil
+                var fetched = local == nil ? await s.file(ref) : nil
+                if local == nil, fetched == nil {
+                    // Asked as the link dropped, maybe: once more, when it's back.
+                    repeat { try? await Task.sleep(for: .seconds(1)) } while s.model.map { !$0.connected && !$0.stopped } == true && session === s
+                    if session === s { fetched = await s.file(ref) }
+                }
                 if let data = local ?? fetched {
                     if Self.isVideo(ref, data) {
                         let name = (ref as NSString).lastPathComponent
