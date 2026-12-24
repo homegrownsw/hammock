@@ -798,7 +798,8 @@ function glideToEnd() {
 
 function cancelGlide() { glider = null }
 
-function recordAnchor() {
+/** The first row in view, below the bar. */
+function firstInView() {
   const kids = [...rowsEl.children, ...tailEl.children]
   let lo = 0, hi = kids.length - 1, found = null
   while (lo <= hi) {
@@ -806,15 +807,80 @@ function recordAnchor() {
     const r = kids[mid].getBoundingClientRect()
     if (r.bottom > insetTop + 1) { found = kids[mid]; hi = mid - 1 } else lo = mid + 1
   }
+  return found
+}
+
+function recordAnchor() {
+  const found = firstInView()
   anchor = found ? { el: found, top: found.getBoundingClientRect().top } : null
 }
 
 function restoreAnchor() {
+  if (held && performance.now() < held.until) return toPlace()
   if (!anchor || !anchor.el.isConnected) return recordAnchor()
   const d = anchor.el.getBoundingClientRect().top - anchor.top
   if (Math.abs(d) > 0.5) setTop(se.scrollTop + d)
   anchor.top = anchor.el.getBoundingClientRect().top
 }
+
+// Your place, told to the app as you move: it lets a page go some time after
+// the conversation was last shown, and gives its place to the next one
+// (update's `place`).
+
+/** A place to go back to, its row not here yet: earlier messages are asked for until it is, up to a point. */
+let seek = null
+/** Just put back: kept there while the page settles. */
+let held = null
+const seekPages = 10
+let placeTimer = 0, placeTold = ""
+
+function placeSoon() { placeTimer ||= setTimeout(tellPlace, 250) }
+
+function tellPlace() {
+  clearTimeout(placeTimer); placeTimer = 0
+  if (seek || !order.length || !se.clientHeight) return
+  const place = { open: [...opened].slice(-200), all: [...shownAll].slice(-200) }
+  if (!follow) {
+    // (Among messages not yet in the conversation: by the last that is.)
+    const top = firstInView()
+    const row = top?.dataset.id ? top : rowsEl.lastElementChild
+    place.id = row.dataset.id
+    place.offset = Math.round(row.getBoundingClientRect().top - insetTop)
+  }
+  const told = JSON.stringify(place)
+  if (told === placeTold) return
+  placeTold = told
+  post({ type: "place", place })
+}
+
+/** The row a place is by: a tool's may be in a run by now, begun by another. */
+const placeRow = (id) => (data.has(id) ? id : order.find((o) => data.get(o)?.tools?.some((t) => "g:" + t.id === id)))
+
+function seekPlace() {
+  const id = placeRow(seek.id)
+  if (id) {
+    held = { id, offset: seek.offset, until: performance.now() + 1500 }
+    seek = null
+    follow = false; replyStop = null; settleUntil = 0
+    cancelGlide()
+    toPlace()
+  } else if (!meta.hasMore || seek.pages >= seekPages) {
+    seek = null // gone, or too far back: at the end
+  } else if (!meta.loadingOlder && seek.first !== order[0]) {
+    seek.first = order[0]
+    seek.pages++
+    post({ type: "loadOlder" })
+  }
+}
+
+function toPlace() {
+  const el = els.get(held.id)
+  if (el) setTop(docTop(el) - insetTop - held.offset)
+  recordAnchor()
+}
+
+/** Going somewhere else. */
+function forgetPlace() { seek = held = null }
 
 /** The content changed size (rows, pictures, fonts, the pane's width). */
 /** The view's own height, last seen: a change of it isn't new content. */
@@ -847,7 +913,7 @@ document.fonts?.ready.then(() => { fitWidth = -1; contentResized() })
 // you've scrolled away. A scroll counts as yours while you touch, and while
 // scrolls keep coming after your last input (momentum, a scroll bar drag).
 let touching = false, lastInput = -1e9
-const input = () => { lastInput = performance.now(); cancelGlide(); replyStop = null }
+const input = () => { lastInput = performance.now(); cancelGlide(); replyStop = null; forgetPlace() }
 for (const ev of ["wheel", "mousedown"]) window.addEventListener(ev, input, { passive: true })
 // A drag down the conversation pulls the keyboard away, as the native one's does.
 // Not a drag selecting text: on the iPhone that would resign the page and
@@ -885,7 +951,7 @@ scrolls.addEventListener("scroll", () => {
       // moved it is done.
       log("moved")
       setTimeout(() => { if (follow && !glider) setTop(maxTop()) }, 0)
-    }
+    } else if (!follow && held && now < held.until) toPlace()
     recordAnchor()
     drawLatest()
   })
@@ -911,6 +977,7 @@ function setInsets(i) {
 let latestShown = false, seenLast = null, attention = false
 
 function drawLatest() {
+  placeSoon()
   const g = gap()
   if (!latestShown && g > 350 && performance.now() > settleUntil) {
     latestShown = true
@@ -932,6 +999,7 @@ function drawLatest() {
 }
 
 function toLatest() {
+  forgetPlace()
   follow = true
   replyStop = null
   cancelGlide()
@@ -953,8 +1021,15 @@ function update(u) {
     for (const [ref, url] of images) if (!url) images.delete(ref)
     asked = new Set(images.keys())
     follow = true; replyStop = null; cancelGlide()
+    held = null; placeTold = ""
+    const { id, offset, open = [], all = [] } = u.place || {}
+    for (const o of open) opened.add(o)
+    for (const a of all) shownAll.add(a)
+    seek = id ? { id, offset, pages: 0, first: null } : null
   }
+  const wasLoading = meta.loadingOlder
   if (u.meta) applyMeta(u.meta)
+  if (seek && wasLoading && !meta.loadingOlder) seek.first = null // answered, or never will be: ask again
   if (!follow) recordAnchor()
   const wasFollowing = follow
   let result = null
@@ -972,7 +1047,7 @@ function update(u) {
     // Earlier messages loaded where you asked for them: what you were
     // reading stays in view, with them above it.
     // (At the end, in a conversation too short to scroll far, you still are.)
-    if (order.length && next[0] !== order[0] && next.indexOf(order[0]) > 0 && gap() >= 60) { follow = false; recordAnchor() }
+    if (!seek && order.length && next[0] !== order[0] && next.indexOf(order[0]) > 0 && gap() >= 60) { follow = false; recordAnchor() }
     result = reconcile(next, changed, live, before)
     tools.clear()
     for (const id of order) for (const t of data.get(id)?.tools || []) tools.set(t.id, t)
@@ -998,6 +1073,7 @@ function update(u) {
       if (r?.kind === "text" && r.live && el.offsetHeight > se.clientHeight - insetTop - insetBottom - 40) replyStop = el
     }
   }
+  if (seek && order.length) seekPlace()
   // Sent while scrolled up: down to see it go.
   if (u.sent) toLatest()
   drawLatest()
@@ -1261,7 +1337,7 @@ function debug(cmd, arg) {
   switch (cmd) {
     case "show":
       if (!row) return
-      cancelGlide(); follow = false
+      cancelGlide(); forgetPlace(); follow = false
       setTop(docTop(row) - insetTop)
       recordAnchor(); drawLatest()
       return
@@ -1281,7 +1357,7 @@ function debug(cmd, arg) {
 
 function debugScroll(to) {
   if (to === "latest") return toLatest()
-  cancelGlide()
+  cancelGlide(); forgetPlace()
   if (to === "bottom") { follow = true; return glideToEnd() }
   follow = false
   const y = to === "top" ? 0 : se.scrollTop + Number(to || 0)
@@ -1291,12 +1367,13 @@ function debugScroll(to) {
 /** The iPhone's status bar tapped: to the top, as a scroll view goes there,
  * and the messages before it after (kept in place as they're added). */
 function toTop() {
-  cancelGlide(); replyStop = null; follow = false
+  cancelGlide(); forgetPlace(); replyStop = null; follow = false
   glide(() => 0, 400, () => { if (meta.hasMore && !meta.loadingOlder) post({ type: "loadOlder" }) })
 }
 
 /** Shown, or parked out of sight (animations wait). */
 function setFront(front) {
+  if (!front) tellPlace()
   document.documentElement.classList.toggle("parked", !front)
   if (front) for (const t of timers) t.textContent = elapsed(Number(t.dataset.since))
 }
@@ -1443,7 +1520,7 @@ function showFound(rows, total, hit, go) {
     const top = insetTop, bottom = se.clientHeight - insetBottom
     if (r.top < top + 20 || r.bottom > bottom - 20) {
       cancelGlide()
-      follow = false
+      forgetPlace(); follow = false
       setTop(se.scrollTop + r.top - (pageScroll ? 0 : se.getBoundingClientRect().top) - top - (bottom - top) / 3)
       recordAnchor()
       drawLatest()

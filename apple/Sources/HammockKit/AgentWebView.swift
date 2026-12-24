@@ -126,11 +126,14 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         #if DEBUG
         webView.isInspectable = true
         #endif
-        if let url = Bundle.main.url(forResource: "agent", withExtension: "html") {
+        if let url = Self.pageFile {
             page = url
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         }
     }
+
+    /// The page itself (the tests' is the one in the repo).
+    static var pageFile = Bundle.main.url(forResource: "agent", withExtension: "html")
 
     // MARK: From the view
 
@@ -330,7 +333,12 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         defer { applyIndicators() }
         #endif
         var u: [String: Any] = [:]
-        if replace { u["replace"] = true; resetSent() }
+        if replace {
+            u["replace"] = true
+            resetSent()
+            // Where you were in it, when a page before this one had it.
+            if let place = AgentWebPool.shared.place(in: self) { u["place"] = place }
+        }
         let order = s.items.map(\.id)
         var rows: [[String: Any]] = []
         var senders: [String: AgentSenderLabel] = [:]
@@ -541,6 +549,8 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             #endif
         case "loadOlder":
             session?.loadOlder()
+        case "place":
+            if let place = m["place"] as? [String: Any] { AgentWebPool.shared.keep(place, of: self) }
         case "resync":
             // It was sent a tool it didn't have: everything again.
             DevLog.agent("agent page: resync")
@@ -1349,14 +1359,19 @@ final class AgentWebPool {
         spare = nil
         warmSoon()
         guard !key.isEmpty, byKey[key] == nil else { return b }
-        byKey[key] = b
-        order.append(key)
+        adopt(b, as: key)
         // Too many kept: the longest unshown goes (not one on screen).
         while order.count > Self.keep, let i = order.firstIndex(where: { byKey[$0].map { !showing($0) } ?? true }) {
             // Out of its parking too: nothing keeps it now.
             byKey.removeValue(forKey: order.remove(at: i))?.webView.removeFromSuperview()
         }
         return b
+    }
+
+    /// b is key's page from now on.
+    func adopt(_ b: AgentWebBridge, as key: String) {
+        byKey[key] = b
+        order.append(key)
     }
 
     /// A conversation's session is let go (AppModel.releaseAgent, a while
@@ -1370,6 +1385,28 @@ final class AgentWebPool {
             b.webView.removeFromSuperview()
         }
         previews.removeAll { $0.session === s }
+    }
+
+    /// Where you are in each conversation (agent.js's tellPlace: the row at
+    /// the top unless it's following the end, and what you've opened), for
+    /// the next page to go back to once this one's let go. Oldest first.
+    private var places: [(key: String, place: [String: Any])] = []
+
+    private func placeKey(_ b: AgentWebBridge) -> String? {
+        guard let s = b.session, s.pastSession == nil else { return nil }
+        return byKey.first { $0.value === b }?.key
+    }
+
+    func keep(_ place: [String: Any], of b: AgentWebBridge) {
+        guard let key = placeKey(b) else { return }
+        places.removeAll { $0.key == key }
+        places.append((key, place))
+        if places.count > 200 { places.removeFirst() }
+    }
+
+    func place(in b: AgentWebBridge) -> [String: Any]? {
+        guard let key = placeKey(b) else { return nil }
+        return places.last { $0.key == key }?.place
     }
 
     /// Pages for tabs' previews, not showing: a card takes one (previewing
