@@ -61,7 +61,7 @@ Press ⌃B, let go, then the key. ⌃B ? shows this list in the TUI.
 | ⌃B n / ⌃B p | Next / previous tab |
 | ⌃B 1 to 9 | Tab 1 to 9 in this Group |
 | ⌃B o | Next pane |
-| ⌃B ← ↑ / ⌃B → ↓ | Previous / next pane |
+| ⌃B ← ↑ ↓ → | The pane that way (at the edge, the previous or next) |
 | ⌃B [ / ⌃B ] | Scroll back / forward a page |
 | ⌃B a / ⌃B A | Next / previous agent that needs you |
 | ⌃B y | Allow the newest request, once |
