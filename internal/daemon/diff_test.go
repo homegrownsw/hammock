@@ -667,9 +667,11 @@ func TestReviewSharedAndHeld(t *testing.T) {
 	}
 
 	// A guest in a Group whose folder is inside the repository can't diff all of it.
+	// (One with no terminal, which would move the folder to its own meanwhile.)
+	docs := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "Docs"}}}))
 	d.mu.Lock()
-	d.groups[g].Folder = filepath.Join(repo, "docs")
-	_, err := d.guestEditorPath(&pb.PaneSpec{Diff: &pb.DiffOpen{}}, g)
+	d.groups[docs].Folder = filepath.Join(repo, "docs")
+	_, err := d.guestEditorPath(&pb.PaneSpec{Diff: &pb.DiffOpen{}}, docs)
 	d.mu.Unlock()
 	if err == nil {
 		t.Error("a guest's diff of the repository around the Group's folder")
