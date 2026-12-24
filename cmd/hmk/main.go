@@ -274,6 +274,8 @@ Usage:
   hmk service install|uninstall|status     Linux: run the Hammock Server as a systemd user service, from boot
   hmk acknowledgements [NAME | --all]      the third-party software in Hammock and its licences
                                             (NAME: one's licence text; --all: every one's)
+  hmk completions zsh|bash|fish            print tab completion for a shell, for its start-up file:
+                                            source <(hmk completions zsh)
   hmk docs [--print]                       open Hammock's documentation in your browser (--print, or
                                             where nothing can open it: print its address)
 
@@ -327,6 +329,8 @@ func main() {
 		err = runTheme(args[1:])
 	case "acknowledgements", "licences", "licenses":
 		err = runAcknowledgements(args[1:])
+	case "completions":
+		err = runCompletions(args[1:])
 	case "docs":
 		err = runDocs(args[1:])
 	case "stop":
