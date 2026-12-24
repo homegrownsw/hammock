@@ -1,30 +1,25 @@
-# Go tests, vet and the benchmark gate on macOS (the daemon's home platform),
-# plus a build of the Swift clients; on Linux, Go tests too, and the Android app.
+# Go tests and vet on macOS (the daemon's home platform), with the benchmark gate, and on Linux; the Swift
+# clients' build and tests; and the Android app.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+# A pull request's new push replaces its last run. On main a run finishes, and of those waiting only the
+# newest is kept, so main always gets a result however fast it moves.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  macos:
-    # The Xcode 27 image (standard arm64, free for public repos; macos-26 has no Xcode 27).
-    # Not xcode-27-xlarge: larger runners are billed even on public repos.
-    runs-on: xcode-27
+  # On Intel: nothing here needs Xcode 27, and GitHub often has no Apple silicon Mac to give.
+  go:
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      # The apps need Xcode 27.2 or later (the project's JSON format, Swift 6).
-      - name: Xcode
-        run: |
-          xcode="$(ls -d /Applications/Xcode_27.*.app | sort -V | tail -1)"
-          sudo xcode-select -s "$xcode" && xcodebuild -version
-      - name: Tools
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install just
+      - uses: extractions/setup-just@v4
       # libghostty-vt, built once per pinned Ghostty commit (scripts/ghostty-deps.sh), and saved as soon as
       # it's built, so a later step failing doesn't lose it. Zig only builds it, so only on a miss.
       - name: Restore libghostty-vt
@@ -32,7 +27,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/Library/Caches/hammock/ghostty
-          key: ghostty-${{ hashFiles('third_party/ghostty/VERSION') }}
+          key: ghostty-macos-26-intel-${{ hashFiles('third_party/ghostty/VERSION') }}
       - if: steps.ghostty.outputs.cache-hit != 'true'
         uses: mlugg/setup-zig@v2
         with:
@@ -55,14 +50,7 @@ jobs:
         run: just race ./internal/holder/
       - name: Benchmark gate
         run: just bench-gate
-      - name: Swift build
-        run: |
-          just apple-deps
-          cd apple && swift build
-      - name: Swift tests
-        run: just swift-test
 
-  # Hammock's daemon and CLI ship for Linux too, and GitHub always has a runner for it.
   go-linux:
     runs-on: ubuntu-latest
     env:
@@ -96,6 +84,45 @@ jobs:
         run: |
           go vet -tags ghostty ./...
           scripts/go-test -tags ghostty -timeout 20m
+
+  swift:
+    # The Xcode 27 image (standard arm64, free for public repos; macos-26 has no Xcode 27).
+    # Not xcode-27-xlarge: larger runners are billed even on public repos.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      # The apps need Xcode 27.2 or later (the project's JSON format, Swift 6).
+      - name: Xcode
+        run: |
+          xcode="$(ls -d /Applications/Xcode_27.*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$xcode" && xcodebuild -version
+      - uses: extractions/setup-just@v4
+      # As in the go job, from this image's own build.
+      - name: Restore libghostty-vt
+        id: ghostty
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/Library/Caches/hammock/ghostty
+          key: ghostty-${{ hashFiles('third_party/ghostty/VERSION') }}
+      - if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: libghostty-vt
+        run: just deps
+      - name: Save libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Caches/hammock/ghostty
+          key: ${{ steps.ghostty.outputs.cache-primary-key }}
+      - name: Swift build
+        run: |
+          just apple-deps
+          cd apple && swift build
+      - name: Swift tests
+        run: just swift-test
 
   android:
     # The Android app: libghostty-vt and libhmkquic (Go: its QUIC video) for Android, the app's build, its
@@ -136,6 +163,11 @@ jobs:
           path: ${{ env.HMK_GHOSTTY_CACHE }}
           key: ${{ steps.ghostty.outputs.cache-primary-key }}
       - uses: gradle/actions/setup-gradle@v4
+      # Maven Central sometimes refuses a runner's download (429): then, and only then, once more.
       - name: Build and test
         working-directory: android
-        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006" ./gradlew :app:assembleDebug :client:test testDebugUnitTest lintDebug
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
+          build() { ./gradlew :app:assembleDebug :client:test testDebugUnitTest lintDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"; }
+          set -o pipefail
+          build || { grep -q 'status code 429' "$RUNNER_TEMP/gradle.log" && sleep 60 && build; }
