@@ -108,6 +108,7 @@ With it:
 
 The Tip Jar's hooks (`HMK_DEBUG_TIPS`, `HMK_DEBUG_TIPPED`) work in `just ios-device`'s builds too (`HMK_DEV`), to try a tip on a real iPhone before the tips are in App Store Connect: `xcrun devicectl device process launch --terminate-existing --device <udid> --environment-variables '{"HMK_DEBUG_TIPS":"1"}' com.homegrownsw.hammock`.
 | `HMK_DEBUG_APP_ICONS=1` | With the settings tab, open Settings ▸ App Icon. Without the demo too. |
+| `HMK_DEBUG_QUICK_ACTION=start-agent\|find-session` | As if that Home Screen quick action opened the app. |
 | `HMK_DEBUG_OPEN_FIRST=1` | Open on Groups, with the first Group's first tab open. Without the demo too. |
 | `HMK_DEBUG_FAKE_SCAN=<hammock://pair/… link>` | Pairing for real in the simulator (a scratch daemon with `--remote-listen 127.0.0.1:PORT`): a pretend camera on the pairing screen scans that code after a moment (the simulator has no camera), for recording pairing. |
 | `HMK_DEBUG_SCREEN_BAR=1\|<name>` | A made-up Mac's screen (Studio, or `<name>`) minimised: its bar with a drawn thumbnail above the tab bar, and at the top of a pane (`HMK_DEBUG_PATH=p_polish`). No stream; tapping it does nothing. |

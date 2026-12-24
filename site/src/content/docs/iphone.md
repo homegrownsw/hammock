@@ -21,7 +21,7 @@ Sessions lists your agents, most pressing first:
 - **Coming Up**: your next automations, with **Run** (**Run Early** when one is due within 12 hours, in place of that run).
 - **Usage Limits**, if you've chosen any in Settings.
 
-Tap a session to open it, or swipe left to close it. Touch and hold one to see its pane, live, with **Allow** and **Deny** when it's asking permission and the pane's actions, such as **Interrupt**; tap the preview to open it. The **+** button starts an agent, and the clock button finds a past session to resume.
+Tap a session to open it, or swipe left to close it. Touch and hold one to see its pane, live, with **Allow** and **Deny** when it's asking permission and the pane's actions, such as **Interrupt**; tap the preview to open it. The **+** button starts an agent, and the clock button finds a past session to resume. Touch and hold Hammock's icon on the Home Screen for both.
 
 ## Groups
 
