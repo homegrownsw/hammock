@@ -133,6 +133,13 @@ func link(t *testing.T, a, b *testComputer) {
 // linkWith is link, out only from a if outOnly (and a's remote access is off).
 func linkWith(t *testing.T, a, b *testComputer, outOnly bool) {
 	t.Helper()
+	askLink(t, a, b, outOnly)()
+}
+
+// askLink has a ask to link with b, until both show the code. What it returns
+// is both people saying the codes match.
+func askLink(t *testing.T, a, b *testComputer, outOnly bool) (accept func()) {
+	t.Helper()
 	done := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -156,15 +163,18 @@ func linkWith(t *testing.T, a, b *testComputer, outOnly bool) {
 	if ra.Code != rb.Code || ra.Incoming || !rb.Incoming {
 		t.Fatalf("codes: asking %+v, asked %+v", ra, rb)
 	}
-	call(t, b.c, &pb.ClientMessage{Msg: &pb.ClientMessage_RespondLink{RespondLink: &pb.RespondLink{Id: rb.Id, Accept: true}}})
-	call(t, a.c, &pb.ClientMessage{Msg: &pb.ClientMessage_RespondLink{RespondLink: &pb.RespondLink{Id: ra.Id, Accept: true}}})
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("link: %v", err)
+	return func() {
+		t.Helper()
+		call(t, b.c, &pb.ClientMessage{Msg: &pb.ClientMessage_RespondLink{RespondLink: &pb.RespondLink{Id: rb.Id, Accept: true}}})
+		call(t, a.c, &pb.ClientMessage{Msg: &pb.ClientMessage_RespondLink{RespondLink: &pb.RespondLink{Id: ra.Id, Accept: true}}})
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("link: %v", err)
+			}
+		case <-time.After(slow(20 * time.Second)):
+			t.Fatal("link never finished")
 		}
-	case <-time.After(slow(20 * time.Second)):
-		t.Fatal("link never finished")
 	}
 }
 

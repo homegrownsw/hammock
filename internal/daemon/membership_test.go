@@ -338,8 +338,11 @@ func TestMembershipTwoIntroducers(t *testing.T) {
 	link(t, v2, q)
 	waitComputers(t, q, "q with v1 and v2", linkedWith(v1.uid, v2.uid))
 	p := startComputer(t)
-	link(t, p, v1)
-	link(t, p, v2)
+	// (Both codes up before either link's made: once P is linked with V1,
+	// it's soon introduced to V2, and then there's nothing for a person to link.)
+	first, second := askLink(t, p, v1, false), askLink(t, p, v2, false)
+	first()
+	second()
 	waitComputers(t, p, "p with all three", linkedWith(v1.uid, v2.uid, q.uid))
 	// (The side that answered an introduction dials back once linked, and
 	// may find the other not linked yet: online a moment later.)
