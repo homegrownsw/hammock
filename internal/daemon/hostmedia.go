@@ -29,6 +29,7 @@ type hostMedia struct {
 	pages bool
 
 	start sync.Once
+	kick  chan struct{} // a session came (buffered: one is enough)
 	mu    sync.Mutex
 	c     net.Conn
 	out   chan []byte // the connection's control lines, written in order by writeLoop
@@ -65,14 +66,14 @@ func (h *hostMedia) writeLoop(c net.Conn, out <-chan []byte) {
 }
 
 func (h *hostMedia) startEncode(paneID, sid string, bitrate, fps, maxPixels int) {
-	h.start.Do(func() { go h.run() })
+	h.wake()
 	h.send(map[string]any{"t": "encode", "id": paneID, "sid": sid, "bitrate": bitrate, "fps": fps, "maxPixels": maxPixels})
 }
 
 // encodeWith and setCodec: the screen host's two tiers (codecSource).
 // Only it takes them; pane helpers encode H.264 whatever they're told.
 func (h *hostMedia) encodeWith(paneID, sid string, bitrate, fps, maxPixels int, codec string) {
-	h.start.Do(func() { go h.run() })
+	h.wake()
 	h.send(map[string]any{"t": "encode", "id": paneID, "sid": sid, "bitrate": bitrate, "fps": fps, "maxPixels": maxPixels, "codec": codec})
 }
 
@@ -114,9 +115,26 @@ func (h *hostMedia) hold(sid string, on bool) {
 
 func (h *hostMedia) stopEncode(sid string) { h.send(map[string]any{"t": "stop", "sid": sid}) }
 
+// wake has run connect, for a session just come.
+func (h *hostMedia) wake() {
+	h.start.Do(func() {
+		h.kick = make(chan struct{}, 1)
+		go h.run()
+	})
+	select {
+	case h.kick <- struct{}{}:
+	default:
+	}
+}
+
+// run keeps the media connection while anyone's watching: with no sessions,
+// a helper that has gone (idle, or its panes closed) is left be.
 func (h *hostMedia) run() {
 	log := h.d.log.With("component", h.name+"-media")
 	for {
+		for !h.d.media.encodes(h) {
+			<-h.kick
+		}
 		h.ensure()
 		c, err := net.DialTimeout("unix", h.socket(), time.Second)
 		if err != nil {

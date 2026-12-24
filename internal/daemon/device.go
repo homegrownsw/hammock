@@ -333,6 +333,12 @@ func (dv *devDevice) run() {
 		}
 	}
 	dv.stopHelper()
+	// Its last frame is a picture of someone's phone: not kept (unless a
+	// pane has opened on it again, with frames of its own).
+	if dv.hub.byUDID(dv.udid) == nil {
+		os.Remove(dv.framePath() + ".tmp")
+		os.Remove(dv.framePath())
+	}
 }
 
 // look reads the device's state from devicectl; false (the pane saying

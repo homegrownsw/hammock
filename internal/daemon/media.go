@@ -771,6 +771,11 @@ func (h *mediaHub) deliver(sid string, f *mediaFrame) {
 	}
 }
 
+// encodes reports whether any session is src's.
+func (h *mediaHub) encodes(src frameSource) bool {
+	return len(h.matching(func(s *mediaSession) bool { return s.src == src })) > 0
+}
+
 // restart re-asks a source for every session it encodes (a helper restarted).
 func (h *mediaHub) restart(src frameSource) {
 	for _, s := range h.matching(func(s *mediaSession) bool { return s.src == src }) {

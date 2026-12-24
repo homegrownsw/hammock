@@ -686,6 +686,10 @@ func (ad *adbDevice) serve(conn net.Conn) {
 // of times a second, until the device goes.
 func (ad *adbDevice) screenshots(log interface{ Info(string, ...any) }, path string) {
 	file := strings.TrimSuffix(streamSocket(ad.hub.d.cfg.Dir, ad.serial), ".sock") + ".png"
+	defer func() { // a picture of someone's phone: not kept
+		os.Remove(file + ".tmp")
+		os.Remove(file)
+	}()
 	a := androiddevice.ADB{Path: path, Serial: ad.serial}
 	for ad.ctx.Err() == nil {
 		start := time.Now()
