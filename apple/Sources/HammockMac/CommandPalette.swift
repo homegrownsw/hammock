@@ -209,7 +209,7 @@ struct CommandPalette: View {
         let toolsOff = Set(HammockTool.allCases.filter { !$0.on })
         func action(_ id: String, _ title: String, _ symbol: String, _ color: Color, _ keywords: String = "", keys: KeyboardShortcut? = nil, emoji: String? = nil, run: @escaping () -> Void) {
             if let t = Self.tool(ofAction: id), toolsOff.contains(t) { return } // turned off in Settings ▸ Tools
-            out.append(PaletteItem(id: "action:" + id, title: title, subtitle: "Command", icon: emoji.map { .emoji($0) } ?? .symbol(symbol, color), keywords: keywords, shortcut: keys, run: run))
+            out.append(PaletteItem(id: "action:" + id, title: title, icon: emoji.map { .emoji($0) } ?? .symbol(symbol, color), keywords: keywords + " command", shortcut: keys, run: run))
         }
         action("new-tab", "New Tab", "plus.square", .blue, "create", keys: Keys.newTab) { if let group { Task { await model.createTab(in: group) } } }
         action("new-browser-tab", "New Browser Tab", "globe", .blue, "create web", keys: Keys.newBrowserTab) { if let group { Task { await model.createBrowserTab(in: group) } } }
@@ -251,8 +251,8 @@ struct CommandPalette: View {
         }
         // Any other agent the daemon knows and finds installed.
         for k in AgentCatalog.installed where !AgentCatalog.builtIn.contains(k.id) {
-            out.append(PaletteItem(id: "action:new-\(k.id)-tab", title: "New \(AgentCatalog.name(of: k.id)) Tab…", subtitle: "Command", icon: .agent(k.id),
-                                   keywords: "start agent session launch \(k.id) \(k.shortName)", shortcut: nil) {
+            out.append(PaletteItem(id: "action:new-\(k.id)-tab", title: "New \(AgentCatalog.name(of: k.id)) Tab…", icon: .agent(k.id),
+                                   keywords: "start agent session launch \(k.id) \(k.shortName) command", shortcut: nil) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { AgentLauncher.shared.open(model, harness: k.id) }
             })
         }
@@ -570,6 +570,10 @@ struct CommandPalette: View {
             action("copy-screen", "Copy Screen", "doc.on.doc", .cyan, "terminal text output contents clipboard", keys: Keys.copyScreen) {
                 PaneActions.copyScreen(model, focused)
             }
+        }
+        if PaneActions.canScroll(model, focused) {
+            action("scroll-top", "Scroll to Top", "arrow.up.to.line", .teal, "terminal scrollback start beginning history", keys: Keys.scrollToTop) { PaneActions.scroll(focused, to: .top) }
+            action("scroll-bottom", "Scroll to Bottom", "arrow.down.to.line", .teal, "terminal scrollback end latest prompt", keys: Keys.scrollToBottom) { PaneActions.scroll(focused, to: .bottom) }
         }
         if PaneActions.canReveal(model, focused) {
             action("reveal-in-finder", "Reveal in Finder", "folder", .cyan, "show file folder directory cwd repository finder open", keys: Keys.revealInFinder) {

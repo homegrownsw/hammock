@@ -212,6 +212,21 @@ public final class TerminalEngine {
         ghostty_terminal_scroll_viewport(terminal, b)
     }
 
+    /// Scrolls to the start of the scrollback.
+    public func scrollToTop() {
+        guard let terminal else { return }
+        var b = GhosttyTerminalScrollViewport()
+        b.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP
+        ghostty_terminal_scroll_viewport(terminal, b)
+    }
+
+    /// Scrolls by a screen, a row short of it so there's a line to read on
+    /// from.
+    public func scrollPage(up: Bool) {
+        let page = max(rows - 1, 1)
+        scroll(by: up ? -page : page)
+    }
+
     public func scrollToBottom() {
         guard let terminal else { return }
         var b = GhosttyTerminalScrollViewport()
