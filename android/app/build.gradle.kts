@@ -70,6 +70,8 @@ android {
         versionCode = buildNumber
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // What the terminal and QUIC libraries are built for: a library that has others (the code scanner) leaves them out.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         // The push relay this build registers with (relay/push).
         buildConfigField("String", "PUSH_RELAY", "\"${System.getenv("HMK_PUSH_RELAY") ?: "https://push.homegrownsw.com"}\"")
     }
@@ -161,10 +163,8 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.process)
-    implementation(libs.navigation.compose)
     implementation(libs.core.ktx)
     implementation(libs.coroutines.android)
-    implementation(libs.datastore.preferences)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)

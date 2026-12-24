@@ -145,7 +145,7 @@
       "url": "https://developer.android.com/jetpack/androidx",
       "license": "Apache-2.0",
       "apps": ["android"],
-      "note": "Android Jetpack: Compose and Material 3, Activity, Lifecycle, Navigation, Core, CameraX, Biometric, Fragment, WebKit, DataStore, and what they use.",
+      "note": "Android Jetpack: Compose and Material 3, Activity, Lifecycle, Core, CameraX, Biometric, Fragment, WebKit, and what they use.",
       "maven": ["androidx."],
       "files": ["{maven:androidx.core:core}!META-INF/androidx/core/core/LICENSE.txt"]
     },
