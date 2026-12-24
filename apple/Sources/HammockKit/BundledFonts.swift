@@ -50,6 +50,15 @@ public enum BundledFonts {
     }
 
     nonisolated(unsafe) private static var registered = false
+    nonisolated(unsafe) private static var symbolsDescriptor: CTFontDescriptor?
+
+    /// The icons' font, from its file rather than looked up by name, which
+    /// can miss a font registered a moment ago. nil: not bundled here, nor installed.
+    static func symbols(size: CGFloat) -> CTFont? {
+        if let symbolsDescriptor { return CTFontCreateWithFontDescriptor(symbolsDescriptor, size, nil) }
+        let font = CTFontCreateWithName(symbolsName as CFString, size, nil)
+        return CTFontCopyPostScriptName(font) as String == symbolsName ? font : nil
+    }
 
     /// Makes the bundled fonts available to this process (Core Text, AppKit,
     /// UIKit and SwiftUI; web views get them from `fontFaceCSS`). Once, at
@@ -60,6 +69,9 @@ public enum BundledFonts {
         let urls = faces.compactMap { url($0.file, in: bundle) }
         guard !urls.isEmpty else { return }
         CTFontManagerRegisterFontURLs(urls as CFArray, .process, false, nil)
+        if let symbols = faces.first(where: { $0.family == symbolsFamily }).flatMap({ url($0.file, in: bundle) }) {
+            symbolsDescriptor = (CTFontManagerCreateFontDescriptorsFromURL(symbols as CFURL) as? [CTFontDescriptor])?.first
+        }
     }
 
     /// `font` with Symbols Nerd Font Mono after it, for the characters it

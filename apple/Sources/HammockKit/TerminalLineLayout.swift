@@ -29,8 +29,7 @@ public struct TerminalFonts {
         self.cellHeight = cellHeight
         self.baseline = baseline
         self.scale = scale
-        let symbols = CTFontCreateWithName(BundledFonts.symbolsName as CFString, CTFontGetSize(regular), nil)
-        self.symbols = CTFontCopyPostScriptName(symbols) as String == BundledFonts.symbolsName ? symbols : nil
+        symbols = BundledFonts.symbols(size: CTFontGetSize(regular))
         ownFonts = Set([regular, bold, italic, boldItalic].map { CTFontCopyPostScriptName($0) as String } + [BundledFonts.symbolsName])
     }
 
