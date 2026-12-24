@@ -840,6 +840,10 @@ func (a *App) paletteItems() []paletteItem {
 				}
 			}
 		}
+		if tm := a.terms[f]; tm != nil && tm.prompts {
+			act("previous-prompt", "Previous Prompt", "⌃B {", "jump scroll command shell terminal back up output", func() { a.scrollToPrompt(-1) })
+			act("next-prompt", "Next Prompt", "⌃B }", "jump scroll command shell terminal forward down output", func() { a.scrollToPrompt(1) })
+		}
 		act("rename-pane", "Rename Pane…", "", "pane name title label", func() { a.promptRenamePane(f) })
 		act("close-pane", "Close Pane", "⌃B x", "", func() { a.closePane(f) })
 		act("new-floating-pane", "New Floating Pane", "⌃B f", "float floating popup overlay scratch pane", func() { a.newFloating(f) })
@@ -1360,6 +1364,7 @@ func (a *App) openHelp() {
 		"⌃B n/p Next / previous tab        ⌃B 1-9 Tab in this Group",
 		"⌃B o   Next pane                  ⌃B ←→  Move between panes",
 		"⌃B [ ] Scroll back / forward      ⌃B y/Y/N  Answer a request",
+		"⌃B { } Previous / next prompt",
 		"⌃B ⌃B  Send ⌃B to the pane        ⌃B q   Quit",
 		"",
 		"Mouse: click tabs and Groups, drag tabs to reorder, drag",

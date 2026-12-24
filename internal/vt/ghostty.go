@@ -40,6 +40,14 @@ type ghosttyMirror struct {
 	// inflated whether a read of all of it has since decompressed it.
 	compressed uint64
 	inflated   bool
+	// The shell's marks round its prompts (prompt_snapshot.go): whether
+	// there have been any, whether the last said it's at one, and what it
+	// redraws of one. onPrompt is told each new prompt.
+	prompts  bool
+	atPrompt bool
+	redraw   string
+	markTail []byte
+	onPrompt func()
 }
 
 // cachedText is a read of the screen, as of a gen (0: none yet).
@@ -72,6 +80,8 @@ func newMirror(cols, rows int) Mirror {
 		}
 	})
 	t.SetEffectColorScheme(func(*libghostty.Terminal) (libghostty.ColorScheme, bool) { return m.scheme, m.hasScheme })
+	t.SetEffectSemanticPrompt(m.semanticPrompt)
+	t.SetEffectReset(m.reset)
 	// Pixel sizes for XTWINOPS queries (CSI 14/16 t), which image tools ask
 	// before drawing; unknown until a client says.
 	t.SetEffectSize(func(*libghostty.Terminal) (libghostty.SizeReportSize, bool) {
@@ -93,6 +103,9 @@ func newMirror(cols, rows int) Mirror {
 
 func (m *ghosttyMirror) Write(p []byte) {
 	_, _ = m.t.Write(p)
+	if m.prompts {
+		m.followRedraw(p)
+	}
 	m.gen++ // after: nothing read meanwhile is kept as what it wrote
 }
 
@@ -147,15 +160,7 @@ func (m *ghosttyMirror) SetStatusHandler(report func(StatusReport), prompt func(
 				ID: s.ID, App: s.App, Title: s.Title, Message: s.Message})
 		})
 	}
-	if prompt == nil {
-		m.t.SetEffectSemanticPrompt(nil)
-	} else {
-		m.t.SetEffectSemanticPrompt(func(_ *libghostty.Terminal, e libghostty.TerminalSemanticPrompt) {
-			if e.Kind == libghostty.SemanticPromptStart && e.PromptKind == libghostty.PromptPrimary {
-				prompt()
-			}
-		})
-	}
+	m.onPrompt = prompt
 }
 
 var ghosttyStates = map[libghostty.ProgramStatusState]StatusState{
@@ -196,7 +201,7 @@ func (m *ghosttyMirror) Snapshot() []byte {
 	if err != nil {
 		return []byte("\x1bc")
 	}
-	return append(append([]byte("\x1bc"), out...), m.kittyImages(out)...)
+	return append(append([]byte("\x1bc"), m.markPrompts(out)...), m.kittyImages(out)...)
 }
 
 func (m *ghosttyMirror) BracketedPaste() bool {

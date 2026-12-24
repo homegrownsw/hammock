@@ -21,6 +21,7 @@ import HammockKit
 ///	agent show|toggle ID          that row at the top of the agent view; open or close it, as a click does
 ///	agent end | agent list FILE   to its end; its rows, one a line, to FILE (AgentDebug)
 ///	find PANE TEXT|next|previous|close  that pane's find bar open, looking for TEXT; or Next, Previous, Done
+///	prompt previous|next          the focused pane's Previous or Next Prompt, as the View menu's go
 ///	size W H                      the window's content this size
 ///	appearance light|dark|auto    the app's appearance (the config's, as Settings sets it)
 ///	theme NAME                    the app's theme, by name, as Settings ▸ Theme picks it
@@ -187,6 +188,9 @@ import HammockKit
             let a = arg.split(separator: " ", maxSplits: 1).map(String.init)
             guard let cmd = a.first else { return }
             AgentDebug.send(cmd, a.count > 1 ? a[1] : "")
+        case "prompt":
+            guard PaneActions.canGoToPrompt(m, m.paneHere) else { return report("prompt: none in the focused pane\n") }
+            PaneActions.goToPrompt(m, m.paneHere, arg == "next" ? .next : .previous)
         case "size":
             let a = arg.split(separator: " ").compactMap { Double($0) }
             guard a.count == 2, let w = mainWindow else { return }

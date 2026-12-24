@@ -7,7 +7,10 @@ import "errors"
 // Available reports whether the TUI can run in this build.
 const Available = false
 
-type paneTerm struct{ cols, rows int }
+type paneTerm struct {
+	cols, rows int
+	prompts    bool
+}
 
 func newPaneTerm(cols, rows int) (*paneTerm, error) {
 	return nil, errors.New("the TUI needs a build with libghostty-vt (go build -tags ghostty)")
@@ -24,4 +27,5 @@ func (p *paneTerm) altScreen() bool                                   { return f
 func (p *paneTerm) bracketedPaste() bool                              { return false }
 func (p *paneTerm) scroll(int)                                        {}
 func (p *paneTerm) scrollToBottom()                                   {}
+func (p *paneTerm) scrollToPrompt(int) bool                           { return false }
 func (p *paneTerm) scrollback() (int, int, int)                       { return 0, 0, 0 }

@@ -127,7 +127,7 @@ extension TerminalEngine {
     }
 
     /// Formats `selection`, or the terminal's own selection when nil.
-    private func format(_ selection: UnsafePointer<GhosttySelection>?) -> String? {
+    func format(_ selection: UnsafePointer<GhosttySelection>?) -> String? {
         guard let terminal = handle else { return nil }
         var sel = GhosttySelection()
         if let selection {

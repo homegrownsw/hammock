@@ -470,6 +470,9 @@ struct PaneMenuItems: View {
         if PaneActions.canCopyPath(model, paneID) {
             Button("Copy Path") { PaneActions.copyPath(model, paneID) }.keyboardShortcut(Keys.copyPath)
         }
+        if PaneActions.canCopyLastOutput(model, paneID) {
+            Button("Copy Last Output") { PaneActions.copyLastOutput(model, paneID) }.keyboardShortcut(Keys.copyLastOutput)
+        }
         if PaneActions.canCopyScreen(model, paneID) {
             Button("Copy Screen") { PaneActions.copyScreen(model, paneID) }.keyboardShortcut(Keys.copyScreen)
         }

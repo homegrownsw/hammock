@@ -566,6 +566,19 @@ struct CommandPalette: View {
                 PaneActions.copyPath(model, focused)
             }
         }
+        if PaneActions.canGoToPrompt(model, focused) {
+            action("previous-prompt", "Previous Prompt", "chevron.up", .cyan, "jump scroll command shell terminal agent message back up", keys: Keys.previousPrompt) {
+                PaneActions.goToPrompt(model, focused, .previous)
+            }
+            action("next-prompt", "Next Prompt", "chevron.down", .cyan, "jump scroll command shell terminal agent message forward down", keys: Keys.nextPrompt) {
+                PaneActions.goToPrompt(model, focused, .next)
+            }
+        }
+        if PaneActions.canCopyLastOutput(model, focused) {
+            action("copy-last-output", "Copy Last Output", "doc.on.doc", .cyan, "terminal command result text clipboard prompt", keys: Keys.copyLastOutput) {
+                PaneActions.copyLastOutput(model, focused)
+            }
+        }
         if PaneActions.canCopyScreen(model, focused) {
             action("copy-screen", "Copy Screen", "doc.on.doc", .cyan, "terminal text output contents clipboard", keys: Keys.copyScreen) {
                 PaneActions.copyScreen(model, focused)
