@@ -1,6 +1,11 @@
 package com.homegrownsw.hammock
 
+import android.app.KeyguardManager
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -87,6 +92,9 @@ fun AppLock(content: @Composable () -> Unit) {
     val lockAfter by rememberPref(Prefs.LOCK_AFTER, "0")
     var locked by remember { mutableStateOf(on) }
     var leftAt by remember { mutableLongStateOf(0L) }
+    // The phone's screen lock removed since Require Unlock was turned on: the
+    // app stays covered, and says how to open it.
+    var canAsk by remember { mutableStateOf(ScreenLock.isSet(activity)) }
     val owner = LocalLifecycleOwner.current
 
     LaunchedEffect(on) {
@@ -102,6 +110,7 @@ fun AppLock(content: @Composable () -> Unit) {
                     val away = (SystemClock.elapsedRealtime() - leftAt) / 1000
                     if (leftAt > 0 && away >= (lockAfter.toLongOrNull() ?: 0)) locked = true
                 }
+                Lifecycle.Event.ON_RESUME -> canAsk = ScreenLock.isSet(activity)
                 else -> {}
             }
         }
@@ -115,6 +124,8 @@ fun AppLock(content: @Composable () -> Unit) {
 
     fun unlock() {
         if (asking || opening) return
+        canAsk = ScreenLock.isSet(activity)
+        if (!canAsk) return
         asking = true
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -145,8 +156,20 @@ fun AppLock(content: @Composable () -> Unit) {
             CompositionLocalProvider(LocalAppLocked provides covered) { content() }
         }
         if (covered) {
-            LaunchedEffect(Unit) { unlock() }
-            LockScreen(asking, opening, ::unlock)
+            LaunchedEffect(canAsk) { unlock() }
+            LockScreen(asking, opening, canAsk) { if (canAsk) unlock() else ScreenLock.setUp(activity) }
+        }
+    }
+}
+
+/** The phone's own screen lock (a PIN, pattern or password), which Require Unlock asks for: fingerprints and faces need one too. */
+object ScreenLock {
+    fun isSet(ctx: Context): Boolean = ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure
+
+    /** Android's screen for choosing one, or its security settings. */
+    fun setUp(ctx: Context) {
+        for (a in listOf(DevicePolicyManager.ACTION_SET_NEW_PASSWORD, Settings.ACTION_SECURITY_SETTINGS)) {
+            if (runCatching { ctx.startActivity(Intent(a)) }.isSuccess) return
         }
     }
 }
@@ -157,9 +180,9 @@ private fun biometrics(ctx: android.content.Context) =
 
 /** The cover, as on the iPhone: the app's colour drifting behind a lock, Hammock, and the way to unlock. */
 @Composable
-private fun LockScreen(asking: Boolean, opening: Boolean, unlock: () -> Unit) {
+private fun LockScreen(asking: Boolean, opening: Boolean, canAsk: Boolean, unlock: () -> Unit) {
     val ctx = LocalContext.current
-    val bio = remember { biometrics(ctx) }
+    val bio = remember(canAsk) { biometrics(ctx) }
     val grow by animateFloatAsState(if (opening) 1.08f else 1f, spring(dampingRatio = 0.6f), label = "grow")
     // Dark behind the status bar: its icons light while the cover shows.
     val window = (ctx as? android.app.Activity)?.window
@@ -200,11 +223,11 @@ private fun LockScreen(asking: Boolean, opening: Boolean, unlock: () -> Unit) {
                 "Hammock", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 28.dp),
             )
-            // Locked goes without saying; unlocking, a welcome (its room kept,
-            // so nothing moves as it shows).
+            // Locked goes without saying, unless there's no lock to ask for;
+            // unlocking, a welcome (its room kept, so nothing moves as it shows).
             Text(
-                "Welcome back", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 4.dp).alpha(if (opening) 1f else 0f),
+                if (canAsk) "Welcome back" else "Your phone has no screen lock", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 4.dp).alpha(if (opening || !canAsk) 1f else 0f),
             )
             Spacer(Modifier.weight(1f))
             val showButton = !asking && !opening
@@ -219,7 +242,7 @@ private fun LockScreen(asking: Boolean, opening: Boolean, unlock: () -> Unit) {
             ) {
                 Icon(if (bio) Icons.Default.Fingerprint else Icons.Default.Lock, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (bio) "Unlock" else "Unlock with Screen Lock", style = MaterialTheme.typography.titleSmall)
+                Text(if (!canAsk) "Set Up Screen Lock" else if (bio) "Unlock" else "Unlock with Screen Lock", style = MaterialTheme.typography.titleSmall)
             }
         }
     }

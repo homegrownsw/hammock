@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import com.homegrownsw.hammock.ScreenLock
 import com.homegrownsw.hammock.terminal.TerminalTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -53,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +117,7 @@ fun SettingsScreen(session: Session, model: AppModel) {
     var lockAfter by rememberPref(Prefs.LOCK_AFTER, "0")
     val computerTheme = HammockTheme.resolve("", w.hostTheme)
     var acknowledgements by remember { mutableStateOf(false) }
+    var needsScreenLock by remember { mutableStateOf(false) }
     var pickingTheme by remember { mutableStateOf(false) }
     if (acknowledgements) {
         androidx.activity.compose.BackHandler { acknowledgements = false }
@@ -125,6 +129,14 @@ fun SettingsScreen(session: Session, model: AppModel) {
         ThemePicker(themePref, computerTheme, HammockTheme.wallpaper(ctx), rememberTerminalTheme(model), onBack = { pickingTheme = false }) { themePref = it }
         return
     }
+
+    if (needsScreenLock) AlertDialog(
+        onDismissRequest = { needsScreenLock = false },
+        title = { Text("No Screen Lock") },
+        text = { Text("Require Unlock needs your phone to have a PIN, pattern or password.") },
+        confirmButton = { TextButton({ needsScreenLock = false; ScreenLock.setUp(ctx) }) { Text("Set Up Screen Lock") } },
+        dismissButton = { TextButton({ needsScreenLock = false }) { Text("Cancel") } },
+    )
 
     fun reRegister() {
         val h = session.host.value ?: return
@@ -232,7 +244,7 @@ fun SettingsScreen(session: Session, model: AppModel) {
             item {
                 SectionTitle("Privacy")
                 GroupedCard {
-                    SwitchRow("Require Unlock", lock) { lock = it }
+                    SwitchRow("Require Unlock", lock) { if (it && !ScreenLock.isSet(ctx)) needsScreenLock = true else lock = it }
                     if (lock) {
                         CardDivider()
                         Choice("Lock after", lockAfter, listOf("0" to "Immediately", "60" to "1 Minute", "300" to "5 Minutes", "900" to "15 Minutes", "3600" to "1 Hour")) { lockAfter = it }

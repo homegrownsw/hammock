@@ -81,4 +81,5 @@ you're back at your Mac, or soon after the last agent stops. When the agent is w
 The app's settings are its own: the theme (by default your Mac's; **Wallpaper Colours** takes your phone's), the
 agent view's text and code, the terminal's and editors' fonts and spacing, attachments, dictation, the warning before
 closing an agent at work, usage limits, notifications, and **Require Unlock**, which locks Hammock when you come back to
-it and hides it in Recents.
+it and hides it in Recents. Require Unlock needs a screen lock on your phone; if you remove that later, Hammock stays
+locked until you set one up again.
