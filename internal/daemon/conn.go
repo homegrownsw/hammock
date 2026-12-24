@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
@@ -498,6 +499,17 @@ func (c *conn) pane(id string) (*pane, error) {
 		return nil, fmt.Errorf("no such pane %q", id)
 	}
 	return p, nil
+}
+
+// forgetClosedPanes lets go of panes this client showed or sized that have
+// closed since: it needn't detach them, and may stay connected for weeks.
+// Called from the read loop.
+func (c *conn) forgetClosedPanes() {
+	c.d.mu.Lock()
+	defer c.d.mu.Unlock()
+	closed := func(id string, p *pane) bool { return c.d.panes[id] != p }
+	maps.DeleteFunc(c.attached, closed)
+	maps.DeleteFunc(c.sized, closed)
 }
 
 func (c *conn) paneResized(p *pane) {
@@ -1348,6 +1360,9 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		}
 		// Attaching again re-sends the snapshot (a guest's daemon does, for
 		// each of its clients that starts viewing).
+		if c.attached[p.id] == nil {
+			c.forgetClosedPanes()
+		}
 		c.attached[p.id] = p
 		p.attach(c)
 		return nil, nil
@@ -1401,6 +1416,9 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		}
 		if c.sized == nil {
 			c.sized = map[string]*pane{}
+		}
+		if c.sized[p.id] == nil {
+			c.forgetClosedPanes()
 		}
 		c.sized[p.id] = p
 		if p.resize(c, m.Resize.Cols, m.Resize.Rows) {

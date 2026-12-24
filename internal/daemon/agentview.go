@@ -218,6 +218,18 @@ func (w *agentWatch) endLater() {
 	})
 }
 
+// endAgentWatches ends every view of a pane that has closed, whoever is
+// watching: they can't say they've stopped once there's no pane to name.
+// Callers hold d.mu.
+func (d *Daemon) endAgentWatches(paneID string) {
+	for key, w := range d.agentWatches {
+		if w.p.id == paneID {
+			delete(d.agentWatches, key)
+			close(w.stop)
+		}
+	}
+}
+
 // dropAgentWatches ends c's views (it disconnected).
 func (d *Daemon) dropAgentWatches(c *conn) {
 	d.mu.Lock()

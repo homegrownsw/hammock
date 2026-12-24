@@ -832,9 +832,9 @@ func (p *pane) holderLost(gen int) {
 				// shutting down, as a holder that's just handed over to an
 				// update, dropping the connection, is dialled again). Ended,
 				// its program went with it.
-				handover := p.handover
+				end := p.closed && !p.handover
 				p.mu.Unlock()
-				if p.closed && !handover {
+				if end {
 					_ = hc.CloseHolder()
 				}
 				hc.Close()
@@ -851,8 +851,12 @@ func (p *pane) holderLost(gen int) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	p.d.log.Warn("the pane's holder is gone", "pane", p.id, "socket", socket)
 	p.mu.Lock()
+	if p.closed || p.gen != gen { // closed, or run again in a new holder, meanwhile
+		p.mu.Unlock()
+		return
+	}
+	p.d.log.Warn("the pane's holder is gone", "pane", p.id, "socket", socket)
 	was := p.info.Exited
 	if !was {
 		// Cut short, not failed: what macOS shutting down looks like when

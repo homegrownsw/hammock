@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -58,5 +59,52 @@ func TestHolderRedialedDuringShutdownKeepsRunning(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	if _, err := os.Stat(socket); err != nil {
 		t.Fatalf("the holder was ended: %v", err)
+	}
+}
+
+// An ended pane whose holder has died, run again while the daemon is still
+// trying to reach the old one: it's running, in its new holder, and stays so
+// once the daemon gives the old one up.
+func TestRunAgainWhileHolderIsLost(t *testing.T) {
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	c := dial(t, dir)
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}})
+	g := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "g"}}}))
+	flag := filepath.Join(dir, "again")
+	tb := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: g,
+		Pane: &pb.PaneSpec{Command: []string{"/bin/sh", "-c", "[ -e " + flag + " ] && exec cat; touch " + flag + "; exit 3"}}}}}))
+	d.mu.Lock()
+	id := d.tabs[tb].FocusedPaneId
+	p := d.panes[id]
+	d.mu.Unlock()
+	waitFor(t, "the program to end", func() bool { return p.snapshotInfo().Exited })
+
+	p.mu.Lock()
+	socket := p.socket
+	p.mu.Unlock()
+	if _, err := endHolderAt(socket); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the daemon to notice", func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return p.hc == nil
+	})
+	// Wait out the redials alongside the pane's own reader, which began
+	// them a moment ago.
+	p.mu.Lock()
+	gen := p.gen
+	p.mu.Unlock()
+	gaveUp := make(chan struct{})
+	go func() { p.holderLost(gen); close(gaveUp) }()
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_RestartPane{RestartPane: &pb.RestartPane{PaneId: id}}})
+	select {
+	case <-gaveUp:
+	case <-time.After(slow(30 * time.Second)):
+		t.Fatal("the daemon is still trying to reach the old holder")
+	}
+	if p.snapshotInfo().Exited {
+		t.Fatal("the pane was marked ended while its program runs")
 	}
 }

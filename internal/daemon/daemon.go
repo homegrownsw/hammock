@@ -1061,6 +1061,15 @@ func (d *Daemon) startPaneOfKind(t *pb.Tab, spec *pb.PaneSpec) (*pane, error) {
 	return p, nil
 }
 
+// dropPane takes a pane that has closed out of the daemon's, with what goes
+// on for as long as it's open: agent views of it, and its agent's use of a
+// device. Callers hold d.mu.
+func (d *Daemon) dropPane(id string) {
+	delete(d.panes, id)
+	d.endAgentWatches(id)
+	d.endDeviceGrantsOf(id)
+}
+
 func (d *Daemon) closePane(id string) error {
 	d.log.Info("close pane", "id", id)
 	p, ok := d.panes[id]
@@ -1068,8 +1077,7 @@ func (d *Daemon) closePane(id string) error {
 		return fmt.Errorf("no such pane %q", id)
 	}
 	p.kill()
-	delete(d.panes, id)
-	d.endDeviceGrantsOf(id) // an agent's use of a device goes with its pane
+	d.dropPane(id)
 	d.persist(d.store.DeletePane(id))
 	p.discardFiles()
 	u := &pb.StateUpdate{DeletedPaneIds: []string{id}}
@@ -1116,8 +1124,7 @@ func (d *Daemon) closeTab(id string) error {
 	for _, pid := range tabPanes(t) {
 		if p := d.panes[pid]; p != nil {
 			p.kill()
-			delete(d.panes, pid)
-			d.endDeviceGrantsOf(pid)
+			d.dropPane(pid)
 			d.persist(d.store.DeletePane(pid))
 			p.discardFiles()
 			u.DeletedPaneIds = append(u.DeletedPaneIds, pid)
@@ -1756,8 +1763,7 @@ func (d *Daemon) replacePane(id string, spec *pb.PaneSpec) (*pane, error) {
 	}
 	d.log.Info("replace pane", "id", id, "with", p.id)
 	old.kill()
-	delete(d.panes, id)
-	d.endDeviceGrantsOf(id)
+	d.dropPane(id)
 	d.persist(d.store.DeletePane(id))
 	old.discardFiles() // a log pane's log too, which once ran on unseen
 	d.persist(d.store.PutTab(t))

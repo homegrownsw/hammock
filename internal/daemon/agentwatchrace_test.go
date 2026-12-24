@@ -90,3 +90,26 @@ func TestPagingWithoutAWatchEnds(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// A pane closed while its agent view is open ends the view, though the
+// client watching it stays connected.
+func TestClosingPaneEndsItsAgentView(t *testing.T) {
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	defer d.Shutdown()
+	c := dial(t, dir)
+	paneID := agentPane(t, dir, d, c)
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_WatchAgent{WatchAgent: &pb.WatchAgent{PaneId: paneID, Watch: true}}})
+	d.mu.Lock()
+	w := d.agentWatches[paneID]
+	d.mu.Unlock()
+	if w == nil {
+		t.Fatal("no view to close")
+	}
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_ClosePane{ClosePane: &pb.ClosePane{PaneId: paneID}}})
+	select {
+	case <-w.stop:
+	default:
+		t.Fatal("the closed pane's agent view is still being read")
+	}
+}

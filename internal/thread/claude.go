@@ -508,7 +508,6 @@ func clipJSON(raw json.RawMessage) json.RawMessage {
 	return mustJSON(Clip(string(raw)))
 }
 
-// Locate finds a session's transcript in any project dir.
 // Newest is the most recently written session file for cwd, for agents
 // whose session id isn't known (no hooks).
 func (c Claude) Newest(cwd string) (string, bool) {
@@ -522,10 +521,23 @@ func (c Claude) Newest(cwd string) (string, bool) {
 	return best, best != ""
 }
 
+// Locate finds a session's transcript in any project dir ("" if more than
+// one has it). It asks each for the file rather than globbing for it, which
+// lists all of them: an agent view of a session with nothing sent yet, so
+// no file, looks several times a second.
 func (c Claude) Locate(id string) (string, bool) {
-	m, _ := filepath.Glob(filepath.Join(c.configDir(), "projects", "*", id+".jsonl"))
-	if len(m) == 1 {
-		return m[0], true
+	projects := filepath.Join(c.configDir(), "projects")
+	dirs, _ := os.ReadDir(projects)
+	found := ""
+	for _, d := range dirs {
+		path := filepath.Join(projects, d.Name(), id+".jsonl")
+		if _, err := os.Lstat(path); err != nil {
+			continue
+		}
+		if found != "" {
+			return "", false
+		}
+		found = path
 	}
-	return "", false
+	return found, found != ""
 }
