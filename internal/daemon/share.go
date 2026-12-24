@@ -733,6 +733,10 @@ func (d *Daemon) filterFor(c *conn, u *pb.StateUpdate) *pb.StateUpdate {
 				p = proto.CloneOf(p)
 				p.Pins = nil
 			}
+			if p.Agent.GetReminder() != nil && !d.isLinked(c.peer) {
+				p = proto.CloneOf(p)
+				p.Agent.Reminder = nil // the host's own
+			}
 			out.Panes = append(out.Panes, p)
 		} else {
 			gone(p.Id, &out.DeletedPaneIds)
@@ -750,6 +754,10 @@ func (d *Daemon) filterFor(c *conn, u *pb.StateUpdate) *pb.StateUpdate {
 	// Agents needing input: for drivers, who can answer.
 	for _, a := range u.Attention {
 		if r := sc[d.groupOfPane(a.PaneId)]; (r == pb.Role_ROLE_DRIVER || r == pb.Role_ROLE_OWNER) && show(a.Id, true) {
+			if a.Reminder && !d.isLinked(c.peer) {
+				a = proto.CloneOf(a)
+				a.Reminder, a.PutBack = false, true // the host asked for it: no news to a guest
+			}
 			out.Attention = append(out.Attention, a)
 		}
 	}
@@ -1086,6 +1094,13 @@ func (c *conn) peerCheck(msg *pb.ClientMessage) (ignore bool, err error) {
 			return drive(pane(a.PaneId))
 		}
 		return false, nil
+	case *pb.ClientMessage_MarkAgent:
+		// As clearing its item. A reminder is the host's own: it would
+		// notify them.
+		if m.MarkAgent.RemindAtUnixMs != 0 {
+			return false, errors.New("only the host can set a reminder here")
+		}
+		return drive(pane(m.MarkAgent.PaneId))
 	case *pb.ClientMessage_SetMember:
 		// A guest may only leave.
 		if m.SetMember.UserId == c.peer && m.SetMember.Role == pb.Role_ROLE_UNSPECIFIED {

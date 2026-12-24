@@ -79,7 +79,7 @@ func (d *Daemon) applyStatus(p *pane, events []statusEvent) {
 	changed := false
 	for _, e := range events {
 		if e.prompt {
-			changed = p.status.Ended() || changed
+			changed = p.endStatusLocked() || changed
 			continue
 		}
 		// Something reported: a program, not the shell, is in front.
@@ -92,11 +92,20 @@ func (d *Daemon) applyStatus(p *pane, events []statusEvent) {
 	}
 }
 
+// endStatusLocked drops what a program's end ends, but not what you asked
+// to be reminded of. Callers hold p.mu.
+func (p *pane) endStatusLocked() bool {
+	if liveReminder(p.info.Agent) != nil {
+		return p.status.EndedKeepingSeen()
+	}
+	return p.status.Ended()
+}
+
 // statusEnded drops what a program's end, or the shell at its prompt
 // again, ends. Callers hold d.mu.
 func (d *Daemon) statusEnded(p *pane) {
 	p.mu.Lock()
-	changed := p.status.Ended()
+	changed := p.endStatusLocked()
 	p.mu.Unlock()
 	if changed {
 		d.syncStatus(p)
@@ -110,8 +119,8 @@ func (d *Daemon) statusEnded(p *pane) {
 func (d *Daemon) statusSeen(p *pane) bool {
 	p.mu.Lock()
 	changed := p.status.Seen()
-	if changed && p.shellFront {
-		p.status.Ended()
+	if p.shellFront {
+		changed = p.endStatusLocked() || changed
 	}
 	p.mu.Unlock()
 	if changed {
@@ -249,7 +258,7 @@ func (p *pane) restoreStatus() {
 // syncStatus makes the pane's agent what its records say, raising or
 // clearing its Needs You item, and publishes it. Callers hold d.mu.
 func (d *Daemon) syncStatus(p *pane) {
-	watched := d.watched(p.id)
+	watched := d.watched(p.id) && !d.keptUnread(p)
 	u := &pb.StateUpdate{}
 	p.mu.Lock()
 	a := p.info.Agent
@@ -355,7 +364,7 @@ func (d *Daemon) statusAttentionLater(p *pane) {
 	p.mu.Lock()
 	p.statusTimer = nil
 	a := p.info.Agent
-	want := a != nil && a.Reported && wantsAttention(a.State, a.Seen)
+	want := a != nil && a.Reported && wantsAttention(a.State, a.Seen) && liveReminder(a) == nil
 	state, summary := a.GetState(), a.GetSummary()
 	p.mu.Unlock()
 	if d.panes[p.id] != p || !want {

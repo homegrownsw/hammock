@@ -90,7 +90,9 @@ func (d *Daemon) restartPane(c *conn, m *pb.RestartPane) error {
 	if a := p.info.Agent; a != nil {
 		harness = a.Harness
 		if resumes {
+			carry := carryReminder(a, true)
 			a.State, a.StateSinceUnixMs, a.Summary, a.Seen = pb.AgentState_AGENT_STATE_STARTING, time.Now().UnixMilli(), "", true
+			carry()
 		} else {
 			p.info.Agent = nil // a new one, if it starts one: its hooks say
 		}

@@ -81,6 +81,7 @@ final class VectorsTests: XCTestCase {
                 $0.state = Self.states[v["state"] as? String ?? ""] ?? .unspecified
                 $0.question = v["question"] as? Bool ?? false
                 $0.program = v["program"] as? Bool ?? false
+                $0.reminder = v["reminder"] as? Bool ?? false
                 $0.summary = v["summary"] as? String ?? ""
             }
             XCTAssertEqual(item.noticeBody(who: v["who"] as? String ?? ""), v["body"] as? String)

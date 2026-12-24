@@ -58,6 +58,13 @@ Rest the pointer on a tab to preview it: its panes, live, with its full title, i
 
 At the bottom of Groups, **Needs You** lists agents waiting on you, and **Finished** those that are done (rest the pointer on one and click its ✕, or right-click it, to dismiss it); **+N more** under a list counts the cards scrolled out of sight below it, and clicking it scrolls to them. View ▸ **Next Agent That Needs You** (⌥⌘A) goes to each waiting agent in turn, and ⌥⇧⌘A goes back. A permission request shows what the agent is asking to do, as its terminal does; when that's more than the card can show, **Review…** opens the pane in place of **Allow**. Allow answers only the request its card shows: if the agent is asking something else by then, the card shows that instead.
 
+To come back to an agent later, right-click its tab, pane or card, or use the Pane menu:
+
+- **Mark as Unread** (⌥⌘U) puts it back in Finished. The pane you're in stays unread until you leave it and come back. **Mark as Read** clears it without going to it.
+- **Remind Me** (**In 1 Hour**, **This Evening** at 18:00, or **Tomorrow Morning** at 09:00) takes it out of the lists until then, when it's back with a notification, whichever ones you've turned off. The menu has **Cancel Reminder** meanwhile. If the agent starts work again first, the reminder goes.
+
+An agent waiting for your answer can be put off with Remind Me too. In a Group someone shares with you, only marking is offered. From a shell, use `hmk unread`, `hmk seen` and `hmk remind`; agents can't.
+
 ## Splits
 
 - **Split Right** (⌘D) and **Split Down** (⇧⌘D). The toolbar's split buttons split with other kinds of pane. Panes split the same way share the space evenly: split three times and you have quarters.

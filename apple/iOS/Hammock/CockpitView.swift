@@ -265,6 +265,7 @@ struct SessionsView: View {
         // Straight to the agent's pane, even in a tab of several.
         NavigationLink(value: r.pane.id) { SessionRowView(model: model, row: r) }
             .modifier(closeSwipe(paneID: r.pane.id))
+            .modifier(UnreadSwipe(model: model, paneID: r.pane.id))
             .modifier(holdMenu(paneID: r.pane.id))
     }
 
@@ -317,6 +318,23 @@ private struct CloseSessionSwipe: ViewModifier {
             }
         } else {
             content
+        }
+    }
+}
+
+/// Swipe right on a session row: Mark as Unread, or as Read.
+private struct UnreadSwipe: ViewModifier {
+    let model: AppModel
+    let paneID: String
+    @Environment(\.phoneTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content.swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if model.connected, let mark = model.unreadMark(paneID) {
+                Button(mark == .read ? "Read" : "Unread", systemImage: mark.symbol) { withAnimation { model.mark(paneID, as: mark) } }
+                    .tint(theme.accent)
+                    .accessibilityLabel(mark.title)
+            }
         }
     }
 }
@@ -1396,8 +1414,18 @@ struct PaneScreen: View {
         }
         .onChange(of: chrome) { _, on in if on, !inStrip { cameOnScreen() } }
         .onDisappear { if Push.shared.visiblePane?.pane == paneID { Push.shared.visiblePane = nil } }
-        .onChange(of: unseenFinish) { _, unseen in if unseen, chrome, scenePhase == .active { model.viewed(paneID) } }
-        .onChange(of: scenePhase) { _, phase in if phase == .active, chrome, unseenFinish { model.viewed(paneID) } }
+        .onChange(of: unseenFinish) { _, unseen in
+            guard unseen, chrome, scenePhase == .active else { return }
+            if let item = model.broughtBack(paneID) {
+                if item.reminder { model.showToast(item.noticeBody(who: pane?.displayName.capitalized ?? "Agent")) }
+            } else {
+                model.viewed(paneID)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.leftPane() }
+            if phase == .active, chrome, unseenFinish { model.viewed(paneID) }
+        }
     }
 
     /// An agent's pane (conversation or terminal) or a log's (log or
@@ -1482,6 +1510,7 @@ struct PaneScreen: View {
     }
 
     private func cameOnScreen() {
+        model.leftPane() // (or never was here: marked as unread from a list)
         model.viewed(paneID)
         // Its own notifications aren't shown while it's on screen (Push).
         Push.shared.visiblePane = (Push.shared.session?.host?.id ?? "", paneID)

@@ -172,6 +172,9 @@ func newPane(d *Daemon, info *pb.Pane) *pane {
 func (p *pane) snapshotInfo() *pb.Pane {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if a := p.info.Agent; a.GetReminder() != nil && liveReminder(a) == nil {
+		a.Reminder = nil // the agent moved on
+	}
 	return proto.CloneOf(p.info)
 }
 

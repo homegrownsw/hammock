@@ -18,7 +18,15 @@ import (
 // reporting its status) says, naming it as who ("Claude"): "Claude asks:
 // …", "Claude needs your input", "Claude: I've fixed the test…" (the start
 // of its reply, replyPreview) or "Claude finished", "Claude hit an error".
+// One back because you asked to be reminded says so first.
 func noticeBody(item *pb.AttentionItem, who string) string {
+	if item.Reminder {
+		return "Reminder: " + noticeText(item, who)
+	}
+	return noticeText(item, who)
+}
+
+func noticeText(item *pb.AttentionItem, who string) string {
 	switch item.State {
 	case pb.AgentState_AGENT_STATE_NEEDS_INPUT:
 		if item.Question {

@@ -656,6 +656,22 @@ struct CommandPalette: View {
                     model.cancelLimitResume(focused)
                 }
             }
+            if let mark = model.unreadMark(focused) {
+                action("mark-unread", mark.title, mark.symbol, .blue, "seen unseen unread read finished needs you later snooze dismiss agent", keys: Keys.markUnread) {
+                    model.mark(focused, as: mark)
+                }
+            }
+            if model.canRemind(focused) {
+                for t in RemindTime.options() {
+                    action("remind-" + t.id.rawValue, "Remind Me " + (t.id == .hour ? "in 1 Hour" : t.title), "bell.badge.clock", .blue,
+                           "reminder later snooze put off unread agent", keys: Keys.remind(t.id)) {
+                        UnreadMenuItems.remind(model, focused, t.id)
+                    }
+                }
+                if let cancel = model.cancelReminderTitle(focused) {
+                    action("cancel-reminder", cancel, "bell.slash", .blue, "reminder later snooze unread agent") { model.cancelReminder(focused) }
+                }
+            }
             if let p = model.panes[focused], p.asleep || p.canSleep {
                 action("sleep-agent", p.asleep ? "Wake Agent" : "Put Agent to Sleep", p.asleep ? "sun.max" : "moon.zzz", .indigo,
                        "sleep wake resume suspend idle memory ram free claude codex agent", keys: Keys.sleepAgent) {

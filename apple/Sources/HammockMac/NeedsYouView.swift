@@ -277,6 +277,7 @@ struct AttentionCard: View {
             if dismissible {
                 Button("Dismiss") { dismiss() }
             }
+            UnreadMenuItems(model: model, paneID: item.paneID)
         }
         // VoiceOver: one button that opens the pane, its own buttons (Allow,
         // Deny, Answer…) still inside it, and its menu's Review and Dismiss.
@@ -287,6 +288,11 @@ struct AttentionCard: View {
         .accessibilityActions {
             if reviewable { Button("Review Changes") { DiffUI.review(model, pane: item.paneID) } }
             if dismissible { Button("Dismiss") { dismiss() } }
+            if model.canRemind(item.paneID) {
+                ForEach(RemindTime.options()) { t in
+                    Button("Remind Me \(t.title)") { UnreadMenuItems.remind(model, item.paneID, t.id) }
+                }
+            }
         }
         .cardMotion(exit, cornerRadius: 11)
     }

@@ -291,7 +291,9 @@ func (d *Daemon) wakeAgent(p *pane, actor, note string) (<-chan struct{}, error)
 		p.seed, p.seedNote = p.mirror.Snapshot(), note
 	}
 	if a := p.info.Agent; a != nil {
+		carry := carryReminder(a, true)
 		a.State, a.StateSinceUnixMs, a.Summary, a.Seen = pb.AgentState_AGENT_STATE_STARTING, time.Now().UnixMilli(), "", true
+		carry()
 	}
 	p.mu.Unlock()
 

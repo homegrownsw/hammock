@@ -126,19 +126,26 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         { WorkspaceWindow.show(); AppModelRegistry.shared?.reveal(paneID: paneID) }
     }
 
+    /// Whether its kind's setting is on.
+    private static func wants(_ item: AttentionItem) -> Bool {
+        switch item.state {
+        case .needsInput: NotifyPrefs.on(item.program ? NotifyPrefs.programNeedsInput : NotifyPrefs.needsInput)
+        case .idle: NotifyPrefs.on(item.program ? NotifyPrefs.programFinished : NotifyPrefs.finished)
+        case .errored: NotifyPrefs.on(item.program ? NotifyPrefs.programErrored : NotifyPrefs.errored)
+        default: true
+        }
+    }
+
     func notify(_ item: AttentionItem, pane: Pane?, model: AppModel) {
         updateBadge(model)
         // With computers linked, the one you used last tells you (its
         // sidebar has every computer's agents).
         guard model.notifiesHere, !model.mutedByFocus(paneID: item.paneID) else { return }
-        switch item.state {
-        case .needsInput: guard NotifyPrefs.on(item.program ? NotifyPrefs.programNeedsInput : NotifyPrefs.needsInput) else { return }
-        case .idle: guard NotifyPrefs.on(item.program ? NotifyPrefs.programFinished : NotifyPrefs.finished) else { return }
-        case .errored: guard NotifyPrefs.on(item.program ? NotifyPrefs.programErrored : NotifyPrefs.errored) else { return }
-        default: break
-        }
+        // One you asked to be reminded of comes whatever its kind's setting,
+        // and with its pane on screen.
+        if !item.reminder, !Self.wants(item) { return }
         // Presence-aware: if the app is active and the pane is on screen, don't interrupt.
-        if !NotifyPrefs.on(NotifyPrefs.whenVisible), WorkspacePresence.watching(item.paneID, model) { return }
+        if !item.reminder, !NotifyPrefs.on(NotifyPrefs.whenVisible), WorkspacePresence.watching(item.paneID, model) { return }
         // A permission prompt the daemon hasn't read off the screen yet (the
         // agent says it's asking just before it draws the menu): wait a
         // moment for it, so the notification can offer Allow and Deny.

@@ -120,7 +120,8 @@ type menuItem struct {
 	sep         bool
 	disabled    bool
 	danger      bool
-	hidden      bool // left out (an item only some menus have: New Claude Code Tab)
+	hidden      bool   // left out (an item only some menus have: New Claude Code Tab)
+	id          string // in the palette, for an item shared with it
 	run         func()
 }
 
@@ -360,6 +361,9 @@ func (a *App) tabMenu(id string, x, y int) {
 		{label: "New Editor Tab", hint: "⌃B E", run: func() { a.openEditor(t.GroupId, "", false) }},
 		{label: "Quick Open…", hint: "⌃B e", run: a.openQuickOpen},
 	}
+	if mark := a.unreadItems(a.markableIn(t)); len(mark) > 0 {
+		items = append(append(append(items, menuItem{sep: true}), mark...), menuItem{sep: true})
+	}
 	if canSchedule(a.group(t.GroupId)) {
 		items = append(items, menuItem{label: "Automate This…", run: func() { a.scheduleThis(t) }})
 	}
@@ -516,6 +520,9 @@ func (a *App) paneMenu(id string, x, y int) {
 		items = append(items,
 			menuItem{label: "Interrupt Agent", run: func() { a.sendTo(id, []byte{0x1b}) }},
 			menuItem{sep: true})
+	}
+	if mark := a.unreadItems(id); len(mark) > 0 {
+		items = append(append(items, mark...), menuItem{sep: true})
 	}
 	if canRunAgain(p) {
 		label := "Run Again"
@@ -826,6 +833,9 @@ func (a *App) paletteItems() []paletteItem {
 					}
 				}
 			}
+		}
+		for _, it := range a.unreadItems(f) {
+			act(it.id, it.label, "", "mark unread read seen unseen finished later snooze remind reminder put off agent", it.run)
 		}
 		for _, it := range a.pathItems(f) {
 			act(strings.ToLower(strings.ReplaceAll(it.label, " ", "-")), it.label, "", "file folder directory cwd repository location clipboard finder", it.run)

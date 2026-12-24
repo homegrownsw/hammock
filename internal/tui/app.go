@@ -65,6 +65,7 @@ type App struct {
 	selGroup   string              // a Group without tabs, shown while no tab is selected
 	shownKept  map[string][]string // the tabs each collapsed Group kept when its rows last settled (visibleTabs)
 	focus      string
+	unread     unreadPane
 	terms      map[string]*paneTerm
 	sizes      map[string][2]int
 	prefix     bool
@@ -699,6 +700,10 @@ func (a *App) setFocus(id string) {
 	}
 	a.focus = id
 	a.dirty = true
+	if a.keptUnread(id) {
+		return // you haven't left it since you marked it as unread
+	}
+	a.unread = unreadPane{}
 	_ = a.c.Send(context.Background(), &pb.ClientMessage{Msg: &pb.ClientMessage_Focus{Focus: &pb.Focus{PaneId: id}}})
 }
 
@@ -1146,6 +1151,7 @@ func (a *App) reveal(paneID string) {
 	if p == nil {
 		return
 	}
+	a.unread = unreadPane{} // (you came to it)
 	if t := a.tabs[p.TabId]; t != nil {
 		a.selectTab(t.Id)
 	}

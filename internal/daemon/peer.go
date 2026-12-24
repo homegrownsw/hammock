@@ -880,7 +880,7 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 		}
 		// For a linked computer's phones: only items raised since the last
 		// update are news (not those a reconnect's full update sends again).
-		if was := l.attn[a.Id]; l.linked && l.online && (was == nil || !sameAttention(was, a)) {
+		if was := l.attn[a.Id]; l.linked && l.online && !a.PutBack && (was == nil || !sameAttention(was, a)) {
 			d.pushLinkedAttention(l, a)
 		}
 		l.attn[a.Id] = a
@@ -953,6 +953,17 @@ func (l *peerLink) seenHere(p *pb.Pane, raised bool) {
 	// (A program's own reports are raised a moment after its pane says so.)
 	quiet := l.seen["at_"+p.Id] != 0 && !raised && !a.Reported
 	a.Seen = same && was.GetSeen() || !same && l.d.watched(p.Id) || quiet
+}
+
+// unsee forgets that you watched pane's agent finish (seenHere): you marked it
+// as unread, so what its host says of it next is shown. Callers hold d.mu.
+func (l *peerLink) unsee(pane string) {
+	delete(l.seen, "at_"+pane)
+	if p := l.panes[pane]; p.GetAgent().GetSeen() {
+		p = proto.CloneOf(p)
+		p.Agent.Seen = false
+		l.panes[pane] = p
+	}
 }
 
 // sameAttention: b is the same raising of a's item (a push for a is still
@@ -1289,6 +1300,8 @@ func msgTarget(msg *pb.ClientMessage) string {
 		return m.UploadFile.PaneId
 	case *pb.ClientMessage_ClearAttention:
 		return m.ClearAttention.Id
+	case *pb.ClientMessage_MarkAgent:
+		return m.MarkAgent.PaneId
 	case *pb.ClientMessage_RespondGrant:
 		return m.RespondGrant.Id
 	}
@@ -1421,6 +1434,10 @@ func (l *peerLink) forwardThen(c *conn, msg *pb.ClientMessage, then func(*pb.Ser
 	case *pb.ClientMessage_Focus:
 		c.focus = m.Focus.PaneId
 		d.presenceChanged()
+	case *pb.ClientMessage_MarkAgent:
+		if !m.MarkAgent.Seen {
+			l.unsee(m.MarkAgent.PaneId)
+		}
 	}
 	d.mu.Unlock()
 

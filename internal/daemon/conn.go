@@ -1443,6 +1443,11 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			d.focusPane(p.id, m.Focus.KeepShelved)
 			c.focus = p.id
 			d.peerPresence(d.id.me.UserId, p.id)
+		} else if d.isLinked(c.peer) {
+			// Your other computer: your focus here stays, but you've seen it.
+			if u := (&pb.StateUpdate{}); d.agentSeen(p, u) {
+				d.publishPane(p, u)
+			}
 		}
 		d.mu.Unlock()
 		return nil, nil
@@ -1929,6 +1934,11 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 		}
 		d.clearAttention(m.ClearAttention.Id)
 		return nil, nil
+
+	case *pb.ClientMessage_MarkAgent:
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return nil, d.markAgent(m.MarkAgent)
 
 	case *pb.ClientMessage_ConfigWritten:
 		// The Mac app, here (person-only: person.go); never a phone or
