@@ -19,7 +19,7 @@ shift 2
 [ "$BUILD" = beta ] || { echo "error: this run's daemon is from bin/; start one with up.sh --beta" >&2; exit 1; }
 
 prefix="$run/$name"
-rm -f "$prefix-views.txt"
+rm -f "$prefix-views.txt" "$prefix-error.txt"
 delay=4
 for kv in "$@"; do case "$kv" in HMK_DEBUG_DELAY=*) delay="${kv#*=}";; esac; done
 
@@ -33,6 +33,7 @@ echo "$apid" >"$run/app.pid"
 # The views file is written last, after both PNGs (and any capture).
 deadline=$(( $(date +%s) + delay + 40 ))
 while [ ! -s "$prefix-views.txt" ]; do
+  [ -s "$prefix-error.txt" ] && { echo "error: nothing rendered: $(cat "$prefix-error.txt")" >&2; break; }
   kill -0 "$apid" 2>/dev/null || { echo "error: app exited; see $run/$name-app.log" >&2; exit 1; }
   [ "$(date +%s)" -lt "$deadline" ] || { echo "error: no $prefix-views.txt after $((delay + 40)) s" >&2; break; }
   sleep 0.5

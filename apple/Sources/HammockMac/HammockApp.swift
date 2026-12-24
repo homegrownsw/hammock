@@ -11,6 +11,7 @@ struct HammockApp: App {
     @State private var model: AppModel
 
     init() {
+        DebugSnapshot.openWithWindow()
         BundledFonts.register()
         let m = AppModel(clientKind: "mac")
         // Focus, as you left it (ContentView keeps it).

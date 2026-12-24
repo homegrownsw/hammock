@@ -7,7 +7,8 @@ new hook gets a line here, in the table it belongs to.
 ## The Mac window
 
 `HMK_DEBUG_SNAPSHOT=/path/prefix` renders the window (light and dark) and dumps its views, split view and
-titlebar geometry. With it:
+titlebar geometry. If there's no window to render (the screen is locked, say), why is on stderr and in
+`<prefix>-error.txt`. With it:
 
 | Variable | What it does |
 | --- | --- |

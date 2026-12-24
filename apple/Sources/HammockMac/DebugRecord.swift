@@ -57,9 +57,10 @@ import ScreenCaptureKit
         let delay = Double(env["HMK_DEBUG_DELAY"] ?? "") ?? 4
         let limit = Double(env["HMK_DEBUG_RECORD_SECONDS"] ?? "") ?? 120
         let size = (env["HMK_DEBUG_RECORD_SIZE"] ?? "1280x800").split(separator: "x").compactMap { Double($0) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else {
-                FileHandle.standardError.write(Data("HammockRecord: no window\n".utf8))
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let window = await DebugSnapshot.window() else {
+                FileHandle.standardError.write(Data("HammockRecord: \(DebugSnapshot.noWindow)\n".utf8))
                 return
             }
             if size.count == 2 { window.setContentSize(NSSize(width: size[0], height: size[1])) }

@@ -251,9 +251,11 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { DetachedWindows.terminating = true }
         })
-        // A window opened, closed, or in or out of the Dock: its panes are or
+        // A window opened, closed, in or out of the Dock, or on a Space you
+        // went to or left (its occlusion changes): its panes are or
         // aren't on screen.
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification] {
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                     NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak model] _ in
                 // (Once it has closed.)
                 DispatchQueue.main.async { if let model { WorkspacePresence.report(model) } }
@@ -331,7 +333,7 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
 
     /// The panes on screen in these windows (presence).
     func shownPaneIDs(in model: AppModel) -> [String] {
-        scopes.filter { $0.window.map { $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace } ?? false }.flatMap { $0.shownPaneIDs(in: model) }
+        scopes.filter { $0.window.map { $0.isVisible && !$0.isMiniaturized && ($0.isOnActiveSpace || $0.occlusionState.contains(.visible)) } ?? false }.flatMap { $0.shownPaneIDs(in: model) }
     }
 
     /// The windows open when Hammock last quit, once the workspace has

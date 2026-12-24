@@ -7,6 +7,31 @@ import SwiftUI
 /// main window to PNGs (light and dark) a few seconds after launch, so UI
 /// changes can be checked without screen-recording permission.
 enum DebugSnapshot {
+    /// A snapshot or recording is of the window, so there must be one: macOS
+    /// opens the app with the windows it had when it last quit, none if they
+    /// were closed, and every β is one app to it (they share a bundle id).
+    /// Before the app has launched.
+    static func openWithWindow() {
+        let env = ProcessInfo.processInfo.environment
+        guard env["HMK_DEBUG_SNAPSHOT"] != nil || env["HMK_DEBUG_RECORD"] != nil else { return }
+        let d = UserDefaults.standard
+        let args = d.volatileDomain(forName: UserDefaults.argumentDomain)
+        d.removeVolatileDomain(forName: UserDefaults.argumentDomain) // (setting one that's there raises)
+        d.setVolatileDomain(args.merging(["ApplePersistenceIgnoreState": true]) { $1 }, forName: UserDefaults.argumentDomain)
+    }
+
+    /// The app's window, waited for a while (a busy Mac is slow to open it).
+    @MainActor static func window() async -> NSWindow? {
+        for _ in 0..<100 {
+            if let w = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) { return w }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return nil
+    }
+
+    /// Why there's no window to draw.
+    static var noWindow: String { screenBlocker() ?? "the app has no window open" }
+
     @MainActor static func scheduleIfRequested() {
         let env = ProcessInfo.processInfo.environment
         // HMK_DEBUG_NOTICES=1: a few of the window's notification cards, for the snapshot.
@@ -418,8 +443,9 @@ enum DebugSnapshot {
         }
         guard let prefix = ProcessInfo.processInfo.environment["HMK_DEBUG_SNAPSHOT"] else { return }
         let delay = Double(ProcessInfo.processInfo.environment["HMK_DEBUG_DELAY"] ?? "") ?? 4
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let window = await window() else { return failed("HMK_DEBUG_SNAPSHOT: nothing rendered", noWindow, to: "\(prefix)-error.txt") }
             let width = Double(ProcessInfo.processInfo.environment["HMK_DEBUG_WINDOW_WIDTH"] ?? "") ?? 1280
             window.setContentSize(NSSize(width: width, height: 800))
             for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
@@ -578,6 +604,14 @@ extension DebugSnapshot {
     /// Why a capture can't work now, or nil: said up front rather than writing nothing, so whoever asked
     /// (often an agent) stops and asks the person instead of retrying or working blind.
     private static func captureBlocker() -> String? {
+        if let screen = screenBlocker() { return screen }
+        if !CGPreflightScreenCaptureAccess() {
+            return "this app hasn't Screen Recording permission (System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording)"
+        }
+        return nil
+    }
+
+    private static func screenBlocker() -> String? {
         if let session = CGSessionCopyCurrentDictionary() as? [String: Any],
            (session["CGSSessionScreenIsLocked"] as? Bool) == true {
             return "the screen is locked: unlock it and try again"
@@ -585,15 +619,16 @@ extension DebugSnapshot {
         if CGDisplayIsAsleep(CGMainDisplayID()) != 0 {
             return "the display is asleep: wake it (caffeinate -u -t 2) and try again"
         }
-        if !CGPreflightScreenCaptureAccess() {
-            return "this app hasn't Screen Recording permission (System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording)"
-        }
         return nil
     }
 
     private static func captureFailed(_ reason: String, prefix: String) {
-        FileHandle.standardError.write(Data("HMK_DEBUG_CAPTURE: can't capture: \(reason)\n".utf8))
-        try? "\(reason)\n".write(toFile: "\(prefix)-capture-error.txt", atomically: true, encoding: .utf8)
+        failed("HMK_DEBUG_CAPTURE: can't capture", reason, to: "\(prefix)-capture-error.txt")
+    }
+
+    private static func failed(_ what: String, _ reason: String, to path: String) {
+        FileHandle.standardError.write(Data("\(what): \(reason)\n".utf8))
+        try? "\(reason)\n".write(toFile: path, atomically: true, encoding: .utf8)
     }
 
     /// The Automations window, light and dark, as drawn (HMK_DEBUG_SCHEDULES).
