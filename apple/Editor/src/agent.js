@@ -9,10 +9,11 @@
 import MarkdownIt from "markdown-it"
 import { fold, matchesIn, rangesIn, textIn, paint, findCSS } from "./find.js"
 import { copyLists } from "./copylists.js"
+import { esc, highlight } from "./highlight.js"
+import { linkBareAddresses } from "./linkify.js"
 
 const post = (m) => { try { window.webkit.messageHandlers.hammock.postMessage(m) } catch (e) { /* not in the app */ } }
 const $ = (id) => document.getElementById(id)
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
 /** What the scrolling did, to the app's DevLog (the agent view's). */
 window.addEventListener("error", (e) => post({ type: "log", text: `error: ${e.message} at ${e.lineno}:${e.colno}` }))
 const log = (what) => post({ type: "log", text: `${what}: top ${Math.round(se?.scrollTop ?? 0)} max ${Math.round(maxTop?.() ?? 0)} view ${se?.clientHeight} insets ${insetTop}/${insetBottom} follow ${follow}` })
@@ -113,7 +114,7 @@ const barePath = /(?<![\w`(\[/])(\/(?:Users|tmp|private|var|opt|Volumes)\/[^\s`)
 
 function createMd() {
   // Single newlines break lines, as the native view keeps them.
-  const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+  const md = linkBareAddresses(new MarkdownIt({ html: false, linkify: true, breaks: true }))
   md.renderer.rules.fence = (toks, i) => {
     const t = toks[i]
     return codeBlock(t.content.replace(/\n$/, ""), (t.info || "").trim().split(/\s/)[0])
@@ -126,7 +127,7 @@ function createMd() {
   md.renderer.rules.table_close = () => `</table></div>`
   md.renderer.rules.ordered_list_open = (toks, i) => {
     const start = toks[i].attrGet("start")
-    return start ? `<ol start="${esc(start)}" style="counter-reset:n ${Number(start) - 1}">` : "<ol>"
+    return start != null ? `<ol start="${esc(start)}" style="counter-reset:n ${Number(start) - 1}">` : "<ol>"
   }
   md.core.ruler.push("hammock_tasks", (state) => {
     const toks = state.tokens
@@ -210,36 +211,7 @@ function inlineLinked(s) {
   return md.renderInline(s || "")
 }
 
-// ---- code blocks, highlighted as CodeHighlight does ----
-
-const KEYWORDS = new Set(("func let var if else for while return import package type struct class enum case switch const def fn pub use go defer " +
-  "interface public private static final async await try catch throw throws guard in of new this self nil null true false none None True False " +
-  "export from default break continue extension protocol range map select chan echo then fi do done").split(" "))
-const TOKEN = /(\/\/[^\n]*|#[^\n]*|--[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`]*`)|\b(\d[\d_.xXa-fA-F]*)\b|\b([A-Za-z_][A-Za-z0-9_]*)\b/g
-const PLAIN = new Set(["", "text", "txt", "plain", "output", "log"])
-const HASH = new Set(["sh", "bash", "zsh", "shell", "python", "py", "ruby", "rb", "yaml", "yml", "toml", "make", "makefile", "just", "conf", "dockerfile"])
-const DASH = new Set(["sql", "lua", "haskell", "hs"])
-
-function highlight(code, lang) {
-  const l = (lang || "").toLowerCase()
-  if (PLAIN.has(l) || code.length >= 40000) return esc(code)
-  let out = "", last = 0, m
-  TOKEN.lastIndex = 0
-  while ((m = TOKEN.exec(code))) {
-    let c = null
-    if (m[1] !== undefined) {
-      if (m[1][0] === "#" && !HASH.has(l)) c = null
-      else if (m[1].startsWith("--") && !DASH.has(l)) c = null
-      else c = "hl-c"
-    } else if (m[2] !== undefined) c = "hl-s"
-    else if (m[3] !== undefined) c = "hl-n"
-    else if (KEYWORDS.has(m[4])) c = "hl-k"
-    if (!c) continue
-    out += esc(code.slice(last, m.index)) + `<span class="${c}">${esc(m[0])}</span>`
-    last = m.index + m[0].length
-  }
-  return out + esc(code.slice(last))
-}
+// ---- code blocks ----
 
 const PROSE_LANGS = new Set(["markdown", "md", "text", "txt", "plain", "plaintext"])
 // What you've switched on a code block (wrapped or not), by what it holds,
@@ -302,27 +274,30 @@ function elapsed(sinceMs) {
 }
 
 function status(b) {
-  if (b.pending) return `<span class="st">${runningTime(b.time)}<span class="spin"></span></span>`
-  if (b.error) return `<span class="st bad">${sym("xmark.circle.fill")}</span>`
-  return `<span class="st ok">${sym("checkmark.circle.fill")}</span>`
+  if (b.pending) return `<span class="st">${runningTime(b.time)}<span class="spin" role="img" aria-label="Running"></span></span>`
+  if (b.error) return `<span class="st bad" role="img" aria-label="Failed">${sym("xmark.circle.fill")}</span>`
+  return `<span class="st ok" role="img" aria-label="Done">${sym("checkmark.circle.fill")}</span>`
 }
 
 // One chevron, turned down when open: it turns as the row opens (animateRow).
 const chev = (open, shown = true) => `<span class="chev${open ? " open" : ""}${shown ? "" : " none"}">${sym("chevron.right")}</span>`
+
+/** Whether a row's button has it open, for VoiceOver. */
+const expanded = (open) => ` aria-expanded="${open}"`
 
 function pics(refs, max, numbered = false) {
   // A box, as AgentImageView: loading, then the picture (a video's first
   // frame, with a play badge), or what it is when it can't be shown. A sent
   // message's are numbered, as its chips say (AttachmentTile).
   return refs.map((r, i) => `<span class="tile">` +
-    `<span class="pic${isVideo(r) ? " video" : ""}" data-ref="${esc(r)}" style="--max:${max}px"><span class="spin"></span></span>` +
+    `<span class="pic${isVideo(r) ? " video" : ""}" data-ref="${esc(r)}" role="button" aria-label="${isVideo(r) ? "Open video" : "Open picture"}" style="--max:${max}px"><span class="spin"></span></span>` +
     (numbered ? `<span class="num">#${i + 1}</span>` : "") + `</span>`).join("")
 }
 
 function diffView(d, preview) {
   const all = d.lines || []
-  const shown = all.slice(0, preview || 600)
-  const more = preview ? all.length - shown.length : 0
+  const shown = all.slice(0, preview || 5000)
+  const more = all.length - shown.length
   const top = all.reduce((m, l) => Math.max(m, l[1] || 0, l[2] || 0), 0)
   const digits = top ? String(top).length : 0
   const pad = (n) => { const s = n ? String(n) : ""; return " ".repeat(Math.max(0, digits - s.length)) + s }
@@ -344,7 +319,7 @@ function toolRow(b, compact = false) {
   const open = b.bang ? !toggled : toggled
   const showsInput = !!b.input && (b.tool === "Bash" || !b.tool.startsWith("Read")) && !(b.bang && !b.input.includes("\n"))
   const opens = !!b.diff || showsInput || !!b.output
-  let h = `<button class="head" data-toggle="${esc(b.id)}"${opens ? "" : " disabled"}>`
+  let h = `<button class="head" data-toggle="${esc(b.id)}"${opens ? expanded(open) : " disabled"}>`
   if (b.bang) h += `<span class="bang">!</span><span class="cmd mid">${esc(firstLine(b.input))}</span>`
   else h += `<span class="icon">${sym(toolIcon(b))}</span><span class="title mid">${inlineText(b.title || b.tool)}</span>`
   if (b.added > 0 || b.removed > 0) h += `<span class="add">+${b.added}</span><span class="del">−${b.removed}</span>`
@@ -363,7 +338,7 @@ function toolRow(b, compact = false) {
 function groupHead(r) {
   const running = [...r.tools].reverse().find((t) => t.pending)
   const last = r.tools[r.tools.length - 1]
-  return `<button class="head" data-toggle="${esc(r.id)}"><span class="icon">${sym("square.stack.3d.up")}</span>` +
+  return `<button class="head" data-toggle="${esc(r.id)}"${expanded(opened.has(r.id))}><span class="icon">${sym("square.stack.3d.up")}</span>` +
     `<span class="title">${esc(r.summary)}</span>` +
     (r.failed ? `<span class="fail">· ${esc(r.failed)}</span>` : "") +
     // What it's doing, or last did (a command's description), as the terminal shows.
@@ -484,14 +459,14 @@ function thinkingRow(r) {
   if (r.text.trim()) return markdown(r.text.trim())
   const open = opened.has(r.id)
   const words = r.seconds != null ? (r.seconds > 1 ? `Thought for ${r.seconds}s` : "Thought briefly") : "Thinking"
-  return `<div class="thought${open ? " open" : ""}"><button class="head" data-toggle="${esc(r.id)}"${r.text ? "" : " disabled"}>` +
+  return `<div class="thought${open ? " open" : ""}"><button class="head" data-toggle="${esc(r.id)}"${r.text ? expanded(open) : " disabled"}>` +
     `<span class="ic">${sym("brain")}</span>${words}${r.text ? chev(open) : ""}</button>` +
     (open ? `<div class="body sel">${esc(r.text)}</div>` : "") + `</div>`
 }
 
 function noteRow(b) {
   const open = opened.has(b.id)
-  return `<div class="note${open ? " open" : ""}"><button class="head" data-toggle="${esc(b.id)}"${b.output ? "" : " disabled"}>` +
+  return `<div class="note${open ? " open" : ""}"><button class="head" data-toggle="${esc(b.id)}"${b.output ? expanded(open) : " disabled"}>` +
     `<span>${esc(b.text)}</span>${b.output ? chev(open) : ""}</button>` + (open ? `<div class="body">${markdown(b.output)}</div>` : "") + `</div>`
 }
 
@@ -518,7 +493,7 @@ function planCard(b) {
 
 function subagentCard(b) {
   const open = opened.has(b.id)
-  let h = `<div class="card subagent${open ? " open" : ""}"><button class="sub-head" data-toggle="${esc(b.id)}">` +
+  let h = `<div class="card subagent${open ? " open" : ""}"><button class="sub-head" data-toggle="${esc(b.id)}"${expanded(open)}>` +
     `<span class="icon">${sym("person.2.wave.2")}</span><span class="who"><span>${esc(b.title || "Subagent")}</span>` +
     (b.text ? `<span class="label">${esc(b.text)}</span>` : "") + `</span>` +
     `${status(b)}${chev(open)}</button>`
@@ -585,7 +560,7 @@ function fitHeights(roots) {
     const more = el.nextElementSibling?.classList.contains("showall") ? el.nextElementSibling : null
     if (!over) { more?.remove(); continue }
     if (more) continue
-    const lines = (el.textContent.match(/\n/g)?.length ?? 0) + 1
+    const lines = el.childElementCount && el.classList.contains("lines") ? el.childElementCount : (el.textContent.match(/\n/g)?.length ?? 0) + 1
     el.insertAdjacentHTML("afterend", `<button class="showall" data-act="showall">Show all ${lines} lines</button>`)
   }
 }
@@ -607,16 +582,18 @@ function fitSoon(el) {
 
 function fitMiddle(roots) {
   const els = roots.flatMap((r) => (r.isConnected ? [...r.querySelectorAll(".mid")] : []))
-  for (const el of els) if (el.dataset.whole != null && el.innerHTML !== el.dataset.whole) el.innerHTML = el.dataset.whole
+  for (const el of els) if (el.dataset.whole != null && el.innerHTML !== el.dataset.whole) { el.innerHTML = el.dataset.whole; el.removeAttribute("title") }
   const over = els.filter((el) => el.scrollWidth > el.clientWidth + 0.5).map((el) => [el, el.clientWidth, getComputedStyle(el)])
   for (const [el, avail, cs] of over) {
     if (el.dataset.whole == null) el.dataset.whole = el.innerHTML
     const full = el.textContent
     measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-    const cut = (k) => full.slice(0, Math.ceil(k / 2)) + "…" + full.slice(full.length - Math.floor(k / 2))
+    // (Not through an emoji: half of one is a box.)
+    const cut = (k) => full.slice(0, Math.ceil(k / 2)).replace(/[\uD800-\uDBFF]$/, "") + "…" + full.slice(full.length - Math.floor(k / 2)).replace(/^[\uDC00-\uDFFF]/, "")
     let lo = 0, hi = full.length - 1
     while (lo < hi) { const k = (lo + hi + 1) >> 1; if (measureCtx.measureText(cut(k)).width <= avail) lo = k; else hi = k - 1 }
     el.textContent = cut(lo)
+    el.title = full
   }
 }
 
@@ -972,6 +949,9 @@ function update(u) {
   if (u.replace) {
     rowsEl.innerHTML = ""; clearTail()
     order = []; data.clear(); els.clear(); tools.clear()
+    // Pictures that couldn't be shown are asked for again.
+    for (const [ref, url] of images) if (!url) images.delete(ref)
+    asked = new Set(images.keys())
     follow = true; replyStop = null; cancelGlide()
   }
   if (u.meta) applyMeta(u.meta)
@@ -991,10 +971,12 @@ function update(u) {
     const next = u.order.filter((id) => data.has(id))
     // Earlier messages loaded where you asked for them: what you were
     // reading stays in view, with them above it.
-    if (order.length && next[0] !== order[0] && next.indexOf(order[0]) > 0) follow = false
+    // (At the end, in a conversation too short to scroll far, you still are.)
+    if (order.length && next[0] !== order[0] && next.indexOf(order[0]) > 0 && gap() >= 60) { follow = false; recordAnchor() }
     result = reconcile(next, changed, live, before)
     tools.clear()
     for (const id of order) for (const t of data.get(id)?.tools || []) tools.set(t.id, t)
+    if (u.replace) dropOldPictures()
     // A tool the app thought the page had, and it hadn't: everything again.
     if (missing) post({ type: "resync" })
   }
@@ -1007,6 +989,8 @@ function update(u) {
     settleUntil = performance.now() + 1200
     recordAnchor()
     log("loaded")
+  } else if (result?.prepended && follow) {
+    setTop(maxTop())
   } else if (result && wasFollowing && follow) {
     // A reply too long to show with the end: glide to its top, no further.
     for (const id of result.added) {
@@ -1023,11 +1007,18 @@ function update(u) {
 // ---- pictures ----
 
 const images = new Map() // ref → data URL
-const asked = new Set()
+let asked = new Set()
 
 /** Pictures that loaded, by ref. */
 const shown = new Set()
 const isVideo = (ref) => /\.(mp4|mov|m4v|webm)$/i.test(ref)
+
+/** Another conversation shown: the last one's pictures go. */
+function dropOldPictures() {
+  const here = new Set()
+  for (const r of data.values()) for (const list of [r.images, r.b?.images, ...(r.tools || []).map((t) => t.images)]) for (const ref of list || []) here.add(ref)
+  for (const ref of images.keys()) if (!here.has(ref)) { images.delete(ref); asked.delete(ref); shown.delete(ref) }
+}
 
 /** Each picture box not yet set, in roots (connected) or the whole page: its picture, or asked for. */
 function loadImages(roots = null) {
@@ -1065,6 +1056,7 @@ function setImage(box, url) {
 
 /** A picture the app sent ("" when it couldn't: what it is shows instead). */
 function image(ref, url) {
+  if (!asked.has(ref)) return // the last conversation's, come late
   images.set(ref, url)
   for (const box of document.querySelectorAll(".pic:not(.set)")) if (box.dataset.ref === ref) setImage(box, url)
 }

@@ -5,6 +5,7 @@
 
 import MarkdownIt from "markdown-it"
 import { obsidian, slug } from "./obsidian.js"
+import { linkBareAddresses } from "./linkify.js"
 
 /** The checkboxes we make carry this, so ones in the Markdown's own HTML,
  * which can't know it, don't tick a line. */
@@ -13,7 +14,7 @@ export const taskKey = Math.random().toString(36).slice(2, 12)
 /** highlight(code, lang): a fenced block's HTML, or "" to escape it as it is.
  * withObsidian: false for Markdown without Obsidian's (tests compare the two). */
 export function createMarkdown(highlight, { withObsidian = true } = {}) {
-  const md = new MarkdownIt({ html: true, linkify: true, highlight })
+  const md = linkBareAddresses(new MarkdownIt({ html: true, linkify: true, highlight }))
   if (withObsidian) md.use(obsidian)
 
   // An embedded note's blocks (obsidian.js) aren't this file's: no source
