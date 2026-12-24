@@ -37,8 +37,16 @@ final class QuickActions {
         UIApplication.shared.shortcutItems = paired ? Action.allCases.map(\.item) : []
         if !paired { chosen = nil }
         #if DEBUG
-        // Dev aid: HMK_DEBUG_QUICK_ACTION=start-agent|find-session is that one chosen as the app opens.
-        if let a = ProcessInfo.processInfo.environment["HMK_DEBUG_QUICK_ACTION"].flatMap(Action.init(rawValue:)) { chosen = a }
+        // Dev aid: HMK_DEBUG_QUICK_ACTION=start-agent|find-session is that one chosen as the app opens,
+        // told to the scene's delegate as iOS does.
+        if let a = ProcessInfo.processInfo.environment["HMK_DEBUG_QUICK_ACTION"].flatMap(Action.init(rawValue:)) {
+            Task {
+                for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                    let delegate = scene.delegate as? any UIWindowSceneDelegate
+                    delegate?.windowScene?(scene, performActionFor: a.item) { print("HMK quick action done: \($0)") }
+                }
+            }
+        }
         #endif
     }
 }
