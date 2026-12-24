@@ -60,7 +60,8 @@ type editorBuf struct {
 	diskSize int64
 	eol      lineEnds // how disk's lines end in the file
 	mode     fs.FileMode
-	dev, ino uint64 // the file's identity, to follow it when it's moved (editormove.go)
+	dev, ino uint64    // the file's identity, to follow it when it's moved (editormove.go)
+	diskNext time.Time // changed, it's read again no sooner (editorDiskEase)
 
 	dirty, conflict, missing, readOnly bool
 	language                           string
@@ -75,6 +76,8 @@ type editorBuf struct {
 
 	head      []string // the file at git's HEAD (nil: not in git)
 	headKnown bool
+	headAt    string    // where HEAD was when head was read (gitHeadAt)
+	headNext  time.Time // git took too long to say: not asked again before
 	marks     []*pb.GitMark
 	marksDue  bool
 	saveDue   bool // a dirty buffer not yet kept in the store
@@ -135,6 +138,7 @@ func (h *editorHub) run() {
 		h.mu.Unlock()
 		for _, b := range bufs {
 			h.checkDisk(b)
+			h.checkHead(b)
 			h.refreshMarks(b, false)
 		}
 		h.keepUnsaved(false)
@@ -895,11 +899,20 @@ func (h *editorHub) read(m *pb.ReadEditor) (*pb.EditorUpdate, error) {
 
 // ---- the file on disk ----
 
+// editorDiskEase: a file that keeps changing is left alone for this many
+// times as long as reading it last took, so a big log being written isn't
+// read end to end over and over.
+const (
+	editorDiskEase = 5
+	editorDiskRest = 30 * time.Second // at most
+)
+
 // checkDisk notices the file changing: reloaded when nothing's unsaved,
 // else a conflict.
 func (h *editorHub) checkDisk(b *editorBuf) {
 	h.mu.Lock()
 	path, mod, size, missing, dev, ino := b.path, b.diskMod, b.diskSize, b.missing, b.dev, b.ino
+	next := b.diskNext
 	h.mu.Unlock()
 	if path == "" {
 		return
@@ -922,9 +935,15 @@ func (h *editorHub) checkDisk(b *editorBuf) {
 		}
 		return
 	}
-	if !missing && st.ModTime().Equal(mod) && st.Size() == size {
+	if !missing && st.ModTime().Equal(mod) && st.Size() == size || time.Now().Before(next) {
 		return
 	}
+	start := time.Now()
+	defer func() {
+		h.mu.Lock()
+		b.diskNext = time.Now().Add(min(editorDiskEase*time.Since(start), editorDiskRest))
+		h.mu.Unlock()
+	}()
 	data, _, err := readTextFile(path, true)
 	if err != nil {
 		return
@@ -1027,13 +1046,48 @@ func (h *editorHub) pruneRecords(saved map[string][]byte) {
 
 // ---- git ----
 
+// gitHeadAt is where HEAD is for a file, from git's files (git isn't run):
+// it differs after a commit, a checkout or a reset, each a line in HEAD's
+// log. "" outside a repository.
+func gitHeadAt(path string) string {
+	co, ok := gitCheckoutOf(filepath.Dir(path))
+	if !ok || co.gitDir == "" {
+		return ""
+	}
+	at := co.gitDir
+	for _, f := range []string{"HEAD", "logs/HEAD"} {
+		if st, err := os.Stat(filepath.Join(co.gitDir, f)); err == nil {
+			at += fmt.Sprintf(" %d %d", st.ModTime().UnixNano(), st.Size())
+		}
+	}
+	return at
+}
+
+// editorHeadRest is how long git is left when it took too long to say what
+// HEAD has.
+const editorHeadRest = 15 * time.Second
+
+// checkHead reads the file from git again once HEAD has moved.
+func (h *editorHub) checkHead(b *editorBuf) {
+	h.mu.Lock()
+	path, at, next := b.path, b.headAt, b.headNext
+	h.mu.Unlock()
+	if path != "" && gitHeadAt(path) != at && !time.Now().Before(next) {
+		h.loadHead(b)
+	}
+}
+
 // loadHead reads the file as git's HEAD has it.
 func (h *editorHub) loadHead(b *editorBuf) {
 	h.mu.Lock()
 	path := b.path
 	h.mu.Unlock()
+	at := "" // before it's read: HEAD moving meanwhile is seen
+	if path != "" {
+		at = gitHeadAt(path)
+	}
 	var head []string
-	known := false
+	known, late := false, false
 	if path != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -1052,10 +1106,16 @@ func (h *editorHub) loadHead(b *editorBuf) {
 				}
 			}
 		}
+		late = !known && ctx.Err() != nil
 	}
 	h.mu.Lock()
-	b.head, b.headKnown, b.marksDue = head, known, true
-	h.mu.Unlock()
+	defer h.mu.Unlock()
+	if late && b.path == path {
+		// What's known stays meanwhile.
+		b.headNext, b.headAt = time.Now().Add(editorHeadRest), ""
+		return
+	}
+	b.head, b.headKnown, b.headAt, b.marksDue = head, known, at, true
 }
 
 // refreshMarks recomputes the git marks if the text changed, sending them
@@ -1347,6 +1407,11 @@ func (h *editorHub) listFiles(folder, query string, limit int) (*pb.FileList, er
 		paths, trunc := scanFiles(folder)
 		l = &fileListing{at: time.Now(), paths: paths, truncated: trunc}
 		h.lmu.Lock()
+		for f, old := range h.lists { // tens of thousands of paths each: only fresh ones are any use
+			if time.Since(old.at) > 5*time.Second {
+				delete(h.lists, f)
+			}
+		}
 		h.lists[folder] = l
 	}
 	h.lmu.Unlock()

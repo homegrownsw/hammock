@@ -189,6 +189,62 @@ func TestEditorDiskChanges(t *testing.T) {
 	}
 }
 
+// The gutter's marks are against git's HEAD as it is now: they go when the
+// change is committed, in a linked worktree too.
+func TestEditorMarksFollowHead(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "repo")
+	os.MkdirAll(repo, 0o755)
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\ntwo\n"), 0o644)
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "First")
+	linked := filepath.Join(t.TempDir(), "linked")
+	gitIn(t, repo, "worktree", "add", "-q", linked)
+	for _, folder := range []string{repo, linked} {
+		os.WriteFile(filepath.Join(folder, "a.txt"), []byte("one\nTWO\n"), 0o644)
+	}
+
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	c := dial(t, dir)
+	for _, folder := range []string{repo, linked} {
+		_, paneID := newEditorTab(t, d, c, folder, filepath.Join(folder, "a.txt"))
+		marked := func(n int) bool {
+			d.editors.mu.Lock()
+			defer d.editors.mu.Unlock()
+			b := d.editors.bufs[d.editors.pane[paneID]]
+			return b.headKnown && len(b.marks) == n
+		}
+		waitFor(t, "the change to be marked", func() bool { return marked(1) })
+		gitIn(t, folder, "commit", "-q", "-am", "Second")
+		waitFor(t, "the marks to go", func() bool { return marked(0) })
+	}
+}
+
+// A big file that keeps changing is read again only once it's had a rest,
+// and then is as the disk has it.
+func TestEditorBusyBigFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "a.log")
+	os.WriteFile(file, []byte("one\n"), 0o644)
+	h := &editorHub{d: &Daemon{}, bufs: map[string]*editorBuf{}, pane: map[string]string{}}
+	b := &editorBuf{path: file}
+	h.checkDisk(b)
+	if b.text.String() != "one\n" {
+		t.Fatalf("read %q", b.text.String())
+	}
+	b.diskNext = time.Now().Add(time.Hour) // as if that took a while
+	os.WriteFile(file, []byte("one\ntwo\n"), 0o644)
+	h.checkDisk(b)
+	if b.text.String() != "one\n" {
+		t.Fatal("read again without a rest")
+	}
+	b.diskNext = time.Now()
+	h.checkDisk(b)
+	if b.text.String() != "one\ntwo\n" {
+		t.Fatalf("after its rest: %q", b.text.String())
+	}
+}
+
 // The files are watched while an editor has one open: with its last
 // closed the watch stops, and the next editor starts it again.
 func TestEditorWatchFollowsItsBuffers(t *testing.T) {
