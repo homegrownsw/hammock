@@ -99,8 +99,8 @@ func TestPushWhileAway(t *testing.T) {
 	}}}); err != nil {
 		t.Fatal(err)
 	}
-	// The phone goes to the background (it would show things itself otherwise).
-	call(t, phone, &pb.ClientMessage{Msg: &pb.ClientMessage_Presence{Presence: &pb.Presence{Foreground: false}}})
+	// Hammock's open on the phone, which decides for itself what to show.
+	call(t, phone, &pb.ClientMessage{Msg: &pb.ClientMessage_Presence{Presence: &pb.Presence{Foreground: true}}})
 
 	call(t, local, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}})
 	g := client.CreatedID(call(t, local, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "Atlas"}}}))

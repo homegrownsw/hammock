@@ -689,10 +689,13 @@ class AppModel private constructor(
         connection?.send { setFocus(Hammock.Focus.newBuilder().setPaneId(paneID).setKeepShelved(shelved).build()) }
     }
 
-    /** The app's on screen: the computer holds its pushes for a phone that's showing it. */
+    /** The app's on screen: the computer leaves its Hammock Key requests for the app to show. */
     private var foreground = false
-    /** The panes on screen, by the screen showing each, oldest first: one going can overlap the next coming. */
+    /** The panes on screen, by the screen showing each, oldest first: one going can overlap the next coming. Read off the model's thread. */
     private val showing = LinkedHashMap<Any, String>()
+
+    /** Whether a pane's on this phone's screen right now ([show]), while the app is. */
+    fun isShowing(paneID: String): Boolean = synchronized(showing) { showing.containsValue(paneID) }
 
     /** Whether the app's on screen, told to the computer now and on every connection. */
     fun setForeground(on: Boolean) = scope.launch {
@@ -703,25 +706,22 @@ class AppModel private constructor(
 
     /**
      * A pane's on this phone's screen until the function returned is called:
-     * the computer doesn't notify about it meanwhile, and takes what its
-     * agent finishes as seen. Said again on every connection.
+     * the phone isn't notified about it meanwhile, and the computer takes
+     * what its agent finishes as seen. Said again on every connection.
      */
     fun show(paneID: String): () -> Unit {
         val key = Any()
-        scope.launch {
-            showing[key] = paneID
-            if (_link.value == Link.Connected) connection?.let(::sendPresence)
-        }
+        val tell = { scope.launch { if (_link.value == Link.Connected) connection?.let(::sendPresence) } }
+        synchronized(showing) { showing[key] = paneID }
+        tell()
         return {
-            scope.launch {
-                showing.remove(key)
-                if (_link.value == Link.Connected) connection?.let(::sendPresence)
-            }
+            synchronized(showing) { showing.remove(key) }
+            tell()
         }
     }
 
     private fun sendPresence(c: DaemonConnection) {
-        val panes = if (foreground) showing.values.distinct() else emptyList()
+        val panes = if (foreground) synchronized(showing) { showing.values.distinct() } else emptyList()
         c.send {
             setPresence(Hammock.Presence.newBuilder().setForeground(foreground).addAllVisiblePaneIds(panes)
                 .setFocusedPaneId(panes.lastOrNull() ?: "").build())

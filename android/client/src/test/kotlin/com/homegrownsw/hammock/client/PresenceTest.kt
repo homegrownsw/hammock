@@ -10,6 +10,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** What the computer is told of the phone's screen: whether the app's on it, and which pane, on every connection. */
 class PresenceTest {
@@ -27,6 +29,21 @@ class PresenceTest {
         /** The next one told: whether the app's on screen, its panes, and the one in front. */
         fun next(): Triple<Boolean, List<String>, String>? =
             told.poll(3, TimeUnit.SECONDS)?.let { Triple(it.foreground, it.visiblePaneIdsList.toList(), it.focusedPaneId) }
+    }
+
+    /** Known at once, connected or not: a notification can arrive as you change panes. */
+    @Test fun knowsWhatItShows() {
+        val m = AppModel.standIn(Daemon())
+        assertFalse(m.isShowing("p1"))
+        val gone = m.show("p1")
+        assertTrue(m.isShowing("p1"))
+        val again = m.show("p1") // the same pane on the next screen, before the last has gone
+        gone()
+        assertTrue(m.isShowing("p1"))
+        m.show("p2")
+        again()
+        assertFalse(m.isShowing("p1"))
+        assertTrue(m.isShowing("p2"))
     }
 
     @Test fun followsTheScreen(): Unit = runBlocking {

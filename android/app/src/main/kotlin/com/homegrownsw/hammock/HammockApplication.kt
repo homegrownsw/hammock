@@ -8,13 +8,18 @@ import android.os.Looper
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.homegrownsw.hammock.client.AppCover
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** The app: one Session (the paired computers and the one shown) for its life. */
 class HammockApplication : Application() {
     lateinit var session: Session
         private set
 
-    /** Whether the app is on screen: the computer holds pushes for a phone that's showing it (Presence). */
+    /** Whether the app is on screen: the computer hears it, unless the app's lock covers it (Presence). */
     @Volatile var foreground = false
         private set
 
@@ -37,8 +42,8 @@ class HammockApplication : Application() {
                 main.removeCallbacks(hangUp)
                 // Back from the background: connects again (a link that died
                 // meanwhile is dialled at once, one still up checked), and the
-                // computer hears the phone is showing it (it holds pushes then).
-                session.setForeground(true)
+                // computer hears the phone is showing it.
+                session.setForeground(!AppCover.locked.value)
                 session.resume()
                 // An APK's own updates (UpdateCheck), at most once a day.
                 UpdateCheck.checkIfDue(this@HammockApplication)
@@ -51,6 +56,10 @@ class HammockApplication : Application() {
                 main.postDelayed(hangUp, AWAY_MS)
             }
         })
+        // Covered by its lock, the app shows nothing itself: a Hammock Key request comes as a notification.
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            AppCover.locked.drop(1).collect { locked -> session.setForeground(foreground && !locked) }
+        }
         // On another network (Wi‑Fi to mobile data), the old link may look up
         // but carry nothing: checked at once while the app's in use.
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {

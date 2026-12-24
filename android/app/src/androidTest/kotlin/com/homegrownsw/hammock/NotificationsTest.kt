@@ -3,8 +3,10 @@ package com.homegrownsw.hammock
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -90,6 +92,29 @@ class NotificationsTest {
         Notifications.show(ctx, seal(key, note { put("at", System.currentTimeMillis() / 1000 - 7200) }))
         Thread.sleep(500) // long enough for one to have come
         assertTrue(nm.activeNotifications.none { it.tag?.startsWith(host) == true })
+    }
+
+    /** With the app open, nothing comes for the pane on screen, until you leave it; another pane's comes. */
+    @Test fun leavesOutThePaneOnScreen() {
+        val key = Push.key(ctx, host)
+        val finished = { pane: String -> seal(key, note { put("c", ""); put("grant", ""); put("k", "finished"); put("pane", pane) }) }
+        ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java).putExtra("sample", true)).use {
+            val app = ctx.applicationContext as HammockApplication
+            val end = SystemClock.uptimeMillis() + 10_000
+            while (!(app.foreground && app.session.model.value != null) && SystemClock.uptimeMillis() < end) Thread.sleep(50)
+            val gone = app.session.model.value!!.show("p1")
+            Notifications.show(ctx, finished("p1"))
+            Thread.sleep(500) // long enough for it to have come
+            assertEquals(0, shown(0).size)
+            Notifications.show(ctx, finished("p2"))
+            assertEquals(1, shown(1).size)
+            nm.cancelAll()
+            assertEquals(0, shown(0).size)
+
+            gone()
+            Notifications.show(ctx, finished("p1"))
+            assertEquals(1, shown(1).size)
+        }
     }
 
     /** The app closed in the background before it could go there: it still does, but answers nothing by then. */

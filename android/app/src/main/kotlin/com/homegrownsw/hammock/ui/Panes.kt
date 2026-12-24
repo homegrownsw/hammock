@@ -190,10 +190,11 @@ fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, act
     val pinnable = pane.kind == PaneKind.PANE_KIND_BROWSER || pane.kind == PaneKind.PANE_KIND_SIMULATOR
     val scope = rememberCoroutineScope()
 
-    // The one in front, not a neighbour a swipe is peeking at, nor one behind the app's lock.
-    if (active && !com.homegrownsw.hammock.LocalAppLocked.current) {
+    // The one in front, not a neighbour a swipe is peeking at, nor one behind the app's lock or a computer's screen.
+    val covered = com.homegrownsw.hammock.LocalAppLocked.current || LocalScreenBar.current?.share?.state?.isOpen == true
+    if (active && !covered) {
         LaunchedEffect(model, paneID) { model.focus(paneID) }
-        // The computer knows which pane the phone shows: it doesn't notify about it then.
+        // This phone and the computer know which pane is shown: nothing notifies about it then.
         DisposableEffect(model, paneID) {
             val gone = model.show(paneID)
             onDispose { gone() }

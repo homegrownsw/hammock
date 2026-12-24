@@ -1,13 +1,16 @@
 package com.homegrownsw.hammock
 
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.homegrownsw.hammock.client.AppCover
 import com.homegrownsw.hammock.client.AppModel
 import com.homegrownsw.hammock.client.Link
 import com.homegrownsw.hammock.client.PushCrypto
@@ -109,11 +112,14 @@ object Notifications {
             LiveNotification.show(ctx, note)
             return
         }
-        // The app is showing this computer: the computer doesn't push then, but a late one is dropped too.
-        val app = ctx.applicationContext as HammockApplication
-        if (app.foreground && app.session.host.value?.id == host) return
         val category = note.optString("c")
         val pane = note.optString("pane")
+        val app = ctx.applicationContext as HammockApplication
+        val asksHere = app.session.host.value?.id == host && !AppCover.locked.value
+        if (inFront(app) && inView(category, pane, asksHere) { app.session.model.value?.isShowing(it) == true }) {
+            nm.cancel(tag(host, subject), 0) // one it would have replaced
+            return
+        }
         val channel = channel(note.optString("k"), category, note.optString("t"), note.optString("b"), note.optBoolean("live"))
         val open = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -165,6 +171,19 @@ object Notifications {
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) nm.notify(tag(host, subject), 0, n.build())
     }
+
+    /** The app's on screen, and someone could be looking at it: not the moment after the phone's locked, before Android stops the app. */
+    private fun inFront(app: HammockApplication): Boolean = app.foreground &&
+        app.getSystemService(PowerManager::class.java).isInteractive && !app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /**
+     * Whether the app, in front, has what a note's about on screen as it
+     * arrives: its pane, whichever computer sent it (a linked computer's
+     * pane is the same pane on each), or a Hammock Key request the app asks
+     * about itself: the computer it's showing's, unless the app's locked.
+     */
+    internal fun inView(category: String, pane: String, asksHere: Boolean, onScreen: (String) -> Boolean): Boolean =
+        if (category == "hammockkey") asksHere else pane.isNotEmpty() && onScreen(pane)
 
     /**
      * The channel for a notification: by what happened, as the computer says

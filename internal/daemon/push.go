@@ -592,10 +592,12 @@ func (d *Daemon) pushWhenAway(event, collapse string, n pushNote, pending func()
 	if n.leave != nil {
 		leave = n.leave()
 	}
+	// A phone with Hammock open is sent it too: it knows best what's on its
+	// screen as this arrives, and shows it unless that's the pane it's about.
 	recs, _ := d.store.Records("push")
 	for deviceID, b := range recs {
 		r := &pb.RegisterPush{}
-		if proto.Unmarshal(b, r) == nil && slices.Contains(r.Events, event) && !d.phoneShowing(deviceID) && !slices.Contains(leave, phoneTag(r)) {
+		if proto.Unmarshal(b, r) == nil && slices.Contains(r.Events, event) && !slices.Contains(leave, phoneTag(r)) {
 			to = append(to, target{deviceID, r})
 		}
 	}
