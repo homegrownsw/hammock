@@ -236,8 +236,9 @@ type netSnapshot struct {
 
 func takeNetSnapshot() netSnapshot { return snapshotWith(tailscaleNet()) }
 
-func snapshotWith(ts tsNet) netSnapshot {
-	addrs := interfaceAddrs()
+func snapshotWith(ts tsNet) netSnapshot { return snapshotOf(ts, interfaceAddrs()) }
+
+func snapshotOf(ts tsNet, addrs []ifAddr) netSnapshot {
 	ifaces, index := map[string]string{}, map[string]int{}
 	for _, a := range addrs {
 		ifaces[a.ip.String()] = a.name
@@ -293,11 +294,12 @@ func (s netSnapshot) lanOf(ip net.IP) *net.IPNet {
 
 // cachedNetSnapshot is takeNetSnapshot without asking Tailscale (its
 // addresses as last looked up): fine under d.mu.
-func cachedNetSnapshot() netSnapshot {
+func cachedNetSnapshot() netSnapshot { return snapshotWith(cachedTailscaleNet()) }
+
+func cachedTailscaleNet() tsNet {
 	tsCache.Lock()
-	ts := tsCache.net
-	tsCache.Unlock()
-	return snapshotWith(ts)
+	defer tsCache.Unlock()
+	return tsCache.net
 }
 
 // listening is the chosen networks this computer is on now.
@@ -480,14 +482,40 @@ func (d *Daemon) syncListeners(want []string) {
 	}
 }
 
+// How often Tailscale is asked for this computer's addresses while its
+// interfaces stay as they are: running its CLI costs far more than looking
+// at them. Its addresses are an interface's, so they don't change without
+// one changing; an ask that failed (it's starting) is made again sooner.
+const (
+	askTailscaleEvery = 10 * time.Minute
+	askTailscaleAgain = time.Minute
+)
+
+// askTailscaleNow: watchNetworks' look at the interfaces (key, was: this
+// one's and the last's) should ask Tailscale again, last asked ago, which
+// it answered or didn't.
+func askTailscaleNow(key, was string, answered bool, ago time.Duration) bool {
+	if answered {
+		return key != was || ago >= askTailscaleEvery
+	}
+	return key != was || ago >= askTailscaleAgain
+}
+
+// lastAskedTailscale is when Tailscale was last asked for its addresses, by
+// anyone here, and whether it answered.
+func lastAskedTailscale() (at time.Time, answered bool) {
+	tsCache.Lock()
+	defer tsCache.Unlock()
+	return tsCache.at, tsCache.answered
+}
+
 // watchNetworks follows this computer's networks while remote access is
 // on: joining a chosen one listens there, leaving it stops; this
 // computer's record (its addresses) follows, and so does Bonjour.
 func (d *Daemon) watchNetworks(stop <-chan struct{}) {
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
-	var lastIfs string
-	ticks := 0
+	var last string
 	for {
 		select {
 		case <-stop:
@@ -496,17 +524,14 @@ func (d *Daemon) watchNetworks(stop <-chan struct{}) {
 			return
 		case <-t.C:
 		}
-		// Interfaces are cheap to look at; Tailscale's CLI isn't: asked
-		// again when they change, else every minute.
-		var b strings.Builder
-		for _, a := range interfaceAddrs() {
-			b.WriteString(a.name + "#" + strconv.Itoa(a.index) + a.ip.String() + ";")
-		}
-		if ticks++; b.String() != lastIfs || ticks%12 == 0 {
+		addrs := interfaceAddrs()
+		asked, answered := lastAskedTailscale()
+		if key := netKey(addrs); askTailscaleNow(key, last, answered, time.Since(asked)) {
 			refreshTailscale()
-			lastIfs = b.String()
+			last = key
+			addrs = interfaceAddrs() // (asking can take seconds)
 		}
-		d.applyNetworks(cachedNetSnapshot())
+		d.applyNetworks(snapshotOf(cachedTailscaleNet(), addrs))
 	}
 }
 

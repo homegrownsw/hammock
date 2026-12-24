@@ -270,7 +270,8 @@ var (
 
 var tsCache struct {
 	sync.Mutex
-	at         time.Time
+	at         time.Time // when Tailscale was last asked
+	answered   bool      // it did, then
 	net        tsNet
 	refreshing bool
 }
@@ -289,18 +290,22 @@ func tailscaleNet() tsNet {
 	if !tsCache.at.IsZero() {
 		if !tsCache.refreshing {
 			tsCache.refreshing = true
+			was := tsCache.at
 			go func() {
 				ips, err := askTailscale()
 				n := pickTailscale(ips, err == nil, interfaceAddrs())
 				tsCache.Lock()
-				tsCache.net, tsCache.at, tsCache.refreshing = n, time.Now(), false
+				tsCache.refreshing = false
+				if tsCache.at.Equal(was) { // (else asked again since: this may be from before the networks changed)
+					tsCache.net, tsCache.at, tsCache.answered = n, time.Now(), err == nil
+				}
 				tsCache.Unlock()
 			}()
 		}
 		return tsCache.net
 	}
 	ips, err := askTailscale()
-	tsCache.net, tsCache.at = pickTailscale(ips, err == nil, interfaceAddrs()), time.Now()
+	tsCache.net, tsCache.at, tsCache.answered = pickTailscale(ips, err == nil, interfaceAddrs()), time.Now(), err == nil
 	return tsCache.net
 }
 
@@ -571,7 +576,7 @@ func refreshTailscale() {
 	ips, err := askTailscale()
 	n := pickTailscale(ips, err == nil, interfaceAddrs())
 	tsCache.Lock()
-	tsCache.net, tsCache.at = n, time.Now()
+	tsCache.net, tsCache.at, tsCache.answered = n, time.Now(), err == nil
 	tsCache.Unlock()
 }
 

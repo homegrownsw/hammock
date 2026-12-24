@@ -483,3 +483,67 @@ func TestRestartRemoteAccess(t *testing.T) {
 		t.Fatalf("restarting while off: %v", err)
 	}
 }
+
+// What counts as this computer's networks changing: an address or an
+// interface coming, going or made again, not the link-local addresses a Mac
+// gives itself afresh for AirDrop.
+func TestNetKey(t *testing.T) {
+	home := []ifAddr{ifa("en0", "192.168.1.20/24"), ifa("utun3", "100.64.0.2/32"), ifa("awdl0", "fe80::1/64")}
+	same := []ifAddr{ifa("awdl0", "fe80::2/64"), ifa("utun3", "100.64.0.2/32"), ifa("en0", "192.168.1.20/24")}
+	if netKey(home) != netKey(same) {
+		t.Errorf("a new link-local address: %q, was %q", netKey(same), netKey(home))
+	}
+	again := slices.Clone(home)
+	again[1].index = 9
+	for what, addrs := range map[string][]ifAddr{
+		"another address":            {ifa("en0", "10.0.0.5/24"), home[1], home[2]},
+		"an interface gone":          {home[0], home[2]},
+		"an interface created again": again,
+		"a cable to another Mac":     append(slices.Clone(home), ifa("en5", "169.254.3.4/16")),
+	} {
+		if netKey(addrs) == netKey(home) {
+			t.Errorf("%s isn't a change", what)
+		}
+	}
+}
+
+func TestAskTailscaleNow(t *testing.T) {
+	for _, c := range []struct {
+		what     string
+		key      string
+		answered bool
+		ago      time.Duration
+		want     bool
+	}{
+		{"nothing changed", "a", true, 5 * time.Minute, false},
+		{"nothing changed for a while", "a", true, askTailscaleEvery, true},
+		{"networks changed", "b", true, 5 * time.Second, true},
+		{"it didn't answer", "a", false, askTailscaleAgain, true},
+		{"networks changed after it didn't answer", "b", false, 5 * time.Second, true},
+		{"it didn't answer just now", "a", false, 5 * time.Second, false},
+	} {
+		if got := askTailscaleNow(c.key, "a", c.answered, c.ago); got != c.want {
+			t.Errorf("%s: asked %v, want %v", c.what, got, c.want)
+		}
+	}
+}
+
+// Whoever asked last, an ask Tailscale didn't answer is made again soon.
+func TestLastAskedTailscale(t *testing.T) {
+	tsCache.Lock()
+	net, at, answered := tsCache.net, tsCache.at, tsCache.answered
+	tsCache.at, tsCache.answered = time.Now().Add(-5*time.Minute), true
+	tsCache.Unlock()
+	cmds := tailscaleCommands
+	tailscaleCommands = nil
+	t.Cleanup(func() {
+		tailscaleCommands = cmds
+		tsCache.Lock()
+		tsCache.net, tsCache.at, tsCache.answered = net, at, answered
+		tsCache.Unlock()
+	})
+	refreshTailscale()
+	if at, answered := lastAskedTailscale(); answered || time.Since(at) > time.Minute {
+		t.Errorf("asked %v ago, answered %v: want just now, unanswered", time.Since(at), answered)
+	}
+}

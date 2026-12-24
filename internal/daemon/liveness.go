@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -99,7 +101,7 @@ func (d *Daemon) kickLinks(why string) {
 func (d *Daemon) watchLinks() {
 	t := time.NewTicker(d.linkT.netPoll)
 	defer t.Stop()
-	nets, prev := netFingerprint(), time.Now()
+	nets, prev := netKey(interfaceAddrs()), time.Now()
 	for {
 		select {
 		case <-d.done:
@@ -109,7 +111,7 @@ func (d *Daemon) watchLinks() {
 		now := time.Now()
 		woke := slept(now.Round(0).Sub(prev.Round(0)), now.Sub(prev))
 		prev = now
-		n := netFingerprint()
+		n := netKey(interfaceAddrs())
 		changed := n != nets
 		nets = n
 		switch {
@@ -125,11 +127,19 @@ func (d *Daemon) watchLinks() {
 // one (mono), which stops while the computer sleeps.
 func slept(wall, mono time.Duration) bool { return wall-mono > 5*time.Second }
 
-// netFingerprint is this computer's interfaces and their addresses.
-func netFingerprint() string {
+// peerIface is a Mac's interfaces to devices nearby, on no network.
+var peerIface = regexp.MustCompile(`^(awdl|llw|nan)[0-9]+$`)
+
+// netKey is the networks addrs are on, to compare with a later look: each
+// interface, its number and its addresses. Not the link-local addresses of
+// AirDrop and its like (peerIface): a Mac makes itself new ones every few
+// minutes with its networks unchanged.
+func netKey(addrs []ifAddr) string {
 	var out []string
-	for _, a := range interfaceAddrs() {
-		out = append(out, a.name+" "+a.ip.String())
+	for _, a := range addrs {
+		if !a.ip.IsLinkLocalUnicast() || !peerIface.MatchString(a.name) {
+			out = append(out, a.name+"#"+strconv.Itoa(a.index)+" "+a.ip.String())
+		}
 	}
 	slices.Sort(out)
 	return strings.Join(out, ";")
