@@ -1242,6 +1242,7 @@ func (d *Daemon) focusPane(id string, keepShelved bool) {
 	// "finished" item in Needs You go away. So does looking at what a
 	// program reported it finished, or failed at.
 	d.statusSeen(p)
+	d.bellSeen(p)
 	p.mu.Lock()
 	a := p.info.Agent
 	ack := a != nil && !a.Seen && a.State == pb.AgentState_AGENT_STATE_IDLE

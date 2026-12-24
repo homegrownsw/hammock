@@ -96,6 +96,7 @@ func (a *App) reconnect(stop context.Context) {
 func (a *App) restored(c *client.Client, st *pb.StateUpdate) {
 	a.c.swap(c)
 	a.offline = false
+	a.presenceSent = nil // a new connection hasn't been told
 	ctx := context.Background()
 	for id := range a.terms {
 		sz := a.sizes[id]

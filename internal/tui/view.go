@@ -132,6 +132,7 @@ func (a *App) render() {
 	}
 	s.Flush(a.out)
 	a.updatePointer()
+	a.reportPresence()
 }
 
 // updatePointer sets the mouse pointer for what's under it (OSC 22): an
@@ -266,6 +267,12 @@ func (a *App) tabGlyph(t *pb.Tab) (glyph, bool) {
 	}
 	if found {
 		return best, true
+	}
+	// Its bell rang while you weren't looking (Pane.bell).
+	for _, id := range tabIDs(t) {
+		if a.panes[id].GetBell() {
+			return glyph{"♪", a.th.orange, true}, true
+		}
 	}
 	if p := a.panes[t.FocusedPaneId]; p != nil && p.Kind == pb.PaneKind_PANE_KIND_BROWSER {
 		return glyph{"◎", a.th.dim, false}, false

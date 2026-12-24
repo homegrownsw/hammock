@@ -711,6 +711,7 @@ struct TabRowIOS: View {
             VStack(alignment: .leading) {
                 HStack(spacing: 5) {
                     TabTitleText(model: model, tab: tab)
+                    if model.hasBell(tab) { BellMark(size: 11) }
                     // Its branch's pull request, or a worktree's branch.
                     if tab.hasGit, tab.git.shown {
                         GitMark(tab.git, size: 11)

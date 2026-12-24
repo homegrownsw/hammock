@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.mutableFloatStateOf
@@ -450,6 +451,7 @@ private fun TabRow(model: AppModel, w: Workspace, g: Group, tab: Tab, selected: 
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     TabTitle(w, tab, MaterialTheme.typography.bodyLarge, Modifier.weight(1f, fill = false))
+                    if (w.hasBell(tab)) Icon(Icons.Default.Notifications, "Bell rang", Modifier.size(14.dp), tint = quiet)
                     if (tab.hasGit() && tab.git.shown) GitMark(tab.git, quiet)
                     if (schedule != null) Icon(Icons.Default.Schedule, "A run of the automation ${schedule.name}", Modifier.size(14.dp),
                         tint = quiet.copy(alpha = 0.6f))

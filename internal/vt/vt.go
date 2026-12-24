@@ -53,12 +53,23 @@ type Mirror interface {
 	// during Write. Support is only answered to a program that asks while a
 	// handler is set: set it once any replayed output has been written.
 	SetStatusHandler(report func(StatusReport), prompt func())
+	// SetNotifyHandler routes a program's desktop notifications (OSC 9 and
+	// OSC 777) to notify and the bell (BEL) to bell, both called during
+	// Write. OSC 9's ConEmu commands (9;4 progress among them) aren't
+	// notifications, nor is a BEL that ends a sequence a bell.
+	SetNotifyHandler(notify func(Notification), bell func())
 	// Compress frees memory the scrollback holds, for a terminal at rest:
 	// it's kept compressed until read whole (Snapshot, Text(true)), and new
 	// output isn't, until it's called again.
 	Compress()
 	// Close releases resources.
 	Close()
+}
+
+// Notification is a program's request to notify you, as it sent it:
+// untrusted, and Title empty for OSC 9.
+type Notification struct {
+	Title, Body string
 }
 
 // Colors are a client's terminal colours, as 0xRRGGBB.

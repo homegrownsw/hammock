@@ -120,3 +120,36 @@ func TestStatusRecordsNormalises(t *testing.T) {
 		t.Fatalf("invisible formatting removed: %q", got.Message)
 	}
 }
+
+func TestStatusRecordsNotification(t *testing.T) {
+	var r StatusRecords
+	if !r.Notify(Notification{"Tests", "2 failed"}) || r.Reports() {
+		t.Fatal("a notification is news, but no report")
+	}
+	if r.Notify(Notification{"Tests", "2 failed"}) {
+		t.Fatal("the same again, unread, isn't")
+	}
+	r.Notify(Notification{"", "Done"})
+	if top, _ := r.Top(); r.Len() != 1 || top.State != StatusDone || top.Message != "Done" || top.Title != "" {
+		t.Fatalf("the last is kept, as finished: %+v", r.Records())
+	}
+	r.Ended()
+	if r.Len() != 1 {
+		t.Fatal("unread, it outlives its program")
+	}
+	r.Apply(report(StatusDone, "brew"))
+	if !r.Reports() {
+		t.Fatal("a report beside it")
+	}
+	if r.Ended(); r.Reports() || r.Len() != 2 {
+		t.Fatalf("what an ended program left to be seen is no report: %+v", r.Records())
+	}
+	r.Apply(report(StatusClear, ""))
+	if r.Len() != 1 {
+		t.Fatalf("a program clearing its reports leaves the notification: %+v", r.Records())
+	}
+	r.Apply(report(StatusWorking, ""))
+	if !r.Seen() || r.Len() != 1 || !r.Reports() {
+		t.Fatalf("read, it goes and the report stays: %+v", r.Records())
+	}
+}

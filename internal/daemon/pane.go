@@ -156,6 +156,7 @@ type pane struct {
 	shellFront   bool
 	statusRaised time.Time
 	statusTimer  *time.Timer
+	term         termNews // its notifications (OSC 9, OSC 777) and bell (termnotify.go)
 }
 
 func newPane(d *Daemon, info *pb.Pane) *pane {
@@ -399,6 +400,7 @@ func (p *pane) connectHolder(h *startedHolder) error {
 			p.token = token
 			p.info.Exited, p.info.ExitStatus = false, 0
 			p.info.StartError = ""
+			p.term.from = 0 // a new program: all of it is news
 			gen := p.attachHolderLocked(hc)
 			p.mu.Unlock()
 			go p.read(hc, gen)
@@ -570,6 +572,7 @@ func (p *pane) reconnect(socket, token string) error {
 	// run ends, a clean exit closes the pane). One from before, already
 	// in info, read skips.
 	p.info.Cols, p.info.Rows = uint32(hc.Info.Cols), uint32(hc.Info.Rows)
+	p.term.from = hc.Info.RingEnd // what it printed before may have been told already
 	p.mu.Unlock()
 	p.attachHolder(hc)
 	return nil
@@ -649,6 +652,7 @@ func (p *pane) linkLocked(hc *holder.Client) int {
 	if p.mirror != nil {
 		p.mirror.SetResponder(func(b []byte) { p.postLocked(func(hc *holder.Client) { _ = hc.Input(b) }) })
 		p.watchStatusLocked() // after any replay: old reports aren't news
+		p.watchTermLocked()
 	}
 	p.gen++
 	return p.gen
@@ -749,6 +753,7 @@ func (p *pane) read(hc *holder.Client, gen int) {
 		}
 		changed := news
 		status := p.takeStatusLocked()
+		term := p.termNewsLocked(ev.Offset)
 		if p.osc.Changed {
 			p.osc.Changed = false
 			// A title names the tab, and the phone's Needs You: without
@@ -764,13 +769,16 @@ func (p *pane) read(hc *holder.Client, gen int) {
 			}
 		}
 		p.mu.Unlock()
-		if changed || len(status) > 0 {
+		if changed || len(status) > 0 || term {
 			p.d.mu.Lock()
 			if changed {
 				p.d.paneChangedIfLive(p)
 			}
 			if len(status) > 0 && p.d.panes[p.id] == p {
 				p.d.applyStatus(p, status)
+			}
+			if term {
+				p.d.applyTermNews(p)
 			}
 			p.d.mu.Unlock()
 		}

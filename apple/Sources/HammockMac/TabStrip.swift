@@ -199,6 +199,7 @@ struct TabStrip: View {
                     .font(.system(size: 12, weight: selected ? .medium : .regular))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if model.hasBell(tab) { BellMark(size: 10) }
                 AvatarStack(model.presence(in: tab), size: 13)
             }
             .padding(.horizontal, 26)

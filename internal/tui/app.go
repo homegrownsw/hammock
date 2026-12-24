@@ -121,6 +121,10 @@ type App struct {
 	dividers   []divider
 	paneRects  map[string]rect
 	layoutSent time.Time
+	// Whether this terminal is in front, once it has said (mode 1004), and
+	// what hmkd was last told of it (presence.go).
+	front, frontKnown bool
+	presenceSent      *pb.Presence
 	// Floating panes (floating.go): each one's card (border included), what
 	// to draw in order (the splits, then the floats back to front), a float
 	// being moved or resized, and where a drag with Alt held would dock it.
@@ -1198,7 +1202,7 @@ func (a *App) input(evs []event) {
 				a.th = newTheme(ev.rgb, fg)
 			}
 		case evFocus:
-			// Nothing yet: the daemon tracks presence from the Mac app.
+			a.focusChanged(ev.focus)
 		case evBytes:
 			a.keys(ev.data)
 		}
