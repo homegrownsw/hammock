@@ -89,13 +89,26 @@ func TestNewPaneStartsAtOnceWithoutViewer(t *testing.T) {
 }
 
 // A size past what a terminal takes (65536 is 0 to a holder) is clamped, so
-// the pane, and the daemon started again on it, carry on.
+// the pane, and the daemon started again on it, carry on. One way at a time:
+// a screen huge both ways is 100 million cells.
 func TestHugeResizeSurvivesRestart(t *testing.T) {
+	for _, c := range []struct {
+		name                           string
+		cols, rows, wantCols, wantRows uint32
+	}{
+		{"wide", 65536, 24, vt.MaxSize, 24},
+		{"tall", 80, 1 << 31, 80, vt.MaxSize},
+	} {
+		t.Run(c.name, func(t *testing.T) { testHugeResize(t, c.cols, c.rows, c.wantCols, c.wantRows) })
+	}
+}
+
+func testHugeResize(t *testing.T, cols, rows, wantCols, wantRows uint32) {
 	dir := shortDir(t)
 	d := startDaemon(t, dir)
 	c := dialViewer(t, dir)
 	paneID := newSizedTab(t, c, 80, 24)
-	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Resize{Resize: &pb.Resize{PaneId: paneID, Cols: 65536, Rows: 1 << 31}}})
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Resize{Resize: &pb.Resize{PaneId: paneID, Cols: cols, Rows: rows}}})
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: paneID, Data: []byte("before\n")}}})
 	waitOutput(t, c, paneID, "before")
 
@@ -105,7 +118,7 @@ func TestHugeResizeSurvivesRestart(t *testing.T) {
 	startDaemon(t, dir)
 	c2 := dial(t, dir)
 	for _, p := range call(t, c2, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}}).GetState().GetPanes() {
-		if p.Id == paneID && (p.Exited || p.Cols != vt.MaxSize || p.Rows != vt.MaxSize) {
+		if p.Id == paneID && (p.Exited || p.Cols != wantCols || p.Rows != wantRows) {
 			t.Fatalf("pane after restart: exited %v, %d×%d", p.Exited, p.Cols, p.Rows)
 		}
 	}
