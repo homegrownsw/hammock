@@ -1,6 +1,7 @@
 package com.homegrownsw.hammock.terminal
 
 import android.graphics.Bitmap
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -101,6 +102,32 @@ class TerminalViewTest {
             waitFor { onMain { view.keyboardVisible } }
             Thread.sleep(800)
             screenshot("terminal-keyboard")
+        }
+    }
+
+    /** The right Alt types what the layout has on it, accents and all; the left is Meta. */
+    @Test
+    fun hardwareKeysTypeTheirLayoutsCharacters() {
+        ActivityScenario.launch(TerminalTestActivity::class.java).use { scenario ->
+            lateinit var activity: TerminalTestActivity
+            scenario.onActivity { activity = it }
+            waitFor { onMain { findView(activity)?.drawn } != null }
+            val view = onMain { findView(activity) }!!
+            val right = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON
+            val left = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+            fun typed(vararg keys: Pair<Int, Int>): String = onMain {
+                activity.sent.clear()
+                for ((code, meta) in keys) view.onKeyDown(code, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                activity.sent.joinToString("") { String(it, Charsets.UTF_8) }
+            }
+            val e = KeyEvent.KEYCODE_E
+            val accent = e to right
+            assertEquals("ée", typed(accent, e to 0, e to 0))
+            assertEquals("É", typed(accent, KeyEvent.KEYCODE_SHIFT_LEFT to KeyEvent.META_SHIFT_ON, e to KeyEvent.META_SHIFT_ON))
+            assertEquals("e", typed(accent, KeyEvent.KEYCODE_DEL to 0, e to 0))
+            assertEquals("ç", typed(KeyEvent.KEYCODE_C to right))
+            assertEquals("\u001bc", typed(KeyEvent.KEYCODE_C to left))
+            assertEquals("\u0003", typed(KeyEvent.KEYCODE_C to KeyEvent.META_CTRL_ON))
         }
     }
 

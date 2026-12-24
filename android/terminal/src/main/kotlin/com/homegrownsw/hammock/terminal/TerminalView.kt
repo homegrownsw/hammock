@@ -26,6 +26,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import com.homegrownsw.hammock.client.DeadKeys
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -424,12 +425,21 @@ class TerminalView @JvmOverloads constructor(context: Context, attrs: AttributeS
         else -> false
     }
 
+    private val dead = DeadKeys(KeyCharacterMap::getDeadChar)
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val engine = session?.engine
         if (readOnly || engine == null || event.isSystem) return super.onKeyDown(keyCode, event)
-        val mods = KeyMods.fromMetaState(event.metaState)
+        if (KeyEvent.isModifierKey(keyCode)) return super.onKeyDown(keyCode, event)
+        // The right Alt is AltGr where the layout gives it a character ({ and @ on many): that, not Meta.
+        val altGr = event.metaState and KeyEvent.META_ALT_RIGHT_ON != 0 &&
+            event.getUnicodeChar(event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_META_MASK).inv()) != 0
+        val mods = KeyMods.fromMetaState(event.metaState) and (if (altGr) KeyMods.ALT.inv() else 0.inv())
         val action = if (event.repeatCount > 0) KeyAction.REPEAT else KeyAction.PRESS
         if (special(keyCode)) {
+            val accent = dead.waiting
+            dead.forget()
+            if (accent && keyCode == KeyEvent.KEYCODE_DEL) return true // it takes back the accent
             // Backspace takes a character off what the keyboard typed, so
             // its later revisions still line up; anything else moves on.
             if (keyCode == KeyEvent.KEYCODE_DEL && mods == 0) connection?.dropLast() else connection?.forget()
@@ -437,15 +447,20 @@ class TerminalView @JvmOverloads constructor(context: Context, attrs: AttributeS
             engine.encodeKey(keyCode, mods, null, 0, action)?.let(::send)
             return true
         }
-        val plain = event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK or KeyEvent.META_META_MASK).inv()
+        val plain = event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_META_MASK or (if (altGr) 0 else KeyEvent.META_ALT_MASK)).inv()
         val unicode = event.getUnicodeChar(plain)
-        if (unicode and KeyCharacterMap.COMBINING_ACCENT != 0) return super.onKeyDown(keyCode, event)
         val modified = mods and (KeyMods.CTRL or KeyMods.ALT or KeyMods.SUPER) != 0
+        if (modified) dead.forget()
+        if (unicode and KeyCharacterMap.COMBINING_ACCENT != 0 && (modified || event.repeatCount > 0)) return super.onKeyDown(keyCode, event)
         if (unicode == 0 && !modified) return super.onKeyDown(keyCode, event)
-        val text = if (unicode != 0) String(Character.toChars(unicode)) else null
+        val text = when {
+            unicode == 0 -> null
+            modified -> String(Character.toChars(unicode))
+            else -> dead.type(unicode) ?: return true
+        }
         connection?.forget()
         engine.scrollToBottom()
-        val bytes = engine.encodeKey(keyCode, mods, text, event.getUnicodeChar(0), action)
+        val bytes = engine.encodeKey(keyCode, mods, text, event.getUnicodeChar(0) and KeyCharacterMap.COMBINING_ACCENT_MASK, action)
             ?: text?.takeIf { !modified }?.toByteArray()
             ?: return super.onKeyDown(keyCode, event)
         send(bytes)

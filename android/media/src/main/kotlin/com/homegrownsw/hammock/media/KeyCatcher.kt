@@ -2,6 +2,7 @@ package com.homegrownsw.hammock.media
 
 import android.content.Context
 import android.text.InputType
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
@@ -11,6 +12,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.homegrownsw.hammock.client.DeadKeys
 
 /** What's typed into a page or a screen: text, or a key with no text of its own. */
 sealed interface Typed {
@@ -80,17 +82,29 @@ internal class CatcherView(context: Context) : View(context) {
         return super.onKeyPreIme(keyCode, event)
     }
 
+    private val dead = DeadKeys(KeyCharacterMap::getDeadChar)
+
     /** A hardware keyboard's keys reach the focused view directly. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!active) return super.onKeyDown(keyCode, event)
+        if (KeyEvent.isModifierKey(keyCode)) return super.onKeyDown(keyCode, event)
+        // An accent waiting for its letter goes with any key that isn't one; Backspace only takes it back.
         when (keyCode) {
-            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> onTyped(Typed.Enter)
-            KeyEvent.KEYCODE_DEL -> onTyped(Typed.Backspace)
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { dead.forget(); onTyped(Typed.Enter) }
+            KeyEvent.KEYCODE_DEL -> if (dead.waiting) dead.forget() else onTyped(Typed.Backspace)
             else -> {
-                val ch = event.getUnicodeChar(event.metaState and (KeyEvent.META_SHIFT_MASK or KeyEvent.META_CAPS_LOCK_ON))
-                val withMods = event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK or KeyEvent.META_META_MASK) != 0
-                if (ch != 0 && !withMods) onTyped(Typed.Text(String(Character.toChars(ch))))
-                else onTyped(Typed.Key(keyCode, event.metaState))
+                // The right Alt is AltGr where the layout gives it a character: that, not a shortcut.
+                val shifts = KeyEvent.META_SHIFT_MASK or KeyEvent.META_CAPS_LOCK_ON
+                val altGr = event.metaState and KeyEvent.META_ALT_RIGHT_ON != 0 &&
+                    event.getUnicodeChar(event.metaState and (shifts or KeyEvent.META_ALT_MASK)) != 0
+                val alt = if (altGr) 0 else KeyEvent.META_ALT_MASK
+                val ch = event.getUnicodeChar(event.metaState and (if (altGr) shifts or KeyEvent.META_ALT_MASK else shifts))
+                val withMods = event.metaState and (KeyEvent.META_CTRL_MASK or alt or KeyEvent.META_META_MASK) != 0
+                when {
+                    ch == 0 || withMods -> { dead.forget(); onTyped(Typed.Key(keyCode, event.metaState)) }
+                    ch and KeyCharacterMap.COMBINING_ACCENT != 0 && event.repeatCount > 0 -> {} // held down: still the one accent
+                    else -> dead.type(ch)?.let { onTyped(Typed.Text(it)) }
+                }
             }
         }
         return true
