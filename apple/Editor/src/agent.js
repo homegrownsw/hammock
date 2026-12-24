@@ -10,7 +10,7 @@ import MarkdownIt from "markdown-it"
 import { fold, matchesIn, rangesIn, textIn, paint, findCSS } from "./find.js"
 import { copyLists } from "./copylists.js"
 import { esc, highlight } from "./highlight.js"
-import { linkBareAddresses } from "./linkify.js"
+import { linkBareAddresses, linkPictures } from "./linkify.js"
 
 const post = (m) => { try { window.webkit.messageHandlers.hammock.postMessage(m) } catch (e) { /* not in the app */ } }
 const $ = (id) => document.getElementById(id)
@@ -114,7 +114,7 @@ const barePath = /(?<![\w`(\[/])(\/(?:Users|tmp|private|var|opt|Volumes)\/[^\s`)
 
 function createMd() {
   // Single newlines break lines, as the native view keeps them.
-  const md = linkBareAddresses(new MarkdownIt({ html: false, linkify: true, breaks: true }))
+  const md = linkPictures(linkBareAddresses(new MarkdownIt({ html: false, linkify: true, breaks: true })))
   md.renderer.rules.fence = (toks, i) => {
     const t = toks[i]
     return codeBlock(t.content.replace(/\n$/, ""), (t.info || "").trim().split(/\s/)[0])
