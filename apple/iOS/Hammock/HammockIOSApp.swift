@@ -45,6 +45,7 @@ struct HammockIOSApp: App {
                     if LiveAccent.save(PhoneTheme.liveAccent(pref: $1)) { LiveActivities.shared.redraw() }
                 }
         }
+        .commands { HammockCommands(session: session) }
     }
 }
 
