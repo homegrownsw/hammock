@@ -131,12 +131,14 @@ func TestDesignNotes(t *testing.T) {
 		t.Fatalf("inspect %v, %v", r, err)
 	}
 
-	// Sent while it's waiting on you: held.
+	// Sent while it's waiting on you: held, for the agent the board shows,
+	// though the other has been active since.
+	agent(older, pb.AgentState_AGENT_STATE_IDLE, 3000)
 	r, err = cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_SEND})
 	if err != nil || !r.Queued {
 		t.Fatalf("send: %v, %v", r, err)
 	}
-	if b := paneBoard(d, page); !b.Queued || len(b.Pins) != 2 {
+	if b := paneBoard(d, page); !b.Queued || len(b.Pins) != 2 || b.TargetPaneId != newer {
 		t.Fatalf("held board %v", b)
 	}
 	// While it's held, a guest can't add to it or change it; what goes is
@@ -178,6 +180,30 @@ func TestDesignNotes(t *testing.T) {
 		t.Fatalf("target after sending %v", b)
 	}
 
+	// Held for an agent that then goes: they stay yours to send, and don't go to another.
+	agent(older, pb.AgentState_AGENT_STATE_IDLE, 3000)
+	cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_ADD, X: 0.5, Y: 0.5})
+	cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_SET_TARGET, TargetPaneId: newer})
+	if r, err := cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_SEND}); err != nil || !r.Queued {
+		t.Fatalf("send to the chosen agent: %v, %v", r, err)
+	}
+	agent(newer, pb.AgentState_AGENT_STATE_EXITED, 4000)
+	waitFor(t, "no longer held", func() bool { return !paneBoard(d, page).GetQueued() })
+	if b := paneBoard(d, page); len(b.GetPins()) != 1 {
+		t.Fatalf("held for an agent that's gone: %v", b)
+	}
+	// Nor does Send take them to one the board doesn't show: it shows it first.
+	agent(newer, pb.AgentState_AGENT_STATE_IDLE, 5000)
+	cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_SET_TARGET, TargetPaneId: newer})
+	agent(newer, pb.AgentState_AGENT_STATE_EXITED, 6000)
+	if _, err := cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_SEND}); err == nil {
+		t.Error("sent to an agent the board didn't show")
+	}
+	if b := paneBoard(d, page); b.GetTargetPaneId() != older || len(b.GetPins()) != 1 {
+		t.Fatalf("after its agent went: %v", b)
+	}
+	cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_CLEAR})
+
 	// Deleting renumbers; clearing empties.
 	a, _ := cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_ADD, X: 0.1, Y: 0.1})
 	cmd(&pb.PinCommand{Action: pb.PinCommand_ACTION_ADD, X: 0.2, Y: 0.2})
@@ -192,9 +218,7 @@ func TestDesignNotes(t *testing.T) {
 		t.Fatalf("after clear %v", b)
 	}
 
-	// A page an agent opened: its notes go to that agent. (Typing the notes
-	// into the test's shell may have made the daemon look at it afresh.)
-	agent(older, pb.AgentState_AGENT_STATE_IDLE, 1000)
+	// A page an agent opened: its notes go to that agent.
 	opened := newTab(&pb.PaneSpec{Url: "http://localhost:3000/"})
 	d.mu.Lock()
 	op := d.panes[opened]

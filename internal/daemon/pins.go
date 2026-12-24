@@ -56,6 +56,8 @@ const (
 	pinShotWidest = 1600
 )
 
+var errOnTheirWay = errors.New("these notes are on their way already")
+
 type pinHub struct {
 	d        *Daemon
 	mu       sync.Mutex
@@ -68,6 +70,8 @@ type pinBoard struct {
 	pins   []*pb.Pin
 	looks  map[string]*pinLook // by pin id
 	target string              // chosen ("" Hammock's choice)
+	shown  string              // Hammock's choice as the board shows it, kept until a pin's added
+	sendTo string              // who Send was pressed for, until they've gone (held for that agent alone)
 	queued bool
 	// frozen: what Send was pressed on, while it's held: those pins, with
 	// their notes as they were then.
@@ -121,6 +125,8 @@ func (h *pinHub) boardLocked(id string, info *pb.Pane) *pinBoard {
 			}
 			if old.TargetChosen {
 				b.target = old.TargetPaneId
+			} else {
+				b.shown = old.TargetPaneId
 			}
 		}
 		h.boards[id] = b
@@ -210,6 +216,7 @@ func (h *pinHub) command(m *pb.PinCommand, who pinWho) (*pb.PinReply, error) {
 		pin := &pb.Pin{Id: newID("pin"), Number: uint32(len(b.pins) + 1), X: m.X, Y: m.Y, Note: m.Note,
 			CreatedUnixMs: time.Now().UnixMilli(), Author: who.name}
 		b.pins = append(b.pins, pin)
+		b.shown = "" // (the most recently active agent now)
 		look := &pinLook{done: make(chan struct{})}
 		b.looks[pin.Id] = look
 		slots := b.slots
@@ -242,6 +249,9 @@ func (h *pinHub) command(m *pb.PinCommand, who pinWho) (*pb.PinReply, error) {
 		b.pins = slices.Delete(b.pins, i, i+1)
 		delete(b.looks, m.PinId)
 		renumber(b)
+		if b.queued && !slices.ContainsFunc(b.frozen, func(f frozenPin) bool { return b.looks[f.id] != nil }) {
+			b.queued, b.frozen, b.sendTo = false, nil, "" // nothing left of what was held
+		}
 		h.mu.Unlock()
 		h.publish(p.id)
 		return &pb.PinReply{}, nil
@@ -249,7 +259,7 @@ func (h *pinHub) command(m *pb.PinCommand, who pinWho) (*pb.PinReply, error) {
 	case pb.PinCommand_ACTION_CLEAR:
 		h.mu.Lock()
 		b := h.boardLocked(p.id, info)
-		b.pins, b.looks, b.queued, b.frozen = nil, map[string]*pinLook{}, false, nil
+		b.pins, b.looks, b.queued, b.frozen, b.sendTo = nil, map[string]*pinLook{}, false, nil, ""
 		h.mu.Unlock()
 		h.publish(p.id)
 		return &pb.PinReply{}, nil
@@ -261,15 +271,38 @@ func (h *pinHub) command(m *pb.PinCommand, who pinWho) (*pb.PinReply, error) {
 		if m.TargetPaneId != "" {
 			d.mu.Lock()
 			t := d.panes[m.TargetPaneId]
-			ok := t != nil && t.snapshotInfo().Agent != nil
+			ok := false
+			if t != nil {
+				_, ok = pinAgentAt(t)
+			}
 			d.mu.Unlock()
 			if !ok {
 				return nil, errors.New("there's no agent in that pane")
 			}
 		}
+		d.mu.Lock() // (as send chooses: neither in the middle of the other)
 		h.mu.Lock()
-		h.boardLocked(p.id, info).target = m.TargetPaneId
+		b := h.boardLocked(p.id, info)
+		if b.sending {
+			h.mu.Unlock()
+			d.mu.Unlock()
+			return nil, errOnTheirWay
+		}
+		b.target, b.shown, b.sendTo = m.TargetPaneId, "", ""
+		if b.queued {
+			b.sendTo = m.TargetPaneId // what's held goes there instead
+		}
+		pick := b.queued && m.TargetPaneId == ""
 		h.mu.Unlock()
+		if pick {
+			target, _ := h.targetLocked(p.id)
+			h.mu.Lock()
+			if b.queued { // (not cleared meanwhile)
+				b.sendTo = target
+			}
+			h.mu.Unlock()
+		}
+		d.mu.Unlock()
 		h.publish(p.id)
 		return &pb.PinReply{}, nil
 
@@ -351,6 +384,9 @@ func (h *pinHub) publish(paneID string) {
 		for _, x := range b.pins {
 			board.Pins = append(board.Pins, proto.CloneOf(x))
 		}
+		if !chosen && b.sendTo == "" {
+			b.shown = target
+		}
 	}
 	h.mu.Unlock()
 	p.mu.Lock()
@@ -374,20 +410,30 @@ func pinAgentAt(p *pane) (int64, bool) {
 	return max(p.info.LastOutputUnixMs, a.StateSinceUnixMs), true
 }
 
-// targetLocked is the agent a pane's notes go to: the one chosen while it's
-// there, else the agent that opened the pane, else the Group's most
-// recently active. Callers hold d.mu, not h.mu.
+// targetLocked is the agent a pane's notes go to: the one they're being
+// sent to or held for (gone or not: they're nobody else's); else the one
+// chosen while it's there, else the one the board shows, else the agent
+// that opened the pane, else the Group's most recently active. Callers hold
+// d.mu, not h.mu.
 func (h *pinHub) targetLocked(paneID string) (string, bool) {
 	d := h.d
 	h.mu.Lock()
-	chosen := ""
+	chosen, shown, sendTo := "", "", ""
 	if b := h.boards[paneID]; b != nil {
-		chosen = b.target
+		chosen, shown, sendTo = b.target, b.shown, b.sendTo
 	}
 	h.mu.Unlock()
+	if sendTo != "" {
+		return sendTo, sendTo == chosen
+	}
 	if t := d.panes[chosen]; t != nil {
 		if _, ok := pinAgentAt(t); ok {
 			return chosen, true
+		}
+	}
+	if s := d.panes[shown]; s != nil {
+		if _, ok := pinAgentAt(s); ok {
+			return shown, false
 		}
 	}
 	p := d.panes[paneID]
@@ -438,19 +484,26 @@ func (h *pinHub) send(paneID string, fresh bool) (queued bool, err error) {
 	d.mu.Lock()
 	target, _ := h.targetLocked(paneID)
 	p := d.panes[paneID]
-	d.mu.Unlock()
 	if p == nil {
+		d.mu.Unlock()
 		return false, errors.New("the pane has closed")
 	}
 	if target == "" {
+		d.mu.Unlock()
 		return false, errors.New("there's no agent in this Group to send notes to: start one, or choose one")
 	}
 	info := p.snapshotInfo()
+	if shown := info.GetPins().GetTargetPaneId(); fresh && shown != "" && shown != target {
+		d.mu.Unlock()
+		h.publish(paneID)
+		return false, errors.New("who these notes go to has changed: check, then send them")
+	}
 	h.mu.Lock()
 	b := h.boardLocked(paneID, info)
 	if b.sending {
 		h.mu.Unlock()
-		return false, errors.New("these notes are on their way already")
+		d.mu.Unlock()
+		return false, errOnTheirWay
 	}
 	if fresh {
 		b.frozen = b.frozen[:0]
@@ -468,13 +521,15 @@ func (h *pinHub) send(paneID string, fresh bool) (queued bool, err error) {
 		}
 	}
 	if len(pins) == 0 {
-		b.queued, b.frozen = false, nil
+		b.queued, b.frozen, b.sendTo = false, nil, ""
 		h.mu.Unlock()
+		d.mu.Unlock()
 		h.publish(paneID)
 		return false, errors.New("there are no pins to send")
 	}
-	b.sending = true
+	b.sending, b.sendTo = true, target
 	h.mu.Unlock()
+	d.mu.Unlock()
 	finish := func(sent, queue bool) {
 		h.mu.Lock()
 		if b := h.boards[paneID]; b != nil {
@@ -489,7 +544,7 @@ func (h *pinHub) send(paneID string, fresh bool) (queued bool, err error) {
 				renumber(b)
 			}
 			if !queue {
-				b.frozen = nil
+				b.frozen, b.sendTo = nil, ""
 			}
 		}
 		h.mu.Unlock()
@@ -564,12 +619,15 @@ func (h *pinHub) flushSoon() {
 				if err == nil {
 					_, err = h.send(id, false)
 				}
+				if errors.Is(err, errOnTheirWay) {
+					continue
+				}
 				if err != nil {
 					// Its agent has gone: they're yours to send again, to another.
 					h.d.log.Warn("design notes held for an agent couldn't be sent", "pane", id, "err", err)
 					h.mu.Lock()
 					if b := h.boards[id]; b != nil {
-						b.queued, b.frozen = false, nil
+						b.queued, b.frozen, b.sendTo = false, nil, ""
 					}
 					h.mu.Unlock()
 					h.publish(id)
