@@ -424,10 +424,11 @@ func TestListFilesRanks(t *testing.T) {
 	}
 }
 
-// The editor's git (HEAD's side for the gutter marks, the file list) runs
-// nothing a repository's own config or attributes name.
-func TestEditorGitRunsNothingTheRepositoryNames(t *testing.T) {
-	repo := t.TempDir()
+// hostileRepo is a repository whose own config and attributes name commands
+// (a.txt changed, new.txt untracked), and which of them have run.
+func hostileRepo(t *testing.T) (repo string, ran func() []string) {
+	t.Helper()
+	repo = t.TempDir()
 	if r, err := filepath.EvalSymlinks(repo); err == nil {
 		repo = r
 	}
@@ -450,7 +451,19 @@ func TestEditorGitRunsNothingTheRepositoryNames(t *testing.T) {
 	gitIn(t, repo, "config", "diff.t.textconv", evil("textconv"))
 	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\nTWO\n"), 0o644)
 	os.WriteFile(filepath.Join(repo, "new.txt"), nil, 0o644)
+	return repo, func() (names []string) {
+		es, _ := os.ReadDir(markers)
+		for _, e := range es {
+			names = append(names, e.Name())
+		}
+		return names
+	}
+}
 
+// The editor's git (HEAD's side for the gutter marks, the file list) runs
+// nothing a repository's own config or attributes name.
+func TestEditorGitRunsNothingTheRepositoryNames(t *testing.T) {
+	repo, ran := hostileRepo(t)
 	list, _ := scanFiles(repo)
 	slices.Sort(list)
 	if !slices.Equal(list, []string{".gitattributes", "a.txt", "new.txt"}) {
@@ -462,8 +475,8 @@ func TestEditorGitRunsNothingTheRepositoryNames(t *testing.T) {
 	if !b.headKnown || strings.Join(b.head, "|") != "one|two|" {
 		t.Errorf("HEAD's side: %v %q", b.headKnown, b.head)
 	}
-	if es, _ := os.ReadDir(markers); len(es) > 0 {
-		t.Errorf("the repository's config ran %s", es[0].Name())
+	if names := ran(); len(names) > 0 {
+		t.Errorf("the repository's config ran %v", names)
 	}
 }
 

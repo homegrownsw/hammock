@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -23,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/homegrownsw/hammock/internal/gitcmd"
 	"github.com/homegrownsw/hammock/internal/gitdiff"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 	"google.golang.org/protobuf/proto"
@@ -537,7 +537,7 @@ func checkIgnored(repo, rel string, entries []*pb.DirEntry) map[string]bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", repo, "check-ignore", "-z", "--stdin")
+	cmd := gitcmd.Command(ctx, repo, "check-ignore", "-z", "--stdin")
 	cmd.Stdin = &in
 	o, _ := cmd.Output() // exits 1 when nothing is ignored
 	for _, p := range strings.Split(string(o), "\x00") {
