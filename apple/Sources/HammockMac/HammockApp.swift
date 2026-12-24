@@ -83,76 +83,8 @@ struct HammockApp: App {
 
     var body: some Scene {
         WindowGroup("Hammock") {
-            Group {
-                if Onboarding.shared.isShowing {
-                    OnboardingView(model: model)
-                        .transition(.opacity)
-                } else {
-                    ContentView(model: model)
-                }
-            }
-                .frame(minWidth: 900, minHeight: 560)
-                // The sidebar material blended with what's behind the window, as in
-                // Finder: glassy and neutral (a plain blur picks up the wallpaper's
-                // colour). The panes stay opaque.
-                .containerBackground(for: .window) { SidebarGlass() }
-                .background(WorkspaceWindow())
-                .background(SettingsOpener())
-                // Winter: a string of lights along the top of the window.
-                .overlay(alignment: .top) {
-                    if Winter.lights { WinterLights().frame(height: 30).ignoresSafeArea() }
-                }
-                // Winter: snow over the window, or down its sidebar.
-                .overlay { MainWindowSnow() }
-                .overlay {
-                    // (One opened in a window of its own shows there: DetachedWindowView.)
-                    if PaletteState.shared.isOpen, PaletteState.shared.window == nil {
-                        if PaletteState.shared.mode == .sessions { SessionFinder(model: model) } else { CommandPalette(model: model) }
-                    }
-                }
-                .sheet(item: Binding(get: { SharingUI.shared.shareGroup.map(SheetID.init) }, set: { SharingUI.shared.shareGroup = $0?.id })) {
-                    ShareSheet(model: model, groupID: $0.id)
-                }
-                .sheet(item: Binding(get: { SharingUI.shared.joinLink.map(SheetID.init) }, set: { SharingUI.shared.joinLink = $0?.id })) {
-                    JoinSheet(model: model, link: $0.id)
-                }
-                .sheet(isPresented: Binding(get: { SharingUI.shared.pairing }, set: { SharingUI.shared.pairing = $0 })) {
-                    PairingSheet(model: model)
-                }
-                .sheet(isPresented: Binding(get: { LinkUI.shared.showing }, set: { LinkUI.shared.showing = $0 })) {
-                    LinkComputerSheet(model: model)
-                }
-                .unlinkConfirmation(model)
-                .sheet(item: Binding(get: { LinkUI.shared.customising.map(SheetID.init) }, set: { LinkUI.shared.customising = $0?.id })) { s in
-                    ComputerLookPicker(model: model, userID: s.id) { LinkUI.shared.customising = nil }
-                }
-                .sheet(item: Binding(get: { AgentLauncher.shared.request }, set: { AgentLauncher.shared.request = $0 })) {
-                    StartAgentSheet(model: model, request: $0)
-                }
-                .sheet(item: Binding(get: { LogUI.shared.request }, set: { LogUI.shared.request = $0 })) {
-                    NewLogSheet(model: model, request: $0)
-                }
-                .sheet(item: Binding(get: { DiffLauncher.shared.request }, set: { DiffLauncher.shared.request = $0 })) {
-                    OpenDiffSheet(model: model, request: $0)
-                }
-                .sheet(item: Binding(get: { EditorUI.shared.quickOpen }, set: { EditorUI.shared.quickOpen = $0 })) {
-                    QuickOpenSheet(model: model, request: $0)
-                }
-                .sheet(item: Binding(get: { EditorUI.shared.saveAsPane.map(SheetID.init) }, set: { EditorUI.shared.saveAsPane = $0?.id })) {
-                    EditorSaveAsSheet(model: model, paneID: $0.id)
-                }
-                .sheet(isPresented: Binding(get: { HerdrImportUI.shared.showing }, set: { HerdrImportUI.shared.showing = $0 })) {
-                    HerdrStep(inSheet: true)
-                }
-                .onOpenURL { url in
-                    // A folder dropped on the Dock icon, or opened with the
-                    // app (CFBundleDocumentTypes): its Group.
-                    if url.isFileURL { FolderDropUI.shared.open([url], model: model); return }
-                    let link = url.absoluteString
-                    if link.hasPrefix("hammock://join/") { SharingUI.shared.joinLink = link }
-                    if link.hasPrefix("hammock://link/") { LinkUI.shared.open(link: link, fromOutside: true) }
-                    if link.hasPrefix("hammock://pane/") { revealLinked(String(link.dropFirst("hammock://pane/".count))) }
-                }
+            paneSheets(sheets(window))
+                .onOpenURL(perform: open)
                 // An open window takes hammock:// links itself. Without this the
                 // Scene's matching: ["*"] opens a new window for every link
                 // (each `hmk focus`, each invite); now one opens only when
@@ -167,311 +99,438 @@ struct HammockApp: App {
         // clicks through).
         .windowBackgroundDragBehavior(.enabled)
         .commands {
-            // Shortcuts are Keys' (Shortcuts.swift), which the palette shows too.
-            // Settings… (⌘,) is SwiftUI's own, from the Settings scene: on
-            // macOS 27 it's added even when .appSettings is replaced, so a
-            // replacement showed Settings twice. Its panes are in the palette.
-            // About Hammock opens Settings ▸ About (version, updates,
-            // quitting with the server, uninstalling), not AppKit's panel.
-            CommandGroup(replacing: .appInfo) {
-                Button("About Hammock") { SettingsTab.select(.about); SettingsOpener.show() }
-                    .keyboardShortcut(Keys.about)
-                if Updater.shared.isAvailable {
-                    Button("Check for Updates…") { Updater.shared.checkForUpdates() }.keyboardShortcut(Keys.checkForUpdates)
-                        .disabled(!Updater.shared.canCheck)
-                }
-                Divider()
-                // Panes keep running (DaemonLauncher.restart).
-                Button("Restart Server") { DaemonLauncher.restart(model) }.keyboardShortcut(Keys.restartServer)
-            }
-            CommandGroup(replacing: .newItem) {
-                // The kinds of tab in PaneKindSymbol's sections, as the
-                // sidebar's + menu. Tools turned off in Settings ▸
-                // Tools aren't offered (HammockTool).
-                Button("New Tab", systemImage: PaneKindSymbol.terminal) { newTab() }.keyboardShortcut(Keys.newTab)
-                NewAgentTabItems(model: model)
-                if HammockTool.browser.on {
-                    Divider()
-                    Button("New Browser Tab", systemImage: PaneKindSymbol.browser) { newTab(browser: true) }.keyboardShortcut(Keys.newBrowserTab)
-                }
-                if HammockTool.editor.on || HammockTool.files.on || HammockTool.diff.on { Divider() }
-                if HammockTool.editor.on {
-                    // Asks which file (or a new one); ⌥: a new, empty one straight away.
-                    Button("New Editor Tab…", systemImage: PaneKindSymbol.editor) { EditorUI.shared.showQuickOpen(model) }.keyboardShortcut(Keys.newEditorTab)
-                        .emptyEditorAlternate("New Empty Editor Tab", Keys.newEditorTab) { EditorUI.shared.newTab(model) }
-                        .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
-                }
-                if HammockTool.files.on {
-                    Button("New Files Tab", systemImage: PaneKindSymbol.files) { FilesUI.newTab(model) }.keyboardShortcut(Keys.newFilesTab)
-                        .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
-                }
-                if HammockTool.diff.on {
-                    Button("New Diff Tab…", systemImage: PaneKindSymbol.diff) { DiffLauncher.shared.newTab(model) }.keyboardShortcut(Keys.newDiffTab)
-                        .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
-                }
-                if HammockTool.log.on {
-                    Divider()
-                    Button("New Log Tab…", systemImage: PaneKindSymbol.log) { LogUI.shared.newTab(model) }.keyboardShortcut(Keys.newLogTab)
-                }
-                if HammockTool.editor.on {
-                    Divider()
-                    Button("Quick Open…") { EditorUI.shared.showQuickOpen(model) }.keyboardShortcut(Keys.quickOpen)
-                        .disabled(currentGroup == nil && model.groups.isEmpty)
-                    Button("Open File…") { EditorUI.shared.openFile(model) }.keyboardShortcut(Keys.openFile)
-                        .disabled(currentGroup == nil && model.groups.isEmpty)
-                }
-                Divider()
-                if HammockTool.schedules.on {
-                    Button("New Automation…") { ScheduleUI.shared.new(model) }.keyboardShortcut(Keys.newScheduledTask)
-                    // The one selected in the Automations window, while it's in front.
-                    if ScheduleUI.shared.windowIsKey {
-                        Button("Run Automation Now") { ScheduleUI.shared.runSelected(model) }
-                            .keyboardShortcut(Keys.runScheduledTask)
-                            .disabled(ScheduleUI.shared.selectedSchedule(model) == nil)
-                    }
-                }
-                NewGroupMenuItems(model: model)
-                Button("Link a Computer…") { LinkUI.shared.open() }.keyboardShortcut(Keys.linkComputer)
-                Button("Pair a Device…") { SharingUI.shared.pairing = true }.keyboardShortcut(Keys.pairDevice)
-                Button("Join Shared Group…") { SharingUI.shared.joinLink = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("hammock://join/") == true ? NSPasteboard.general.string(forType: .string)!.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
-                    .keyboardShortcut(Keys.joinSharedGroup)
-                // While herdr has a saved workspace to bring.
-                if HerdrImport.found {
-                    Button("Import from herdr…") { HerdrImportUI.shared.show() }.keyboardShortcut(Keys.importHerdr)
-                }
-                Divider()
-                Button("Rename Tab…") { if let tab = shownTab { TabSheets.shared.rename(tab) } }
-                    .keyboardShortcut(Keys.renameTab)
-                    .disabled(shownTab == nil)
-                Button("Move Tab Up") { if let tab = shownTab { model.moveTab(tab.id, by: -1) } }
-                    .keyboardShortcut(Keys.moveTabUp)
-                    .disabled(shownTab.flatMap { model.tabMoveIndex($0.id, by: -1) } == nil)
-                Button("Move Tab Down") { if let tab = shownTab { model.moveTab(tab.id, by: 1) } }
-                    .keyboardShortcut(Keys.moveTabDown)
-                    .disabled(shownTab.flatMap { model.tabMoveIndex($0.id, by: 1) } == nil)
-                Button("Open Pull Request") { if let url = shownTab?.git.pullRequestURL { NSWorkspace.shared.open(url) } }
-                    .keyboardShortcut(Keys.openPullRequest)
-                    .disabled(shownTab?.git.pullRequestURL == nil)
-                Button("Copy Pull Request Link") { if let url = shownTab?.git.pullRequestURL { PaneActions.copy(url.absoluteString) } }
-                    .keyboardShortcut(Keys.copyPullRequestLink)
-                    .disabled(shownTab?.git.pullRequestURL == nil)
-                Button("Copy Branch Name") { if let tab = shownTab { PaneActions.copy(tab.git.branch) } }
-                    .keyboardShortcut(Keys.copyBranchName)
-                    .disabled(shownTab?.git.branch.isEmpty != false)
-                Button("Remove Worktree…") { if let tab = shownTab { WorktreeUI.remove(model, tab) } }
-                    .keyboardShortcut(Keys.removeWorktree)
-                    .disabled(!(shownTab.map(model.canRemoveWorktree) ?? false))
-                Button("Configure Group…") { if let g = currentGroup { TabSheets.shared.configuring = g } }
-                    .keyboardShortcut(Keys.configureGroup)
-                    .disabled(!(currentGroup.map(TabSheets.canConfigure) ?? false))
-                Button("Change Group Folder…") { if let g = currentGroup { GroupFolder.choose(model, g) } }
-                    .keyboardShortcut(Keys.changeGroupFolder)
-                    .disabled(!(currentGroup.map(GroupFolder.canChange) ?? false))
-                Button("Reveal Group in Finder") { if let g = currentGroup { GroupFolder.reveal(model, g) } }
-                    .keyboardShortcut(Keys.revealGroupInFinder)
-                    .disabled(!(currentGroup.map { GroupFolder.canReveal(model, $0) } ?? false))
-                if Prefs.shared.bool(.groupSharing) {
-                    Button("Share Group…") { if let g = currentGroup { SharingUI.shared.shareGroup = g.id } }
-                        .keyboardShortcut(Keys.shareGroup)
-                        .disabled(currentGroup?.isRemote != false)
-                }
-                Divider()
-                Button("Command Palette…") { PaletteState.shared.toggle() }.keyboardShortcut(Keys.palette)
-                Button("Resume Session…") { PaletteState.shared.open(.sessions) }.keyboardShortcut(Keys.findSession)
-                Button("Resume Session from This Group…") { if let g = currentGroup { PaletteState.shared.open(.sessions, group: g.id, inGroup: true) } }
-                    .keyboardShortcut(Keys.findSessionInGroup)
-                    .disabled(currentGroup?.canResumeSessions != true)
-                if model.hasLinkedComputers {
-                    Menu("Resume Session On") {
-                        ForEach(model.computers.filter { !$0.thisComputer }, id: \.userID) { c in
-                            Button(c.name) { PaletteState.shared.open(.sessions, computer: c.userID) }
-                                .disabled(!c.online)
-                        }
-                    }
-                }
-            }
-            CommandGroup(after: .pasteboard) {
-                // Find in the pane you're in, whatever it is (PaneFind).
-                Divider()
-                Button(PaneFind.title(model, focused)) { PaneFind.run(model, focused, step: 0) }
-                    .keyboardShortcut(Keys.findInPage)
-                    .disabled(PaneFind.target(model, focused) == nil)
-                Button("Find Next") { PaneFind.run(model, focused, step: 1) }
-                    .keyboardShortcut(Keys.findNext)
-                    .disabled(!PaneFind.steps(model, focused))
-                Button("Find Previous") { PaneFind.run(model, focused, step: -1) }
-                    .keyboardShortcut(Keys.findPrevious)
-                    .disabled(!PaneFind.steps(model, focused))
-                if focusedIsEditor, !EditorUI.shared.previewOnly(model, focused) {
-                    Button("Go to Line…") { EditorUI.shared.run(model, focused, "gotoLine") }.keyboardShortcut(Keys.editorGoToLine)
-                }
-            }
-            CommandGroup(replacing: .saveItem) {
-                // Like a browser: ⌘W closes the pane, then the tab, then the
-                // Group, and the window only once nothing is left.
-                Button(closeLabel) { closeCurrent() }.keyboardShortcut(Keys.close)
-                Button("Close Window") { NSApp.keyWindow?.performClose(nil) }.keyboardShortcut(Keys.closeWindow)
-                // Only with an editor focused: ⌘S is the simulator's otherwise,
-                // and the Automations window's in front of it.
-                if let id = focused, focusedIsEditor, !ScheduleUI.shared.windowIsKey {
-                    Divider()
-                    Button("Save") { EditorUI.shared.save(model, id) }.keyboardShortcut(Keys.editorSave)
-                        .disabled(model.group(ofPane: id)?.canDrive == false)
-                    Button("Save As…") { EditorUI.shared.save(model, id, saveAs: true) }.keyboardShortcut(Keys.editorSaveAs)
-                        .disabled(model.group(ofPane: id)?.canDrive == false)
-                    if model.panes[id]?.editor.path.isEmpty == false {
-                        Button(model.editorSession(id)?.showingDiff == true ? "Hide Comparison" : "Compare with File on Disk") { EditorUI.shared.showDiff(model, id) }
-                            .keyboardShortcut(Keys.editorShowDiff)
-                        Button("Reload from Disk") { EditorUI.shared.reload(model, id) }.keyboardShortcut(Keys.editorReload)
-                            .disabled(model.group(ofPane: id)?.canDrive == false)
-                        Button("Rename…") { EditorUI.shared.rename(model, id) }.keyboardShortcut(Keys.editorRename)
-                            .disabled(model.group(ofPane: id)?.canDrive == false)
-                    }
-                }
-                Button("Reopen Closed Tab or Pane") { Task { await model.reopenClosed() } }.keyboardShortcut(Keys.reopenClosed)
-                ReopenGroupMenu(model: model)
-            }
-            CommandGroup(after: .sidebar) {
-                Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { sidebarHidden.toggle() }.keyboardShortcut(Keys.toggleSidebar)
-                Button(AppConfig.shared.hideTitleBar ? "Show Title Bar" : "Hide Title Bar") { AppConfig.shared.toggleTitleBar() }
-                    .keyboardShortcut(Keys.toggleTitleBar)
-                if SidebarModeState.shared.applies {
-                    // Ticked as View menus tick a view (the mode read here, so
-                    // the ticks follow it); showing either shows the sidebar.
-                    let mode = SidebarModeState.shared.mode
-                    Toggle("Show Groups", isOn: Binding(get: { mode == .groups }, set: { _ in SidebarModeState.shared.show(.groups) }))
-                        .keyboardShortcut(Keys.showGroups)
-                    Toggle("Show Sessions", isOn: Binding(get: { mode == .sessions }, set: { _ in SidebarModeState.shared.show(.sessions) }))
-                        .keyboardShortcut(Keys.showSessions)
-                }
-                if HammockTool.editor.on {
-                    Toggle("Wrap Lines in Editors", isOn: Prefs.shared.boolBinding(.editorWrap)).keyboardShortcut(Keys.editorWrap)
-                }
-                if let id = focused, focusedIsDiff {
-                    Menu("Diff") {
-                        ForEach(DiffUI.commands, id: \.id) { c in
-                            Button(c.title) { DiffUI.run(model, id, c) }.keyboardShortcut(Keys.diff(c.id))
-                        }
-                    }
-                }
-                if let id = focused, focusedIsEditor, EditorUI.shared.canPreview(model, id) {
-                    Button(EditorUI.shared.previewLabel(model, id)) { EditorUI.shared.togglePreview(model, id) }
-                        .keyboardShortcut(Keys.editorTogglePreview)
-                    Button(EditorUI.shared.previewLabel(model, id, split: true)) { EditorUI.shared.togglePreview(model, id, split: true) }
-                        .keyboardShortcut(Keys.editorToggleSplitPreview)
-                }
-                if model.hasLinkedComputers {
-                    Menu("Show Computer") {
-                        // ⌃⌘0 and ⌃⌘1…9: free in macOS (its desktops are ⌃1…9) and here (tabs are ⌘1…9).
-                        if model.choosesAll {
-                            Button("All Computers") { model.computerFilter = "" }
-                                .keyboardShortcut(Keys.allComputers)
-                            Divider()
-                        }
-                        ForEach(Array(model.computers.enumerated()), id: \.element.userID) { i, c in
-                            Button(c.thisComputer ? "This Mac" : c.name) { model.computerFilter = model.filterID(c) }
-                                .keyboardShortcut(Keys.showComputer(i))
-                        }
-                    }
-                }
-                if !model.computers.isEmpty {
-                    Menu("Computer Icon") {
-                        ForEach(model.computers, id: \.userID) { c in
-                            Button(c.thisComputer ? "This Mac…" : "\(c.name)…") { LinkUI.shared.customise(c) }
-                                .disabled(!c.online)
-                        }
-                    }
-                }
-                if !model.screenComputers.isEmpty {
-                    Menu("Show Screen") {
-                        ForEach(model.screenComputers, id: \.userID) { c in
-                            Button(c.thisComputer ? "This Mac" : c.name) {
-                                ScreenViewerUI.shared.open(model, computerID: c.userID, name: c.thisComputer ? "This Mac" : c.name)
-                            }
-                        }
-                    }
-                }
-                if HammockTool.schedules.on {
-                    Button("Automations") { ScheduleUI.shared.showList() }.keyboardShortcut(Keys.scheduledTasks)
-                }
-                if HammockTool.diff.on {
-                    Button("Review Changes") { DiffUI.review(model) }.keyboardShortcut(Keys.reviewChanges)
-                        .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
-                }
-                Divider()
-                Button("Next Tab") { model.cycleTabHere(by: 1) }.keyboardShortcut(Keys.nextTab)
-                Button("Previous Tab") { model.cycleTabHere(by: -1) }.keyboardShortcut(Keys.previousTab)
-                Button("Next Group") { if keyScope == nil { model.cycleGroup(by: 1) } }.keyboardShortcut(Keys.nextGroup)
-                Button("Previous Group") { if keyScope == nil { model.cycleGroup(by: -1) } }.keyboardShortcut(Keys.previousGroup)
-                Button(model.focusedGroup == nil ? "Focus on Group" : "Turn Off Focus") { if keyScope == nil { FocusMotion.toggle(model) } }
-                    .keyboardShortcut(Keys.focusGroup)
-                    .disabled(keyScope != nil || model.focusedGroup == nil && model.currentGroup == nil)
-                Button("Next Agent That Needs You") { model.revealNeedingYouFromHere(by: 1) }.keyboardShortcut(Keys.nextNeedsYou)
-                    .disabled(model.needsYou.isEmpty)
-                Button("Previous Agent That Needs You") { model.revealNeedingYouFromHere(by: -1) }.keyboardShortcut(Keys.previousNeedsYou)
-                    .disabled(model.needsYou.isEmpty)
-                Divider()
-                ForEach(0..<9) { i in
-                    Button("Tab \(i + 1)") { model.selectTabHere(at: i) }.keyboardShortcut(Keys.tab(i))
-                }
-                Divider()
-                Menu("Theme") {
-                    Picker("Theme", selection: Binding(get: { AppConfig.shared.appThemeName }, set: { AppConfig.shared.setAppTheme($0) })) {
-                        ForEach(AppTheme.all) { Text($0.name).tag($0.name) }
-                        Divider()
-                        Text("Custom").tag(AppTheme.custom)
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                    Divider()
-                    Button("Appearance Settings…") {
-                        SettingsTab.select(.appearance)
-                        SettingsOpener.show()
-                    }
-                }
-                // The focused pane's kind's text size (PaneTextZoom).
-                let textZoom = PaneTextZoom.of(focused, model: model)
-                Group {
-                    Button("Bigger") { textZoom.zoom(by: 1) }.keyboardShortcut(Keys.bigger)
-                    Button("Smaller") { textZoom.zoom(by: -1) }.keyboardShortcut(Keys.smaller)
-                    Button("Actual Size") { textZoom.zoom(by: 0) }.keyboardShortcut(Keys.actualSize)
-                }
-                .disabled(textZoom == .none)
-            }
-            CommandGroup(before: .windowArrangement) {
-                // Real devices an agent is using now: show, or end (DevicesInUse).
-                DevicesInUseMenu(model: model)
-                // A tab, Group or pane in a window of its own (DetachedWindows).
-                Button("Open Tab in New Window") { openInNewWindow("tab") }
-                    .keyboardShortcut(Keys.openTabInNewWindow)
-                    .disabled(shownTab == nil)
-                Button("Open Group in New Window") { openInNewWindow("group") }
-                    .keyboardShortcut(Keys.openGroupInNewWindow)
-                    .disabled(currentGroup == nil)
-                Button("Open Pane in New Window") { openInNewWindow("pane") }
-                    .keyboardShortcut(Keys.openPaneInNewWindow)
-                    .disabled(focused == nil)
-                Divider()
-            }
-            CommandGroup(after: .help) {
-                Button("Hammock Documentation") { NSWorkspace.shared.open(HammockLinks.docs) }.keyboardShortcut(Keys.documentation)
-                Button("Welcome to Hammock…") { Onboarding.shared.show() }.keyboardShortcut(Keys.welcome)
-                Button("Acknowledgements") { AcknowledgementsUI.shared.show() }.keyboardShortcut(Keys.acknowledgements)
-            }
-            CommandMenu("Pane") {
-                paneSplits
-                paneAgent
-                paneBrowser
-                paneTools
-                paneNotes
-                paneDevice
-                panePlace
-            }
+            appMenu
+            fileMenu
+            editMenu
+            saveMenu
+            viewMenu
+            windowMenu
+            helpMenu
+            paneMenu
         }
         // The system's accent colour, not the theme's: switches, popups and
         // the selected pane look as they do in System Settings.
         Settings {
             SettingsView(model: model)
+        }
+    }
+
+    // The window and each menu are apart from the body: as one expression it
+    // can take the compiler too long to type-check.
+
+    private var window: some View {
+        Group {
+            if Onboarding.shared.isShowing {
+                OnboardingView(model: model)
+                    .transition(.opacity)
+            } else {
+                ContentView(model: model)
+            }
+        }
+            .frame(minWidth: 900, minHeight: 560)
+            // The sidebar material blended with what's behind the window, as in
+            // Finder: glassy and neutral (a plain blur picks up the wallpaper's
+            // colour). The panes stay opaque.
+            .containerBackground(for: .window) { SidebarGlass() }
+            .background(WorkspaceWindow())
+            .background(SettingsOpener())
+            // Winter: a string of lights along the top of the window.
+            .overlay(alignment: .top) {
+                if Winter.lights { WinterLights().frame(height: 30).ignoresSafeArea() }
+            }
+            // Winter: snow over the window, or down its sidebar.
+            .overlay { MainWindowSnow() }
+            .overlay {
+                // (One opened in a window of its own shows there: DetachedWindowView.)
+                if PaletteState.shared.isOpen, PaletteState.shared.window == nil {
+                    if PaletteState.shared.mode == .sessions { SessionFinder(model: model) } else { CommandPalette(model: model) }
+                }
+            }
+    }
+
+    /// Sharing, pairing and linking computers.
+    private func sheets(_ window: some View) -> some View {
+        window
+            .sheet(item: Binding(get: { SharingUI.shared.shareGroup.map(SheetID.init) }, set: { SharingUI.shared.shareGroup = $0?.id })) {
+                ShareSheet(model: model, groupID: $0.id)
+            }
+            .sheet(item: Binding(get: { SharingUI.shared.joinLink.map(SheetID.init) }, set: { SharingUI.shared.joinLink = $0?.id })) {
+                JoinSheet(model: model, link: $0.id)
+            }
+            .sheet(isPresented: Binding(get: { SharingUI.shared.pairing }, set: { SharingUI.shared.pairing = $0 })) {
+                PairingSheet(model: model)
+            }
+            .sheet(isPresented: Binding(get: { LinkUI.shared.showing }, set: { LinkUI.shared.showing = $0 })) {
+                LinkComputerSheet(model: model)
+            }
+            .unlinkConfirmation(model)
+            .sheet(item: Binding(get: { LinkUI.shared.customising.map(SheetID.init) }, set: { LinkUI.shared.customising = $0?.id })) { s in
+                ComputerLookPicker(model: model, userID: s.id) { LinkUI.shared.customising = nil }
+            }
+    }
+
+    /// What starts or opens something in a pane.
+    private func paneSheets(_ window: some View) -> some View {
+        window
+            .sheet(item: Binding(get: { AgentLauncher.shared.request }, set: { AgentLauncher.shared.request = $0 })) {
+                StartAgentSheet(model: model, request: $0)
+            }
+            .sheet(item: Binding(get: { LogUI.shared.request }, set: { LogUI.shared.request = $0 })) {
+                NewLogSheet(model: model, request: $0)
+            }
+            .sheet(item: Binding(get: { DiffLauncher.shared.request }, set: { DiffLauncher.shared.request = $0 })) {
+                OpenDiffSheet(model: model, request: $0)
+            }
+            .sheet(item: Binding(get: { EditorUI.shared.quickOpen }, set: { EditorUI.shared.quickOpen = $0 })) {
+                QuickOpenSheet(model: model, request: $0)
+            }
+            .sheet(item: Binding(get: { EditorUI.shared.saveAsPane.map(SheetID.init) }, set: { EditorUI.shared.saveAsPane = $0?.id })) {
+                EditorSaveAsSheet(model: model, paneID: $0.id)
+            }
+            .sheet(isPresented: Binding(get: { HerdrImportUI.shared.showing }, set: { HerdrImportUI.shared.showing = $0 })) {
+                HerdrStep(inSheet: true)
+            }
+    }
+
+    private func open(_ url: URL) {
+        // A folder dropped on the Dock icon, or opened with the
+        // app (CFBundleDocumentTypes): its Group.
+        if url.isFileURL { FolderDropUI.shared.open([url], model: model); return }
+        let link = url.absoluteString
+        if link.hasPrefix("hammock://join/") { SharingUI.shared.joinLink = link }
+        if link.hasPrefix("hammock://link/") { LinkUI.shared.open(link: link, fromOutside: true) }
+        if link.hasPrefix("hammock://pane/") { revealLinked(String(link.dropFirst("hammock://pane/".count))) }
+    }
+
+    /// Hammock: About and updates.
+    private var appMenu: some Commands {
+        // Shortcuts are Keys' (Shortcuts.swift), which the palette shows too.
+        // Settings… (⌘,) is SwiftUI's own, from the Settings scene: on
+        // macOS 27 it's added even when .appSettings is replaced, so a
+        // replacement showed Settings twice. Its panes are in the palette.
+        // About Hammock opens Settings ▸ About (version, updates,
+        // quitting with the server, uninstalling), not AppKit's panel.
+        CommandGroup(replacing: .appInfo) {
+            Button("About Hammock") { SettingsTab.select(.about); SettingsOpener.show() }
+                .keyboardShortcut(Keys.about)
+            if Updater.shared.isAvailable {
+                Button("Check for Updates…") { Updater.shared.checkForUpdates() }.keyboardShortcut(Keys.checkForUpdates)
+                    .disabled(!Updater.shared.canCheck)
+            }
+            Divider()
+            // Panes keep running (DaemonLauncher.restart).
+            Button("Restart Server") { DaemonLauncher.restart(model) }.keyboardShortcut(Keys.restartServer)
+        }
+    }
+
+    /// File: new tabs, Groups and what they have.
+    private var fileMenu: some Commands {
+        CommandGroup(replacing: .newItem) {
+            // The kinds of tab in PaneKindSymbol's sections, as the
+            // sidebar's + menu. Tools turned off in Settings ▸
+            // Tools aren't offered (HammockTool).
+            Button("New Tab", systemImage: PaneKindSymbol.terminal) { newTab() }.keyboardShortcut(Keys.newTab)
+            NewAgentTabItems(model: model)
+            if HammockTool.browser.on {
+                Divider()
+                Button("New Browser Tab", systemImage: PaneKindSymbol.browser) { newTab(browser: true) }.keyboardShortcut(Keys.newBrowserTab)
+            }
+            if HammockTool.editor.on || HammockTool.files.on || HammockTool.diff.on { Divider() }
+            if HammockTool.editor.on {
+                // Asks which file (or a new one); ⌥: a new, empty one straight away.
+                Button("New Editor Tab…", systemImage: PaneKindSymbol.editor) { EditorUI.shared.showQuickOpen(model) }.keyboardShortcut(Keys.newEditorTab)
+                    .emptyEditorAlternate("New Empty Editor Tab", Keys.newEditorTab) { EditorUI.shared.newTab(model) }
+                    .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
+            }
+            if HammockTool.files.on {
+                Button("New Files Tab", systemImage: PaneKindSymbol.files) { FilesUI.newTab(model) }.keyboardShortcut(Keys.newFilesTab)
+                    .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
+            }
+            if HammockTool.diff.on {
+                Button("New Diff Tab…", systemImage: PaneKindSymbol.diff) { DiffLauncher.shared.newTab(model) }.keyboardShortcut(Keys.newDiffTab)
+                    .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
+            }
+            if HammockTool.log.on {
+                Divider()
+                Button("New Log Tab…", systemImage: PaneKindSymbol.log) { LogUI.shared.newTab(model) }.keyboardShortcut(Keys.newLogTab)
+            }
+            if HammockTool.editor.on {
+                Divider()
+                Button("Quick Open…") { EditorUI.shared.showQuickOpen(model) }.keyboardShortcut(Keys.quickOpen)
+                    .disabled(currentGroup == nil && model.groups.isEmpty)
+                Button("Open File…") { EditorUI.shared.openFile(model) }.keyboardShortcut(Keys.openFile)
+                    .disabled(currentGroup == nil && model.groups.isEmpty)
+            }
+            Divider()
+            if HammockTool.schedules.on {
+                Button("New Automation…") { ScheduleUI.shared.new(model) }.keyboardShortcut(Keys.newScheduledTask)
+                // The one selected in the Automations window, while it's in front.
+                if ScheduleUI.shared.windowIsKey {
+                    Button("Run Automation Now") { ScheduleUI.shared.runSelected(model) }
+                        .keyboardShortcut(Keys.runScheduledTask)
+                        .disabled(ScheduleUI.shared.selectedSchedule(model) == nil)
+                }
+            }
+            NewGroupMenuItems(model: model)
+            Button("Link a Computer…") { LinkUI.shared.open() }.keyboardShortcut(Keys.linkComputer)
+            Button("Pair a Device…") { SharingUI.shared.pairing = true }.keyboardShortcut(Keys.pairDevice)
+            Button("Join Shared Group…") { SharingUI.shared.joinLink = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("hammock://join/") == true ? NSPasteboard.general.string(forType: .string)!.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
+                .keyboardShortcut(Keys.joinSharedGroup)
+            // While herdr has a saved workspace to bring.
+            if HerdrImport.found {
+                Button("Import from herdr…") { HerdrImportUI.shared.show() }.keyboardShortcut(Keys.importHerdr)
+            }
+            Divider()
+            Button("Rename Tab…") { if let tab = shownTab { TabSheets.shared.rename(tab) } }
+                .keyboardShortcut(Keys.renameTab)
+                .disabled(shownTab == nil)
+            Button("Move Tab Up") { if let tab = shownTab { model.moveTab(tab.id, by: -1) } }
+                .keyboardShortcut(Keys.moveTabUp)
+                .disabled(shownTab.flatMap { model.tabMoveIndex($0.id, by: -1) } == nil)
+            Button("Move Tab Down") { if let tab = shownTab { model.moveTab(tab.id, by: 1) } }
+                .keyboardShortcut(Keys.moveTabDown)
+                .disabled(shownTab.flatMap { model.tabMoveIndex($0.id, by: 1) } == nil)
+            Button("Open Pull Request") { if let url = shownTab?.git.pullRequestURL { NSWorkspace.shared.open(url) } }
+                .keyboardShortcut(Keys.openPullRequest)
+                .disabled(shownTab?.git.pullRequestURL == nil)
+            Button("Copy Pull Request Link") { if let url = shownTab?.git.pullRequestURL { PaneActions.copy(url.absoluteString) } }
+                .keyboardShortcut(Keys.copyPullRequestLink)
+                .disabled(shownTab?.git.pullRequestURL == nil)
+            Button("Copy Branch Name") { if let tab = shownTab { PaneActions.copy(tab.git.branch) } }
+                .keyboardShortcut(Keys.copyBranchName)
+                .disabled(shownTab?.git.branch.isEmpty != false)
+            Button("Remove Worktree…") { if let tab = shownTab { WorktreeUI.remove(model, tab) } }
+                .keyboardShortcut(Keys.removeWorktree)
+                .disabled(!(shownTab.map(model.canRemoveWorktree) ?? false))
+            Button("Configure Group…") { if let g = currentGroup { TabSheets.shared.configuring = g } }
+                .keyboardShortcut(Keys.configureGroup)
+                .disabled(!(currentGroup.map(TabSheets.canConfigure) ?? false))
+            Button("Change Group Folder…") { if let g = currentGroup { GroupFolder.choose(model, g) } }
+                .keyboardShortcut(Keys.changeGroupFolder)
+                .disabled(!(currentGroup.map(GroupFolder.canChange) ?? false))
+            Button("Reveal Group in Finder") { if let g = currentGroup { GroupFolder.reveal(model, g) } }
+                .keyboardShortcut(Keys.revealGroupInFinder)
+                .disabled(!(currentGroup.map { GroupFolder.canReveal(model, $0) } ?? false))
+            if Prefs.shared.bool(.groupSharing) {
+                Button("Share Group…") { if let g = currentGroup { SharingUI.shared.shareGroup = g.id } }
+                    .keyboardShortcut(Keys.shareGroup)
+                    .disabled(currentGroup?.isRemote != false)
+            }
+            Divider()
+            Button("Command Palette…") { PaletteState.shared.toggle() }.keyboardShortcut(Keys.palette)
+            Button("Resume Session…") { PaletteState.shared.open(.sessions) }.keyboardShortcut(Keys.findSession)
+            Button("Resume Session from This Group…") { if let g = currentGroup { PaletteState.shared.open(.sessions, group: g.id, inGroup: true) } }
+                .keyboardShortcut(Keys.findSessionInGroup)
+                .disabled(currentGroup?.canResumeSessions != true)
+            if model.hasLinkedComputers {
+                Menu("Resume Session On") {
+                    ForEach(model.computers.filter { !$0.thisComputer }, id: \.userID) { c in
+                        Button(c.name) { PaletteState.shared.open(.sessions, computer: c.userID) }
+                            .disabled(!c.online)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Edit: find.
+    private var editMenu: some Commands {
+        CommandGroup(after: .pasteboard) {
+            // Find in the pane you're in, whatever it is (PaneFind).
+            Divider()
+            Button(PaneFind.title(model, focused)) { PaneFind.run(model, focused, step: 0) }
+                .keyboardShortcut(Keys.findInPage)
+                .disabled(PaneFind.target(model, focused) == nil)
+            Button("Find Next") { PaneFind.run(model, focused, step: 1) }
+                .keyboardShortcut(Keys.findNext)
+                .disabled(!PaneFind.steps(model, focused))
+            Button("Find Previous") { PaneFind.run(model, focused, step: -1) }
+                .keyboardShortcut(Keys.findPrevious)
+                .disabled(!PaneFind.steps(model, focused))
+            if focusedIsEditor, !EditorUI.shared.previewOnly(model, focused) {
+                Button("Go to Line…") { EditorUI.shared.run(model, focused, "gotoLine") }.keyboardShortcut(Keys.editorGoToLine)
+            }
+        }
+    }
+
+    /// File: closing, and saving an editor.
+    private var saveMenu: some Commands {
+        CommandGroup(replacing: .saveItem) {
+            // Like a browser: ⌘W closes the pane, then the tab, then the
+            // Group, and the window only once nothing is left.
+            Button(closeLabel) { closeCurrent() }.keyboardShortcut(Keys.close)
+            Button("Close Window") { NSApp.keyWindow?.performClose(nil) }.keyboardShortcut(Keys.closeWindow)
+            // Only with an editor focused: ⌘S is the simulator's otherwise,
+            // and the Automations window's in front of it.
+            if let id = focused, focusedIsEditor, !ScheduleUI.shared.windowIsKey {
+                Divider()
+                Button("Save") { EditorUI.shared.save(model, id) }.keyboardShortcut(Keys.editorSave)
+                    .disabled(model.group(ofPane: id)?.canDrive == false)
+                Button("Save As…") { EditorUI.shared.save(model, id, saveAs: true) }.keyboardShortcut(Keys.editorSaveAs)
+                    .disabled(model.group(ofPane: id)?.canDrive == false)
+                if model.panes[id]?.editor.path.isEmpty == false {
+                    Button(model.editorSession(id)?.showingDiff == true ? "Hide Comparison" : "Compare with File on Disk") { EditorUI.shared.showDiff(model, id) }
+                        .keyboardShortcut(Keys.editorShowDiff)
+                    Button("Reload from Disk") { EditorUI.shared.reload(model, id) }.keyboardShortcut(Keys.editorReload)
+                        .disabled(model.group(ofPane: id)?.canDrive == false)
+                    Button("Rename…") { EditorUI.shared.rename(model, id) }.keyboardShortcut(Keys.editorRename)
+                        .disabled(model.group(ofPane: id)?.canDrive == false)
+                }
+            }
+            Button("Reopen Closed Tab or Pane") { Task { await model.reopenClosed() } }.keyboardShortcut(Keys.reopenClosed)
+            ReopenGroupMenu(model: model)
+        }
+    }
+
+    /// View: the sidebar, and going to tabs, panes and agents.
+    private var viewMenu: some Commands {
+        CommandGroup(after: .sidebar) {
+            Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { sidebarHidden.toggle() }.keyboardShortcut(Keys.toggleSidebar)
+            Button(AppConfig.shared.hideTitleBar ? "Show Title Bar" : "Hide Title Bar") { AppConfig.shared.toggleTitleBar() }
+                .keyboardShortcut(Keys.toggleTitleBar)
+            if SidebarModeState.shared.applies {
+                // Ticked as View menus tick a view (the mode read here, so
+                // the ticks follow it); showing either shows the sidebar.
+                let mode = SidebarModeState.shared.mode
+                Toggle("Show Groups", isOn: Binding(get: { mode == .groups }, set: { _ in SidebarModeState.shared.show(.groups) }))
+                    .keyboardShortcut(Keys.showGroups)
+                Toggle("Show Sessions", isOn: Binding(get: { mode == .sessions }, set: { _ in SidebarModeState.shared.show(.sessions) }))
+                    .keyboardShortcut(Keys.showSessions)
+            }
+            if HammockTool.editor.on {
+                Toggle("Wrap Lines in Editors", isOn: Prefs.shared.boolBinding(.editorWrap)).keyboardShortcut(Keys.editorWrap)
+            }
+            if let id = focused, focusedIsDiff {
+                Menu("Diff") {
+                    ForEach(DiffUI.commands, id: \.id) { c in
+                        Button(c.title) { DiffUI.run(model, id, c) }.keyboardShortcut(Keys.diff(c.id))
+                    }
+                }
+            }
+            if let id = focused, focusedIsEditor, EditorUI.shared.canPreview(model, id) {
+                Button(EditorUI.shared.previewLabel(model, id)) { EditorUI.shared.togglePreview(model, id) }
+                    .keyboardShortcut(Keys.editorTogglePreview)
+                Button(EditorUI.shared.previewLabel(model, id, split: true)) { EditorUI.shared.togglePreview(model, id, split: true) }
+                    .keyboardShortcut(Keys.editorToggleSplitPreview)
+            }
+            if model.hasLinkedComputers {
+                Menu("Show Computer") {
+                    // ⌃⌘0 and ⌃⌘1…9: free in macOS (its desktops are ⌃1…9) and here (tabs are ⌘1…9).
+                    if model.choosesAll {
+                        Button("All Computers") { model.computerFilter = "" }
+                            .keyboardShortcut(Keys.allComputers)
+                        Divider()
+                    }
+                    ForEach(Array(model.computers.enumerated()), id: \.element.userID) { i, c in
+                        Button(c.thisComputer ? "This Mac" : c.name) { model.computerFilter = model.filterID(c) }
+                            .keyboardShortcut(Keys.showComputer(i))
+                    }
+                }
+            }
+            if !model.computers.isEmpty {
+                Menu("Computer Icon") {
+                    ForEach(model.computers, id: \.userID) { c in
+                        Button(c.thisComputer ? "This Mac…" : "\(c.name)…") { LinkUI.shared.customise(c) }
+                            .disabled(!c.online)
+                    }
+                }
+            }
+            if !model.screenComputers.isEmpty {
+                Menu("Show Screen") {
+                    ForEach(model.screenComputers, id: \.userID) { c in
+                        Button(c.thisComputer ? "This Mac" : c.name) {
+                            ScreenViewerUI.shared.open(model, computerID: c.userID, name: c.thisComputer ? "This Mac" : c.name)
+                        }
+                    }
+                }
+            }
+            if HammockTool.schedules.on {
+                Button("Automations") { ScheduleUI.shared.showList() }.keyboardShortcut(Keys.scheduledTasks)
+            }
+            if HammockTool.diff.on {
+                Button("Review Changes") { DiffUI.review(model) }.keyboardShortcut(Keys.reviewChanges)
+                    .disabled(currentGroup?.canAddTabs == false || (currentGroup == nil && model.groups.isEmpty))
+            }
+            Divider()
+            Button("Next Tab") { model.cycleTabHere(by: 1) }.keyboardShortcut(Keys.nextTab)
+            Button("Previous Tab") { model.cycleTabHere(by: -1) }.keyboardShortcut(Keys.previousTab)
+            Button("Next Group") { if keyScope == nil { model.cycleGroup(by: 1) } }.keyboardShortcut(Keys.nextGroup)
+            Button("Previous Group") { if keyScope == nil { model.cycleGroup(by: -1) } }.keyboardShortcut(Keys.previousGroup)
+            Button(model.focusedGroup == nil ? "Focus on Group" : "Turn Off Focus") { if keyScope == nil { FocusMotion.toggle(model) } }
+                .keyboardShortcut(Keys.focusGroup)
+                .disabled(keyScope != nil || model.focusedGroup == nil && model.currentGroup == nil)
+            Button("Next Agent That Needs You") { model.revealNeedingYouFromHere(by: 1) }.keyboardShortcut(Keys.nextNeedsYou)
+                .disabled(model.needsYou.isEmpty)
+            Button("Previous Agent That Needs You") { model.revealNeedingYouFromHere(by: -1) }.keyboardShortcut(Keys.previousNeedsYou)
+                .disabled(model.needsYou.isEmpty)
+            Divider()
+            ForEach(0..<9) { i in
+                Button("Tab \(i + 1)") { model.selectTabHere(at: i) }.keyboardShortcut(Keys.tab(i))
+            }
+            Divider()
+            Menu("Theme") {
+                Picker("Theme", selection: Binding(get: { AppConfig.shared.appThemeName }, set: { AppConfig.shared.setAppTheme($0) })) {
+                    ForEach(AppTheme.all) { Text($0.name).tag($0.name) }
+                    Divider()
+                    Text("Custom").tag(AppTheme.custom)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                Divider()
+                Button("Appearance Settings…") {
+                    SettingsTab.select(.appearance)
+                    SettingsOpener.show()
+                }
+            }
+            // The focused pane's kind's text size (PaneTextZoom).
+            let textZoom = PaneTextZoom.of(focused, model: model)
+            Group {
+                Button("Bigger") { textZoom.zoom(by: 1) }.keyboardShortcut(Keys.bigger)
+                Button("Smaller") { textZoom.zoom(by: -1) }.keyboardShortcut(Keys.smaller)
+                Button("Actual Size") { textZoom.zoom(by: 0) }.keyboardShortcut(Keys.actualSize)
+            }
+            .disabled(textZoom == .none)
+        }
+    }
+
+    /// Window: devices in use, and windows of their own.
+    private var windowMenu: some Commands {
+        CommandGroup(before: .windowArrangement) {
+            // Real devices an agent is using now: show, or end (DevicesInUse).
+            DevicesInUseMenu(model: model)
+            // A tab, Group or pane in a window of its own (DetachedWindows).
+            Button("Open Tab in New Window") { openInNewWindow("tab") }
+                .keyboardShortcut(Keys.openTabInNewWindow)
+                .disabled(shownTab == nil)
+            Button("Open Group in New Window") { openInNewWindow("group") }
+                .keyboardShortcut(Keys.openGroupInNewWindow)
+                .disabled(currentGroup == nil)
+            Button("Open Pane in New Window") { openInNewWindow("pane") }
+                .keyboardShortcut(Keys.openPaneInNewWindow)
+                .disabled(focused == nil)
+            Divider()
+        }
+    }
+
+    /// Help.
+    private var helpMenu: some Commands {
+        CommandGroup(after: .help) {
+            Button("Hammock Documentation") { NSWorkspace.shared.open(HammockLinks.docs) }.keyboardShortcut(Keys.documentation)
+            Button("Welcome to Hammock…") { Onboarding.shared.show() }.keyboardShortcut(Keys.welcome)
+            Button("Acknowledgements") { AcknowledgementsUI.shared.show() }.keyboardShortcut(Keys.acknowledgements)
+        }
+    }
+
+    /// Pane, in pieces of its own.
+    private var paneMenu: some Commands {
+        CommandMenu("Pane") {
+            paneSplits
+            paneAgent
+            paneBrowser
+            paneTools
+            paneNotes
+            paneDevice
+            panePlace
         }
     }
 
