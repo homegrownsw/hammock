@@ -666,6 +666,14 @@ struct HammockApp: App {
             .keyboardShortcut(Keys.revealInFiles)
             .disabled(FilesUI.revealPath(model, focused) == nil)
         }
+        Menu("Scroll") {
+            Button("To Top") { PaneActions.scroll(focused, to: .top) }.keyboardShortcut(Keys.scrollToTop)
+            Button("To Bottom") { PaneActions.scroll(focused, to: .bottom) }.keyboardShortcut(Keys.scrollToBottom)
+            Divider()
+            Button("Page Up") { PaneActions.scroll(focused, to: .pageUp) }.keyboardShortcut(Keys.scrollPageUp)
+            Button("Page Down") { PaneActions.scroll(focused, to: .pageDown) }.keyboardShortcut(Keys.scrollPageDown)
+        }
+        .disabled(!PaneActions.canScroll(model, focused))
         // Whatever path the focused pane has (Pane.paths).
         Button("Copy Path") { PaneActions.copyPath(model, focused) }
             .keyboardShortcut(Keys.copyPath)

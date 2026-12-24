@@ -337,6 +337,11 @@ public enum Keybinds {
             // a files pane's selection, a diff's repository (Pane.paths).
             .init("copy_path", "Copy Path", "Pane", nil, "file folder directory cwd repository location clipboard"),
             .init("copy_screen", "Copy Screen", "Pane", nil, "terminal text output contents clipboard"),
+            // As in Ghostty and Terminal.
+            .init("scroll_to_top", "Scroll to Top", "Pane", c("home"), "terminal scrollback start beginning history"),
+            .init("scroll_to_bottom", "Scroll to Bottom", "Pane", c("end"), "terminal scrollback end latest prompt"),
+            .init("scroll_page_up", "Scroll Page Up", "Pane", c("page_up"), "terminal scrollback back history"),
+            .init("scroll_page_down", "Scroll Page Down", "Pane", c("page_down"), "terminal scrollback forward"),
             .init("reveal_in_finder", "Reveal in Finder", "Pane", nil, "show file folder directory cwd repository finder open"),
             .init("split_browser_right", "Split Right with Browser", "Pane", c("b", co), "web divide"),
             .init("split_browser_down", "Split Down with Browser", "Pane", c("b", cos), "web divide"),

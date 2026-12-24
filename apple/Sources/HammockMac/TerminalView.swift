@@ -30,6 +30,12 @@ enum TerminalDrivers {
         }
     }
 
+    /// The pane's terminal in the window in front, if it's showing there.
+    static func shown(_ id: String) -> TerminalNSView? {
+        let here = views.allObjects.filter { $0.session?.paneID == id && $0.window != nil }
+        return here.first { $0.window?.isKeyWindow == true } ?? here.first { $0.window === WorkspaceWindow.current }
+    }
+
     /// Whether another window shows the pane too.
     private static func others(of id: String, besides w: NSWindow) -> Bool {
         views.allObjects.contains { $0.session?.paneID == id && $0.window != nil && $0.window !== w }
@@ -1124,6 +1130,22 @@ final class TerminalNSView: NSView {
                 needsDisplay = true
             }
         }
+    }
+
+    /// Where the Pane menu's Scroll commands go.
+    enum ScrollTo { case top, bottom, pageUp, pageDown }
+
+    /// Through the scrollback: a full-screen program has none.
+    func scroll(to place: ScrollTo) {
+        guard let engine = session?.engine, !engine.isAlternateScreen else { return }
+        onInteract?()
+        switch place {
+        case .top: engine.scrollToTop()
+        case .bottom: engine.scrollToBottom()
+        case .pageUp: engine.scrollPage(up: true)
+        case .pageDown: engine.scrollPage(up: false)
+        }
+        needsDisplay = true
     }
 
     // Keys that never produce text go straight to the encoder; everything else
