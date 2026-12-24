@@ -135,6 +135,16 @@ func fakeSimulators(t *testing.T) *fakeSims {
 	return f
 }
 
+// waitShutDown waits until udid, and nothing else, has been shut down: it's
+// let go of (waitOwned) just before.
+func waitShutDown(t *testing.T, f *fakeSims, udid string) {
+	t.Helper()
+	waitFor(t, udid+" shut down", func() bool { return len(f.shutDowns()) > 0 })
+	if got := f.shutDowns(); !slices.Equal(got, []string{udid}) {
+		t.Fatalf("shut down %v, want [%s]", got, udid)
+	}
+}
+
 // waitOwned waits until whether h owns udid, and its boot, are as wanted.
 func waitOwned(t *testing.T, h *simHub, udid string, want bool, boot int) {
 	t.Helper()
@@ -175,9 +185,7 @@ func TestSimulatorShutdownBookkeeping(t *testing.T) {
 	h.close("p1", devA)
 	time.Sleep(200 * time.Millisecond)
 	waitOwned(t, h, devA, false, 0)
-	if got := f.shutDowns(); !slices.Equal(got, []string{devA}) {
-		t.Fatalf("shut down %v, want [A]", got)
-	}
+	waitShutDown(t, f, devA)
 
 	// Closed, then shown again in time: kept.
 	h.booted(devB, false)
@@ -217,9 +225,7 @@ func TestSimulatorOwnershipOutlivesRestart(t *testing.T) {
 	d = startDaemon(t, dir)
 	defer d.Shutdown()
 	waitOwned(t, d.simulators, devA, false, 0)
-	if got := f.shutDowns(); !slices.Equal(got, []string{devA}) {
-		t.Fatalf("shut down %v after the restart, want [A]", got)
-	}
+	waitShutDown(t, f, devA)
 }
 
 // TestSimulatorKeptWhileInUse: a device Hammock booted with no pane is kept
@@ -259,9 +265,7 @@ func TestSimulatorKeptWhileInUse(t *testing.T) {
 			"304 /Users/me/Library/Developer/CoreSimulator/Devices/"+devA+"/data/Containers/Bundle/Application/X/App.app/App",
 			"305 /Applications/Hammock.app/Contents/Helpers/Hammock Simulator.app/Contents/MacOS/Hammock Simulator --socket=/Users/me/run/simulator-host.sock")
 		waitOwned(t, h, devA, false, 0)
-		if got := f.shutDowns(); !slices.Equal(got, []string{devA}) {
-			t.Fatalf("%s: shut down %v once free, want [A]", name, got)
-		}
+		waitShutDown(t, f, devA)
 		f.mu.Lock()
 		f.down = nil
 		f.mu.Unlock()
