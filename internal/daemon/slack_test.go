@@ -171,7 +171,7 @@ func slackSave(t *testing.T, c *client.Client, work string, trig *pb.SlackTrigge
 	return call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SaveSchedule{SaveSchedule: &pb.SaveSchedule{Schedule: &pb.Schedule{
 		Name: "Slack", Kind: "command", Cwd: work, Timing: pb.Schedule_TIMING_EVENTS, CooldownSeconds: proto.Int32(0),
 		Events: []*pb.EventTrigger{{Kind: &pb.EventTrigger_Slack{Slack: trig}}},
-		Prompt: `printf '%s|%s|%s|%s|%s' "$HMK_EVENT" "$HMK_EVENT_SUMMARY" "$HMK_EVENT_AUTHOR" "$HMK_EVENT_CHANNEL" "$HMK_EVENT_BODY" > "out-$(date +%s%N)"`,
+		Prompt: `f="out-$(date +%s%N)"; printf '%s|%s|%s|%s|%s' "$HMK_EVENT" "$HMK_EVENT_SUMMARY" "$HMK_EVENT_AUTHOR" "$HMK_EVENT_CHANNEL" "$HMK_EVENT_BODY" > ".$f" && mv ".$f" "$f"`,
 	}}}}).GetScheduleReply().GetSchedule().GetId()
 }
 

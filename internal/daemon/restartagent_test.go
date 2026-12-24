@@ -144,6 +144,7 @@ func TestRestartAgent(t *testing.T) {
 	if due != nil {
 		t.Error("its restart still waits")
 	}
+	waitFor(t, "that restart to finish", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return !p.restarting })
 }
 
 // An agent restarts only itself, and only once until someone types in its

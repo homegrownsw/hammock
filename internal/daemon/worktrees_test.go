@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -347,14 +348,14 @@ func TestTabWorktreeLifecycle(t *testing.T) {
 	git(t, repo, "remote", "add", "origin", "https://github.com/acme/widgets.git")
 
 	tip := git(t, wt, "rev-parse", "HEAD")
-	merged := false
+	var merged atomic.Bool
 	oldAsk, oldGrace := askBranchPRs, worktreeGrace
 	t.Cleanup(func() { askBranchPRs, worktreeGrace = oldAsk, oldGrace })
 	askBranchPRs = func(repo, branch string) ([]ghPR, bool) {
 		if branch != "pricing" {
 			return nil, true
 		}
-		if merged {
+		if merged.Load() {
 			at := time.Now().Add(-time.Hour) // (before the branch was made: no help with the grace)
 			return []ghPR{{Number: 42, State: "MERGED", HeadRefOid: tip, MergedAt: at, ClosedAt: at}}, true
 		}
@@ -377,22 +378,21 @@ func TestTabWorktreeLifecycle(t *testing.T) {
 	if tg := tabGit(); tg.GetPr().GetNumber() != 42 || tg.GetDone() || tg.GetRemovable() {
 		t.Fatalf("open pull request: %v", tg)
 	}
-	merged = true
-	due := func() {
+	merged.Store(true)
+	due := func(grace time.Duration) { // (the daemon looks too, as tabs come to branches)
 		a.d.branches.mu.Lock()
+		worktreeGrace = grace
 		for _, s := range a.d.branches.status {
 			s.prAsked = time.Time{} // due again
 		}
 		a.d.branches.mu.Unlock()
 	}
-	due()
-	worktreeGrace = time.Minute
+	due(time.Minute)
 	a.d.checkBranches()
 	if tg := tabGit(); !tg.GetDone() || tg.GetRemovable() || tg.GetPr().GetState() != "merged" {
 		t.Fatalf("merged (by gh's word an hour ago, before the branch was made): offered at once: %v", tg)
 	}
-	worktreeGrace = 0
-	due()
+	due(0)
 	a.d.checkBranches()
 	if tg := tabGit(); !tg.GetRemovable() || tg.GetDirty() || tg.GetRemoveWith() != "git worktree remove '"+wt+"'" {
 		t.Fatalf("after the grace period: %v", tg)

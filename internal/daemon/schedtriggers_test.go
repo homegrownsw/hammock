@@ -130,7 +130,8 @@ func eventSchedule(t *testing.T, c *client.Client, work string, events ...*pb.Ev
 	t.Helper()
 	return call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_SaveSchedule{SaveSchedule: &pb.SaveSchedule{Schedule: &pb.Schedule{
 		Name: "On events", Kind: "command", Cwd: work, Timing: pb.Schedule_TIMING_EVENTS, Events: events, CooldownSeconds: proto.Int32(30),
-		Prompt: `printf '%s|%s|%s' "$HMK_EVENT" "$HMK_EVENT_SUMMARY" "$HMK_EVENT_BODY" > "out-$(date +%s%N)"`,
+		// (Renamed once it's whole, or eventOutputs could read half of it.)
+		Prompt: `f="out-$(date +%s%N)"; printf '%s|%s|%s' "$HMK_EVENT" "$HMK_EVENT_SUMMARY" "$HMK_EVENT_BODY" > ".$f" && mv ".$f" "$f"`,
 	}}}}).GetScheduleReply().GetSchedule().GetId()
 }
 
@@ -663,7 +664,7 @@ func TestExitTrigger(t *testing.T) {
 		t.Fatalf("its own run started %d", n-1)
 	}
 	d.mu.Lock()
-	d.sched.list[id].Prompt = `printf '%s|%s|%s' "$HMK_EVENT" "$HMK_EVENT_SUMMARY" "$HMK_EVENT_STATUS" > "out-$(date +%s%N)"`
+	d.sched.list[id].Prompt = `f="out-$(date +%s%N)"; printf '%s|%s|%s' "$HMK_EVENT" "$HMK_EVENT_SUMMARY" "$HMK_EVENT_STATUS" > ".$f" && mv ".$f" "$f"`
 	d.mu.Unlock()
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: g, Name: "make",
 		Pane: &pb.PaneSpec{Command: []string{"/bin/sh", "-c", "echo boom; exit 3"}}}}})
