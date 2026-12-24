@@ -12,7 +12,10 @@ cache="${HMK_CEF_CACHE:-$HOME/Library/Caches/hammock/cef}"
 
 fetch() { # dist-suffix sha dest
   local name="cef_binary_${ver}_macosarm64$1" sha="$2" dest="$3"
-  [ -f "$dest/.ok" ] && return
+  if [ -f "$dest/.ok" ]; then
+    touch "$dest/.ok" 2>/dev/null || true # last used now (scripts/prune-caches); a sandbox may refuse
+    return
+  fi
   mkdir -p "$cache"
   local tmp
   tmp="$(mktemp -d "$cache/dl.XXXXXX")"

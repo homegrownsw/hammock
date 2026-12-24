@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deletes old release builds from a checkout's dist/, keeping the last few of each: `just prune-dist`, and
-# each app's upload runs it once the release is published (scripts/mac-update, ios-testflight, android-apk).
+# each app's upload runs it once it's published (scripts/mac-update, mac-alpha, ios-testflight, android-apk).
 # Everything it deletes is on GitHub, TestFlight or (dSYMs) the backup server, or is remade by the next build:
 #
 #   dist/releases       the zips of the last $deltas Mac releases, which the next release makes its deltas
@@ -12,6 +12,10 @@
 #                       DerivedData stays, for the next archive to build incrementally
 #   dist/android        the last $keep APKs and their notes
 #   dist/linux          the last $keep tarballs of each architecture
+#
+# And from ~/Library/Caches/Sparkle_generate_appcast, where generate_appcast keeps every archive it has seen
+# unpacked (~470 MB each) and never deletes one: Hammock's whose archive is no longer in dist/releases or
+# dist/alphas. Other apps' are left alone, as is all of it when this dist has no archives.
 #
 # dist/release-dsyms is scripts/dsyms's: upload sends them to the server and deletes them.
 #   HMK_KEEP_BUILDS=N  keep N of each instead of 2
@@ -77,6 +81,20 @@ for arch in amd64 arm64; do
   # shellcheck disable=SC2012 # (names are ours: no newlines)
   [ "${#tars[@]}" -eq 0 ] || ls -tr "${tars[@]}" | prune_keep "$keep"
 done
+
+# Each is a folder named by its archive's SHA-256, holding the app.
+sparkle="${HMK_SPARKLE_CACHE:-$HOME/Library/Caches/Sparkle_generate_appcast}"
+archives=("$r"/Hammock-[0-9]*.zip "$dist/alphas"/Hammock-[0-9]*.zip)
+if [ -d "$sparkle" ] && [ "${#archives[@]}" -gt 0 ]; then
+  kept="$(shasum -a 256 "${archives[@]}" | cut -d' ' -f1)"
+  for e in "$sparkle"/*/; do
+    e="${e%/}"
+    [[ "$(basename "$e")" =~ ^[0-9a-f]{64}$ ]] && [ -d "$e/Hammock.app" ] || continue
+    grep -qxF "$(basename "$e")" <<<"$kept" && continue
+    rm -rf -- "$e"
+    echo "prune-dist: deleted Sparkle's unpacked copy of an old archive, $(basename "$e" | cut -c1-12)…"
+  done
+fi
 
 after="$(du -sk "$dist" | cut -f1)"
 freed=$(((before - after) / 1024))
