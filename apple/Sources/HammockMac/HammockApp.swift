@@ -95,6 +95,7 @@ struct HammockApp: App {
                 .themeTint()
         }
         .handlesExternalEvents(matching: ["*"])
+        .defaultLaunchBehavior(ProcessInfo.processInfo.environment["HMK_DEBUG_NO_WINDOW"] == "1" ? .suppressed : .automatic)
         .windowToolbarStyle(.unified)
         // The toolbar's empty space drags the window (the views under it let
         // clicks through).
@@ -903,6 +904,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
         guard AppMover.offerIfNeeded() else { return } // moving: this copy quits
         AppMover.finishMove()
+        WorkspaceWindow.openAtLaunch()
         Notifier.shared.setUp()
         DictationRequests.shortcutLabel = { Keys.label("dictate") }
         AppConfig.shared.followUsageChoice()
@@ -1120,8 +1122,31 @@ struct WorkspaceWindow: NSViewRepresentable {
         NSApp.activate()
         if let w = window, w.isVisible || w.isMiniaturized {
             w.makeKeyAndOrderFront(nil)
-        } else if let link = URL(string: "hammock://show") {
-            NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            open()
+        }
+    }
+
+    /// Opens a new one, unless one just asked for is on its way.
+    @MainActor private static func open(activates: Bool = true) {
+        guard asked.map({ $0.duration(to: .now) > .seconds(3) }) ?? true, let link = URL(string: "hammock://show") else { return }
+        asked = .now
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = activates
+        NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL, configuration: cfg)
+    }
+    @MainActor fileprivate static var asked: ContinuousClock.Instant?
+
+    /// Opening the app shows its window, though it was closed when the app
+    /// last quit (macOS can bring back an app's windows as they were: none).
+    /// Not as you log in: then it's as you left it.
+    @MainActor static func openAtLaunch() {
+        guard !LaunchOrigin.atLogin else { return }
+        // Once the launch has made what it's going to: the windows brought
+        // back, or the one a link that started the app opened.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard !NSApp.isHidden, window.map({ $0.isVisible || $0.isMiniaturized }) != true else { return }
+            open(activates: false)
         }
     }
 
@@ -1136,7 +1161,9 @@ struct WorkspaceWindow: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window, WorkspaceWindow.window !== window else { return }
+            guard let window else { return }
+            WorkspaceWindow.asked = nil // here
+            guard WorkspaceWindow.window !== window else { return }
             WorkspaceWindow.window = window
             window.setFrameAutosaveName("") // SwiftUI's own name saves but never restores
             // No hairline under the toolbar: it overhung the sidebar's divider,

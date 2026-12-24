@@ -24,6 +24,7 @@ titlebar geometry. If there's no window to render (the screen is locked, say), w
 | `HMK_DEBUG_SIDEBAR_SCROLL=<pt>` | Start with the sidebar scrolled. |
 | `HMK_DEBUG_PEEK=1` | The hidden sidebar's peek panel open; pass `--args -sidebarHidden YES`. |
 | `HMK_DEBUG_TAB_PREVIEW=<n>` (or `=<text>`) | The nth tab's hover preview (in sidebar order, from 1; or the first whose title contains `<text>`) shown and kept. It floats in a window of its own, so capture the screen, not the window. |
+| `HMK_DEBUG_NO_WINDOW=1` | Launch as macOS does when the window was closed at the last quit: with none. The app then opens one, unless `HMK_DEBUG_AT_LOGIN=1` (as if macOS had started it at login). |
 | `HMK_DEBUG_NOTICES=1` | Sample notification cards in the window. |
 | `HMK_DEBUG_FOOTER=1` | The sidebar's footer (Groups \| Sessions and the computers) with 0, 1, 3 and 5 made-up linked computers, at the sidebar's narrowest (220), ideal (272) and widest (380), with all shown and with one chosen, and with one that connects out only (and the sidebar's notice when it's chosen), to `<prefix>-footer-<light\|dark>.png`. |
 | `HMK_DEBUG_NEEDS_YOU=<n>` | The sidebar's Needs You and Finished on their own, with `<n>` made-up agents waiting (and one asking to add an automation) and 8 finished, at the sidebar's width (more than fit shows "+N more"; Finished needs `--args -sidebar-finished true` if the config hides it), to `<prefix>-needs-you-<light\|dark>.png`. |
