@@ -13,6 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 REPO="$PWD"
 tmp="$(mktemp -d)"
+export HMK_SPARKLE_CACHE="$tmp/sparkle-cache" # not the real one, which prune-dist empties of old archives
 trap 'rm -rf "$tmp"' EXIT
 
 # The stand-in. State in $GH_STATE: releases/<tag>.json ({tagName, isDraft, isLatest, body, assets: [{name,
@@ -318,7 +319,7 @@ check "without the Mac's release, nothing" "ok 0" "$(ios 7) $(calls | grep -c '^
 echo "scripts/mac-alpha:"
 a="$tmp/alpha"
 mkdir -p "$a/scripts/lib" "$a/apple/iOS/Config" "$a/release-notes/mac/pending"
-cp "$REPO"/scripts/{mac-alpha,commit-number} "$a/scripts/"
+cp "$REPO"/scripts/{mac-alpha,commit-number,prune-dist} "$a/scripts/"
 cp "$REPO"/scripts/lib/{gh-release,release-notes}.sh "$a/scripts/lib/"
 echo 0 >"$a/scripts/history-commits"
 echo dist >"$a/.gitignore"

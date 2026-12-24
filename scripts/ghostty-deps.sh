@@ -49,6 +49,7 @@ if [ ! -f "$cache/.ok" ]; then
   touch "$cache/.ok"
 fi
 ghostty_unlock
+touch "$cache/.ok" 2>/dev/null || true # last used now (scripts/prune-caches); a sandbox may refuse
 
 # A checkout with its own build at this commit keeps it; otherwise (none, or
 # an older commit's) it gets the shared one.

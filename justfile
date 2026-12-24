@@ -503,6 +503,7 @@ test-release:
     scripts/tests/release
     scripts/tests/gh-release
     scripts/tests/prune-dist
+    scripts/tests/prune-caches
     scripts/tests/homebrew-cask
     scripts/tests/privacy-check
     scripts/tests/beta-clean
@@ -543,6 +544,11 @@ worktrees:
 prune-dist:
     scripts/prune-dist
 
+# Delete the shared Ghostty and CEF builds no checkout pins any more, unused for two weeks; worktree-remove does it
+# (scripts/prune-caches). `just prune-caches --dry-run` only lists them.
+prune-caches *args:
+    scripts/prune-caches {{args}}
+
 # Land .claude/worktrees/NAME's branch on main (rebased, fast-forwarded, pushed) and tear the worktree down,
 # from any checkout; stops while a release runs (scripts/land). Run the tests first.
 land name:
@@ -571,6 +577,7 @@ worktree-remove name:
     # before .gitignore matched it.
     [ ! -L "$wt/third_party/ghostty/out" ] || rm "$wt/third_party/ghostty/out"
     git worktree remove "$wt"
+    ./scripts/prune-caches || echo "couldn't prune the shared build caches (just prune-caches)" >&2
     [ -z "$branch" ] || git branch -d "$branch" || echo "kept branch $branch: it isn't merged (git branch -D to drop it)"
 
 # Fails when benchmarks leave their budgets (run in CI).

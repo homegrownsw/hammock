@@ -4,6 +4,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+export HMK_SPARKLE_CACHE="$tmp/no-sparkle"
 fails=0
 check() {
   if [ "$2" = "$3" ]; then echo "  ok: $1"; else echo "  FAIL: $1"; echo "    want: $2"; echo "    got:  $3"; fails=$((fails + 1)); fi
@@ -41,6 +42,22 @@ check "the last 2 APKs and their notes" \
 check "the 2 newest Linux tarballs of each architecture" \
   "THIRD_PARTY_NOTICES.txt hammock-1.2-r103-linux-amd64.tar.gz hammock-1.2-r103-linux-arm64.tar.gz hammock-v1-3-gabc+2026-linux-amd64.tar.gz hammock-v1-3-gabc+2026-linux-arm64.tar.gz" \
   "$(left linux)"
+
+# Sparkle's unpacked copies, by their archives' SHA-256.
+export HMK_SPARKLE_CACHE="$tmp/sparkle"
+mkdir -p "$d/alphas"
+echo release >"$d/releases/Hammock-103.zip"
+echo alpha >"$d/alphas/Hammock-104.zip"
+sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+release="$(sha "$d/releases/Hammock-103.zip")" alpha="$(sha "$d/alphas/Hammock-104.zip")"
+old="$(printf old | shasum -a 256 | cut -d' ' -f1)" other="$(printf other | shasum -a 256 | cut -d' ' -f1)"
+mkdir -p "$tmp/sparkle"/{"$release","$alpha","$old"}/Hammock.app "$tmp/sparkle/$other/Another.app"
+"$REPO/scripts/prune-dist" "$tmp" >/dev/null
+check "Sparkle's copies of the archives kept, and other apps'" "$(printf '%s\n' "$release" "$alpha" "$other" | sort)" \
+  "$(ls "$tmp/sparkle" | sort)"
+mkdir -p "$tmp/none/dist"
+"$REPO/scripts/prune-dist" "$tmp/none" >/dev/null
+check "all of them, from a dist with no archives" "3" "$(ls "$tmp/sparkle" | wc -l | tr -d ' ')"
 
 HMK_KEEP_BUILDS=1 "$REPO/scripts/prune-dist" "$tmp" >/dev/null
 check "HMK_KEEP_BUILDS=1 keeps one" "Hammock-103.dmg" "$(left release-dmgs)"

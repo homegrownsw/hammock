@@ -113,6 +113,7 @@ upload() { # upload <n>
       echo "warning: couldn't delete the old $name from $tag." >&2
   done <<<"$up"
   prune_local
+  "$root/scripts/prune-dist" "$root" || echo "warning: couldn't prune old builds from dist (just prune-dist)." >&2
 
   if [ -n "${HMK_DSYM_REMOTE:-}" ]; then
     "$root/scripts/dsyms" backup ||
