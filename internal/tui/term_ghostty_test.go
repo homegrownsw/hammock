@@ -3,6 +3,8 @@
 package tui
 
 import (
+	"bytes"
+	"math/rand"
 	"strings"
 	"testing"
 )
@@ -76,6 +78,94 @@ func TestPaneTermDrawScrolls(t *testing.T) {
 	for row, want := range []string{"a", "b", "c"} {
 		if got := cellsText(s, 0, row, 20); got != want {
 			t.Errorf("scrolled back, row %d: %q, want %q", row, got, want)
+		}
+	}
+}
+
+// What a terminal shows after any run of frames is what the last frame says,
+// with wide characters covered, uncovered and cut off on the way.
+func TestFlushLeavesTheTerminalAsDrawn(t *testing.T) {
+	const w, h = 12, 3
+	rng := rand.New(rand.NewSource(1))
+	words := []string{"漢字", "a漢b", "👩‍👩‍👧x", "é│", "plain", "─", "❤️!", " "}
+	show := func(p *paneTerm) *Screen {
+		s := NewScreen(w, h)
+		p.draw(s, 0, 0, w, h)
+		return s
+	}
+	term := func() *paneTerm {
+		p, err := newPaneTerm(w, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(p.close)
+		return p
+	}
+	host, s := term(), NewScreen(w, h)
+	for frame := range 300 {
+		if rng.Intn(4) == 0 {
+			s.Clear()
+		}
+		for range 1 + rng.Intn(3) {
+			c := Cell{Bold: rng.Intn(4) == 0}
+			if rng.Intn(2) == 0 {
+				c.FG, c.HasFG = RGB{uint8(rng.Intn(3) * 90), 10, 20}, true
+			}
+			if rng.Intn(2) == 0 {
+				c.BG, c.HasBG = RGB{1, uint8(rng.Intn(3) * 90), 2}, true
+			}
+			s.Text(rng.Intn(w), rng.Intn(h), w, words[rng.Intn(len(words))], c)
+		}
+		var out bytes.Buffer
+		s.Flush(&out)
+		host.write(out.Bytes())
+
+		fresh, again := term(), NewScreen(w, h)
+		copy(again.cells, s.cells)
+		out.Reset()
+		again.Flush(&out)
+		fresh.write(out.Bytes())
+		got, want := show(host), show(fresh)
+		for i := range got.cells {
+			g, w := got.cells[i], want.cells[i]
+			if g.Ch == "" && !g.Cont {
+				g.Ch = " "
+			}
+			if w.Ch == "" && !w.Cont {
+				w.Ch = " "
+			}
+			if g != w {
+				t.Fatalf("frame %d, cell %d,%d: %+v, want %+v", frame, i%s.W, i/s.W, g, w)
+			}
+		}
+	}
+}
+
+// What a program prints in a pane is what the terminal shows, however wide
+// each character is: as the pane's own terminal measured it.
+func TestPaneReachesTheTerminalWhole(t *testing.T) {
+	const w = 24
+	for _, text := range []string{"का क्ष राम", "⌚\ufe0e x", "❤️ ok", "1️⃣ 漢字 é", "👩‍👩‍👧 family"} {
+		pane, err := newPaneTerm(w, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pane.close()
+		host, err := newPaneTerm(w, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer host.close()
+		pane.write([]byte(text))
+		s := NewScreen(w, 1)
+		pane.draw(s, 0, 0, w, 1)
+		var out bytes.Buffer
+		s.Flush(&out)
+		host.write(out.Bytes())
+		got := NewScreen(w, 1)
+		host.draw(got, 0, 0, w, 1)
+		if g, want := cellsText(got, 0, 0, w), cellsText(s, 0, 0, w); g != want || want != text {
+			t.Errorf("%q in the pane, %q in the terminal, want %q", want, g, text)
 		}
 	}
 }

@@ -5,8 +5,8 @@ package tui
 
 import (
 	"bytes"
-	"fmt"
 	"io"
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -20,6 +20,7 @@ type RGB struct{ R, G, B uint8 }
 type Cell struct {
 	Ch                       string // "" renders as a space; wide chars occupy two cells, the second has Cont=true
 	Cont                     bool
+	Wide                     bool // it takes two cells, as whoever set it measured it (the pane's terminal, or Text)
 	FG, BG                   RGB
 	HasFG, HasBG             bool
 	Bold, Faint, Italic      bool
@@ -27,8 +28,13 @@ type Cell struct {
 }
 
 func (c Cell) sameStyle(o Cell) bool {
-	return c.FG == o.FG && c.BG == o.BG && c.HasFG == o.HasFG && c.HasBG == o.HasBG && c.Bold == o.Bold &&
-		c.Faint == o.Faint && c.Italic == o.Italic && c.Underline == o.Underline && c.Inverse == o.Inverse && c.Strk == o.Strk
+	return c.FG == o.FG && c.BG == o.BG && c.HasFG == o.HasFG && c.HasBG == o.HasBG && c.sameAttrs(o)
+}
+
+// sameAttrs: the same but for the colours.
+func (c Cell) sameAttrs(o Cell) bool {
+	return c.Bold == o.Bold && c.Faint == o.Faint && c.Italic == o.Italic && c.Underline == o.Underline &&
+		c.Inverse == o.Inverse && c.Strk == o.Strk
 }
 
 // Screen is a grid of cells that renders itself as a minimal diff against
@@ -88,10 +94,10 @@ func (s *Screen) Text(x, y, maxW int, str string, style Cell) int {
 			break
 		}
 		c := style
-		c.Ch = ch
+		c.Ch, c.Wide = ch, w == 2
 		s.Set(x+n, y, c)
 		if w == 2 {
-			c.Ch, c.Cont = "", true
+			c.Ch, c.Wide, c.Cont = "", false, true
 			s.Set(x+n+1, y, c)
 		}
 		n += w
@@ -172,25 +178,52 @@ func (s *Screen) Flush(w io.Writer) error {
 		for x := 0; x < s.W; x++ {
 			i := y*s.W + x
 			c := s.cells[i]
-			if c == s.prev[i] || c.Cont {
+			// A wide character and its second half are drawn together: again
+			// when something stops covering either, and as blanks when only
+			// one of them is left.
+			tail := x+1 < s.W && s.cells[i+1].Cont
+			if c.Cont {
+				same := c == s.prev[i]
+				if x > 0 {
+					same = same && s.cells[i-1] == s.prev[i-1] || s.cells[i-1].Wide
+				}
+				if same {
+					continue
+				}
+				c.Ch = ""
+			} else if c == s.prev[i] && (x+1 >= s.W || tail == s.prev[i+1].Cont) {
 				continue
 			}
 			changed = true
 			if x != lastX || y != lastY {
-				fmt.Fprintf(b, "\x1b[%d;%dH", y+1, x+1)
+				writeMove(b, x, y)
 			}
-			if !curValid || !c.sameStyle(cur) {
+			switch {
+			case !curValid || !c.sameAttrs(cur):
 				writeSGR(b, c)
-				cur, curValid = c, true
+			case !c.sameStyle(cur):
+				writeColours(b, cur, c)
 			}
+			cur, curValid = c, true
 			ch := c.Ch
+			w := 1
+			if c.Wide {
+				if w = 2; !tail {
+					ch, w = "", 1 // its second half is covered, or off the edge
+				}
+			}
+			cluster := len(ch) > 1 && utf8.RuneCountInString(ch) > 1
+			if cluster && w == 2 {
+				b.WriteString("  ") // in case this terminal draws it narrow
+				writeMove(b, x, y)
+			}
 			if ch == "" || !utf8.ValidString(ch) {
 				ch = " "
 			}
 			b.WriteString(ch)
-			lastX, lastY = x+1, y
-			if x+1 < s.W && s.cells[i+1].Cont {
-				lastX++ // wide character advanced two columns
+			lastX, lastY = x+w, y
+			if cluster {
+				lastX = -1 // terminals disagree on how far a cluster moves the cursor
 			}
 		}
 	}
@@ -205,7 +238,8 @@ func (s *Screen) Flush(w io.Writer) error {
 	s.flushed, s.lastCur = true, cursor
 	b.WriteString("\x1b[0m\x1b[?2026l")
 	if s.showCur {
-		fmt.Fprintf(b, "\x1b[%d;%dH\x1b[?25h", s.cursorY+1, s.cursorX+1)
+		writeMove(b, s.cursorX, s.cursorY)
+		b.WriteString("\x1b[?25h")
 	}
 	_, err := w.Write(b.Bytes())
 	return err
@@ -235,10 +269,51 @@ func writeSGR(b *bytes.Buffer, c Cell) {
 		b.WriteString(";9")
 	}
 	if c.HasFG {
-		fmt.Fprintf(b, ";38;2;%d;%d;%d", c.FG.R, c.FG.G, c.FG.B)
+		writeRGB(b, ";38;2", c.FG)
 	}
 	if c.HasBG {
-		fmt.Fprintf(b, ";48;2;%d;%d;%d", c.BG.R, c.BG.G, c.BG.B)
+		writeRGB(b, ";48;2", c.BG)
 	}
 	b.WriteString("m")
+}
+
+// writeColours changes from's colours to c's, whichever differ.
+func writeColours(b *bytes.Buffer, from, c Cell) {
+	b.WriteString("\x1b[")
+	fg := c.HasFG != from.HasFG || c.FG != from.FG
+	if fg {
+		if c.HasFG {
+			writeRGB(b, "38;2", c.FG)
+		} else {
+			b.WriteString("39")
+		}
+	}
+	if c.HasBG != from.HasBG || c.BG != from.BG {
+		if fg {
+			b.WriteByte(';')
+		}
+		if c.HasBG {
+			writeRGB(b, "48;2", c.BG)
+		} else {
+			b.WriteString("49")
+		}
+	}
+	b.WriteByte('m')
+}
+
+func writeRGB(b *bytes.Buffer, code string, c RGB) {
+	b.WriteString(code)
+	for _, v := range [3]uint8{c.R, c.G, c.B} {
+		b.WriteByte(';')
+		b.Write(strconv.AppendUint(b.AvailableBuffer(), uint64(v), 10))
+	}
+}
+
+// writeMove puts the cursor at (x, y), counted from 0.
+func writeMove(b *bytes.Buffer, x, y int) {
+	b.WriteString("\x1b[")
+	b.Write(strconv.AppendInt(b.AvailableBuffer(), int64(y+1), 10))
+	b.WriteByte(';')
+	b.Write(strconv.AppendInt(b.AvailableBuffer(), int64(x+1), 10))
+	b.WriteByte('H')
 }

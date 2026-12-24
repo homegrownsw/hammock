@@ -72,16 +72,16 @@ func (a *App) openLink(u string) {
 	switch action {
 	case linkOpen:
 		if path != "" {
-			_ = exec.Command(opener, path).Start()
+			_ = launch(opener, path)
 		} else {
-			_ = exec.Command(opener, u).Start()
+			_ = launch(opener, u)
 		}
 	case linkReveal:
 		if runtime.GOOS == "darwin" {
-			_ = exec.Command(opener, "-R", path).Start()
+			_ = launch(opener, "-R", path)
 			a.flash("Shown in Finder: " + filepath.Base(path))
 		} else {
-			_ = exec.Command(opener, filepath.Dir(path)).Start()
+			_ = launch(opener, filepath.Dir(path))
 			a.flash("Opened: " + filepath.Dir(path))
 		}
 	case linkAsk:
@@ -92,8 +92,18 @@ func (a *App) openLink(u string) {
 			r = r[n:]
 		}
 		a.openDialog(&dialog{title: "Open Link?", okLabel: "Open", confirm: true, lines: lines,
-			submit: func([]string) { _ = exec.Command(opener, u).Start() }})
+			submit: func([]string) { _ = launch(opener, u) }})
 	}
+}
+
+// launch starts a program and lets it be, collecting it when it ends.
+func launch(name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
 }
 
 // linkOpener is what opens links here: open on a Mac; xdg-open on a Linux
@@ -119,7 +129,7 @@ func (a *App) canReveal(g *pb.Group) bool {
 
 // revealInFinder shows paths in the Finder, selected.
 func (a *App) revealInFinder(paths ...string) {
-	if err := exec.Command("open", append([]string{"-R"}, paths...)...).Start(); err != nil {
+	if err := launch("open", append([]string{"-R"}, paths...)...); err != nil {
 		a.flash("Couldn't show it in Finder: " + err.Error())
 	}
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"sort"
@@ -39,6 +40,20 @@ func (a *App) dimRect(r rect, amount float64) {
 	if amount <= 0 {
 		return
 	}
+	target := mix(a.th.bg, RGB{0, 0, 0}, 0.25)
+	if !a.th.dark {
+		target = mix(a.th.bg, RGB{0, 0, 0}, 0.12)
+	}
+	// A screen has few colours, and a blend costs far more than looking one up.
+	fades := [2]map[RGB]RGB{{}, {}}
+	fade := func(i int, c RGB, t float64) RGB {
+		to, ok := fades[i][c]
+		if !ok {
+			to = mix(c, target, t)
+			fades[i][c] = to
+		}
+		return to
+	}
 	s := a.scr
 	for y := max(r.y, 0); y < min(r.y+r.h, s.H); y++ {
 		for x := max(r.x, 0); x < min(r.x+r.w, s.W); x++ {
@@ -50,12 +65,8 @@ func (a *App) dimRect(r rect, amount float64) {
 			if c.HasBG {
 				bg = c.BG
 			}
-			target := mix(a.th.bg, RGB{0, 0, 0}, 0.25)
-			if !a.th.dark {
-				target = mix(a.th.bg, RGB{0, 0, 0}, 0.12)
-			}
-			c.FG, c.HasFG = mix(fg, target, 0.55*amount), true
-			c.BG, c.HasBG = mix(bg, target, 0.6*amount), true
+			c.FG, c.HasFG = fade(0, fg, 0.55*amount), true
+			c.BG, c.HasBG = fade(1, bg, 0.6*amount), true
 		}
 	}
 }
@@ -355,6 +366,10 @@ func (a *App) tabMenu(id string, x, y int) {
 	if sc := a.runSchedule(a.panes[t.FocusedPaneId]); sc != nil {
 		items = append(items, menuItem{label: "Edit Automation…", run: func() { a.openScheduleEditor(sc, nil) }})
 	}
+	if git := a.gitItems(t); len(git) > 0 {
+		items = append(items, menuItem{sep: true})
+		items = append(items, git...)
+	}
 	var moves []menuItem
 	for _, sp := range a.groups {
 		if sp.Id != t.GroupId {
@@ -384,6 +399,19 @@ func (a *App) tabMenu(id string, x, y int) {
 	}
 	items = append(items, menuItem{label: "Close Tab", danger: true, run: func() { a.closeTab(t.Id) }})
 	a.openMenu(x, y, items)
+}
+
+// gitItems are what a tab's branch and pull request offer.
+func (a *App) gitItems(t *pb.Tab) []menuItem {
+	var out []menuItem
+	if u := t.GetGit().GetPr().GetUrl(); u != "" {
+		out = append(out, menuItem{label: "Open Pull Request", run: func() { a.openLink(u) }},
+			menuItem{label: "Copy Pull Request Link", run: func() { a.copyText(u) }})
+	}
+	if b := t.GetGit().GetBranch(); b != "" {
+		out = append(out, menuItem{label: "Copy Branch Name", run: func() { a.copyText(b) }})
+	}
+	return out
 }
 
 func iconTitle(sp *pb.Group, title string) string {
@@ -849,6 +877,9 @@ func (a *App) paletteItems() []paletteItem {
 			a.openPrompt("Rename Tab", "Name", t.Name, func(v string) { a.renameTab(t.Id, v) })
 		})
 		act("close-tab", "Close Tab", "", "", func() { a.closeTab(t.Id) })
+		for _, it := range a.gitItems(t) {
+			act("git:"+it.label, it.label, "", "git github pr url", it.run)
+		}
 		if a.canRemoveWorktree(t) {
 			act("remove-worktree", "Remove Worktree…", "", "git worktree branch merged delete clean up", func() { a.removeWorktree(t) })
 		}
@@ -1127,6 +1158,9 @@ func (p *palette) draw(a *App) {
 	}
 }
 
+// rows is how many items show at once.
+func (p *palette) rows(a *App) int { return max(1, p.frame(a).h-4) }
+
 func (p *palette) key(a *App, ks []key) {
 	for _, k := range ks {
 		switch k.name {
@@ -1145,7 +1179,15 @@ func (p *palette) key(a *App, ks []key) {
 		case "up", "shift-tab", "ctrl-p":
 			p.sel = max(0, p.sel-1)
 		case "down", "tab", "ctrl-n":
-			p.sel = min(len(p.items)-1, p.sel+1)
+			p.sel = max(0, min(len(p.items)-1, p.sel+1))
+		case "pgup":
+			p.sel = max(0, p.sel-p.rows(a))
+		case "pgdown":
+			p.sel = max(0, min(len(p.items)-1, p.sel+p.rows(a)))
+		case "home":
+			p.sel = 0
+		case "end":
+			p.sel = max(0, len(p.items)-1)
 		case "enter":
 			p.choose(a)
 			return
@@ -1154,6 +1196,8 @@ func (p *palette) key(a *App, ks []key) {
 				p.query = string(r[:len(r)-1])
 				p.sel = 0
 			}
+		case "word-delete", "ctrl-w":
+			p.query, p.sel = dropWord(p.query), 0
 		case "ctrl-u":
 			p.query, p.sel = "", 0
 		case "":
@@ -1255,6 +1299,7 @@ type dialog struct {
 	okLabel string
 	confirm bool     // no fields, but a Cancel button (focused first)
 	lines   []string // read-only text (help)
+	top     int      // the first line shown, in a window too short for them all
 	errText string   // what went wrong last time, shown above the lines
 	submit  func(values []string)
 	cancel  func() // on Cancel or Esc
@@ -1306,7 +1351,7 @@ func (a *App) openHelp() {
 		"⌃B T   Reopen closed tab or pane  ⌃B M   Next computer (linked)",
 		"⌃B @   Automations",
 		"⌃B a/A Next / previous agent that needs you",
-		"⌃B e  Quick Open (a file)        ⌃B E   New editor tab",
+		"⌃B e   Quick Open (a file)        ⌃B E   New editor tab",
 		"⌃B %   Split right                ⌃B \"   Split down",
 		"⌃B r   Rotate split",
 		"⌃B f   New floating pane          ⌃B F   Float / dock pane",
@@ -1340,12 +1385,26 @@ func (d *dialog) labelWidth() int {
 	return w
 }
 
-// textLines is how many rows the read-only text and the error take.
-func (d *dialog) textLines() int {
+// rows is how many of the text's lines fit.
+func (d *dialog) rows(a *App) int {
+	room := a.h - 7 - 2*len(d.fields)
 	if d.errText != "" {
-		return len(d.lines) + 1
+		room--
 	}
-	return len(d.lines)
+	return min(len(d.lines), max(1, room))
+}
+
+// textLines is how many rows the read-only text and the error take.
+func (d *dialog) textLines(a *App) int {
+	if d.errText != "" {
+		return d.rows(a) + 1
+	}
+	return d.rows(a)
+}
+
+func (d *dialog) scroll(a *App, by int) {
+	d.top = max(0, min(d.top+by, len(d.lines)-d.rows(a)))
+	a.dirty = true
 }
 
 func (d *dialog) frame(a *App) rect {
@@ -1354,7 +1413,7 @@ func (d *dialog) frame(a *App) rect {
 		w = max(w, textWidth(l)+6)
 	}
 	w = min(w, a.w-4)
-	h := 4 + d.textLines() + 2*len(d.fields) + 1
+	h := 4 + d.textLines(a) + 2*len(d.fields) + 1
 	return rect{(a.w - w) / 2, max(1, (a.h-h)/3), w, h}
 }
 
@@ -1389,7 +1448,12 @@ func (d *dialog) draw(a *App) {
 		s.Text(inner.x+1, y, inner.w-2, truncate("⚠ "+d.errText, inner.w-2), Cell{FG: a.th.red, HasFG: true, BG: bg, HasBG: true, Bold: true})
 		y++
 	}
-	for _, l := range d.lines {
+	rows := d.rows(a)
+	d.top = max(0, min(d.top, len(d.lines)-rows))
+	if rows < len(d.lines) {
+		s.Text(inner.x+1, r.y+r.h-2, inner.w-2, fmt.Sprintf("%d–%d of %d", d.top+1, d.top+rows, len(d.lines)), Cell{FG: a.th.dim, HasFG: true, BG: bg, HasBG: true})
+	}
+	for _, l := range d.lines[d.top : d.top+rows] {
 		s.Text(inner.x+1, y, inner.w-2, l, Cell{FG: a.th.fg, HasFG: true, BG: bg, HasBG: true})
 		y++
 	}
@@ -1445,16 +1509,50 @@ func (d *dialog) key(a *App, ks []key) {
 			f = d.fields[d.focus]
 			if f.fresh {
 				switch k.name {
-				case "", "backspace", "delete":
+				case "", "backspace", "delete", "word-delete", "ctrl-w":
 					f.value, f.cursor = "", 0 // typing replaces the selected text
 				}
 				f.fresh = false
+			}
+		}
+		if len(d.fields) == 0 && !d.confirm { // only text: the arrows scroll it
+			switch k.name {
+			case "up":
+				k.name = "line-up"
+			case "down":
+				k.name = "line-down"
 			}
 		}
 		switch k.name {
 		case "esc":
 			d.finish(a, false)
 			return
+		case "line-up":
+			d.scroll(a, -1)
+		case "line-down":
+			d.scroll(a, 1)
+		case "pgup":
+			d.scroll(a, -d.rows(a))
+		case "pgdown":
+			d.scroll(a, d.rows(a))
+		case "word-left":
+			if f != nil {
+				f.cursor = wordLeft([]rune(f.value), f.cursor)
+			}
+		case "word-right":
+			if f != nil {
+				f.cursor = wordRight([]rune(f.value), f.cursor)
+			}
+		case "word-delete", "ctrl-w":
+			if f != nil {
+				r := []rune(f.value)
+				i := wordLeft(r, f.cursor)
+				f.value, f.cursor = string(append(r[:i:i], r[f.cursor:]...)), i
+			}
+		case "ctrl-k":
+			if f != nil {
+				f.value = string([]rune(f.value)[:f.cursor])
+			}
 		case "enter":
 			d.finish(a, d.focus != len(d.fields) || (len(d.fields) == 0 && !d.confirm))
 			return
@@ -1505,6 +1603,10 @@ func (d *dialog) key(a *App, ks []key) {
 }
 
 func (d *dialog) mouse(a *App, m mouseEv) {
+	if m.wheel != 0 {
+		d.scroll(a, m.wheel*2)
+		return
+	}
 	if !m.press || m.button != 0 {
 		return
 	}
@@ -1518,7 +1620,7 @@ func (d *dialog) mouse(a *App, m mouseEv) {
 	case !r.contains(m.x, m.y):
 		d.finish(a, false)
 	default:
-		y := r.y + 3 + d.textLines()
+		y := r.y + 3 + d.textLines(a)
 		for i := range d.fields {
 			if m.y == y+2*i {
 				d.focus = i

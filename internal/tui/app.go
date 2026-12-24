@@ -117,6 +117,7 @@ type App struct {
 	cellW      int         // the terminal's cell size in pixels
 	cellH      int
 	sideScroll int
+	sideShown  string // the selected tab, layout and focused Group the sidebar last scrolled to it in
 	dividers   []divider
 	paneRects  map[string]rect
 	layoutSent time.Time
@@ -193,6 +194,11 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)
 	defer signal.Stop(winch)
+	// Ended from outside: it leaves as ⌃B q does, so the terminal is put
+	// back (Run). An interrupt while $EDITOR has the terminal is the editor's.
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
+	defer signal.Stop(end)
 
 	var parser inputParser
 	if len(initial) > 0 {
@@ -227,9 +233,13 @@ func (a *App) loop(stdin <-chan []byte, initial []byte) error {
 		case f := <-a.actions:
 			f()
 			a.dirty = true
+		case sig := <-end:
+			a.quit = a.quit || sig != syscall.SIGINT || !a.suspended
 		case <-winch:
 			if !a.suspended { // else resumeTTY measures it again
-				a.w, a.h, _ = term.GetSize(int(a.in.Fd()))
+				if w, h, err := term.GetSize(int(a.in.Fd())); err == nil {
+					a.w, a.h = w, h
+				}
 				a.cellW, a.cellH = cellPixels(int(a.in.Fd()))
 				a.scr = NewScreen(a.w, a.h)
 				a.syncPanes()
@@ -1160,7 +1170,11 @@ func (a *App) input(evs []event) {
 			a.mouse(ev.mouse)
 		case evPaste:
 			if a.overlay != nil {
-				a.overlay.key(a, keysOf(ev.data))
+				// Letters are commands in the others.
+				switch a.overlay.(type) {
+				case *palette, *dialog, *sessionFinder, *quickOpen:
+					a.overlay.key(a, pastedKeys(ev.data))
+				}
 				continue
 			}
 			if v := a.focusedEditor(); v != nil {
@@ -1177,6 +1191,12 @@ func (a *App) input(evs []event) {
 				data = append(append([]byte("\x1b[200~"), data...), "\x1b[201~"...)
 			}
 			a.send(data)
+		case evColour:
+			if bg, fg := a.th.bg, a.th.fg; ev.fg {
+				a.th = newTheme(bg, ev.rgb)
+			} else {
+				a.th = newTheme(ev.rgb, fg)
+			}
 		case evFocus:
 			// Nothing yet: the daemon tracks presence from the Mac app.
 		case evBytes:

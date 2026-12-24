@@ -162,6 +162,8 @@ func (q *quickOpen) key(a *App, ks []key) {
 			if r := []rune(q.query); len(r) > 0 {
 				q.query, q.sel, changed = string(r[:len(r)-1]), 0, true
 			}
+		case "word-delete", "ctrl-w":
+			q.query, q.sel, changed = dropWord(q.query), 0, true
 		case "ctrl-u":
 			q.query, q.sel, changed = "", 0, true
 		case "":

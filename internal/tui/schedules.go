@@ -496,7 +496,7 @@ func (a *App) answerAgent(at *pb.AttentionItem, d pb.AgentAnswer_Decision) {
 	})
 }
 
-// needsMenu is a Needs You row's menu: show it, and for a permission
+// needsMenu is a Needs You row's menu: show it, Dismiss once it's finished, and for a permission
 // prompt Allow / Deny, and for a scheduled Claude run Always Allow for
 // This Schedule.
 func (a *App) needsMenu(id string, x, y int) {
@@ -527,6 +527,11 @@ func (a *App) needsMenu(id string, x, y int) {
 		complete = whole
 	}
 	items = append(items, menuItem{sep: true}, menuItem{label: "Show", run: func() { a.reveal(pane) }})
+	if at.State == pb.AgentState_AGENT_STATE_IDLE {
+		items = append(items, menuItem{label: "Dismiss", run: func() {
+			a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_ClearAttention{ClearAttention: &pb.ClearAttention{Id: at.Id}}}, nil)
+		}})
+	}
 	if asking {
 		items = append(items, menuItem{sep: true})
 		if complete {

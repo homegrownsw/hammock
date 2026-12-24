@@ -84,17 +84,17 @@ func (a *App) needsItems() []paletteItem {
 		}})
 	}
 	for _, at := range a.attention {
-		name, sym, sub := "pane", "!", "Needs you"
+		name, sym, sub, col := "pane", "!", "Needs you", a.th.orange
 		if p := a.panes[at.PaneId]; p != nil {
 			if t := a.tabs[p.TabId]; t != nil {
 				name = a.tabTitle(t)
 			}
 		}
 		if at.State == pb.AgentState_AGENT_STATE_IDLE {
-			sym, sub = "✓", "Finished"
+			sym, sub, col = "✓", "Finished", a.th.green
 		}
 		pane := at.PaneId
-		out = append(out, paletteItem{id: "needs:" + at.Id, title: name, sub: sub + " · " + oneLine(at.Summary), glyph: glyph{sym, a.th.orange, true}, run: func() { a.reveal(pane) }})
+		out = append(out, paletteItem{id: "needs:" + at.Id, title: name, sub: sub + " · " + oneLine(at.Summary), glyph: glyph{sym, col, true}, run: func() { a.reveal(pane) }})
 	}
 	return out
 }

@@ -10,7 +10,7 @@ import (
 )
 
 // The TUI's Settings screen (⌃B s, or Settings… in the palette): its own
-// preferences, kept in ~/.config/hammock/tui.json with the rest of its
+// preferences, kept in tui.json, beside the config file, with the rest of its
 // state, and editor panes', which are the config file's (shared with the
 // Mac and iPhone).
 
@@ -129,7 +129,7 @@ func keepAwakeSetting() setting {
 // toolSettings turn Hammock's tools on and off (the <kind>-enabled keys,
 // shared with the Mac's Settings ▸ Tools).
 func toolSettings() []setting {
-	names := map[string]string{"browser": "Browser", "simulator": "Simulator", "editor": "Editor", "diff": "Diff viewer", "log": "Log viewer",
+	names := map[string]string{"browser": "Browser", "simulator": "Simulator", "editor": "Editor", "diff": "Diff viewer", "files": "Files", "log": "Log viewer",
 		"schedules": "Automations", "sessions": "Session search"}
 	help := map[string]string{"schedules": "Off: not offered in Hammock's menus, agents don't get its tools, and automations don't run.",
 		"sessions": "Off: agents can't search or read past sessions. You still can."}
@@ -152,6 +152,7 @@ func toolSettings() []setting {
 
 type settingsView struct {
 	sel   int
+	top   int // the first row shown, in a window too short for them all
 	open  *spring
 	items []setting
 }
@@ -220,8 +221,11 @@ func (a *App) openSettings() {
 	a.overlay = v
 }
 
+// rows is how many of the settings fit.
+func (v *settingsView) rows(a *App) int { return max(1, min(len(v.items), a.h-10)) }
+
 func (v *settingsView) frame(a *App) rect {
-	w, h := min(64, a.w-4), len(v.items)+8
+	w, h := min(64, a.w-4), v.rows(a)+8
 	return rect{(a.w - w) / 2, max(1, (a.h-h)/3), w, h}
 }
 
@@ -235,8 +239,11 @@ func (v *settingsView) draw(a *App) {
 	r := v.frame(a)
 	inner := a.box(r, th.menu, th.border)
 	s.Text(inner.x+2, inner.y, inner.w-4, "Settings", Cell{FG: th.fg, HasFG: true, BG: th.menu, HasBG: true, Bold: true})
-	for i, it := range v.items {
-		y := inner.y + 2 + i
+	rows := v.rows(a)
+	v.top = max(0, min(max(v.top, v.sel-rows+1), v.sel, len(v.items)-rows))
+	for i := v.top; i < v.top+rows; i++ {
+		it := v.items[i]
+		y := inner.y + 2 + i - v.top
 		bg := th.menu
 		fg := th.fg
 		if i == v.sel {
@@ -251,6 +258,9 @@ func (v *settingsView) draw(a *App) {
 		for i, l := range wrapWords(note, inner.w-4, 2) {
 			s.Text(inner.x+2, inner.y+inner.h-3+i, inner.w-4, l, Cell{FG: th.dim, HasFG: true, BG: th.menu, HasBG: true, Italic: true})
 		}
+	}
+	if rows < len(v.items) {
+		s.TextRight(inner.x+2, inner.y, inner.w-4, fmt.Sprintf("%d–%d of %d", v.top+1, v.top+rows, len(v.items)), Cell{FG: th.dim, HasFG: true, BG: th.menu, HasBG: true})
 	}
 	hint := "↑↓ choose   ←→ or Enter change   Esc done"
 	s.Text(inner.x+2, inner.y+inner.h-1, inner.w-4, truncate(hint, inner.w-4), Cell{FG: th.dim, HasFG: true, BG: th.menu, HasBG: true})
@@ -293,8 +303,14 @@ func (v *settingsView) key(a *App, ks []key) {
 func (v *settingsView) mouse(a *App, m mouseEv) {
 	r := v.frame(a)
 	inner := rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2}
-	if i := m.y - inner.y - 2; inner.contains(m.x, m.y) && i >= 0 && i < len(v.items) {
-		v.sel = i
+	if m.wheel != 0 {
+		v.top = max(0, min(v.top+m.wheel, len(v.items)-v.rows(a)))
+		v.sel = max(v.top, min(v.sel, v.top+v.rows(a)-1))
+		a.dirty = true
+		return
+	}
+	if i := m.y - inner.y - 2; inner.contains(m.x, m.y) && i >= 0 && i < v.rows(a) {
+		v.sel = v.top + i
 		if m.press && m.button == 0 {
 			v.change(a, 0)
 		}

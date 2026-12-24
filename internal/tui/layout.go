@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/homegrownsw/hammock/internal/hammockconfig"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
@@ -30,11 +31,9 @@ type prefs struct {
 
 func loadPrefs() prefs {
 	p := prefs{Collapsed: map[string]bool{}}
-	if home, err := os.UserHomeDir(); err == nil {
-		p.path = filepath.Join(home, ".config", "hammock", "tui.json")
-		if b, err := os.ReadFile(p.path); err == nil {
-			_ = json.Unmarshal(b, &p)
-		}
+	p.path = filepath.Join(hammockconfig.Dir(), "tui.json")
+	if b, err := os.ReadFile(p.path); err == nil {
+		_ = json.Unmarshal(b, &p)
 	}
 	if p.Collapsed == nil {
 		p.Collapsed = map[string]bool{}

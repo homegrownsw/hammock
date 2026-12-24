@@ -470,6 +470,11 @@ func (f *sessionFinder) key(a *App, ks []key) {
 				f.inGroup = false // every session
 				f.queryChanged(a)
 			}
+		case "word-delete", "ctrl-w":
+			if f.query != "" {
+				f.query = dropWord(f.query)
+				f.queryChanged(a)
+			}
 		case "ctrl-u":
 			if f.query != "" {
 				f.query = ""

@@ -127,19 +127,28 @@ func (p *paneTerm) draw(s *Screen, x, y, w, h int) (cx, cy int, visible bool) {
 			break
 		}
 		col := 0
+		mayBeWide := false // the cell before is something other than one ASCII character
 		for p.rc.Next() && col < w {
 			var c Cell
-			if raw, err := p.rc.Raw(); err == nil {
-				if wide, err := raw.Wide(); err == nil && (wide == libghostty.CellWideSpacerTail || wide == libghostty.CellWideSpacerHead) {
-					c.Cont = wide == libghostty.CellWideSpacerTail
+			if mayBeWide {
+				if raw, err := p.rc.Raw(); err == nil {
+					wide, err := raw.Wide()
+					c.Cont = err == nil && wide == libghostty.CellWideSpacerTail
 				}
 			}
+			mayBeWide = false
 			if !c.Cont {
 				// Kitty image placeholders (U+10EEEE) stand in for an image
 				// the TUI can't draw; leave those cells blank.
 				if cps, err := p.rc.GraphemesInto(p.cps[:0]); err == nil && len(cps) > 0 && cps[0] != 0x10EEEE {
 					p.cps = cps
 					c.Ch = cellText(cps)
+					if mayBeWide = len(cps) > 1 || cps[0] >= 128; mayBeWide {
+						if raw, err := p.rc.Raw(); err == nil {
+							wide, err := raw.Wide()
+							c.Wide = err == nil && wide == libghostty.CellWideWide
+						}
+					}
 				}
 			}
 			if err := p.rc.StyleInto(&p.style); err == nil && p.style.HasStyling {

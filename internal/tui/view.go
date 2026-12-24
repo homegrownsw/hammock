@@ -575,7 +575,7 @@ func (a *App) drawSidebar() {
 		top, end int
 	}
 	var groups []group
-	y := listTop - a.sideScroll
+	y := listTop
 	shown := a.shownGroups()
 	if focused != nil {
 		shown = []*pb.Group{focused}
@@ -602,6 +602,30 @@ func (a *App) drawSidebar() {
 	}
 	if focused == nil {
 		rows = append(rows, sideRow{kind: zNewGroup, y: y})
+	}
+
+	// Scrolled no further than the last row, and to the selected tab when
+	// it changes, or which rows there are does.
+	a.sideScroll = min(a.sideScroll, max(0, y+1-listBottom))
+	at := a.selTab + " " + a.prefs.Layout
+	if focused != nil {
+		at += " " + focused.Id
+	}
+	if at != a.sideShown {
+		a.sideShown = "" // until its row is there: Horizontal has none
+		for _, r := range rows {
+			if r.kind == zTab && r.id == a.selTab {
+				a.sideShown = at
+				a.sideScroll = max(min(a.sideScroll, r.y-listTop), r.y+1-listBottom)
+			}
+		}
+	}
+	for i := range rows {
+		rows[i].y -= a.sideScroll
+	}
+	for i := range groups {
+		groups[i].top -= a.sideScroll
+		groups[i].end -= a.sideScroll
 	}
 
 	// The selection pill glides to the selected tab.
@@ -787,11 +811,11 @@ func (a *App) drawSidebar() {
 			bg := mix(th.sidebar, th.hover, a.hoverAmount("needs:"+at.Id, a.hovered(zNeeds, at.Id)))
 			bg = mix(bg, th.orange, 0.35*a.pulseAmount("needs:"+at.Id))
 			s.Paint(1, y, sw-2, 1, bg)
-			sym := "!"
+			sym, col := "!", th.orange
 			if at.State == pb.AgentState_AGENT_STATE_IDLE {
-				sym = "✓"
+				sym, col = "✓", th.green
 			}
-			s.Text(2, y, sw-3, truncate(sym+" "+name+" · "+at.Summary, sw-3), Cell{FG: th.orange, HasFG: true, BG: bg, HasBG: true})
+			s.Text(2, y, sw-3, truncate(sym+" "+name+" · "+at.Summary, sw-3), Cell{FG: col, HasFG: true, BG: bg, HasBG: true})
 			a.addZone(zone{r: rect{1, y, sw - 2, 1}, kind: zNeeds, id: at.Id})
 			y++
 		}
@@ -1264,10 +1288,10 @@ func (a *App) drawToast() {
 	} else {
 		sp.to(1)
 	}
-	msg := "  " + a.toast + "  "
+	msg := "  " + truncate(a.toast, a.w-6) + "  "
 	w := textWidth(msg)
 	m := a.mainRect()
-	x := m.x + m.w - w - 2 + int(math.Round((1-sp.pos)*float64(w+3)))
+	x := max(0, m.x+m.w-w-2) + int(math.Round((1-sp.pos)*float64(w+3)))
 	y := a.h - 2
 	bg := mix(a.th.bg, a.th.menu, clamp01(sp.pos))
 	fg := mix(a.th.bg, a.th.fg, clamp01(sp.pos))

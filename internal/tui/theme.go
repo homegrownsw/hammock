@@ -106,7 +106,7 @@ func queryColors(write func(string), in <-chan []byte) (bg, fg RGB, ok bool, res
 				}
 			}
 		case <-timeout:
-			return bg, fg, ok, stripReplies(buf)
+			return bg, fg, ok, buf // what came of the answers is the input parser's
 		}
 	}
 }
