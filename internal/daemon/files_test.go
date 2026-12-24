@@ -394,6 +394,22 @@ func TestGitStatusParse(t *testing.T) {
 	}
 }
 
+// A files pane's git (its colours, what's ignored) runs nothing a
+// repository's own config or attributes name.
+func TestFilesGitRunsNothingTheRepositoryNames(t *testing.T) {
+	repo, ran := hostileRepo(t)
+	os.WriteFile(filepath.Join(repo, ".gitignore"), []byte("new.txt\n"), 0o644)
+	if got := readGitStatus(repo).status("a.txt", false); got != "M" {
+		t.Errorf("a.txt: %q", got)
+	}
+	if got := checkIgnored(repo, "", []*pb.DirEntry{{Name: "a.txt"}, {Name: "new.txt"}}); !got["new.txt"] || got["a.txt"] {
+		t.Errorf("ignored: %v", got)
+	}
+	if names := ran(); len(names) > 0 {
+		t.Errorf("the repository's config ran %v", names)
+	}
+}
+
 func TestNaturalLess(t *testing.T) {
 	names := []string{"file10", "File2", "file1", "a", "B", "file02b"}
 	slices.SortFunc(names, func(a, b string) int {

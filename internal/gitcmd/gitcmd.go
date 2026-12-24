@@ -1,6 +1,7 @@
 // Package gitcmd runs git for the daemon, in repositories it doesn't
 // trust: a folder an agent, a guest or a program chose. Every git the
-// daemon runs goes through Command.
+// daemon runs goes through Command, but those for the worktrees you ask for
+// and remove (daemon/worktrees.go: gitCombined).
 //
 // git reads a repository's own config (.git/config, config.worktree and
 // whatever they include) and attributes (.gitattributes,
@@ -18,14 +19,17 @@
 //     file (status and diff do, for files whose times changed). Attributes
 //     only pick a driver by name, so they're left alone: drivers from your
 //     own config (Git LFS) still run, and linguist-generated still reads.
+//     The cost: a file whose filter only the repository defines (git-crypt,
+//     git lfs install --local) can look changed when it isn't, once git has
+//     to read it again.
 //     (git 2.42's --attr-source would skip .gitattributes but not
 //     .git/info/attributes, and loses linguist-generated.)
 //   - --no-ext-diff and --no-textconv on diff, log and show:
 //     diff.external, diff.<driver>.command and diff.<driver>.textconv.
 //     (Emptying diff.external instead makes git try to run "".)
 //   - log.showSignature=false: log would run gpg.program.
-//   - core.hooksPath=/dev/null: none of the commands the daemon runs runs a
-//     hook, so this is only in case one ever does.
+//   - core.hooksPath=/dev/null: only git branch -d, of the commands the
+//     daemon runs, would run one (reference-transaction).
 //   - core.pager=cat and --no-pager: a pager only runs on a terminal,
 //     which git here never has.
 //   - GIT_NO_LAZY_FETCH=1 and protocol.<name>.allow=never: a partial clone
@@ -33,7 +37,7 @@
 //     credential helpers, remote.<name>.uploadpack or an ext:: remote.
 //     Nothing the daemon runs uses the network otherwise.
 //
-// Not covered, because the daemon never runs them: commands that write
+// Not covered, because the daemon never runs them: commands that write files
 // (checkout, commit, merge: hooks, smudge, merge drivers), cat-file
 // --filters or --textconv, blame and grep's textconv, and the network
 // (fetch, push). trace2 and uploadpack.packObjectsHook are only read from
@@ -48,6 +52,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // fixed are the overrides every git gets.
@@ -73,7 +78,7 @@ var fixed = [][2]string{
 // given the repository's drivers emptied, which takes a git config first.
 var noFilters = map[string]bool{
 	"rev-parse": true, "symbolic-ref": true, "merge-base": true, "cat-file": true,
-	"for-each-ref": true, "ls-files": true, "check-attr": true, "log": true, "config": true,
+	"for-each-ref": true, "ls-files": true, "check-attr": true, "check-ignore": true, "log": true, "config": true,
 }
 
 // diffing are subcommands that take --no-ext-diff and --no-textconv.
@@ -149,6 +154,15 @@ func repoFilters(ctx context.Context, dir string, env []string) [][2]string {
 		}
 	}
 	return o
+}
+
+// OwnFilters reports whether the repository dir is in defines filters of its
+// own, which Command empties: its status can then show files as changed that
+// aren't.
+func OwnFilters(dir string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return len(repoFilters(ctx, dir, environ(fixed))) > 0
 }
 
 // Output runs git with args in dir (as Command), its standard output.

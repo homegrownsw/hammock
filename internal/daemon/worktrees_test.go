@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/homegrownsw/hammock/internal/agents"
 	"github.com/homegrownsw/hammock/internal/client"
+	"github.com/homegrownsw/hammock/internal/gitcmd"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
@@ -436,5 +438,57 @@ func TestStartAgentInNewWorktree(t *testing.T) {
 	fl := call(t, a.c, &pb.ClientMessage{Msg: &pb.ClientMessage_ListFolders{ListFolders: &pb.ListFolders{Path: repo, Harness: "codex"}}}).GetFolderList()
 	if fl.GetWorktreeCommand() != "git worktree add -b {name} .claude/worktrees/{name}" {
 		t.Fatalf("worktree_command %q", fl.GetWorktreeCommand())
+	}
+}
+
+// Looking at tabs' branches runs nothing a repository's own config or
+// attributes name.
+func TestBranchGitRunsNothingTheRepositoryNames(t *testing.T) {
+	repo, ran := hostileRepo(t)
+	if !gitDirty(repo) {
+		t.Error("a changed file isn't seen")
+	}
+	if h := branchHistoryOf(repo, "main"); len(h.tips) != 1 || !h.ownCommit {
+		t.Errorf("history: %+v", h)
+	}
+	if names := ran(); len(names) > 0 {
+		t.Errorf("the repository's config ran %v", names)
+	}
+}
+
+// A worktree whose files the repository's own filter changes (git-crypt's
+// does) is removed when nothing in it has changed, and refused when
+// something has.
+func TestRemoveWorktreeWithTheRepositorysFilter(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	base := t.TempDir()
+	repo, tree := filepath.Join(base, "app"), filepath.Join(base, "tree")
+	os.MkdirAll(repo, 0o755)
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	gitIn(t, repo, "config", "filter.x.clean", "tr a-z n-za-m")
+	gitIn(t, repo, "config", "filter.x.smudge", "tr a-z n-za-m")
+	os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("*.txt filter=x\n"), 0o644)
+	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644)
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "First")
+	gitIn(t, repo, "worktree", "add", "-q", "-b", "fix", tree)
+	later := time.Now().Add(time.Minute)
+	os.Chtimes(filepath.Join(tree, "a.txt"), later, later) // git reads it again
+	co, ok := gitCheckoutOf(tree)
+	if !ok {
+		t.Fatal("no checkout")
+	}
+
+	if !gitcmd.OwnFilters(tree) {
+		t.Error("the repository's filter isn't seen")
+	}
+
+	os.WriteFile(filepath.Join(tree, "new.txt"), []byte("new\n"), 0o644)
+	if err := removeGitWorktree(co, false); !errors.Is(err, errWorktreeDirty) {
+		t.Fatalf("with a new file: %v", err)
+	}
+	os.Remove(filepath.Join(tree, "new.txt"))
+	if err := removeGitWorktree(co, false); err != nil {
+		t.Fatal(err)
 	}
 }
