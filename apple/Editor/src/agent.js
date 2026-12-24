@@ -11,6 +11,7 @@ import { fold, matchesIn, rangesIn, textIn, paint, findCSS } from "./find.js"
 import { copyLists } from "./copylists.js"
 import { esc, highlight } from "./highlight.js"
 import { linkBareAddresses } from "./linkify.js"
+import { turnFiles } from "./turnfiles.js"
 
 const post = (m) => { try { window.webkit.messageHandlers.hammock.postMessage(m) } catch (e) { /* not in the app */ } }
 const $ = (id) => document.getElementById(id)
@@ -511,6 +512,48 @@ function filesRow(b) {
     (others.length ? `<div class="others">${esc(others.join(", "))}</div>` : "") + `</div>`
 }
 
+/** What turns' edits did (turnFiles), by their end rows: summed once, as the row's first drawn. */
+const turns = new WeakMap()
+
+/** A turn's files, from its edits' rows here. Null with none, or if one isn't here: some of them would be a wrong number. */
+function turnOf(r) {
+  if (!r.edits?.length) return null
+  let t = turns.get(r)
+  if (t === undefined) {
+    const edits = r.edits.map((id) => data.get("g:" + id)?.b ?? tools.get(id))
+    t = edits.every(Boolean) ? turnFiles(edits) : null
+    turns.set(r, t)
+  }
+  return t
+}
+
+const lineCounts = (added, removed) => (added || removed ? ` <span class="add">+${added}</span> <span class="del">−${removed}</span>` : "")
+
+/** A turn's end: how long it worked, and the files it edited, each opening its edits' diffs. */
+function doneRow(r) {
+  const t = turnOf(r)
+  if (!t) return `<div class="done">${sym("sparkle")}<span>${esc(r.words)}</span></div>`
+  const open = opened.has(r.id)
+  const n = t.files.length
+  return `<div class="turn${open ? " open" : ""}"><button class="head" data-toggle="${esc(r.id)}"${expanded(open)}>${sym("sparkle")}` +
+    `<span class="says"><span>${esc(r.words)}</span><span class="edits">${n} ${n === 1 ? "file" : "files"} edited` +
+    `${lineCounts(t.added, t.removed)}</span></span>${chev(open)}</button>` +
+    (open ? `<div class="body">${t.files.map((f, i) => turnFile(r, f, i)).join("")}` +
+      (cfg.canOpenDiff ? `<button class="review" data-act="opendiff" data-path="${esc(t.files[0].path)}" title="Open in Diff Pane">${sym("rectangle.split.2x1")}Review</button>` : "") +
+      `</div>` : "") + `</div>`
+}
+
+function turnFile(r, f, i) {
+  const id = r.id + ":" + f.path
+  const opens = f.diffs.length > 0
+  const open = opens && opened.has(id)
+  return `<div class="tfile${open ? " open" : ""}"><button class="head" data-toggle="${esc(id)}"${opens ? expanded(open) : " disabled"}>` +
+    `<span class="icon">${sym("doc.text")}</span><span class="dname">${esc(f.name)}</span>` +
+    (f.folder ? `<span class="dfolder">&lrm;${esc(f.folder)}&lrm;</span>` : "") +
+    `${lineCounts(f.added, f.removed)}<span class="spacer"></span>${chev(open, opens)}</button>` +
+    (open ? `<div class="body">${f.diffs.map((d, k) => `<div data-part="${i}.${k}">${diffView(d, 0)}</div>`).join("")}</div>` : "") + `</div>`
+}
+
 function rowHTML(r) {
   switch (r.kind) {
     case "user": return userRow(r)
@@ -523,7 +566,7 @@ function rowHTML(r) {
     case "plan": return planCard(r.b)
     case "subagent": return subagentCard(r.b)
     case "note": return noteRow(r.b)
-    case "done": return `<div class="done">${sym("sparkle")}<span>${esc(r.words)}</span></div>`
+    case "done": return doneRow(r)
     default: return ""
   }
 }
@@ -827,7 +870,7 @@ function restoreAnchor() {
 // the conversation was last shown, and gives its place to the next one
 // (update's `place`).
 
-/** A place to go back to, its row not here yet: earlier messages are asked for until it is, up to a point. */
+/** A place to go back to, its row (or the files open in it) not here yet:earlier messages are asked for until it is, up to a point. */
 let seek = null
 /** Just put back: kept there while the page settles. */
 let held = null
@@ -856,15 +899,19 @@ function tellPlace() {
 /** The row a place is by: a tool's may be in a run by now, begun by another. */
 const placeRow = (id) => (data.has(id) ? id : order.find((o) => data.get(o)?.tools?.some((t) => "g:" + t.id === id)))
 
+/** Whether files you'd opened at a turn's end, at id or below it, wait for the turn's start to be here. */
+const filesToCome = (id) => order.slice(order.indexOf(id)).some((o) => opened.has(o) && data.get(o).kind === "done" && !turnOf(data.get(o)))
+
 function seekPlace() {
   const id = placeRow(seek.id)
-  if (id) {
+  const more = meta.hasMore && seek.pages < seekPages
+  if (id && !(more && filesToCome(id))) {
     held = { id, offset: seek.offset, until: performance.now() + 1500 }
     seek = null
     follow = false; replyStop = null; settleUntil = 0
     cancelGlide()
     toPlace()
-  } else if (!meta.hasMore || seek.pages >= seekPages) {
+  } else if (!more) {
     seek = null // gone, or too far back: at the end
   } else if (!meta.loadingOlder && seek.first !== order[0]) {
     seek.first = order[0]
@@ -1048,9 +1095,10 @@ function update(u) {
     // reading stays in view, with them above it.
     // (At the end, in a conversation too short to scroll far, you still are.)
     if (!seek && order.length && next[0] !== order[0] && next.indexOf(order[0]) > 0 && gap() >= 60) { follow = false; recordAnchor() }
-    result = reconcile(next, changed, live, before)
+    // Before the rows are made: a turn's end looks its edits up here.
     tools.clear()
-    for (const id of order) for (const t of data.get(id)?.tools || []) tools.set(t.id, t)
+    for (const id of next) for (const t of data.get(id)?.tools || []) tools.set(t.id, t)
+    result = reconcile(next, changed, live, before)
     if (u.replace) dropOldPictures()
     // A tool the app thought the page had, and it hadn't: everything again.
     if (missing) post({ type: "resync" })
@@ -1173,14 +1221,14 @@ const SNAPPY = spring(0.5, 0.15)
  * the two, what it shows or hides fading. `swap` makes the row as it'll be;
  * closing, it's made at the end, so what goes fades out in place.
  */
-function animateRow(row, swap, opening) {
+function animateRow(row, swap, opening, id) {
   const before = row.getBoundingClientRect().height
   if (reduceMotion()) return { el: swap(), height: null }
   // What's under the row's head: what opening shows, or closing hides.
   const parts = (el) => [...(el.firstElementChild?.children || [])].filter((c) => !c.matches(".head, .sub-head"))
   const kinds = (el) => new Set(parts(el).map((p) => p.className))
-  // The head's chevron, turning with the row.
-  const caret = (el) => el.firstElementChild?.querySelector(":scope > .head > .chev .sf, :scope > .sub-head > .chev .sf")
+  // The chevron of what's opened (the row, or a part of it), turning with it.
+  const caret = (el) => el.querySelector(`[data-toggle="${CSS.escape(id)}"] > .chev .sf`)
   const turn = (el, from, to, fill) => caret(el)?.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }], { duration: SNAPPY.ms, easing: SNAPPY.ease, fill })
   let el = row, after
   if (opening) {
@@ -1293,8 +1341,11 @@ document.addEventListener("click", (e) => {
     else follow = wasFollowing
     return
   }
-  const { el: n, height } = animateRow(row, () => redraw(row), opening)
-  if (opening && n?.isConnected) reveal(n, wasFollowing, height)
+  const { el: n, height } = animateRow(row, () => redraw(row), opening, id)
+  // A file in a turn's list: that file, not the top of the whole list.
+  const part = opening && n?.querySelector(`.tfile > [data-toggle="${CSS.escape(id)}"]`)?.parentElement
+  if (part) reveal(part, false)
+  else if (opening && n?.isConnected) reveal(n, wasFollowing, height)
   else follow = wasFollowing
 })
 
@@ -1306,6 +1357,10 @@ function pendingRow(row) {
 
 function findDiff(r, act) {
   if (!r) return null
+  if (r.kind === "done") {
+    const [file, part] = act.closest("[data-part]").dataset.part.split(".")
+    return turnOf(r)?.files[file]?.diffs[part]
+  }
   const blocks = r.b ? [r.b] : r.tools || []
   const path = act.closest(".diff")?.querySelector("[data-act=opendiff]")?.dataset.path
   return (blocks.find((b) => b.diff && (!path || b.diff.path === path)) || blocks.find((b) => b.diff))?.diff
@@ -1388,8 +1443,8 @@ document.addEventListener("copy", copyLists)
 const findStyle = document.createElement("style")
 findStyle.textContent = findCSS
 document.head.appendChild(findStyle)
-/** What isn't the conversation's text: buttons, a block's language, running times. */
-const FIND_SKIP = ".showall, .code-head, .dhead button, .time"
+/** What isn't the conversation's text: buttons, a block's language, running times, and a turn's files (its edits' own rows have them). */
+const FIND_SKIP = ".showall, .code-head, .dhead button, .time, .turn > .body"
 const finder = { q: "", at: null } // at: the current match, { key: its row, k: which in the row }
 const fullTexts = new WeakMap()
 
