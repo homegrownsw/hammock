@@ -5,6 +5,13 @@ import SwiftUI
 /// the branch's pull request, and once that's merged, Remove Worktree is
 /// offered for a tab in a linked worktree.
 extension AppModel {
+    /// Whether name can be a new worktree's (and its branch's): the daemon's
+    /// rule (checkWorktreeName), so a sheet can say before it's refused.
+    public nonisolated static func canNameWorktree(_ name: String) -> Bool {
+        name.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9._/\-]*/#) != nil && name.utf8.count <= 100 && !name.contains("..") && !name.contains("//")
+            && !name.hasSuffix("/") && !name.hasSuffix(".lock")
+    }
+
     /// Remove Worktree is offered for the tab: its worktree's branch was
     /// merged a while ago, in a Group on one of your computers (a Group
     /// shared with you is its host's to clean up).

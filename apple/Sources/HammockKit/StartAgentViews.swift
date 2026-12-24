@@ -21,7 +21,7 @@ public struct StartAgentView: View {
     @State private var harness: String
     @State private var cwd = ""
     @State private var cwdTouched = false
-    @State private var prompt = ""
+    @State private var prompt: String
     @State private var list: Hammock_V1_FolderList?
     @State private var starting = false
     @State private var browsing = false
@@ -46,6 +46,7 @@ public struct StartAgentView: View {
             _cwd = State(initialValue: cwd)
             _cwdTouched = State(initialValue: true) // the pane's, kept as the suggestions come
         }
+        _prompt = State(initialValue: model.startAgentDraft)
         _computerID = State(initialValue: computer)
         _groupID = State(initialValue: group)
         let fallback = group.isEmpty ? model.defaultAgent(onComputer: computer) : model.defaultAgent(in: model.groups.first { $0.id == group })
@@ -185,15 +186,22 @@ public struct StartAgentView: View {
                                 #endif
                         }
                     } footer: {
-                        if inWorktree { Text(worktreeFooter) }
+                        if inWorktree {
+                            if worktreeBranch.isEmpty || AppModel.canNameWorktree(worktreeBranch) {
+                                Text(worktreeFooter)
+                            } else {
+                                Text("Use letters, digits, - _ . and /").foregroundStyle(.orange)
+                            }
+                        }
                     }
                 }
 
                 Section {
                     TextField("First message", text: $prompt, prompt: Text("Optional: what to work on"), axis: .vertical)
                         .lineLimit(3...8)
-                } footer: {
-                    Text("It starts in a new \(split == nil ? "tab" : "pane"), in the folder's login shell, as if you'd typed \(harness)\(prompt.isEmpty ? "" : " and your message").")
+                        .onChange(of: prompt) { if !starting { model.startAgentDraft = prompt } }
+                        // An earlier start failed: its message, to try again with.
+                        .onChange(of: model.startAgentDraft) { if !starting, prompt.isEmpty { prompt = model.startAgentDraft } }
                 }
             }
             .formStyle(.grouped)
@@ -208,7 +216,7 @@ public struct StartAgentView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start") { start() }
-                        .disabled(starting || cwd.trimmingCharacters(in: .whitespaces).isEmpty || usesWorktree && worktreeBranch.isEmpty)
+                        .disabled(starting || cwd.trimmingCharacters(in: .whitespaces).isEmpty || usesWorktree && !AppModel.canNameWorktree(worktreeBranch))
                 }
             }
             .navigationDestination(isPresented: $browsing) {
@@ -291,13 +299,19 @@ public struct StartAgentView: View {
         let (h, dir, gid, text, cid) = (harness, expand(cwd), groupID, prompt.trimmingCharacters(in: .whitespacesAndNewlines), computerID)
         let (worktree, jj) = (usesWorktree ? worktreeBranch : "", worktreeJJ)
         // The tab shows at once; this closes as it does.
+        model.startAgentDraft = ""
         onDone(nil)
         Task {
-            if let split {
-                if let id = await model.startAgent(h, beside: split, cwd: dir, prompt: text) { onStarted?(id) }
-                return
+            let id = if let split {
+                await model.startAgent(h, beside: split, cwd: dir, prompt: text)
+            } else {
+                await model.startAgent(h, cwd: dir, groupID: gid, prompt: text, computerID: cid, worktree: worktree, jj: jj)
             }
-            if let id = await model.startAgent(h, cwd: dir, groupID: gid, prompt: text, computerID: cid, worktree: worktree, jj: jj) { onStarted?(id) }
+            if let id {
+                onStarted?(id)
+            } else if model.startAgentDraft.isEmpty {
+                model.startAgentDraft = text // to try again with
+            }
         }
     }
 }

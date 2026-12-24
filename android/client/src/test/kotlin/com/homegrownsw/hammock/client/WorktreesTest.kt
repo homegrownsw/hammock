@@ -25,6 +25,11 @@ class WorktreesTest {
         assertFalse(canRemoveWorktree(tab, null))
     }
 
+    @Test fun names() {
+        for (n in listOf("fix-login", "me/fix.login_2", "7")) assertTrue(n, canNameWorktree(n))
+        for (n in listOf("", "fix login", "-x", "/x", "x/", "a..b", "a//b", "x.lock", "café", "x\n", "a".repeat(101))) assertFalse(n, canNameWorktree(n))
+    }
+
     @Test fun inWords() {
         val g = merged.build()
         assertTrue(g.shown)

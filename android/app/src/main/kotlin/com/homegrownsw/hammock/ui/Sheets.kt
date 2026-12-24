@@ -59,13 +59,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homegrownsw.hammock.client.AgentCatalog
 import com.homegrownsw.hammock.client.AppModel
 import com.homegrownsw.hammock.client.canAddTabs
+import com.homegrownsw.hammock.client.canNameWorktree
 import com.homegrownsw.hammock.client.elapsedString
 import com.homegrownsw.hammock.client.isRemote
 import hammock.v1.Hammock
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun shortPath(p: String) = p.replace(Regex("^/(Users|home)/[^/]+"), "~")
+
+/** Starts an agent with [message], kept as the sheet's draft unless it starts, even when the sheet's closed meanwhile. */
+private suspend fun startingWith(model: AppModel, message: String, start: suspend (String) -> String?): String? = withContext(NonCancellable) {
+    model.startAgentDraft = ""
+    start(message.trim()).also { if (it == null && model.startAgentDraft.isEmpty()) model.startAgentDraft = message }
+}
 
 /**
  * Start an Agent: which agent, where (a Group, a folder), and an optional
@@ -82,7 +91,7 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
     var group by remember { mutableStateOf(besidePane?.let { w.groupOfPane(it)?.id } ?: groupID ?: "") }
     var harness by remember { mutableStateOf("claude") }
     var cwd by remember { mutableStateOf(besidePane?.let { w.panes[it]?.cwd?.takeIf(String::isNotEmpty) } ?: groupID?.let { id -> w.groups.firstOrNull { it.id == id }?.let { g -> g.folder.ifEmpty { w.panes[g.lastFocusedPaneId]?.cwd ?: "" } } } ?: "") }
-    var prompt by remember { mutableStateOf("") }
+    var prompt by remember { mutableStateOf(model.startAgentDraft) }
     var inWorktree by remember { mutableStateOf(false) }
     var worktree by remember { mutableStateOf("") }
     // The command that would make a worktree from the folder ({name} for its name); "" outside a git repository.
@@ -112,16 +121,18 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
                     TextButton(onClick = onDone) { Text("Cancel") }
                     Text("Start an Agent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Button(enabled = cwd.isNotBlank() && !starting && !(usesWorktree && worktree.isBlank()), onClick = {
+                    Button(enabled = cwd.isNotBlank() && !starting && (!usesWorktree || canNameWorktree(worktree.trim())), onClick = {
                         starting = true
                         scope.launch {
                             if (besidePane != null) {
-                                val id = model.startAgent(harness, cwd.trim(), "", prompt.trim(), besidePane = besidePane)
+                                val id = startingWith(model, prompt) { model.startAgent(harness, cwd.trim(), "", it, besidePane = besidePane) }
                                 starting = false
                                 if (id != null) { onStarted(id); onDone() }
                                 return@launch
                             }
-                            val id = model.startAgent(harness, cwd.trim(), group, prompt.trim(), worktree = if (usesWorktree) worktree.trim() else "", jj = worktreeJJ)
+                            val id = startingWith(model, prompt) {
+                                model.startAgent(harness, cwd.trim(), group, it, worktree = if (usesWorktree) worktree.trim() else "", jj = worktreeJJ)
+                            }
                             starting = false
                             if (id != null) {
                                 // The new tab (or, with no Group chosen, its Group's) arrives in the next update.
@@ -243,13 +254,14 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
                     }
                 }
                 // What runs (in the repository, as you): shown before it does.
-                if (inWorktree) Footer("Runs: " + worktreeCommand.replace("{name}", worktree.trim().ifEmpty { "NAME" }))
+                val name = worktree.trim()
+                if (inWorktree) Footer(if (name.isEmpty() || canNameWorktree(name)) "Runs: " + worktreeCommand.replace("{name}", name.ifEmpty { "NAME" }) else "Use letters, digits, - _ . and /")
             }
             item {
                 Spacer(Modifier.size(20.dp))
                 GroupedCard {
                     BasicTextField(
-                        prompt, { prompt = it },
+                        prompt, { prompt = it; model.startAgentDraft = it },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(16.dp),
@@ -260,7 +272,6 @@ fun StartAgentSheet(model: AppModel, groupID: String?, nav: Nav, besidePane: Str
                         },
                     )
                 }
-                Footer("It starts in a new tab, in the folder's login shell, as if you'd typed $harness${if (prompt.isEmpty()) "" else " and your message"}.")
             }
         }
     }

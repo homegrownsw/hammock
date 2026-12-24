@@ -189,6 +189,9 @@ public final class AppModel {
     }
     var lastColors: Hammock_V1_SetColors?
     public var focusedPaneID: String?
+    /// Start an Agent's first message as you've typed it: kept when the sheet
+    /// is closed without starting, or the agent couldn't start.
+    var startAgentDraft = ""
     /// A pane this app is splitting: the new pane takes focus as it arrives,
     /// before the split's rebuilt views can hand it back to the old one.
     var splitting: String?

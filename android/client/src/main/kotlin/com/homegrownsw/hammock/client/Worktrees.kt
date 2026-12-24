@@ -10,6 +10,12 @@ import hammock.v1.Hammock.TabGit
  * for a tab in a linked worktree.
  */
 
+private val worktreeNames = Regex("[A-Za-z0-9][A-Za-z0-9._/-]*")
+
+/** Whether [name] can be a new worktree's (and its branch's): the daemon's rule (checkWorktreeName), so a sheet can say before it's refused. */
+fun canNameWorktree(name: String): Boolean =
+    worktreeNames.matches(name) && name.length <= 100 && ".." !in name && "//" !in name && !name.endsWith("/") && !name.endsWith(".lock")
+
 /** Remove Worktree is offered for [tab] in [g]: its branch was merged a while ago, on one of your computers (not a Group shared with you). */
 fun canRemoveWorktree(tab: Tab, g: Group?): Boolean =
     tab.hasGit() && tab.git.removable && g != null && !g.offline && (!g.isRemote || g.isOnLinkedComputer)

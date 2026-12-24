@@ -718,6 +718,9 @@ class AppModel private constructor(
 
     @Volatile var lastError: String? = null
 
+    /** Start an Agent's first message as you've typed it: kept when the sheet is closed without starting. */
+    @Volatile var startAgentDraft = ""
+
     /** Says [text] briefly at the bottom of the screen (a snackbar, which TalkBack reads). */
     fun showToast(text: String) { _toast.value = Toast(text) }
 
