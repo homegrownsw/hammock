@@ -451,228 +451,13 @@ struct HammockApp: App {
                 Button("Acknowledgements") { AcknowledgementsUI.shared.show() }.keyboardShortcut(Keys.acknowledgements)
             }
             CommandMenu("Pane") {
-                Button("Next Pane") { cyclePane(by: 1) }.keyboardShortcut(Keys.nextPane)
-                Button("Previous Pane") { cyclePane(by: -1) }.keyboardShortcut(Keys.previousPane)
-                Divider()
-                Group {
-                    Button("Split Right", systemImage: SplitSymbol.right) { split(.horizontal) }.keyboardShortcut(Keys.splitRight)
-                    Button("Split Down", systemImage: SplitSymbol.down) { split(.vertical) }.keyboardShortcut(Keys.splitDown)
-                    Button("Split Left", systemImage: SplitSymbol.left) { split(.horizontal, before: true) }.keyboardShortcut(Keys.splitLeft)
-                    Button("Split Up", systemImage: SplitSymbol.up) { split(.vertical, before: true) }.keyboardShortcut(Keys.splitUp)
-                }
-                .menuIcons()
-                Button(focusedIsLog ? "Toggle Log View" : "Toggle Agent View") {
-                    guard let id = focused else { return }
-                    if focusedIsLog { LogUI.shared.setRaw(id, !LogUI.shared.showsRaw(id)) } else { AgentModes.shared.toggle(id) }
-                }
-                    .keyboardShortcut(Keys.toggleAgentView)
-                    .disabled(focused.flatMap { model.panes[$0] }.map { !model.supportsAgentView($0) } ?? true)
-                Button("Copy Session Link") { SessionLink.copy(model, focused.flatMap { model.panes[$0] }) }
-                    .keyboardShortcut(Keys.copySessionLink)
-                    .disabled(focused.flatMap { model.panes[$0] }?.sessionURL == nil)
-                if DictationRequests.enabled {
-                    // The focused agent pane's composer: start or stop (from
-                    // its terminal, it switches to the agent view to listen).
-                    Button(focused.map { DictationRequests.shared.listening.contains($0) } == true ? "Stop Dictating" : "Dictate") {
-                        if let id = focused { DictateAction.run(id) }
-                    }
-                    .keyboardShortcut(Keys.dictate)
-                    .disabled(!DictateAction.available(model, focused))
-                }
-                // An agent at rest: its process ended to free memory, its
-                // session resumed when it's woken (here, its pane's button, or typing in it).
-                let focusedPane = focused.flatMap { model.panes[$0] }
-                Button(focusedPane?.asleep == true ? "Wake Agent" : "Put Agent to Sleep") {
-                    if let p = focusedPane { model.sleepPane(p.id, wake: p.asleep) }
-                }
-                    .keyboardShortcut(Keys.sleepAgent)
-                    .disabled(!(focusedPane.map { $0.asleep || $0.canSleep } ?? false))
-                // A new process resumes its session: for what it only reads
-                // when it starts (an MCP server added since, settings).
-                Button("Restart Agent") {
-                    if let p = focusedPane { model.restartAgent(p.id) }
-                }
-                    .keyboardShortcut(Keys.restartAgent)
-                    .disabled(!(focusedPane?.canSleep ?? false))
-                RunAgainButton(model: model, pane: focusedPane)
-                CancelLimitResumeButton(model: model, pane: focusedPane)
-                // Esc to its agent, as its own key to stop.
-                Button("Interrupt Agent") { PaneActions.interrupt(model, focused) }
-                    .keyboardShortcut(Keys.interruptAgent)
-                    .disabled(!PaneActions.canInterrupt(model, focused))
-                Button(PaneActions.continueInOtherAgentTitle(model, focused)) { PaneActions.continueInOtherAgent(model, focused) }
-                    .keyboardShortcut(Keys.continueInOtherAgent)
-                    .disabled(PaneActions.otherAgent(model, focused) == nil)
-                if HammockTool.browser.on {
-                    Button("Split Right with Browser") {
-                        if let id = focused { Task { await model.splitBrowser(id, direction: .horizontal) } }
-                    }.keyboardShortcut(Keys.splitBrowserRight)
-                    Button("Split Down with Browser") {
-                        if let id = focused { Task { await model.splitBrowser(id, direction: .vertical) } }
-                    }.keyboardShortcut(Keys.splitBrowserDown)
-                }
-                if HammockTool.browser.on {
-                    // Their shortcuts only with a browser focused: ⌘← and ⌘→
-                    // are the terminal's and simulator's otherwise, and ⌘R
-                    // the Scheduled Tasks list's while it shows.
-                    let keys = browserKeys
-                    Button("Back") { BrowserCommand.back.runFromMenu() }
-                        .keyboardShortcut(keys ? Keys.browserBack : nil)
-                        .disabled(!keys)
-                    Button("Forward") { BrowserCommand.forward.runFromMenu() }
-                        .keyboardShortcut(keys ? Keys.browserForward : nil)
-                        .disabled(!keys)
-                    Button("Reload Page") { BrowserCommand.reload.runFromMenu() }
-                        .keyboardShortcut(keys ? Keys.browserReload : nil)
-                        .disabled(!keys)
-                    Button("Open Location…") { BrowserCommand.focusAddress.post() }
-                        .keyboardShortcut(keys ? Keys.browserFocusAddress : nil)
-                        .disabled(!keys)
-                }
-                Button("Show DevTools") { if let id = focused { Task { await model.showDevTools(id) } } }
-                    .keyboardShortcut(Keys.devTools)
-                    .disabled(!focusedIsBrowser || focused.flatMap { model.panes[$0] }?.url.hasPrefix("hmk-devtools:") == true)
-                Button("Show Extensions") { BrowserCommand.extensions.post() }
-                    .keyboardShortcut(Keys.browserExtensions)
-                    .disabled(!focusedIsBrowser || focused.flatMap { model.panes[$0] }?.url.hasPrefix("hmk-devtools:") == true)
-                Button("Open in Default Browser") { BrowserPage.openInDefaultBrowser(model, focused) }
-                    .keyboardShortcut(Keys.openInDefaultBrowser)
-                    .disabled(BrowserPage.url(model, focused) == nil)
-                Button("Copy Address") { BrowserPage.copyAddress(model, focused) }
-                    .keyboardShortcut(Keys.copyPageAddress)
-                    .disabled(BrowserPage.url(model, focused) == nil)
-                Button("Clear Browsing Data…") { BrowserPage.clearData(model, focused) }
-                    .keyboardShortcut(Keys.clearBrowsingData)
-                    .disabled(!BrowserPage.canClearData(model, focused))
-                if HammockTool.log.on {
-                    Button("Split Right with Log…") { if let id = focused { LogUI.shared.split(model, id, .horizontal) } }
-                        .keyboardShortcut(Keys.splitLogRight)
-                        .disabled(focused == nil)
-                }
-                if HammockTool.diff.on {
-                    Button("Split Right with Diff…") { if let id = focused { DiffLauncher.shared.split(model, id, .horizontal) } }
-                        .keyboardShortcut(Keys.splitDiffRight)
-                        .disabled(focused == nil)
-                }
-                if HammockTool.files.on {
-                    Button("Split Left with Files") { if let id = focused { FilesUI.split(model, id) } }
-                        .keyboardShortcut(Keys.splitFilesLeft)
-                        .disabled(focused == nil)
-                    Button("Reveal in Files") {
-                        if let id = focused, let path = FilesUI.revealPath(model, id) { FilesUI.reveal(model, path: path, besides: id) }
-                    }
-                    .keyboardShortcut(Keys.revealInFiles)
-                    .disabled(FilesUI.revealPath(model, focused) == nil)
-                }
-                // Whatever path the focused pane has (Pane.paths).
-                Button("Copy Path") { PaneActions.copyPath(model, focused) }
-                    .keyboardShortcut(Keys.copyPath)
-                    .disabled(!PaneActions.canCopyPath(model, focused))
-                Button("Reveal in Finder") { PaneActions.reveal(model, focused) }
-                    .keyboardShortcut(Keys.revealInFinder)
-                    .disabled(!PaneActions.canReveal(model, focused))
-                if HammockTool.editor.on {
-                    // Ask which file (or a new one); ⌥: a new, empty one straight away.
-                    Button("Split Right with Editor…") { if let id = focused { EditorUI.shared.showQuickOpen(model, splitPane: id, direction: .horizontal) } }
-                        .keyboardShortcut(Keys.splitEditorRight)
-                        .emptyEditorAlternate("Split Right with Empty Editor", Keys.splitEditorRight, icon: false) { if let id = focused { EditorUI.shared.split(model, id, .horizontal) } }
-                        .disabled(focused == nil)
-                    Button("Split Down with Editor…") { if let id = focused { EditorUI.shared.showQuickOpen(model, splitPane: id, direction: .vertical) } }
-                        .keyboardShortcut(Keys.splitEditorDown)
-                        .emptyEditorAlternate("Split Down with Empty Editor", Keys.splitEditorDown, icon: false) { if let id = focused { EditorUI.shared.split(model, id, .vertical) } }
-                        .disabled(focused == nil)
-                }
-                // Design notes: click a page or screen to pin a note for an agent.
-                Toggle("Pin Notes", isOn: Binding(get: { focused.map { PinMode.shared.isOn($0) } ?? false },
-                                                  set: { on in if let id = focused { PinMode.shared.set(id, on) } }))
-                    .keyboardShortcut(Keys.pinNotes)
-                    .disabled(!(focused.map { model.canPin($0) } ?? false))
-                Button("Send Notes") { if let id = focused { model.sendPins(id) } }
-                    .keyboardShortcut(Keys.sendNotes)
-                    .disabled(!PaneActions.hasNotes(model, focused))
-                Button("Clear Notes") { if let id = focused { model.clearPins(id) } }
-                    .keyboardShortcut(Keys.clearNotes)
-                    .disabled(!PaneActions.hasNotes(model, focused))
-                Button(PaneActions.holdTitle(model, focused)) { PaneActions.toggleHold(model, focused) }
-                    .keyboardShortcut(Keys.holdPane)
-                    .disabled(!PaneActions.canHold(model, focused))
-                if HammockTool.log.on {
-                    Button("Show Simulator Log") { if let id = focused { LogUI.shared.showSimulatorLog(model, id) } }
-                        .keyboardShortcut(Keys.showSimulatorLog)
-                        .disabled(focused.flatMap { model.panes[$0] }?.kind != .simulator)
-                }
-                if HammockTool.simulator.on {
-                    Menu("Split Right with Simulator") {
-                        SimulatorItems { udid in if let id = focused { Task { await model.splitSimulator(id, direction: .horizontal, udid: udid) } } }
-                    }
-                }
-                // Only with a simulator focused: ⌘← and ⌘→ belong to the terminal otherwise.
-                if let id = focused, model.panes[id]?.kind == .simulator {
-                    Divider()
-                    Button("Home") { model.pressSimulatorButton(id, "home") }.keyboardShortcut(Keys.simHome)
-                    if model.isTVSimulator(id) {
-                        // Its remote's buttons (Home above is its TV button).
-                        Button("Play/Pause") { model.pressRemote(id, "play_pause") }.keyboardShortcut(Keys.simPlayPause)
-                        Button("Volume Up") { model.pressRemote(id, "volume_up") }.keyboardShortcut(Keys.simVolumeUp)
-                        Button("Volume Down") { model.pressRemote(id, "volume_down") }.keyboardShortcut(Keys.simVolumeDown)
-                        Button("Mute") { model.pressRemote(id, "mute") }.keyboardShortcut(Keys.simMute)
-                        if model.isAppleTV(id) {
-                            Button("Siri") { model.pressRemote(id, "siri") }.keyboardShortcut(Keys.simSiri)
-                        }
-                        Button(Prefs.shared.bool(.simulatorRemote) ? "Hide Remote" : "Show Remote") { Prefs.shared.toggle(.simulatorRemote) }
-                            .keyboardShortcut(Keys.simRemoteToggle)
-                    } else if model.isAndroidPhone(id) {
-                        // Android's navigation and hardware buttons (Home above).
-                        Button("Back") { model.pressSimulatorButton(id, "back") }.keyboardShortcut(Keys.simBack)
-                        Button("Recents") { model.pressSimulatorButton(id, "recents") }.keyboardShortcut(Keys.simRecents)
-                        Button("Power") { model.pressSimulatorButton(id, "power") }.keyboardShortcut(Keys.simLock)
-                        Button("Volume Up") { model.pressSimulatorButton(id, "volume_up") }.keyboardShortcut(Keys.simVolumeUp)
-                        Button("Volume Down") { model.pressSimulatorButton(id, "volume_down") }.keyboardShortcut(Keys.simVolumeDown)
-                        Button("Rotate Left") { model.rotateSimulator(id, "left") }.keyboardShortcut(Keys.simRotateLeft)
-                        Button("Rotate Right") { model.rotateSimulator(id, "right") }.keyboardShortcut(Keys.simRotateRight)
-                    } else {
-                        Button("Lock") { model.pressSimulatorButton(id, "lock") }.keyboardShortcut(Keys.simLock)
-                        Button("Rotate Left") { model.rotateSimulator(id, "left") }.keyboardShortcut(Keys.simRotateLeft)
-                        Button("Rotate Right") { model.rotateSimulator(id, "right") }.keyboardShortcut(Keys.simRotateRight)
-                        Button("Toggle Software Keyboard") { model.pressSimulatorButton(id, "keyboard") }
-                            .keyboardShortcut(Keys.simKeyboard)
-                    }
-                    if let start = model.emulatorStartLabel(id) {
-                        Button(start) { EmulatorTakeover.confirm(model, id) }
-                    }
-                    Button("Screenshot to File") { SimulatorShot.saveToFile(model, id) }.keyboardShortcut(Keys.simScreenshotFile)
-                    Button("Screenshot to Clipboard") { SimulatorShot.copyToClipboard(model, id) }
-                        .keyboardShortcut(Keys.simScreenshotCopy)
-                    if model.simulatorHasClipboard(id) {
-                        Button("Send Clipboard to Device") { model.sendClipboardToSimulator(id) }.keyboardShortcut(Keys.simClipboardSend)
-                        Button("Copy Device Clipboard") { model.copySimulatorClipboard(id) }.keyboardShortcut(Keys.simClipboardGet)
-                    }
-                    if model.panes[id]?.deviceFoldable == true {
-                        Button((model.panes[id]?.deviceHinge ?? 0) > 120 ? "Close Phone" : "Open Phone") { model.toggleFold(id) }
-                            .keyboardShortcut(Keys.simFold)
-                        Button("Half Open Phone") { model.foldSimulator(id, "half") }.keyboardShortcut(Keys.simHalfOpen)
-                    }
-                    Button("Shut Down Simulator") { model.shutDownSimulator(id) }.keyboardShortcut(Keys.simShutDown)
-                }
-                Divider()
-                Button(focused.map { PaneZoom.shared.isZoomed($0, model: model) } == true ? "Unzoom Pane" : "Zoom Pane") {
-                    if let id = focused { PaneZoom.shared.toggle(id, model: model) }
-                }
-                .keyboardShortcut(Keys.zoomPane)
-                .disabled(focused.flatMap { model.floating($0) } == nil && (shownTab.map { AppModel.paneIDs($0.layout).count < 2 } ?? true))
-                Button("Rotate Split") { if let id = focused { withAnimation(PaneMotion.when(.snappy(duration: 0.22))) { model.rotateSplit(id) } } }
-                    .keyboardShortcut(Keys.rotateSplit)
-                    .disabled(!(focused.map(model.canRotateSplit) ?? false))
-                Button("Move Pane to New Tab") { if let id = focused { Task { await model.breakOut(id) } } }
-                    .keyboardShortcut(Keys.movePaneToNewTab)
-                    .disabled(shownTab.map { AppModel.paneIDs(of: $0).count < 2 } ?? true)
-                Button("Rename Pane…") { if let p = focused.flatMap({ model.panes[$0] }) { TabSheets.shared.rename(p) } }
-                    .keyboardShortcut(Keys.renamePane)
-                    .disabled(focused.flatMap { model.panes[$0] } == nil)
-                Divider()
-                FloatCommands(model: model, paneID: focused)
-                Button("Close Pane") { if let id = focused { CloseGuard.confirm(model, panes: [id]) { Task { await model.closePane(id) } } } }
-                    .keyboardShortcut(Keys.closePane)
+                paneSplits
+                paneAgent
+                paneBrowser
+                paneTools
+                paneNotes
+                paneDevice
+                panePlace
             }
         }
         // The system's accent colour, not the theme's: switches, popups and
@@ -680,6 +465,261 @@ struct HammockApp: App {
         Settings {
             SettingsView(model: model)
         }
+    }
+
+    // MARK: The Pane menu
+
+    // In pieces, with its longer conditions apart: as one expression it can
+    // take the compiler too long to type-check.
+
+    /// Next and previous, and splits.
+    @ViewBuilder private var paneSplits: some View {
+        Button("Next Pane") { cyclePane(by: 1) }.keyboardShortcut(Keys.nextPane)
+        Button("Previous Pane") { cyclePane(by: -1) }.keyboardShortcut(Keys.previousPane)
+        Divider()
+        Group {
+            Button("Split Right", systemImage: SplitSymbol.right) { split(.horizontal) }.keyboardShortcut(Keys.splitRight)
+            Button("Split Down", systemImage: SplitSymbol.down) { split(.vertical) }.keyboardShortcut(Keys.splitDown)
+            Button("Split Left", systemImage: SplitSymbol.left) { split(.horizontal, before: true) }.keyboardShortcut(Keys.splitLeft)
+            Button("Split Up", systemImage: SplitSymbol.up) { split(.vertical, before: true) }.keyboardShortcut(Keys.splitUp)
+        }
+        .menuIcons()
+    }
+
+    /// Its agent.
+    @ViewBuilder private var paneAgent: some View {
+        Button(focusedIsLog ? "Toggle Log View" : "Toggle Agent View") {
+            guard let id = focused else { return }
+            if focusedIsLog { LogUI.shared.setRaw(id, !LogUI.shared.showsRaw(id)) } else { AgentModes.shared.toggle(id) }
+        }
+            .keyboardShortcut(Keys.toggleAgentView)
+            .disabled(!focusedHasAgentView)
+        Button("Copy Session Link") { SessionLink.copy(model, focused.flatMap { model.panes[$0] }) }
+            .keyboardShortcut(Keys.copySessionLink)
+            .disabled(focused.flatMap { model.panes[$0] }?.sessionURL == nil)
+        if DictationRequests.enabled {
+            // The focused agent pane's composer: start or stop (from
+            // its terminal, it switches to the agent view to listen).
+            Button(focused.map { DictationRequests.shared.listening.contains($0) } == true ? "Stop Dictating" : "Dictate") {
+                if let id = focused { DictateAction.run(id) }
+            }
+            .keyboardShortcut(Keys.dictate)
+            .disabled(!DictateAction.available(model, focused))
+        }
+        // An agent at rest: its process ended to free memory, its
+        // session resumed when it's woken (here, its pane's button, or typing in it).
+        let focusedPane = focused.flatMap { model.panes[$0] }
+        Button(focusedPane?.asleep == true ? "Wake Agent" : "Put Agent to Sleep") {
+            if let p = focusedPane { model.sleepPane(p.id, wake: p.asleep) }
+        }
+            .keyboardShortcut(Keys.sleepAgent)
+            .disabled(!(focusedPane.map { $0.asleep || $0.canSleep } ?? false))
+        // A new process resumes its session: for what it only reads
+        // when it starts (an MCP server added since, settings).
+        Button("Restart Agent") {
+            if let p = focusedPane { model.restartAgent(p.id) }
+        }
+            .keyboardShortcut(Keys.restartAgent)
+            .disabled(!(focusedPane?.canSleep ?? false))
+        RunAgainButton(model: model, pane: focusedPane)
+        CancelLimitResumeButton(model: model, pane: focusedPane)
+        // Esc to its agent, as its own key to stop.
+        Button("Interrupt Agent") { PaneActions.interrupt(model, focused) }
+            .keyboardShortcut(Keys.interruptAgent)
+            .disabled(!PaneActions.canInterrupt(model, focused))
+        Button(PaneActions.continueInOtherAgentTitle(model, focused)) { PaneActions.continueInOtherAgent(model, focused) }
+            .keyboardShortcut(Keys.continueInOtherAgent)
+            .disabled(PaneActions.otherAgent(model, focused) == nil)
+    }
+
+    /// A web page beside it, or the one it shows.
+    @ViewBuilder private var paneBrowser: some View {
+        if HammockTool.browser.on {
+            Button("Split Right with Browser") {
+                if let id = focused { Task { await model.splitBrowser(id, direction: .horizontal) } }
+            }.keyboardShortcut(Keys.splitBrowserRight)
+            Button("Split Down with Browser") {
+                if let id = focused { Task { await model.splitBrowser(id, direction: .vertical) } }
+            }.keyboardShortcut(Keys.splitBrowserDown)
+        }
+        if HammockTool.browser.on {
+            // Their shortcuts only with a browser focused: ⌘← and ⌘→
+            // are the terminal's and simulator's otherwise, and ⌘R
+            // the Scheduled Tasks list's while it shows.
+            let keys = browserKeys
+            Button("Back") { BrowserCommand.back.runFromMenu() }
+                .keyboardShortcut(keys ? Keys.browserBack : nil)
+                .disabled(!keys)
+            Button("Forward") { BrowserCommand.forward.runFromMenu() }
+                .keyboardShortcut(keys ? Keys.browserForward : nil)
+                .disabled(!keys)
+            Button("Reload Page") { BrowserCommand.reload.runFromMenu() }
+                .keyboardShortcut(keys ? Keys.browserReload : nil)
+                .disabled(!keys)
+            Button("Open Location…") { BrowserCommand.focusAddress.post() }
+                .keyboardShortcut(keys ? Keys.browserFocusAddress : nil)
+                .disabled(!keys)
+        }
+        Button("Show DevTools") { if let id = focused { Task { await model.showDevTools(id) } } }
+            .keyboardShortcut(Keys.devTools)
+            .disabled(!focusedIsBrowser || focused.flatMap { model.panes[$0] }?.url.hasPrefix("hmk-devtools:") == true)
+        Button("Show Extensions") { BrowserCommand.extensions.post() }
+            .keyboardShortcut(Keys.browserExtensions)
+            .disabled(!focusedIsBrowser || focused.flatMap { model.panes[$0] }?.url.hasPrefix("hmk-devtools:") == true)
+        Button("Open in Default Browser") { BrowserPage.openInDefaultBrowser(model, focused) }
+            .keyboardShortcut(Keys.openInDefaultBrowser)
+            .disabled(BrowserPage.url(model, focused) == nil)
+        Button("Copy Address") { BrowserPage.copyAddress(model, focused) }
+            .keyboardShortcut(Keys.copyPageAddress)
+            .disabled(BrowserPage.url(model, focused) == nil)
+        Button("Clear Browsing Data…") { BrowserPage.clearData(model, focused) }
+            .keyboardShortcut(Keys.clearBrowsingData)
+            .disabled(!BrowserPage.canClearData(model, focused))
+    }
+
+    /// Logs, diffs, files and editors beside it, and its path.
+    @ViewBuilder private var paneTools: some View {
+        if HammockTool.log.on {
+            Button("Split Right with Log…") { if let id = focused { LogUI.shared.split(model, id, .horizontal) } }
+                .keyboardShortcut(Keys.splitLogRight)
+                .disabled(focused == nil)
+        }
+        if HammockTool.diff.on {
+            Button("Split Right with Diff…") { if let id = focused { DiffLauncher.shared.split(model, id, .horizontal) } }
+                .keyboardShortcut(Keys.splitDiffRight)
+                .disabled(focused == nil)
+        }
+        if HammockTool.files.on {
+            Button("Split Left with Files") { if let id = focused { FilesUI.split(model, id) } }
+                .keyboardShortcut(Keys.splitFilesLeft)
+                .disabled(focused == nil)
+            Button("Reveal in Files") {
+                if let id = focused, let path = FilesUI.revealPath(model, id) { FilesUI.reveal(model, path: path, besides: id) }
+            }
+            .keyboardShortcut(Keys.revealInFiles)
+            .disabled(FilesUI.revealPath(model, focused) == nil)
+        }
+        // Whatever path the focused pane has (Pane.paths).
+        Button("Copy Path") { PaneActions.copyPath(model, focused) }
+            .keyboardShortcut(Keys.copyPath)
+            .disabled(!PaneActions.canCopyPath(model, focused))
+        Button("Reveal in Finder") { PaneActions.reveal(model, focused) }
+            .keyboardShortcut(Keys.revealInFinder)
+            .disabled(!PaneActions.canReveal(model, focused))
+        if HammockTool.editor.on {
+            // Ask which file (or a new one); ⌥: a new, empty one straight away.
+            Button("Split Right with Editor…") { if let id = focused { EditorUI.shared.showQuickOpen(model, splitPane: id, direction: .horizontal) } }
+                .keyboardShortcut(Keys.splitEditorRight)
+                .emptyEditorAlternate("Split Right with Empty Editor", Keys.splitEditorRight, icon: false) { if let id = focused { EditorUI.shared.split(model, id, .horizontal) } }
+                .disabled(focused == nil)
+            Button("Split Down with Editor…") { if let id = focused { EditorUI.shared.showQuickOpen(model, splitPane: id, direction: .vertical) } }
+                .keyboardShortcut(Keys.splitEditorDown)
+                .emptyEditorAlternate("Split Down with Empty Editor", Keys.splitEditorDown, icon: false) { if let id = focused { EditorUI.shared.split(model, id, .vertical) } }
+                .disabled(focused == nil)
+        }
+    }
+
+    /// Notes pinned to it, and simulators beside it.
+    @ViewBuilder private var paneNotes: some View {
+        // Design notes: click a page or screen to pin a note for an agent.
+        Toggle("Pin Notes", isOn: Binding(get: { focused.map { PinMode.shared.isOn($0) } ?? false },
+                                          set: { on in if let id = focused { PinMode.shared.set(id, on) } }))
+            .keyboardShortcut(Keys.pinNotes)
+            .disabled(!(focused.map { model.canPin($0) } ?? false))
+        Button("Send Notes") { if let id = focused { model.sendPins(id) } }
+            .keyboardShortcut(Keys.sendNotes)
+            .disabled(!PaneActions.hasNotes(model, focused))
+        Button("Clear Notes") { if let id = focused { model.clearPins(id) } }
+            .keyboardShortcut(Keys.clearNotes)
+            .disabled(!PaneActions.hasNotes(model, focused))
+        Button(PaneActions.holdTitle(model, focused)) { PaneActions.toggleHold(model, focused) }
+            .keyboardShortcut(Keys.holdPane)
+            .disabled(!PaneActions.canHold(model, focused))
+        if HammockTool.log.on {
+            Button("Show Simulator Log") { if let id = focused { LogUI.shared.showSimulatorLog(model, id) } }
+                .keyboardShortcut(Keys.showSimulatorLog)
+                .disabled(focused.flatMap { model.panes[$0] }?.kind != .simulator)
+        }
+        if HammockTool.simulator.on {
+            Menu("Split Right with Simulator") {
+                SimulatorItems { udid in if let id = focused { Task { await model.splitSimulator(id, direction: .horizontal, udid: udid) } } }
+            }
+        }
+    }
+
+    /// The simulator or device it shows.
+    @ViewBuilder private var paneDevice: some View {
+        // Only with a simulator focused: ⌘← and ⌘→ belong to the terminal otherwise.
+        if let id = focused, model.panes[id]?.kind == .simulator {
+            Divider()
+            Button("Home") { model.pressSimulatorButton(id, "home") }.keyboardShortcut(Keys.simHome)
+            if model.isTVSimulator(id) {
+                // Its remote's buttons (Home above is its TV button).
+                Button("Play/Pause") { model.pressRemote(id, "play_pause") }.keyboardShortcut(Keys.simPlayPause)
+                Button("Volume Up") { model.pressRemote(id, "volume_up") }.keyboardShortcut(Keys.simVolumeUp)
+                Button("Volume Down") { model.pressRemote(id, "volume_down") }.keyboardShortcut(Keys.simVolumeDown)
+                Button("Mute") { model.pressRemote(id, "mute") }.keyboardShortcut(Keys.simMute)
+                if model.isAppleTV(id) {
+                    Button("Siri") { model.pressRemote(id, "siri") }.keyboardShortcut(Keys.simSiri)
+                }
+                Button(Prefs.shared.bool(.simulatorRemote) ? "Hide Remote" : "Show Remote") { Prefs.shared.toggle(.simulatorRemote) }
+                    .keyboardShortcut(Keys.simRemoteToggle)
+            } else if model.isAndroidPhone(id) {
+                // Android's navigation and hardware buttons (Home above).
+                Button("Back") { model.pressSimulatorButton(id, "back") }.keyboardShortcut(Keys.simBack)
+                Button("Recents") { model.pressSimulatorButton(id, "recents") }.keyboardShortcut(Keys.simRecents)
+                Button("Power") { model.pressSimulatorButton(id, "power") }.keyboardShortcut(Keys.simLock)
+                Button("Volume Up") { model.pressSimulatorButton(id, "volume_up") }.keyboardShortcut(Keys.simVolumeUp)
+                Button("Volume Down") { model.pressSimulatorButton(id, "volume_down") }.keyboardShortcut(Keys.simVolumeDown)
+                Button("Rotate Left") { model.rotateSimulator(id, "left") }.keyboardShortcut(Keys.simRotateLeft)
+                Button("Rotate Right") { model.rotateSimulator(id, "right") }.keyboardShortcut(Keys.simRotateRight)
+            } else {
+                Button("Lock") { model.pressSimulatorButton(id, "lock") }.keyboardShortcut(Keys.simLock)
+                Button("Rotate Left") { model.rotateSimulator(id, "left") }.keyboardShortcut(Keys.simRotateLeft)
+                Button("Rotate Right") { model.rotateSimulator(id, "right") }.keyboardShortcut(Keys.simRotateRight)
+                Button("Toggle Software Keyboard") { model.pressSimulatorButton(id, "keyboard") }
+                    .keyboardShortcut(Keys.simKeyboard)
+            }
+            if let start = model.emulatorStartLabel(id) {
+                Button(start) { EmulatorTakeover.confirm(model, id) }
+            }
+            Button("Screenshot to File") { SimulatorShot.saveToFile(model, id) }.keyboardShortcut(Keys.simScreenshotFile)
+            Button("Screenshot to Clipboard") { SimulatorShot.copyToClipboard(model, id) }
+                .keyboardShortcut(Keys.simScreenshotCopy)
+            if model.simulatorHasClipboard(id) {
+                Button("Send Clipboard to Device") { model.sendClipboardToSimulator(id) }.keyboardShortcut(Keys.simClipboardSend)
+                Button("Copy Device Clipboard") { model.copySimulatorClipboard(id) }.keyboardShortcut(Keys.simClipboardGet)
+            }
+            if model.panes[id]?.deviceFoldable == true {
+                Button((model.panes[id]?.deviceHinge ?? 0) > 120 ? "Close Phone" : "Open Phone") { model.toggleFold(id) }
+                    .keyboardShortcut(Keys.simFold)
+                Button("Half Open Phone") { model.foldSimulator(id, "half") }.keyboardShortcut(Keys.simHalfOpen)
+            }
+            Button("Shut Down Simulator") { model.shutDownSimulator(id) }.keyboardShortcut(Keys.simShutDown)
+        }
+    }
+
+    /// Its place in the tab, its name, and closing it.
+    @ViewBuilder private var panePlace: some View {
+        Divider()
+        Button(focused.map { PaneZoom.shared.isZoomed($0, model: model) } == true ? "Unzoom Pane" : "Zoom Pane") {
+            if let id = focused { PaneZoom.shared.toggle(id, model: model) }
+        }
+        .keyboardShortcut(Keys.zoomPane)
+        .disabled(!canZoomPane)
+        Button("Rotate Split") { if let id = focused { withAnimation(PaneMotion.when(.snappy(duration: 0.22))) { model.rotateSplit(id) } } }
+            .keyboardShortcut(Keys.rotateSplit)
+            .disabled(!(focused.map(model.canRotateSplit) ?? false))
+        Button("Move Pane to New Tab") { if let id = focused { Task { await model.breakOut(id) } } }
+            .keyboardShortcut(Keys.movePaneToNewTab)
+            .disabled(!tabHasPanes)
+        Button("Rename Pane…") { if let p = focused.flatMap({ model.panes[$0] }) { TabSheets.shared.rename(p) } }
+            .keyboardShortcut(Keys.renamePane)
+            .disabled(focused.flatMap { model.panes[$0] } == nil)
+        Divider()
+        FloatCommands(model: model, paneID: focused)
+        Button("Close Pane") { if let id = focused { CloseGuard.confirm(model, panes: [id]) { Task { await model.closePane(id) } } } }
+            .keyboardShortcut(Keys.closePane)
     }
 
     /// The focused pane of the tab on screen, or none (an empty Group
@@ -698,6 +738,24 @@ struct HammockApp: App {
     private var focusedIsEditor: Bool { focused.flatMap { model.panes[$0] }?.isEditor == true }
 
     private var focusedIsDiff: Bool { focused.flatMap { model.panes[$0] }?.isDiff == true }
+
+    private var focusedHasAgentView: Bool {
+        guard let id = focused, let p = model.panes[id] else { return false }
+        return model.supportsAgentView(p)
+    }
+
+    /// The tab has another pane, split or floating.
+    private var tabHasPanes: Bool {
+        guard let tab = shownTab else { return false }
+        return AppModel.paneIDs(of: tab).count > 1
+    }
+
+    /// A float, or one of a tab's splits.
+    private var canZoomPane: Bool {
+        if let id = focused, model.floating(id) != nil { return true }
+        guard let tab = shownTab else { return false }
+        return AppModel.paneIDs(tab.layout).count > 1
+    }
 
     /// The focused pane is a page on this Mac (find in page works there).
     private var focusedIsBrowser: Bool {
