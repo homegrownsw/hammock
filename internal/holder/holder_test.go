@@ -231,19 +231,25 @@ func TestSignalReachesForegroundJob(t *testing.T) {
 	}
 	defer c.Close()
 	r := newReader(c)
-	time.Sleep(300 * time.Millisecond)
-	_ = c.Input([]byte("sleep 30; echo after-sleep\r"))
-	time.Sleep(300 * time.Millisecond)
-	// Flood input sleep never reads, then interrupt it.
+	r.until(t, "bash-") // its prompt
+	// The job says when it has the terminal (what's typed doesn't match).
+	// Raw, so what it never reads fills the terminal and holds the rest up:
+	// a line being typed would drop it instead.
+	start := time.Now()
+	_ = c.Input([]byte("sh -c 'stty raw -echo; echo job-$((40+2)); exec sleep 30'\r"))
+	r.until(t, "job-42")
 	for i := 0; i < 50; i++ {
 		_ = c.Input(bytes.Repeat([]byte("x"), 4096))
 	}
 	if err := c.Signal(syscall.SIGINT); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond)
-	_ = c.Input([]byte("\recho still-$((40+2))\r"))
-	r.until(t, "still-42")
+	// The prompt again. (No command after it: the shell would first have to
+	// take in all of the above as one line, which takes it minutes.)
+	r.until(t, "bash-")
+	if time.Since(start) >= 30*time.Second {
+		t.Fatal("the job ran to its end: the interrupt waited behind the input")
+	}
 }
 
 func TestTokenRequired(t *testing.T) {

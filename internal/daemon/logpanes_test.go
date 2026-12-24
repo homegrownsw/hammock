@@ -60,7 +60,7 @@ func TestLogPane(t *testing.T) {
 		t.Fatalf("errors: %v", errs)
 	}
 	// Then live: a filter for one tick a little ahead.
-	ahead := len(readLog(t, c, pane, nil)) + 3
+	ahead := len(readLog(t, c, pane, nil)) + 10
 	want := fmt.Sprintf("tick %d", ahead)
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_WatchLog{WatchLog: &pb.WatchLog{PaneId: pane, Watch: true, Filter: &pb.LogFilter{Text: want}}}})
 	waitEvent(t, c, func(ev *pb.ServerMessage) bool {
@@ -74,11 +74,11 @@ func TestLogPane(t *testing.T) {
 	d = startDaemon(t, dir)
 	defer d.Shutdown()
 	c = dial(t, dir)
-	time.Sleep(600 * time.Millisecond)
-	after := readLog(t, c, pane, nil)
-	if len(after) <= len(before) {
-		t.Fatalf("no new entries after the restart: %d then %d", len(before), len(after))
-	}
+	var after []*pb.LogEntry
+	waitFor(t, "new entries after the restart", func() bool {
+		after = readLog(t, c, pane, nil)
+		return len(after) >= len(before)+5 // (enough to miss one lost at the restart, below)
+	})
 	seen := map[string]bool{}
 	for i, e := range after {
 		if seen[e.Message] {
@@ -148,8 +148,18 @@ func TestLogPaneStaysAfterExit(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	time.Sleep(400 * time.Millisecond)
-	es := readLog(t, c, pane, nil)
+	var es []*pb.LogEntry
+	waitFor(t, "its entry", func() bool {
+		es = readLog(t, c, pane, nil)
+		return len(es) > 0
+	})
+	time.Sleep(100 * time.Millisecond) // it stays: the pane exits a moment before it would be closed
+	d.mu.Lock()
+	_, open := d.panes[pane]
+	d.mu.Unlock()
+	if !open {
+		t.Fatal("the pane closed")
+	}
 	if len(es) != 1 || es[0].Level != pb.LogLevel_LOG_LEVEL_WARNING || !strings.Contains(es[0].Message, "it's 'quoted'") {
 		t.Fatalf("entries: %v", es)
 	}

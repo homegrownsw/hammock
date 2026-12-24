@@ -923,17 +923,38 @@ func TestAppOpenReachesOthers(t *testing.T) {
 	waitComputers(t, b, "b, app open and used, is active", active(b.uid))
 }
 
-// Input times go to the others only when they matter: not at all from a
-// computer whose app is closed, and not every tick from the active one.
-func TestInputTimesThrottled(t *testing.T) {
-	a, b := startComputer(t), startComputer(t)
+// inputPair links a with b, for tests of when a sends b its input time: from here on a sends its record only
+// for what the test does. seenOnB is the time b has of it.
+func inputPair(t *testing.T) (a, b *testComputer, seenOnB func() int64) {
+	t.Helper()
+	hardware() // known before they start, or a sends its record again once it is
+	a, b = startComputer(t), startComputer(t)
 	link(t, a, b)
 	waitComputers(t, b, "linked", hasComputer(a.uid, true))
-	seenOnB := func() int64 {
+	// a sends its record up its own link too, as the last step of that connecting, which can be a while after
+	// b shows a online. Sent later, it would take the input time with it.
+	waitFor(t, "a's record sent", func() bool {
+		a.d.mu.Lock()
+		defer a.d.mu.Unlock()
+		l := a.d.linkOf(b.uid)
+		if l == nil {
+			return false
+		}
+		l.cmu.Lock()
+		defer l.cmu.Unlock()
+		return l.addr != "" && !l.recSending // (addr: set once it has signed in)
+	})
+	return a, b, func() int64 {
 		b.d.mu.Lock()
 		defer b.d.mu.Unlock()
 		return b.d.comp.links[a.uid].GetRecord().GetLastInputUnixMs()
 	}
+}
+
+// Input times go to the others only when they matter: not at all from a
+// computer whose app is closed, and not every tick from the active one.
+func TestInputTimesThrottled(t *testing.T) {
+	a, b, seenOnB := inputPair(t)
 	a.d.noteInput(time.Now().Add(-2 * time.Minute)) // a's app is closed
 	time.Sleep(300 * time.Millisecond)
 	if seenOnB() != 0 {
@@ -947,8 +968,8 @@ func TestInputTimesThrottled(t *testing.T) {
 	}
 	a.d.noteInput(time.Now().Add(-time.Minute)) // already the active one, a moment later
 	time.Sleep(300 * time.Millisecond)
-	if seenOnB() != first {
-		t.Fatal("the active computer sent its input time again at once")
+	if now := seenOnB(); now != first {
+		t.Fatalf("the active computer sent its input time again at once (%+d ms)", now-first)
 	}
 }
 
@@ -956,14 +977,7 @@ func TestInputTimesThrottled(t *testing.T) {
 // input since: the last burst of typing before you stop to read reaches
 // the others, or they'd count you gone early and send pushes to your phone.
 func TestHeldInputTimeSentLater(t *testing.T) {
-	a, b := startComputer(t), startComputer(t)
-	link(t, a, b)
-	waitComputers(t, b, "linked", hasComputer(a.uid, true))
-	seenOnB := func() int64 {
-		b.d.mu.Lock()
-		defer b.d.mu.Unlock()
-		return b.d.comp.links[a.uid].GetRecord().GetLastInputUnixMs()
-	}
+	a, b, seenOnB := inputPair(t)
 	a.d.noteInput(time.Now().Add(-2 * time.Minute))
 	openApp(t, a)
 	waitComputers(t, b, "a active", func(cs *pb.Computers) bool { return cs.ActiveId == a.uid })
@@ -971,20 +985,14 @@ func TestHeldInputTimeSentLater(t *testing.T) {
 	last := time.Now().Add(-time.Minute)
 	a.d.noteInput(last) // held: sent a moment ago
 	time.Sleep(300 * time.Millisecond)
-	if seenOnB() != first {
-		t.Fatal("sent again at once")
+	if now := seenOnB(); now != first {
+		t.Fatalf("sent again at once (%+d ms)", now-first)
 	}
 	a.d.mu.Lock()
 	a.d.comp.inputAt = time.Now().Add(-inputResend - time.Second)
 	a.d.mu.Unlock()
 	a.d.noteInput(time.Time{}) // a later tick, nobody typing since
-	deadline := time.Now().Add(5 * time.Second)
-	for seenOnB() < last.UnixMilli()-1000 {
-		if time.Now().After(deadline) {
-			t.Fatal("the held input time never reached b")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitFor(t, "the held input time to reach b", func() bool { return seenOnB() >= last.UnixMilli()-1000 })
 }
 
 // A Mac whose screen locks stops being the one that notifies, and the
@@ -1104,7 +1112,7 @@ func TestLinkedAttentionSurvivesReconnect(t *testing.T) {
 		return slices.ContainsFunc(ev.GetState().GetAttention(), func(x *pb.AttentionItem) bool { return x.Id == id })
 	})
 
-	time.Sleep(100 * time.Millisecond)
+	waitFor(t, "a's push", func() bool { return count() > 0 })
 	before := count() // a's, for its phones (b's own came before the hook)
 	if before != 1 {
 		t.Fatalf("%d pushes from a for b's waiting agent, want 1", before)
@@ -1199,6 +1207,13 @@ func TestLinkPublishesOnce(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+	waitFor(t, "both told", func() bool {
+		sa.mu.Lock()
+		defer sa.mu.Unlock()
+		sb.mu.Lock()
+		defer sb.mu.Unlock()
+		return sa.withNew > 0 && sb.withNew > 0
+	})
 	time.Sleep(500 * time.Millisecond) // the link comes up (a change: it's online)
 	close(stopA)
 	close(stopB)
@@ -1561,7 +1576,11 @@ func TestReopenLinkedOfflineAndOrder(t *testing.T) {
 			t.Fatal("bt1 didn't close")
 		}
 	}
-	time.Sleep(100 * time.Millisecond) // its answer is in
+	waitFor(t, "b's answer", func() bool {
+		a.d.mu.Lock()
+		defer a.d.mu.Unlock()
+		return slices.ContainsFunc(a.d.closedTabs, func(ct *closedTab) bool { return ct.on == b.uid && ct.ref != "" })
+	})
 	if err := reopen(); err != nil || tabsIn(a, ag) != 2 || tabsIn(b, bg) != 1 {
 		t.Fatalf("the first reopen wasn't a's at1 (closed last): %v", err)
 	}

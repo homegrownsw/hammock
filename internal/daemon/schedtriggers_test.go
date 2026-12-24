@@ -722,7 +722,9 @@ func TestLogTrigger(t *testing.T) {
 	c := dial(t, dir)
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}})
 	gid := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "g"}}}))
-	script := `echo "panic: at start"; sleep 1.5; echo "INFO fine"; echo "panic: runtime error"; sleep 60`
+	// The second panic comes well after the first is in: what a command prints in its first second is its past.
+	seen := filepath.Join(t.TempDir(), "seen")
+	script := `echo "panic: at start"; until [ -e '` + seen + `' ]; do sleep 0.1; done; sleep 1.5; echo "INFO fine"; echo "panic: runtime error"; sleep 60`
 	tid := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: gid, Pane: &pb.PaneSpec{
 		Log: &pb.LogSource{Kind: "command", Command: []string{script}, Label: "server"},
 	}}}}))
@@ -730,6 +732,10 @@ func TestLogTrigger(t *testing.T) {
 	pane := d.tabs[tid].FocusedPaneId
 	d.mu.Unlock()
 	eventSchedule(t, c, work, &pb.EventTrigger{Kind: &pb.EventTrigger_Log{Log: &pb.LogTrigger{PaneId: pane, Pattern: "^panic"}}})
+	waitFor(t, "its first line", func() bool { return len(readLog(t, c, pane, nil)) > 0 })
+	if err := os.WriteFile(seen, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out := eventOutputs(t, work, 1)
 	if out[0] != "log|A log line in “server” matched|panic: runtime error" && out[0] != "log|A log line in “server” matched|runtime error" {
 		t.Fatalf("env: %q", out)
