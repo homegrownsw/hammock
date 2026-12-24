@@ -146,13 +146,14 @@ func stateTestPane(t *testing.T, dir string) (*Daemon, *client.Client, *pane) {
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}})
 	g := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "g"}}}))
 	tab := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: g,
-		Pane: &pb.PaneSpec{Command: []string{"/bin/sh", "-c", "stty -echo; exec cat"}}}}}))
+		Pane: &pb.PaneSpec{Command: []string{"/bin/sh", "-c", "stty -echo; echo ready; exec cat"}}}}}))
 	d.mu.Lock()
 	p := d.panes[d.tabs[tab].FocusedPaneId]
 	d.mu.Unlock()
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_AttachPane{AttachPane: &pb.AttachPane{PaneId: p.id}}})
+	waitOutput(t, c, p.id, "ready") // no echo now: "up" comes once, from cat, and the screen is then still
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: p.id, Data: []byte("up\n")}}})
-	waitOutput(t, c, p.id, "up")
+	waitOutput(t, c, p.id, "up\r\n")
 	return d, c, p
 }
 
