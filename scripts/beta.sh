@@ -5,9 +5,11 @@
 #   scripts/beta.sh restart  quit this β (only this copy, by path) and open it
 #   scripts/beta.sh env      exports for the CLI to talk to its daemon
 #   scripts/beta.sh clean    a worktree's β: quit it, its daemon, panes and
-#                            helpers, and delete its state dir and app
-#   scripts/beta.sh prune    the same for state dirs ("Hammock Beta <name>") that
-#                            no worktree of this repo builds any more
+#                            helpers, and delete its state dir, caches and app
+#   scripts/beta.sh prune    the same for state dirs and caches ("Hammock Beta <name>")
+#                            that no worktree of this repo builds any more
+#   scripts/beta.sh sharers  the other worktrees whose β has this one's name (it's cut to 20
+#                            characters), and so its state dir: clean leaves that to them
 # BETA_ROOT=dir answers for another checkout (just worktree-remove).
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
@@ -15,6 +17,7 @@ eval "$("$scripts/beta-identity.sh")"
 app="$beta_app"
 state="$HOME/Library/Application Support/$beta_dir"
 sock="$state/run/hmkd.sock"
+caches="$HOME/Library/Caches" # Chromium keeps browser panes' caches in $caches/<state dir's name>
 
 # PIDs of processes running from this app bundle: $1 is a path inside it
 # ("" for all of them: the app, hmkd, pane holders and helper hosts).
@@ -40,6 +43,23 @@ state_pids() {
   [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null || echo "$pid"
   ps -axww -o pid=,command= | while read -r pid cmd; do
     case "${cmd:-}" in *"$dir/run/"*) echo "$pid" ;; esac
+  done
+}
+
+# Each worktree of this repo and its β's state dir: "<state dir's name><tab><path>".
+worktree_betas() {
+  git -C "$scripts/.." worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r wt; do
+    ids="$(env -u BETA_NAME -u BETA_SHARED BETA_ROOT="$wt" "$scripts/beta-identity.sh" 2>/dev/null)" || continue
+    (eval "$ids" && printf '%s\t%s\n' "$beta_dir" "$wt")
+  done
+}
+
+# The other worktrees whose β has this one's state dir.
+sharers() {
+  local own
+  own="$(git -C "${BETA_ROOT:-$scripts/..}" rev-parse --show-toplevel)"
+  worktree_betas | while IFS=$'\t' read -r dir wt; do
+    if [ "$dir" = "$beta_dir" ] && [ "$wt" != "$own" ]; then echo "$wt"; fi
   done
 }
 
@@ -102,6 +122,14 @@ case "${1:-info}" in
     # The app first, so it doesn't start the daemon again.
     # shellcheck disable=SC2046
     stop $(pids Contents/MacOS/Hammock)
+    others="$(sharers)"
+    if [ -n "$others" ]; then
+      # shellcheck disable=SC2046
+      stop $(pids)
+      rm -rf "$app"
+      printf 'removed %s; kept its state, which these worktrees share:\n%s\n' "$app" "$others"
+      exit 0
+    fi
     # Its daemon ends its panes, and shuts down the simulators it booted
     # that nothing else uses: killed, it would leave them running.
     hmk="$app/Contents/Helpers/hmk"
@@ -111,14 +139,11 @@ case "${1:-info}" in
     # shellcheck disable=SC2046
     stop $(state_pids "$state") $(pids)
     launchctl bootout "gui/$(id -u)/$beta_label" 2>/dev/null || true
-    rm -rf "$state" "$app"
+    rm -rf "$state" "${caches:?}/${beta_dir:?}" "$app"
     echo "removed $beta_name: its processes, $state and $app"
     ;;
   prune)
-    # Each worktree's state dir name, from its own checkout's branch.
-    live="$(git -C "$scripts/.." worktree list --porcelain | sed -n 's/^worktree //p' | while read -r wt; do
-      (eval "$(env -u BETA_NAME -u BETA_SHARED BETA_ROOT="$wt" "$scripts/beta-identity.sh" 2>/dev/null)" && echo "$beta_dir") || true
-    done)"
+    live="$(worktree_betas | cut -f1)"
     found=0
     for dir in "$HOME/Library/Application Support/Hammock Beta "*; do
       [ -d "$dir" ] || continue
@@ -139,10 +164,19 @@ case "${1:-info}" in
       rm -rf "$dir"
       echo "removed $dir (no worktree builds it)"
     done
+    for dir in "$caches/Hammock Beta "*; do
+      name="$(basename "$dir")"
+      # Kept with its state dir: a live worktree's, or one kept above.
+      if [ ! -d "$dir" ] || [ -d "$HOME/Library/Application Support/$name" ] || grep -qxF "$name" <<<"$live"; then continue; fi
+      found=1
+      rm -rf "$dir"
+      echo "removed $dir (no worktree builds it)"
+    done
     [ "$found" = 1 ] || echo "no β state left over from removed worktrees"
     ;;
+  sharers) sharers ;;
   *)
-    echo "usage: scripts/beta.sh [info|restart|env|clean|prune]" >&2
+    echo "usage: scripts/beta.sh [info|restart|env|clean|prune|sharers]" >&2
     exit 2
     ;;
 esac

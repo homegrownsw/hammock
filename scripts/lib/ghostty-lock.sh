@@ -1,4 +1,4 @@
-# The lock on a Ghostty commit's shared cache (ghostty-deps.sh, android-vt.sh): checkouts building the same
+# The lock on a Ghostty commit's shared cache (ghostty-deps.sh, android-vt.sh, build-linux.sh): checkouts building the same
 # commit at once would otherwise share its source and build into the same prefix. Sourced; bash.
 #   ghostty_lock CACHE   waits for, then takes, CACHE.lock (released when the script exits); again is a no-op
 #   ghostty_unlock       releases it early

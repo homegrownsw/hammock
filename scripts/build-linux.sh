@@ -27,6 +27,7 @@ if [ "$(uname)" = Darwin ]; then
 else
   cache_root="${HMK_GHOSTTY_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/hammock/ghostty}"
 fi
+. "$root/scripts/lib/ghostty-lock.sh"
 version="${HMK_VERSION:-$(git describe --always --dirty 2>/dev/null || echo dev)+$(date +%Y%m%d%H%M%S)}"
 out="$root/dist/linux"
 mkdir -p "$out"
@@ -48,12 +49,18 @@ for arch in "${archs[@]}"; do
   esac
   lib="$cache_root/$rev/linux-$arch"
   if [ ! -f "$lib/.ok" ]; then
+    # Its source is shared with ghostty-deps.sh, and other checkouts: one build at a time.
+    mkdir -p "$cache_root/$rev"
+    ghostty_lock "$cache_root/$rev"
+  fi
+  if [ ! -f "$lib/.ok" ]; then
     echo "libghostty-vt for linux-$arch (once per Ghostty commit)…"
     rm -rf "$lib"
     GHOSTTY_SRC="$cache_root/$rev/src" GHOSTTY_OUT="$lib" \
       "$root/scripts/build-libghostty.sh" "-Dtarget=$zt.$glibc" >/dev/null
     touch "$lib/.ok"
   fi
+  ghostty_unlock
   # Its pkg-config files name where it was built: here, now.
   for pc in "$lib"/lib/pkgconfig/*.pc; do
     perl -pi -e "s|^prefix=.*|prefix=$lib|" "$pc"

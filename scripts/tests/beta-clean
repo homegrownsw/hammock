@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Tests for scripts/beta.sh clean and prune, on a throwaway repo and home folder: `just test-release` runs it.
+set -euo pipefail
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+HOME="$(mktemp -d /tmp/hb.XXXX)" # short: the state dir's socket paths have a limit
+export HOME
+tmp="$(cd "$HOME" && pwd -P)"
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+check() {
+  if [ "$2" = "$3" ]; then echo "  ok: $1"; else echo "  FAIL: $1"; echo "    want: $2"; echo "    got:  $3"; fails=$((fails + 1)); fi
+}
+unset BETA_NAME BETA_SHARED BETA_ROOT
+state="$HOME/Library/Application Support" caches="$HOME/Library/Caches"
+left() { (cd "$1" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||' | LC_ALL=C sort | paste -sd, -); }
+
+main="$tmp/repo"
+mkdir -p "$main/scripts"
+cp "$REPO/scripts/beta.sh" "$REPO/scripts/beta-identity.sh" "$main/scripts/"
+git -C "$main" init -q -b main
+git -C "$main" add .
+git -C "$main" -c user.name=Test -c user.email=you@example.com -c core.hooksPath=/dev/null commit -qm init
+for b in one two twenty-characters-in-a twenty-characters-in-all; do git -C "$main" worktree add -q "$tmp/$b" -b "$b"; done
+for n in "Hammock" "Hammock Beta" "Hammock Beta one" "Hammock Beta two" "Hammock Beta gone"; do
+  mkdir -p "$state/$n/run" "$caches/$n/browser-profile"
+done
+mkdir -p "$caches/Hammock Beta older" # its state dir went before its caches did
+
+echo "scripts/beta.sh:"
+BETA_ROOT="$tmp/one" "$main/scripts/beta.sh" clean >/dev/null
+check "clean deletes that worktree's state" "Hammock,Hammock Beta,Hammock Beta gone,Hammock Beta two" "$(left "$state")"
+check "and its caches" "Hammock,Hammock Beta,Hammock Beta gone,Hammock Beta older,Hammock Beta two" "$(left "$caches")"
+"$main/scripts/beta.sh" prune >/dev/null
+check "prune keeps the state of worktrees that are there" "Hammock,Hammock Beta,Hammock Beta two" "$(left "$state")"
+check "and their caches" "Hammock,Hammock Beta,Hammock Beta two" "$(left "$caches")"
+shared="Hammock Beta twenty-characters-in"
+mkdir -p "$state/$shared/run" "$caches/$shared"
+check "a worktree sharing its β's name" "$tmp/twenty-characters-in-all" "$(BETA_ROOT="$tmp/twenty-characters-in-a" "$main/scripts/beta.sh" sharers)"
+BETA_ROOT="$tmp/twenty-characters-in-a" "$main/scripts/beta.sh" clean >/dev/null
+check "clean leaves state and caches another worktree shares" "yes yes" \
+  "$([ -d "$state/$shared" ] && echo yes) $([ -d "$caches/$shared" ] && echo yes)"
+git -C "$main" worktree remove "$tmp/twenty-characters-in-a"
+BETA_ROOT="$tmp/twenty-characters-in-all" "$main/scripts/beta.sh" clean >/dev/null
+check "and the last one's clean deletes them" "no no" \
+  "$([ -d "$state/$shared" ] || echo no) $([ -d "$caches/$shared" ] || echo no)"
+if "$main/scripts/beta.sh" clean >/dev/null 2>&1; then rc=0; else rc=$?; fi
+check "clean refuses the shared β" "1" "$rc"
+
+[ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }

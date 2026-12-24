@@ -497,13 +497,15 @@ docs-comments:
     @[ -s site/.comments.jsonl ] && jq -r 'select(.status == "open") | "[\(.id)] \(.source) \(.context)\n  page:    \(.page)\n  passage: \(.quote | gsub("\n"; " ") | .[0:300])\n  comment: \(.comment)\n"' site/.comments.jsonl || echo "No comments."
 
 # The release scripts' tests: notes, the check, and cutting releases against a throwaway repo; then the
-# GitHub Release uploads against a stand-in gh that fails like GitHub does; and the pre-commit privacy check.
+# GitHub Release uploads against a stand-in gh that fails like GitHub does; the pre-commit privacy check; and
+# cleaning up after worktrees' βs.
 test-release:
     scripts/tests/release
     scripts/tests/gh-release
     scripts/tests/prune-dist
     scripts/tests/homebrew-cask
     scripts/tests/privacy-check
+    scripts/tests/beta-clean
 
 # Dev build "Hammock β" with its own daemon and state, for working on
 # Hammock without touching the prod app you use day to day. In a worktree it's
@@ -546,8 +548,8 @@ prune-dist:
 land name:
     scripts/land {{name}}
 
-# Tear down .claude/worktrees/NAME: its own β (beta-clean), then the
-# worktree, then its branch if it's merged. Stops if anything still runs
+# Tear down .claude/worktrees/NAME: its own β (beta-clean) and simulator
+# (ios-sim-clean), then the worktree, then its branch if it's merged. Stops if anything still runs
 # from the worktree (the shared β's daemon started from its build, say).
 worktree-remove name:
     #!/usr/bin/env bash
@@ -559,6 +561,10 @@ worktree-remove name:
     if [ -n "$running" ]; then
         printf 'error: these still run from %s; stop them (or restart them from another build) first:\n%s\n' "$wt" "$running" >&2
         exit 1
+    fi
+    # Its simulator, if `just ios-sim` made it one that no other worktree shares.
+    if [ -z "$(BETA_ROOT="$wt" ./scripts/beta.sh sharers)" ]; then
+        BETA_ROOT="$wt" just ios-sim-clean || echo "couldn't delete its simulator (just ios-sim-clean)" >&2
     fi
     branch="$(git -C "$wt" symbolic-ref --short -q HEAD || true)"
     # Only a link to the shared Ghostty build; untracked in worktrees made
