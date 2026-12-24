@@ -14,10 +14,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -806,17 +808,23 @@ func seal(key, plain []byte) ([]byte, error) {
 	return gcm.Seal(nonce, nonce, plain, nil), nil
 }
 
-// pushRetryAfter is how long a send the relay turned away with 429 waits
-// before its one retry: past the relay's rate limit's 10-second block.
-// Replaceable in tests.
+// pushRetryAfter is how long a send the relay turned away with 429, or that
+// never reached it, waits before its one retry: past the relay's rate
+// limit's 10-second block, and long enough for the network to be back after
+// a sleep. Replaceable in tests.
 var pushRetryAfter = 15 * time.Second
 
+// pushUnreached is postPush's status when it got no connection to the relay
+// (no network): nothing was sent, so trying again can't notify twice.
+const pushUnreached = -1
+
 // sendPush asks the relay to send a notification to a phone. If the relay
-// says slow down (429), it tries once more, pushRetryAfter later, in its own
-// goroutine (other phones' sends don't wait for it), unless pending (called
-// holding d.mu; nil for always) says it's been dealt with meanwhile.
+// says slow down (429), or can't be reached, it tries once more,
+// pushRetryAfter later, in its own goroutine (other phones' sends don't wait
+// for it), unless pending (called holding d.mu; nil for always) says it's
+// been dealt with meanwhile.
 func (d *Daemon) sendPush(deviceID string, r *pb.RegisterPush, sealed []byte, n pushNote, collapse string, pending func() bool) {
-	if d.postPush(deviceID, r, sealed, n, collapse, false) != http.StatusTooManyRequests {
+	if code := d.postPush(deviceID, r, sealed, n, collapse, false); code != http.StatusTooManyRequests && code != pushUnreached {
 		return
 	}
 	after := pushRetryAfter
@@ -838,8 +846,8 @@ func (d *Daemon) stillPushed(collapse, deviceID string) func() bool {
 }
 
 // postPush makes one send to the relay, and returns its status (0 if it
-// wasn't made or got no answer). A 429 is only logged on the retry
-// (sendPush): the first one is retried.
+// wasn't made or got no answer, or pushUnreached). A 429 is only logged on
+// the retry (sendPush): the first one is retried.
 func (d *Daemon) postPush(deviceID string, r *pb.RegisterPush, sealed []byte, n pushNote, collapse string, retry bool) int {
 	body, _ := json.Marshal(map[string]string{
 		"id": r.RelayId, "payload": base64.StdEncoding.EncodeToString(sealed),
@@ -858,9 +866,14 @@ func (d *Daemon) postPush(deviceID string, r *pb.RegisterPush, sealed []byte, n 
 		return 0
 	}
 	req.Header.Set("content-type", "application/json")
+	var reached atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { reached.Store(true) }}))
 	resp, err := pushClient.Do(req)
 	if err != nil {
 		d.log.Warn("push", "device", deviceID, "err", err)
+		if !reached.Load() {
+			return pushUnreached
+		}
 		return 0
 	}
 	defer resp.Body.Close()

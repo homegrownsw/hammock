@@ -8,9 +8,11 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -314,10 +316,10 @@ func TestPushClearsBadge(t *testing.T) {
 	none("again")
 }
 
-// A send the relay turns away with 429 (its rate limit) is tried once more,
-// a little later, unless it's been dealt with meanwhile; other refusals
-// aren't retried.
-func TestPushRetriesAfterSlowDown(t *testing.T) {
+// A send the relay turns away with 429 (its rate limit), or that can't reach
+// it, is tried once more, a little later, unless it's been dealt with
+// meanwhile; other refusals aren't retried.
+func TestPushRetriesOnce(t *testing.T) {
 	var status []int // what the relay answers, in turn (200 once they run out)
 	var mu sync.Mutex
 	sends := make(chan string, 8)
@@ -391,6 +393,29 @@ func TestPushRetriesAfterSlowDown(t *testing.T) {
 	delete(d.pushSent, "hk_1")
 	d.mu.Unlock()
 	count(1, "a Hammock Key request answered before the retry")
+
+	// No network for a while.
+	var tried atomic.Int32
+	offline := func(dials int32) {
+		tried.Store(0)
+		tr := relay.Client().Transport.(*http.Transport).Clone()
+		tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if tried.Add(1) <= dials {
+				return nil, errors.New("no network")
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
+		}
+		pushClient = &http.Client{Transport: tr}
+	}
+	offline(1)
+	send(nil, nil)
+	count(1, "back online for the retry")
+	offline(2)
+	send(nil, nil)
+	count(0, "still offline: one retry only")
+	if n := tried.Load(); n != 2 {
+		t.Fatalf("still offline: tried %d times, want 2", n)
+	}
 }
 
 // A tag is the same for the same phone and id, and tells nothing of the id:
