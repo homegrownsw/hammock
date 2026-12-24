@@ -27,6 +27,7 @@ func TestMembershipVouchedNoticeChangesNothing(t *testing.T) {
 	unlink(t, h, h.uid)
 	waitComputers(t, h, "h alone", alone)
 	waitComputers(t, b, "b drops h", notShown(h.uid))
+	waitComputers(t, a, "a drops h", notShown(h.uid))
 	link(t, h, a)
 	waitComputers(t, a, "a with h again", onlineWith(h.uid))
 	waitComputers(t, b, "b takes h again, from a", onlineWith(h.uid))
