@@ -630,6 +630,9 @@ struct TabMenuItems: View {
                 Button("Open Pull Request") { NSWorkspace.shared.open(url) }.keyboardShortcut(Keys.openPullRequest)
                 Button("Copy Pull Request Link") { PaneActions.copy(url.absoluteString) }.keyboardShortcut(Keys.copyPullRequestLink)
             }
+            if let p = model.failuresAgent(of: tab) {
+                Button("Send Failures to Agent") { model.sendFailures(to: p) }.keyboardShortcut(Keys.sendPullRequestFailures)
+            }
             if !tab.git.branch.isEmpty {
                 Button("Copy Branch Name") { PaneActions.copy(tab.git.branch) }.keyboardShortcut(Keys.copyBranchName)
             }

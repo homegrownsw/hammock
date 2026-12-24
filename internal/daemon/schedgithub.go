@@ -823,6 +823,9 @@ type ghFact struct {
 	ev  *schedEvent
 }
 
+// ghFailedConclusions are a check run's conclusions that count as failing.
+var ghFailedConclusions = []string{"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "CANCELLED"}
+
 // failedChecks names a commit's failing checks ("" when it hasn't failed).
 func failedChecks(c ghCommit) (failed bool, names []string) {
 	if c.Rollup == nil {
@@ -833,7 +836,7 @@ func failedChecks(c ghCommit) (failed bool, names []string) {
 	}
 	for _, n := range c.Rollup.Contexts.Nodes {
 		switch {
-		case n.Name != "" && slices.Contains([]string{"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "CANCELLED"}, n.Conclusion):
+		case n.Name != "" && slices.Contains(ghFailedConclusions, n.Conclusion):
 			names = append(names, n.Name)
 		case n.Context != "" && (n.State == "FAILURE" || n.State == "ERROR"):
 			names = append(names, n.Context)

@@ -23,6 +23,16 @@ func TestWorktreeTab(t *testing.T) {
 	if m := prMark(tb); m != "#42" {
 		t.Fatalf("open: %q", m)
 	}
+	for state, want := range map[pb.PullRequestChecks_State]string{
+		pb.PullRequestChecks_STATE_PASSING: "#42",
+		pb.PullRequestChecks_STATE_RUNNING: "#42•",
+		pb.PullRequestChecks_STATE_FAILING: "#42!",
+	} {
+		tb.Git.Pr.Checks = &pb.PullRequestChecks{State: state}
+		if m := prMark(tb); m != want {
+			t.Errorf("%v: %q", state, m)
+		}
+	}
 	ids := func() []string {
 		var out []string
 		for _, it := range a.paletteItems() {

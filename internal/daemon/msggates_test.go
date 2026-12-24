@@ -34,6 +34,7 @@ var gateExempt = map[string][]string{
 		"PreviewSchedule",              // your own daemon answers it, never a host
 		"PeerRecord", "SshAgentAnswer", // a linked computer's (ownerCheck), never a guest's
 		"QuickReplyCommand",
+		"SendPullRequestFailures",                  // a guest isn't told of a repository's checks (filterFor)
 		"WriteProfile",                             // this computer's daemon
 		"BrowserExtensionCommand",                  // this Mac's browser
 		"BrowserHistoryQuery", "ClearBrowsingData", // the host's history and logins: not a guest's
@@ -69,7 +70,8 @@ var gateExempt = map[string][]string{
 		"ScreenInput", "ScreenSnapshot", "SetApprovalKey", "SetComputerTint", "SetMediaView", "SetMember",
 		"SetProfile", "SetRemoteAccess", "SetRemoteNetworks", "ShowPairing", "SshAgentCall", "SshSetup",
 		"SetComposerDraft", "StopSharing", "UnlinkComputer", "UnlinkRequest", "UploadFile",
-		"PinCommand", // design notes are you telling an agent something
+		"PinCommand",              // design notes are you telling an agent something
+		"SendPullRequestFailures", // as they are
 		"PeerRecord", "SshAgentAnswer",
 		"QuickReplyCommand",       // your phone's Settings
 		"BrowserExtensionCommand", // code in every page: yours to add
