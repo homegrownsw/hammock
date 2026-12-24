@@ -136,71 +136,104 @@ func (s *cronSpec) dayMatches(t time.Time) bool {
 }
 
 // next is the first time after t that matches (zero if none within a few
-// years). Around clock changes: a time in the hour skipped in spring runs
-// when the clock resumes (02:30 at 03:30; 00:30 at 01:30 where the change
-// is at midnight), and one in the hour repeated in
-// autumn runs once, the first time.
+// years). Around clock changes: a time the clock skips in spring runs as
+// long after the change as it would have been (02:30 at 03:30, where 02:00
+// becomes 03:00), and one in the hour repeated in autumn runs once, the
+// first time (unless it's due every hour).
 func (s *cronSpec) next(t time.Time) time.Time {
-	loc := t.Location()
-	prev := t.Truncate(time.Minute) // (so a jump in the very next minute counts)
-	t = prev.Add(time.Minute)
+	t = t.Truncate(time.Minute).Add(time.Minute)
 	limit := t.AddDate(5, 0, 0)
 	allHours := s.hour == 1<<24-1
+	// late is a run still to come that's due in time the clock skipped, just
+	// before t or on the way from it.
+	var late time.Time
+	for u := t.Truncate(clockStep).Add(-changeSeen); u.Before(t) && late.IsZero(); u = u.Add(clockStep) {
+		late = s.skipped(u, t)
+	}
 	for t.Before(limit) {
-		// The clock jumped forward since prev: an hour it skipped that's due
-		// runs now, at the minute it would have. Within a day, the hours
-		// between; on a new day that starts after 00:00 (some zones change
-		// at midnight), those before its first.
-		gapFrom := -1
-		if sameDay(t, prev) {
-			if t.Hour() > prev.Hour()+1 {
-				gapFrom = prev.Hour() + 1
-			}
-		} else if t.Hour() > 0 {
-			gapFrom = 0
+		if late.IsZero() {
+			late = s.skipped(t, t)
 		}
-		if gapFrom >= 0 && s.month&(1<<int(t.Month())) != 0 && s.dayMatches(t) {
-			for h := gapFrom; h < t.Hour(); h++ {
-				if s.hour&(1<<h) != 0 {
-					for m := 0; m < 60; m++ {
-						if s.minute&(1<<m) != 0 {
-							return time.Date(t.Year(), t.Month(), t.Day(), h, m, 0, 0, loc) // (normalised past the gap)
-						}
-					}
-				}
-			}
+		if !late.IsZero() && !t.Before(late) {
+			return late
 		}
-		prev = t
+		// Days and hours are stepped to as instants: time.Date of a time the
+		// clock skips can be one before it, and of one it repeats, either.
 		if s.month&(1<<int(t.Month())) == 0 {
-			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, loc)
+			t = dayStart(t.Year(), t.Month()+1, 1, t.Location())
 			continue
 		}
 		if !s.dayMatches(t) {
-			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc)
+			t = dayStart(t.Year(), t.Month(), t.Day()+1, t.Location())
 			continue
 		}
 		if s.hour&(1<<t.Hour()) == 0 {
-			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, loc)
+			t = t.Truncate(clockStep).Add(clockStep) // (not the hour: a change can come within it)
 			continue
 		}
-		if s.minute&(1<<t.Minute()) == 0 {
+		if s.minute&(1<<t.Minute()) == 0 || !allHours && secondPass(t) {
 			t = t.Add(time.Minute)
 			continue
-		}
-		// The second pass of an hour repeated in autumn: it ran the first time.
-		if !allHours {
-			if b := t.Add(-time.Hour); b.Hour() == t.Hour() && b.YearDay() == t.YearDay() {
-				t = t.Add(time.Minute)
-				continue
-			}
 		}
 		return t
 	}
 	return time.Time{}
 }
 
-func sameDay(a, b time.Time) bool {
-	return a.YearDay() == b.YearDay() && a.Year() == b.Year()
+// clockStep: clocks change on a quarter of an hour, and are set to one
+// (Chatham's go from 02:45 to 03:45). changeSeen is how long after a change
+// what it did still matters: longer than any change.
+const (
+	clockStep  = 15 * time.Minute
+	changeSeen = 3 * time.Hour
+)
+
+// skipped is when the first run due in the time the clock skipped to reach
+// t runs, by the clock as it was before, if that's from from on (else zero).
+func (s *cronSpec) skipped(t, from time.Time) time.Time {
+	_, is := t.Zone()
+	_, was := t.Add(-time.Minute).Zone()
+	if is <= was {
+		return time.Time{}
+	}
+	old := t.In(time.FixedZone("", was))
+	for i := range (is - was) / 60 {
+		m := old.Add(time.Duration(i) * time.Minute)
+		if !m.Before(from) && s.month&(1<<int(m.Month())) != 0 && s.dayMatches(m) && s.hour&(1<<m.Hour()) != 0 && s.minute&(1<<m.Minute()) != 0 {
+			return m.In(t.Location())
+		}
+	}
+	return time.Time{}
+}
+
+// secondPass: the clock went back within the last few hours, and showed
+// t's time before it did.
+func secondPass(t time.Time) bool {
+	_, is := t.Zone()
+	_, was := t.Add(-changeSeen).Zone()
+	if was <= is {
+		return false
+	}
+	_, then := t.Add(-time.Duration(was-is) * time.Second).Zone()
+	return then == was
+}
+
+// dayStart is the first instant of a day (a day or month past the end of
+// its month or year carries over): 01:00 where the clock skips midnight,
+// the first 00:00 where it repeats it.
+func dayStart(year int, month time.Month, day int, loc *time.Location) time.Time {
+	want := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	before := func(t time.Time) bool {
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Before(want)
+	}
+	t := time.Date(year, month, day, 0, 0, 0, 0, loc)
+	for before(t) {
+		t = t.Add(30 * time.Minute)
+	}
+	for u := t.Add(-30 * time.Minute); !before(u); u = u.Add(-30 * time.Minute) {
+		t = u
+	}
+	return t
 }
 
 // weekdaySpec is the cron form of "these weekdays (none: every day) at

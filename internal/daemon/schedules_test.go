@@ -983,3 +983,57 @@ func TestShownLinesKeepsLinesButNotControls(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// A task due every day runs once on each day of the year, whatever the
+// clock does: skips or repeats 02:00 (New York), 01:00 (London), 03:00
+// (Kyiv), 02:45 (Chatham), midnight (Havana, Beirut), an hour of the day
+// before (Nuuk) or half an hour (Lord Howe).
+func TestCronDailyThroughClockChanges(t *testing.T) {
+	for _, zone := range []string{"America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Madrid", "Europe/Kyiv",
+		"America/Havana", "Asia/Beirut", "America/Nuuk", "Australia/Sydney", "Australia/Lord_Howe", "Pacific/Chatham", "Asia/Tokyo"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, expr := range []string{"0 0 * * *", "15 0 * * *", "0 1 * * *", "45 1 * * *", "0 2 * * *", "15 2 * * *", "30 3 * * *", "0 9 * * *", "30 23 * * *"} {
+			s, err := parseCron(expr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := time.Date(2025, 12, 31, 23, 59, 0, 0, loc)
+			for range 365 {
+				n := s.next(at)
+				if d := n.Sub(at); d <= 0 || d > 48*time.Hour {
+					t.Fatalf("%s in %s: after %s, %s", expr, zone, at, n)
+				}
+				at = n
+			}
+			if want := s.next(time.Date(2026, 12, 31, 0, 0, 0, 0, loc).Add(-time.Minute)); !at.Equal(want) {
+				t.Errorf("%s in %s: the 365th run is %s, want %s", expr, zone, at, want)
+			}
+		}
+	}
+
+	const f = "2006-01-02 15:04 MST"
+	for _, c := range []struct{ zone, expr, from, want string }{
+		{"America/New_York", "0 9 * * *", "2026-03-07 09:00", "2026-03-08 09:00 EDT"},
+		{"America/New_York", "30 2 * * *", "2026-03-07 02:30", "2026-03-08 03:30 EDT"},
+		{"America/New_York", "30 1 * * *", "2026-10-31 01:30", "2026-11-01 01:30 EDT"},
+		{"America/New_York", "*/30 * * * *", "2026-03-08 01:30", "2026-03-08 03:00 EDT"},
+		{"Europe/Madrid", "30 2 * * *", "2026-10-24 02:30", "2026-10-25 02:30 CEST"},
+		{"America/New_York", "30 2 * * *", "2026-03-08 03:10", "2026-03-08 03:30 EDT"},
+		{"Australia/Lord_Howe", "15 2 * * *", "2026-10-03 02:15", "2026-10-04 02:45 +11"},
+		{"Australia/Lord_Howe", "15,30 * * * *", "2026-10-04 01:30", "2026-10-04 02:30 +11"},
+		{"Australia/Lord_Howe", "15,30 * * * *", "2026-10-04 02:30", "2026-10-04 02:45 +11"},
+	} {
+		loc, err := time.LoadLocation(c.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		from, _ := time.ParseInLocation("2006-01-02 15:04", c.from, loc)
+		s, _ := parseCron(c.expr)
+		if got := s.next(from).Format(f); got != c.want {
+			t.Errorf("%s in %s from %s: %s, want %s", c.expr, c.zone, c.from, got, c.want)
+		}
+	}
+}
