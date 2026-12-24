@@ -47,6 +47,7 @@ Switch a pane between the two with Pane ▸ Toggle Agent View (⇧⌘A). Setting
 ## Starting an agent
 
 - **File ▸ New Agent Tab…** (⌃⌥⌘T, or ⌥⌘T with no default agent): pick the agent, the Group and the folder, and optionally a first message.
+- **Several at once:** the **+** under the first message adds another task, up to eight, each for an agent of its own. In a git repository each gets [a new worktree](#in-a-new-worktree) named after its message, which you can change. They start one after another, in tabs in the same Group. One that can't start stays in the sheet with the reason. **Cancel** stops after the one that's starting, and keeps the rest for next time.
 - **A default agent:** set Settings ▸ Agents ▸ Default agent (`default-agent`), and **New Claude Code Tab** (or whichever you picked) joins New Agent Tab… wherever it's offered. It starts the agent straight away, in the Group's folder, and takes ⌥⌘T; New Agent Tab… moves to ⌃⌥⌘T. Each computer has its own default, set on that computer, and a Group uses its computer's.
 - **Beside a pane:** the toolbar's split buttons and Pane ▸ Split Right (and the other Split menus) offer **Agent…** and your default agent, which start it in a new pane in that pane's folder.
 - **From the command line:**

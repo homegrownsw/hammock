@@ -196,7 +196,9 @@ public final class AppModel {
     public var focusedPaneID: String?
     /// Start an Agent's first message as you've typed it: kept when the sheet
     /// is closed without starting, or the agent couldn't start.
-    var startAgentDraft = ""
+    var startAgentDraft = FirstMessageDraft()
+    /// Its tasks, when there's more than one: kept the same way.
+    public let agentTasks = AgentTaskList()
     /// A pane this app is splitting: the new pane takes focus as it arrives,
     /// before the split's rebuilt views can hand it back to the old one.
     var splitting: String?
@@ -1395,13 +1397,16 @@ public final class AppModel {
     /// Starts an agent (claude or codex) in a new tab in folder cwd, shown
     /// at once as a new tab is. worktree: in a new git worktree of cwd's
     /// repository, on that branch (made first, the repository's own way);
-    /// jj: it's a jj repository, so a jj workspace by that name.
+    /// jj: it's a jj repository, so a jj workspace by that name. selecting
+    /// false: the tab opens without being shown; telling false: nothing's said
+    /// of a failure (lastError has it), or of a worktree being made.
     @discardableResult
-    public func startAgent(_ harness: String, cwd: String, groupID: String, prompt: String = "", computerID: String = "", worktree: String = "", jj: Bool = false) async -> String? {
+    public func startAgent(_ harness: String, cwd: String, groupID: String, prompt: String = "", computerID: String = "", worktree: String = "", jj: Bool = false,
+                           selecting: Bool = true, telling: Bool = true) async -> String? {
         if groupID.isEmpty {
             // No Group chosen: the computer's own (by folder), or a new one
             // there. Its tab comes once the worktree's made: say so meanwhile.
-            if !worktree.isEmpty { showToast("Making the \(jj ? "workspace" : "worktree") “\(worktree)”…") }
+            if telling, !worktree.isEmpty { showToast("Making the \(jj ? "workspace" : "worktree") “\(worktree)”…") }
             let id = await run {
                 $0.startAgent = .with {
                     $0.harness = harness
@@ -1411,10 +1416,10 @@ public final class AppModel {
                     if computerID != self.myUserID { $0.computerID = computerID }
                 }
             }?.created.id
-            if id == nil, !worktree.isEmpty { showToast("Couldn't start the agent: \(lastError ?? "unknown error")") }
+            if telling, id == nil, !worktree.isEmpty { showToast("Couldn't start the agent: \(lastError ?? "unknown error")") }
             return id
         }
-        return await openTab(in: groupID, name: "") { id in
+        return await openTab(in: groupID, name: "", selecting: selecting, telling: telling) { id in
             await self.run {
                 $0.startAgent = .with {
                     $0.harness = harness
@@ -1426,6 +1431,38 @@ public final class AppModel {
                 }
             }?.created.id
         }
+    }
+
+    /// Starts agentTasks, one after another: their tabs open in order, in one
+    /// Group, with the first shown. The first one's tab (nil: none started).
+    @discardableResult
+    public func startAgentTasks(_ harness: String, cwd: String, groupID: String, computerID: String = "", worktrees: Bool, jj: Bool = false) async -> String? {
+        var gid = groupID, first: String?
+        await agentTasks.start(worktrees: worktrees) { task in
+            guard let id = await self.startAgent(harness, cwd: cwd, groupID: gid, prompt: task.message, computerID: computerID,
+                                                 worktree: task.branch, jj: jj, selecting: task.isFirst, telling: false) else {
+                let why = self.lastError ?? "unknown error"
+                // The sheet that shows it has been closed.
+                if self.agentTasks.stopped { self.showToast("Couldn't start the agent: \(why)") }
+                return .failure(.init(why))
+            }
+            if task.isFirst { first = id }
+            if gid.isEmpty {
+                // The daemon chose the Group, or made one: the rest go there too.
+                for _ in 0..<50 where self.tabs[id] == nil { try? await Task.sleep(for: .milliseconds(40)) }
+                if let g = self.tabs[id]?.groupID {
+                    gid = g
+                    if task.isFirst { self.show(tab: id, in: g) }
+                }
+            }
+            return .success(())
+        }
+        return first
+    }
+
+    /// The branches your tabs are on, and their worktrees' folders.
+    var branchesInTabs: [String] {
+        tabs.values.filter(\.hasGit).flatMap { [$0.git.branch, $0.git.worktreeName] }.filter { !$0.isEmpty }
     }
 
     /// The folders to start an agent in: suggestions, and path's subfolders.
@@ -1441,7 +1478,7 @@ public final class AppModel {
     }
 
     /// openTab, with create sending what makes it (given the tab's ID).
-    private func openTab(in groupID: String, name: String, create: @escaping (String) async -> String?) async -> String? {
+    private func openTab(in groupID: String, name: String, selecting: Bool = true, telling: Bool = true, create: @escaping (String) async -> String?) async -> String? {
         let id = "tb_" + String((0..<8).map { _ in Self.idAlphabet.randomElement()! })
         let previous = selectedTabID
         let previousGroup = selectedEmptyGroup?.id // opened from an empty Group's page
@@ -1455,7 +1492,7 @@ public final class AppModel {
                 tabs[id] = stub
                 groups[gi].tabIds.append(id)
             }
-            show(tab: id, in: groupID)
+            if selecting { show(tab: id, in: groupID) }
         }
         let created = await create(id)
         if created == id { return id }
@@ -1466,14 +1503,14 @@ public final class AppModel {
             if let gi = groups.firstIndex(where: { $0.id == groupID }) { groups[gi].tabIds.removeAll { $0 == id } }
         }
         if let created {
-            show(tab: created, in: groupID)
+            if selecting { show(tab: created, in: groupID) }
             return created
         }
         if selectedTabID == id {
             selectedTabID = previous
             if previous == nil, let g = previousGroup { selectGroup(g) }
         }
-        showToast("Couldn't open a tab: \(lastError ?? "unknown error")")
+        if telling { showToast("Couldn't open a tab: \(lastError ?? "unknown error")") }
         return nil
     }
 

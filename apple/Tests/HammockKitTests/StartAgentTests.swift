@@ -11,4 +11,28 @@ import Testing
             #expect(!AppModel.canNameWorktree(n), "\(n)")
         }
     }
+
+    /// Agents that couldn't start while another message was typed: each message comes back in turn.
+    @Test func failedStartsKeepTheirMessages() {
+        var d = FirstMessageDraft()
+        d.failed("One")
+        #expect(d.text == "One")
+        d.sent()
+        d.text = "Typed since"
+        d.failed("One")
+        d.failed("Two")
+        d.failed("")
+        #expect(d.text == "Typed since")
+        d.sent()
+        #expect(d.text == "One")
+        d.put("A task's") // back from several
+        #expect(d.text == "A task's")
+        d.sent()
+        #expect(d.text == "One")
+        d.text = "" // cleared, and the sheet opened again
+        d.offerNext()
+        #expect(d.text == "Two")
+        d.sent()
+        #expect(d.text.isEmpty)
+    }
 }
