@@ -1589,7 +1589,7 @@ func (d *Daemon) presenceChanged() {
 			if c.peer != "" || l.panes[c.focus] == nil {
 				continue
 			}
-			fg := c.presence != nil && c.presence.Foreground
+			fg := c.inFront()
 			if at == "" || (fg && !front) || (fg == front && c.lastInput.After(best)) {
 				at, front, best = c.focus, fg, c.lastInput
 			}

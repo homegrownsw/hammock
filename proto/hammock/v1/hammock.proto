@@ -942,8 +942,15 @@ message SignalPane { string pane_id = 1; int32 signal = 2; }
 // shared Groups) where you are.
 message Presence {
   repeated string visible_pane_ids = 1;
+  // In front. A phone's then left to ask about Hammock Key requests itself,
+  // and an iPhone to update its Live Activity; other notices are still pushed.
   bool foreground = 2;
   string focused_pane_id = 3;
+  // An iPhone's: someone can be looking at visible_pane_ids. Not whether the
+  // app's open (with only a list on screen it's false). An iPhone doesn't
+  // say foreground: an older daemon then pushes it nothing, and its banners
+  // are pushes.
+  bool on_screen = 4;
 }
 
 message ClearAttention { string id = 1; }

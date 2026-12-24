@@ -9445,10 +9445,17 @@ func (x *SignalPane) GetSignal() int32 {
 type Presence struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	VisiblePaneIds []string               `protobuf:"bytes,1,rep,name=visible_pane_ids,json=visiblePaneIds,proto3" json:"visible_pane_ids,omitempty"`
-	Foreground     bool                   `protobuf:"varint,2,opt,name=foreground,proto3" json:"foreground,omitempty"`
-	FocusedPaneId  string                 `protobuf:"bytes,3,opt,name=focused_pane_id,json=focusedPaneId,proto3" json:"focused_pane_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// In front. A phone's then left to ask about Hammock Key requests itself,
+	// and an iPhone to update its Live Activity; other notices are still pushed.
+	Foreground    bool   `protobuf:"varint,2,opt,name=foreground,proto3" json:"foreground,omitempty"`
+	FocusedPaneId string `protobuf:"bytes,3,opt,name=focused_pane_id,json=focusedPaneId,proto3" json:"focused_pane_id,omitempty"`
+	// An iPhone's: someone can be looking at visible_pane_ids. Not whether the
+	// app's open (with only a list on screen it's false). An iPhone doesn't
+	// say foreground: an older daemon then pushes it nothing, and its banners
+	// are pushes.
+	OnScreen      bool `protobuf:"varint,4,opt,name=on_screen,json=onScreen,proto3" json:"on_screen,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Presence) Reset() {
@@ -9500,6 +9507,13 @@ func (x *Presence) GetFocusedPaneId() string {
 		return x.FocusedPaneId
 	}
 	return ""
+}
+
+func (x *Presence) GetOnScreen() bool {
+	if x != nil {
+		return x.OnScreen
+	}
+	return false
 }
 
 type ClearAttention struct {
@@ -34078,13 +34092,14 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\n" +
 	"SignalPane\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x16\n" +
-	"\x06signal\x18\x02 \x01(\x05R\x06signal\"|\n" +
+	"\x06signal\x18\x02 \x01(\x05R\x06signal\"\x99\x01\n" +
 	"\bPresence\x12(\n" +
 	"\x10visible_pane_ids\x18\x01 \x03(\tR\x0evisiblePaneIds\x12\x1e\n" +
 	"\n" +
 	"foreground\x18\x02 \x01(\bR\n" +
 	"foreground\x12&\n" +
-	"\x0ffocused_pane_id\x18\x03 \x01(\tR\rfocusedPaneId\" \n" +
+	"\x0ffocused_pane_id\x18\x03 \x01(\tR\rfocusedPaneId\x12\x1b\n" +
+	"\ton_screen\x18\x04 \x01(\bR\bonScreen\" \n" +
 	"\x0eClearAttention\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"-\n" +
 	"\x0eShutdownDaemon\x12\x1b\n" +

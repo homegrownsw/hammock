@@ -789,6 +789,81 @@ func TestGuestDevToolsIsItsPage(t *testing.T) {
 	}
 }
 
+// An agent's finish is seen as it happens with its pane on an iPhone's
+// screen, and not once the app says it's left it.
+func TestFinishSeenOnAPhone(t *testing.T) {
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	app := dial(t, dir)
+	g := client.CreatedID(call(t, app, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "Agents"}}}))
+	tab := client.CreatedID(call(t, app, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: g,
+		Pane: &pb.PaneSpec{Command: []string{"/bin/cat"}}}}}))
+	d.mu.Lock()
+	pane := d.tabs[tab].FocusedPaneId
+	d.mu.Unlock()
+	for _, c := range []struct {
+		name string
+		at   *pb.Presence
+		seen bool
+	}{
+		{"on screen", &pb.Presence{OnScreen: true, VisiblePaneIds: []string{pane}, FocusedPaneId: pane}, true},
+		{"another pane on screen", &pb.Presence{OnScreen: true, VisiblePaneIds: []string{"pn_other"}, FocusedPaneId: "pn_other"}, false},
+		{"away", &pb.Presence{}, false},
+	} {
+		call(t, app, &pb.ClientMessage{Msg: &pb.ClientMessage_Presence{Presence: c.at}})
+		hook(d, pane, "UserPromptSubmit", map[string]any{"prompt": "go"})
+		hook(d, pane, "Stop", map[string]any{"last_assistant_message": "done"})
+		d.mu.Lock()
+		seen, item := d.panes[pane].snapshotInfo().GetAgent().GetSeen(), d.attention["at_"+pane]
+		d.mu.Unlock()
+		if seen != c.seen || (item == nil) != c.seen {
+			t.Errorf("%s: seen %v, item %v", c.name, seen, item)
+		}
+	}
+}
+
+// What a phone shows is what its newest connection says: one it lost, which
+// the daemon hasn't noticed yet, counts for nothing once it's back.
+func TestPhonePresenceFollowsItsConnection(t *testing.T) {
+	d := startDaemon(t, shortDir(t))
+	var conns []*conn
+	for _, id := range []string{"dv_phone", "dv_phone", "dv_other"} {
+		conns = append(conns, &conn{d: d, deviceID: id, out: make(chan outMsg, sendQueue), cancel: func() {}, attached: map[string]*pane{}})
+	}
+	d.mu.Lock()
+	for _, c := range conns {
+		d.conns[c] = struct{}{}
+	}
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		for _, c := range conns {
+			delete(d.conns, c)
+		}
+		d.mu.Unlock()
+	}()
+	say := func(c *conn, panes ...string) {
+		t.Helper()
+		if _, err := c.handle(&pb.ClientMessage{Msg: &pb.ClientMessage_Presence{Presence: &pb.Presence{OnScreen: len(panes) > 0, VisiblePaneIds: panes}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	watched := func(pane string) bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.watched(pane)
+	}
+	say(conns[0], "pn_a")
+	say(conns[2], "pn_b")
+	if !watched("pn_a") || !watched("pn_b") {
+		t.Fatal("panes on two phones' screens don't count as watched")
+	}
+	say(conns[1])
+	if watched("pn_a") || !watched("pn_b") {
+		t.Fatalf("back with nothing on screen: watched there %v, on the other phone %v", watched("pn_a"), watched("pn_b"))
+	}
+}
+
 // An agent claiming every pane is on screen doesn't mark its finish seen
 // (you'd never be told it finished); the app saying so does.
 func TestAgentPresenceDoesNotMuteFinish(t *testing.T) {
