@@ -11,6 +11,7 @@ import { fold, matchesIn, rangesIn, textIn, paint, findCSS } from "./find.js"
 import { copyLists } from "./copylists.js"
 import { esc, highlight } from "./highlight.js"
 import { linkBareAddresses } from "./linkify.js"
+import { promptBefore, promptFrom } from "./prompts.js"
 
 const post = (m) => { try { window.webkit.messageHandlers.hammock.postMessage(m) } catch (e) { /* not in the app */ } }
 const $ = (id) => document.getElementById(id)
@@ -771,7 +772,7 @@ function endTarget() {
 
 /** To target(), moving, as SwiftUI's .smooth: the target read each frame, so it follows rows still arriving. */
 function glide(target, ms = 320, then) {
-  if (reduceMotion()) { setTop(target()); then?.(); return }
+  if (reduceMotion()) { setTop(target()); recordAnchor(); drawLatest(); then?.(); return }
   const from = se.scrollTop, t0 = performance.now()
   const g = { target }
   glider = g
@@ -880,7 +881,7 @@ function toPlace() {
 }
 
 /** Going somewhere else. */
-function forgetPlace() { seek = held = null }
+function forgetPlace() { seek = held = wantsEarlier = null }
 
 /** The content changed size (rows, pictures, fonts, the pane's width). */
 /** The view's own height, last seen: a change of it isn't new content. */
@@ -1011,6 +1012,40 @@ function toLatest() {
   drawLatest()
 }
 
+// ---- Previous and Next Prompt ----
+
+/**
+ * Previous Prompt found none of yours above: it goes on once earlier
+ * messages come, to the last of yours before this one (null: before the end).
+ */
+let wantsEarlier = null
+
+/** To your message before what's in view (-1) or after it (1), at the top. */
+function goToPrompt(dir) {
+  const more = wantsEarlier
+  forgetPlace()
+  const at = (id) => docTop(els.get(id)) - insetTop - 12
+  const yours = order.filter((id) => data.get(id).kind === "user" && !data.get(id).from)
+  // From where a glide is going, so pressing again goes on to the next one.
+  const tops = yours.map((id) => Math.max(0, at(id)))
+  const where = glider ? glider.target() : se.scrollTop
+  const i = more ? promptBefore(yours, more.before) : promptFrom(tops, where, dir)
+  if (i < 0 && dir < 0 && meta.hasMore) {
+    wantsEarlier = more ?? { before: yours[tops.findIndex((y) => y >= where - 1)] ?? null, first: null }
+    wantsEarlier.first = order[0]
+    if (!meta.loadingOlder) post({ type: "loadOlder" })
+    return
+  }
+  const id = yours[i]
+  if (dir > 0 && (i < 0 || at(id) >= maxTop())) return toLatest()
+  cancelGlide(); replyStop = null; follow = false
+  const target = () => (i < 0 ? 0 : els.has(id) ? Math.max(0, Math.min(maxTop(), at(id))) : se.scrollTop)
+  // Far off, most of the way at once, as Latest goes.
+  const by = target() - se.scrollTop, far = Math.abs(by) - se.clientHeight * 1.5
+  if (far > 0) setTop(se.scrollTop + Math.sign(by) * far)
+  glide(target)
+}
+
 // ---- the update from the app ----
 
 function update(u) {
@@ -1020,7 +1055,7 @@ function update(u) {
     // Pictures that couldn't be shown are asked for again.
     for (const [ref, url] of images) if (!url) images.delete(ref)
     asked = new Set(images.keys())
-    follow = true; replyStop = null; cancelGlide()
+    follow = true; replyStop = null; wantsEarlier = null; cancelGlide()
     held = null; placeTold = ""
     const { id, offset, open = [], all = [] } = u.place || {}
     for (const o of open) opened.add(o)
@@ -1028,9 +1063,10 @@ function update(u) {
     seek = id ? { id, offset, pages: 0, first: null } : null
   }
   const wasLoading = meta.loadingOlder
+  // Before anything moves: Show earlier messages, above the rows, goes with the last of them.
+  if (!follow || gap() >= 60) recordAnchor()
   if (u.meta) applyMeta(u.meta)
   if (seek && wasLoading && !meta.loadingOlder) seek.first = null // answered, or never will be: ask again
-  if (!follow) recordAnchor()
   const wasFollowing = follow
   let result = null
   if (u.order) {
@@ -1047,7 +1083,7 @@ function update(u) {
     // Earlier messages loaded where you asked for them: what you were
     // reading stays in view, with them above it.
     // (At the end, in a conversation too short to scroll far, you still are.)
-    if (!seek && order.length && next[0] !== order[0] && next.indexOf(order[0]) > 0 && gap() >= 60) { follow = false; recordAnchor() }
+    if (!seek && order.length && next[0] !== order[0] && next.indexOf(order[0]) > 0 && gap() >= 60) follow = false
     result = reconcile(next, changed, live, before)
     tools.clear()
     for (const id of order) for (const t of data.get(id)?.tools || []) tools.set(t.id, t)
@@ -1066,6 +1102,9 @@ function update(u) {
     log("loaded")
   } else if (result?.prepended && follow) {
     setTop(maxTop())
+  } else if (result?.prepended && !glider) {
+    // Now, not once it's next laid out: Previous Prompt goes on from here.
+    restoreAnchor()
   } else if (result && wasFollowing && follow) {
     // A reply too long to show with the end: glide to its top, no further.
     for (const id of result.added) {
@@ -1074,6 +1113,12 @@ function update(u) {
     }
   }
   if (seek && order.length) seekPlace()
+  if (wantsEarlier && !meta.loadingOlder) {
+    // (By the first row, not prepended: a run of tools it started with can
+    // have joined one before it, under another id.)
+    if (order[0] !== wantsEarlier.first) goToPrompt(-1)
+    else if (wasLoading) wantsEarlier = null // none came
+  }
   // Sent while scrolled up: down to see it go.
   if (u.sent) toLatest()
   drawLatest()
@@ -1546,7 +1591,7 @@ function findSoon() {
   }, 150)
 }
 
-window.hammock = { debug, setFront, configure, update, setInsets, image, toLatest, toTop, debugScroll, find }
+window.hammock = { debug, setFront, configure, update, setInsets, image, toLatest, toTop, prompt: goToPrompt, debugScroll, find }
 // Ready once the empty page is on screen: on the iPhone, WebKit puts a new
 // page back at its top as its first frame reaches the screen, and a
 // conversation already scrolled to its end by then was moved with it.

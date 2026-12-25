@@ -269,7 +269,11 @@ public final class AppModel {
     @ObservationIgnored private(set) var challengeWaiters: [CheckedContinuation<Data, Never>] = []
     @ObservationIgnored var conn: DaemonConnection?
     var connection: DaemonConnection? { conn }
-    @ObservationIgnored private var sessions: [String: PaneSession] = [:]
+    @ObservationIgnored private var sessions: [String: PaneSession] = [:] {
+        didSet { for id in promptPanes where sessions[id] == nil { promptPanes.remove(id) } }
+    }
+    /// The sessions whose shell marks its prompts (hasPrompts).
+    private var promptPanes: Set<String> = []
     @ObservationIgnored var agentSessions: [String: AgentSession] = [:]
     @ObservationIgnored var logSessions: [String: LogSession] = [:]
     @ObservationIgnored var editorSessions: [String: EditorSession] = [:]
@@ -708,6 +712,7 @@ public final class AppModel {
             for (id, data) in output {
                 guard let session = sessions[id] else { continue }
                 PaneSession.timed(data.count, snapshot: false) { session.engine.write(data) }
+                notePrompts(session)
                 session.notify()
             }
             output.removeAll()
@@ -736,6 +741,7 @@ public final class AppModel {
             session.engine.reset(cols: Int(s.cols), rows: Int(s.rows))
             PaneSession.timed(s.data.count, snapshot: true) { session.engine.write(s.data) }
             session.ready = true
+            notePrompts(session)
             session.notify()
         case .authChallenge(let c):
             if challengeWaiters.isEmpty { challenge = c.nonce } else { challengeWaiters.removeFirst().resume(returning: c.nonce) }
@@ -1261,6 +1267,26 @@ public final class AppModel {
 
     /// Whether this device has a terminal pane's screen (for Copy Screen).
     public func hasScreen(_ paneID: String) -> Bool { sessions[paneID]?.ready == true }
+
+    /// Whether a terminal pane's shell marks its prompts (OSC 133), as this
+    /// device has it: for Previous and Next Prompt and Copy Last Output.
+    public func hasPrompts(_ paneID: String) -> Bool { promptPanes.contains(paneID) }
+
+    private func notePrompts(_ s: PaneSession) {
+        guard s.engine.hasPrompts != promptPanes.contains(s.paneID) else { return }
+        if s.engine.hasPrompts { promptPanes.insert(s.paneID) } else { promptPanes.remove(s.paneID) }
+    }
+
+    /// Scrolls a terminal pane, everywhere it shows, to the command before
+    /// what's in view, or after.
+    public func scrollToPrompt(_ paneID: String, _ way: PromptWay) {
+        guard let s = sessions[paneID], s.ready else { return }
+        s.engine.scrollToPrompt(way)
+        s.notify()
+    }
+
+    /// What the last command in a terminal pane wrote (Copy Last Output).
+    public func lastOutput(_ paneID: String) -> String? { sessions[paneID]?.engine.lastOutput() }
 
     public func releaseSession(_ paneID: String) {
         guard let s = sessions[paneID] else { return }

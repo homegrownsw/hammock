@@ -310,6 +310,9 @@ public enum Keybinds {
             // ⌥⌘A, A for agent: free in macOS and here (⇧⌘A is Toggle Agent View).
             .init("next_needs_you", "Next Agent That Needs You", "View", c("a", co), "needs you waiting attention question permission jump go agent queue inbox"),
             .init("previous_needs_you", "Previous Agent That Needs You", "View", c("a", cos), "needs you waiting attention question permission jump go back agent queue"),
+            // ⌘↑ and ⌘↓, as in Terminal; text fields, editors and files panes keep theirs.
+            .init("previous_prompt", "Previous Prompt", "View", c("up"), "jump scroll command shell terminal agent message back up"),
+            .init("next_prompt", "Next Prompt", "View", c("down"), "jump scroll command shell terminal agent message forward down"),
             .init("select_tab", "Tab 1…9", "View", c(KeyChord.digits), "go to switch nth number"),
             .init("bigger", "Bigger", "View", c("plus"), "zoom in font size larger increase"),
             .init("smaller", "Smaller", "View", c("minus"), "zoom out font size decrease"),
@@ -336,6 +339,7 @@ public enum Keybinds {
             // What the focused pane has: a terminal's folder, an editor's file,
             // a files pane's selection, a diff's repository (Pane.paths).
             .init("copy_path", "Copy Path", "Pane", nil, "file folder directory cwd repository location clipboard"),
+            .init("copy_last_output", "Copy Last Output", "Pane", nil, "terminal command result text clipboard prompt"),
             .init("copy_screen", "Copy Screen", "Pane", nil, "terminal text output contents clipboard"),
             .init("reveal_in_finder", "Reveal in Finder", "Pane", nil, "show file folder directory cwd repository finder open"),
             .init("split_browser_right", "Split Right with Browser", "Pane", c("b", co), "web divide"),

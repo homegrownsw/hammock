@@ -105,6 +105,8 @@ public final class TerminalEngine {
     var wordAnchor: (start: GhosttyPointCoordinate, end: GhosttyPointCoordinate)?
     /// The find bar's search, while it's open (TerminalEngine+Search).
     var searcher: GhosttySearch?
+    /// Its shell marks its prompts (TerminalEngine+Prompts).
+    public internal(set) var hasPrompts = false
     public private(set) var cols: Int
     public private(set) var rows: Int
     public var theme: TerminalTheme = .light {
@@ -130,6 +132,7 @@ public final class TerminalEngine {
             KittyGraphicsSetup.enable(terminal)
         }
         if let terminal { applyTheme(theme, to: terminal) }
+        followPrompts()
         ghostty_render_state_new(nil, &renderState)
         ghostty_render_state_row_iterator_new(nil, &rowIter)
         ghostty_render_state_row_cells_new(nil, &rowCells)
@@ -181,6 +184,7 @@ public final class TerminalEngine {
     public func reset(cols: Int, rows: Int) {
         guard let terminal else { return }
         ghostty_terminal_reset(terminal)
+        hasPrompts = false
         applyTheme(theme, to: terminal)
         resize(cols: cols, rows: rows)
     }

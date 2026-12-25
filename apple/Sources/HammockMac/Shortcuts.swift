@@ -95,6 +95,8 @@ enum Keys {
     static var focusGroup: KeyboardShortcut? { shortcut("focus_group") }
     static var nextNeedsYou: KeyboardShortcut? { shortcut("next_needs_you") }
     static var previousNeedsYou: KeyboardShortcut? { shortcut("previous_needs_you") }
+    static var previousPrompt: KeyboardShortcut? { shortcut("previous_prompt") }
+    static var nextPrompt: KeyboardShortcut? { shortcut("next_prompt") }
     static var bigger: KeyboardShortcut? { shortcut("bigger") }
     static var smaller: KeyboardShortcut? { shortcut("smaller") }
     static var actualSize: KeyboardShortcut? { shortcut("actual_size") }
@@ -116,6 +118,7 @@ enum Keys {
     static var interruptAgent: KeyboardShortcut? { shortcut("interrupt_agent") }
     static var continueInOtherAgent: KeyboardShortcut? { shortcut("continue_in_other_agent") }
     static var copyPath: KeyboardShortcut? { shortcut("copy_path") }
+    static var copyLastOutput: KeyboardShortcut? { shortcut("copy_last_output") }
     static var copyScreen: KeyboardShortcut? { shortcut("copy_screen") }
     static var revealInFinder: KeyboardShortcut? { shortcut("reveal_in_finder") }
     static var splitBrowserRight: KeyboardShortcut? { shortcut("split_browser_right") }

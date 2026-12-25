@@ -465,6 +465,15 @@ struct HammockApp: App {
                 .disabled(model.needsYou.isEmpty)
             Button("Previous Agent That Needs You") { model.revealNeedingYouFromHere(by: -1) }.keyboardShortcut(Keys.previousNeedsYou)
                 .disabled(model.needsYou.isEmpty)
+            // Their shortcuts only where there are some: ⌘↑ and ⌘↓ are an
+            // editor's and a files pane's own.
+            let prompts = PaneActions.canGoToPrompt(model, focused)
+            Button("Previous Prompt") { PaneActions.goToPromptFromMenu(model, focused, .previous) }
+                .keyboardShortcut(prompts ? Keys.previousPrompt : nil)
+                .disabled(!prompts)
+            Button("Next Prompt") { PaneActions.goToPromptFromMenu(model, focused, .next) }
+                .keyboardShortcut(prompts ? Keys.nextPrompt : nil)
+                .disabled(!prompts)
             Divider()
             ForEach(0..<9) { i in
                 Button("Tab \(i + 1)") { model.selectTabHere(at: i) }.keyboardShortcut(Keys.tab(i))
@@ -672,6 +681,9 @@ struct HammockApp: App {
         Button("Copy Path") { PaneActions.copyPath(model, focused) }
             .keyboardShortcut(Keys.copyPath)
             .disabled(!PaneActions.canCopyPath(model, focused))
+        Button("Copy Last Output") { PaneActions.copyLastOutput(model, focused) }
+            .keyboardShortcut(Keys.copyLastOutput)
+            .disabled(!PaneActions.canCopyLastOutput(model, focused))
         Button("Copy Screen") { PaneActions.copyScreen(model, focused) }
             .keyboardShortcut(Keys.copyScreen)
             .disabled(!PaneActions.canCopyScreen(model, focused))

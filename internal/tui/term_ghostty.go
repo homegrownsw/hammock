@@ -22,6 +22,8 @@ type paneTerm struct {
 	enc   *libghostty.MouseEncoder
 	mev   *libghostty.MouseEvent
 	down  bool
+	// prompts: its shell marks its prompts (OSC 133), for scrollToPrompt.
+	prompts bool
 	// Each row's cells as last drawn, w wide: a row the render state says
 	// hasn't changed is copied from here, not read cell by cell again.
 	lines  [][]Cell
@@ -75,13 +77,18 @@ func newPaneTerm(cols, rows int) (*paneTerm, error) {
 		t.Close()
 		return nil, err
 	}
-	return &paneTerm{t: t, rs: rs, ri: ri, rc: rc, cols: cols, rows: rows}, nil
+	p := &paneTerm{t: t, rs: rs, ri: ri, rc: rc, cols: cols, rows: rows}
+	t.SetEffectSemanticPrompt(func(_ *libghostty.Terminal, e libghostty.TerminalSemanticPrompt) {
+		p.prompts = p.prompts || e.Kind == libghostty.SemanticPromptStart
+	})
+	return p, nil
 }
 
 func (p *paneTerm) write(b []byte) { _, _ = p.t.Write(b) }
 
 func (p *paneTerm) reset(cols, rows int) {
 	p.t.Reset()
+	p.prompts = false
 	p.resize(cols, rows)
 }
 
@@ -275,6 +282,21 @@ func (p *paneTerm) bracketedPaste() bool { return p.mode(libghostty.ModeBrackete
 func (p *paneTerm) scroll(delta int) { p.t.ScrollViewportDelta(delta) }
 
 func (p *paneTerm) scrollToBottom() { p.t.ScrollViewportBottom() }
+
+// scrollToPrompt moves to the command before what's shown (-1), or the one
+// after (1), or the bottom when there's none after: false if its shell
+// marks no prompts (OSC 133).
+func (p *paneTerm) scrollToPrompt(d int) bool {
+	if !p.prompts {
+		return false
+	}
+	was, _, _ := p.scrollback()
+	_ = p.t.ScrollViewportPrompt(d)
+	if back, _, _ := p.scrollback(); d > 0 && back == was {
+		p.scrollToBottom()
+	}
+	return true
+}
 
 // scrollback reports how far the viewport is scrolled back (rows above the
 // bottom) and the total rows, for the scroll indicator.

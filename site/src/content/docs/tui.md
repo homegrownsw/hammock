@@ -63,6 +63,7 @@ Press ⌃B, let go, then the key. ⌃B ? shows this list in the TUI.
 | ⌃B o | Next pane |
 | ⌃B ← ↑ / ⌃B → ↓ | Previous / next pane |
 | ⌃B [ / ⌃B ] | Scroll back / forward a page |
+| ⌃B { / ⌃B } | [Previous / next prompt](/hammock/docs/workspace/#prompts) |
 | ⌃B a / ⌃B A | Next / previous agent that needs you |
 | ⌃B y | Allow the newest request, once |
 | ⌃B Y | Allow the newest request, always in this Group |

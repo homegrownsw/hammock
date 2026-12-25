@@ -456,6 +456,9 @@ public struct AgentConversationView: View {
             let (cmd, arg) = AgentDebug.parse(n)
             if cmd == "list" { AgentDebug.list(s, to: arg) } else { web.bridge.debug(cmd, arg) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: AgentPrompts.go)) { n in
+            if let way = AgentPrompts.way(n, pane: s.paneID) { web.bridge.go(to: way) }
+        }
         .onChange(of: webStyle, initial: true) { _, st in web.bridge.configure(st) }
         .onChange(of: ObjectIdentifier(s), initial: true) {
             // What the page keeps is made without the view (Links says why).

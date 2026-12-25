@@ -104,6 +104,12 @@ hmk window open tab TAB
 
 Edit ▸ **Find…** (⌘F) finds in the focused pane, whatever it holds. In a terminal and the agent view it goes from the newest match up, the terminal's scrollback included: Return or ⌘G goes to the next, further back, and ⇧Return or ⇧⌘G the previous. In the agent view, a match inside a closed tool call or run of tools opens it; in a diff, the cursor goes to the match's line, unfolding unchanged lines to show it. Esc closes the bar. Browser and editor panes find in their page or file, and a files pane filters its tree.
 
+## Prompts
+
+**Previous Prompt** (⌘↑) and **Next Prompt** (⌘↓), in the View menu, go from command to command in a terminal, with each at the top, and between your messages in the agent view. **Copy Last Output**, in the Pane menu, copies what the last command in a terminal wrote.
+
+In a terminal they need a shell that marks its prompts (OSC 133). fish 4 and Nushell do by themselves; zsh and bash do with another terminal's shell integration, or a prompt theme that has it turned on.
+
 ## The command palette
 
 **Command Palette…** (⌘K) finds any action by name, with its shortcut, and any setting, which opens in Settings. **Resume Session…** (⇧⌘O) searches agents' past sessions so you can resume one.
