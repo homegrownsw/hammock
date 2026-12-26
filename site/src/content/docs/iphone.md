@@ -55,6 +55,23 @@ Tap a file the agent mentions to see it, or one of its running tasks or subagent
 
 **Questions.** An agent's question appears as a card with its options to tap. **Answer in Terminal** switches to the terminal for anything the card can't answer. With a hardware keyboard, press an option's number, ← and → to move between questions, and Esc for the terminal.
 
+## Keyboard shortcuts
+
+With a hardware keyboard, hold ⌘ to see the shortcuts. An iPad has them in its menu bar too. They're the Mac's defaults:
+
+| Shortcut | What it does |
+| --- | --- |
+| ⌥⌘1, ⌥⌘2 | Groups, Sessions |
+| ⇧⌘], ⇧⌘[ | The next or previous tab (in Sessions, the next or previous session) |
+| ⌘1 to ⌘9 | A tab of the Group you're in, by its place (in Sessions, a session) |
+| ⌘], ⌘[ | The next or previous pane of the tab |
+| ⌥⌘A, ⌥⇧⌘A | The next or previous agent that needs you |
+| ⇧⌘A | An agent's conversation or its terminal |
+| ⌘T, ⌃⌥⌘T | A new tab, or a new agent's |
+| ⌘, | Settings |
+
+They do nothing here while a Mac's screen is open.
+
 ## Permission requests and notifications
 
 An agent waiting for permission appears at the top of Sessions with what it's asking to do, and **Allow**, **Deny** and **Open**. When that's more than fits, **Review** opens the pane in place of **Allow**. For a scheduled Claude Code run, touch and hold **Allow** for **Always Allow for This Schedule**. Hammock's own requests, such as an agent asking to type in a pane it didn't open, appear there too.

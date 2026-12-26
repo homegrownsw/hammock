@@ -25,6 +25,8 @@ import UIKit
 ///                       end, list:FILE (its rows, to FILE in the app's temporary folder); AgentDebug
 ///   pane:PANE           the tab on screen switches to PANE, as tapping its pill does
 ///   expose              the tab on screen opens Exposé, as its button does
+///   key:COMMAND         what a hardware keyboard's shortcut does: tab:N and pane:N (N along, or back), number:N,
+///                       needs:N, agent, new
 ///   pick:PANE           Exposé goes to PANE, as tapping its tile does
 ///
 /// and at the end "HammockTake: done". The cockpit's views follow the tab and path through notifications.
@@ -91,6 +93,11 @@ enum DemoDirector {
             model.releaseAgent(arg)
         case "pane", "expose", "pick":
             NotificationCenter.default.post(name: strip, object: nil, userInfo: ["do": verb, "pane": arg])
+        case "key":
+            let n = Int(rest) ?? 1
+            let commands: [String: KeyCommands.Command] = ["tab": .tab(by: n), "pane": .pane(by: n), "number": .tabNumber(n), "needs": .needsYou(by: n),
+                                                           "agent": .agentView, "new": .newTab]
+            if let c = commands[arg] { KeyCommands.shared.send(c) } else { say("unknown key \(arg)") }
         case "dismiss":
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         case "say":
