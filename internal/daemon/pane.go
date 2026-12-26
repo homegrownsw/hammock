@@ -600,8 +600,7 @@ func (p *pane) attachHolderLocked(hc *holder.Client) int {
 	if len(p.seed) > 0 {
 		// Scrollback saved before a reboot: replay it ahead of the new process.
 		p.mirror.Write(p.seed)
-		p.mirror.Write(modesOff)
-		p.mirror.Write([]byte("\r\n\x1b[0;2m── " + cmp.Or(p.seedNote, "restored after restart") + " ──\x1b[0m\r\n"))
+		p.writeNoteLocked(cmp.Or(p.seedNote, "restored after restart"))
 		p.seed, p.seedNote = nil, ""
 	}
 	p.osc = vt.OSC{}
@@ -1623,9 +1622,16 @@ func (p *pane) showEnded() {
 		p.mirror.Write(p.seed)
 		p.seed = nil
 	}
-	p.mirror.Write(modesOff)
-	p.mirror.Write([]byte("\r\n\x1b[0;2m── ended before restart ──\x1b[0m\r\n"))
+	p.writeNoteLocked("ended before restart")
 	p.sendSnapshotsLocked()
+}
+
+// writeNoteLocked puts a note under a saved screen, whose program is gone.
+// Under a prompt it's part of that, not a command's output (Copy Last
+// Output); what comes after it is neither's (OSC 133 C).
+func (p *pane) writeNoteLocked(note string) {
+	p.mirror.Write(modesOff)
+	p.mirror.Write([]byte("\r\n\x1b[0;2m── " + note + " ──\x1b[0m\r\n\x1b]133;C\x1b\\"))
 }
 
 // modesOff turns off what the program that drew a saved screen asked of

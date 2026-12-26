@@ -1375,6 +1375,10 @@ func (a *App) command(b []byte) int {
 		if tm := a.terms[a.focus]; tm != nil {
 			tm.scroll(max(a.paneRects[a.focus].h-2, 1))
 		}
+	case '{':
+		a.scrollToPrompt(-1)
+	case '}':
+		a.scrollToPrompt(1)
 	case 'f':
 		a.newFloating(a.focus)
 	case 'F':
@@ -1421,6 +1425,14 @@ func (a *App) command(b []byte) int {
 		return n
 	}
 	return 1
+}
+
+// scrollToPrompt scrolls the focused pane's terminal to the command before
+// or after (paneTerm.scrollToPrompt).
+func (a *App) scrollToPrompt(d int) {
+	if tm := a.terms[a.focus]; tm != nil && !tm.scrollToPrompt(d) {
+		a.flash("This pane's shell doesn't mark its prompts")
+	}
 }
 
 // keyName is how the flash for an unknown ⌃B key writes it.

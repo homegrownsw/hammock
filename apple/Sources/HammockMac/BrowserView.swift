@@ -556,8 +556,9 @@ final class BrowserPaneNSView: NSView, NSTextInputClient {
         case "dev_tools": onCommand?(.devTools); return true
         default: break
         }
-        // The zoom keys zoom the page (the host bounces back what it doesn't use).
-        let toPage = ["bigger", "smaller", "actual_size"]
+        // The zoom keys zoom the page (the host bounces back what it doesn't
+        // use), and Previous and Next Prompt's are its own: no browser has any.
+        let toPage = ["bigger", "smaller", "actual_size", "previous_prompt", "next_prompt"]
         if let action, Keybinds.byID[action]?.group != "Simulator", !toPage.contains(action) { return false }
         if flags.contains(.control) || (flags.contains(.command) && key == "q") { return false }
         guard flags.contains(.command) else { return false }

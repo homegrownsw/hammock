@@ -169,3 +169,39 @@ func TestPaneReachesTheTerminalWhole(t *testing.T) {
 		}
 	}
 }
+
+// ⌃B { and } go from command to command, in a pane whose shell marks its
+// prompts.
+func TestPaneTermScrollsToPrompts(t *testing.T) {
+	p, err := newPaneTerm(20, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close()
+	p.write([]byte("$ ls\r\na\r\nb\r\n"))
+	if p.scrollToPrompt(-1) {
+		t.Fatal("no prompts marked, but it went to one")
+	}
+	for _, cmd := range []string{"one", "two"} {
+		p.write([]byte("\x1b]133;A\x07$ \x1b]133;B\x07" + cmd + "\r\n\x1b]133;C\x07" + strings.Repeat("output\r\n", 6)))
+	}
+	top := func() string {
+		s := NewScreen(20, 4)
+		p.draw(s, 0, 0, 20, 4)
+		return cellsText(s, 0, 0, 20)
+	}
+	for _, step := range []struct {
+		d    int
+		want string
+	}{{-1, "$ two"}, {-1, "$ one"}, {-1, "$ one"}, {1, "$ two"}, {1, "output"}} {
+		if !p.scrollToPrompt(step.d) {
+			t.Fatal("prompts marked, but it says there are none")
+		}
+		if got := top(); got != step.want {
+			t.Fatalf("%+d: top row %q, want %q", step.d, got, step.want)
+		}
+	}
+	if back, _, _ := p.scrollback(); back != 0 {
+		t.Fatalf("after the last prompt: %d rows back, want the bottom", back)
+	}
+}

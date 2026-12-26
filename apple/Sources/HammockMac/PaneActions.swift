@@ -30,12 +30,52 @@ enum PaneActions {
     static func canCopyScreen(_ model: AppModel, _ paneID: String?) -> Bool {
         guard let paneID, let p = model.panes[paneID], p.kind == .terminal, model.hasScreen(paneID) else { return false }
         if p.isLog { return LogUI.shared.showsRaw(paneID) }
-        return !(model.supportsAgentView(p) && AgentModes.shared.showsAgent(paneID))
+        return !showsAgentView(model, p)
     }
 
     static func copyScreen(_ model: AppModel, _ paneID: String?) {
         guard let paneID, let text = model.screenText(paneID) else { return }
         copy(text)
+    }
+
+    // MARK: Previous and Next Prompt, Copy Last Output
+
+    /// A terminal whose shell marks its prompts, showing its screen.
+    static func canCopyLastOutput(_ model: AppModel, _ paneID: String?) -> Bool {
+        // (Its marks first: they're observed, so a menu follows them.)
+        paneID.map(model.hasPrompts) == true && canCopyScreen(model, paneID)
+    }
+
+    static func copyLastOutput(_ model: AppModel, _ paneID: String?) {
+        guard let paneID, let text = model.lastOutput(paneID) else { return NSSound.beep() } // no command's written any
+        copy(text)
+    }
+
+    /// Commands to go between in a terminal, or your messages in an agent view.
+    static func canGoToPrompt(_ model: AppModel, _ paneID: String?) -> Bool {
+        guard let paneID, let p = model.panes[paneID] else { return false }
+        return showsAgentView(model, p) || canCopyLastOutput(model, paneID)
+    }
+
+    static func goToPrompt(_ model: AppModel, _ paneID: String?, _ way: PromptWay) {
+        guard let paneID, let p = model.panes[paneID] else { return }
+        if showsAgentView(model, p) { AgentPrompts.go(way, pane: paneID) } else { model.scrollToPrompt(paneID, way) }
+    }
+
+    /// From the menu bar. Its ⌘↑ and ⌘↓ go to the start and end of the text
+    /// being typed instead, when there is some or it isn't a message box
+    /// (BrowserCommand.runFromMenu says how a menu gets them first).
+    static func goToPromptFromMenu(_ model: AppModel, _ paneID: String?, _ way: PromptWay) {
+        if let e = NSApp.currentEvent, e.type == .keyDown, KeyChord(event: e)?.isTextEditingKey == true,
+           let text = NSApp.keyWindow?.firstResponder as? NSTextView, !AgentPrompts.isEmptyMessageBox(text) {
+            text.keyDown(with: e)
+            return
+        }
+        goToPrompt(model, paneID, way)
+    }
+
+    private static func showsAgentView(_ model: AppModel, _ p: Pane) -> Bool {
+        model.supportsAgentView(p) && AgentModes.shared.showsAgent(p.id)
     }
 
     /// Only for files on this Mac, not a guest's or a linked computer's.

@@ -232,6 +232,9 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
     func toTop() { if ready { call("hammock.toTop()", [:]) } }
     #endif
 
+    /// To your message before or after what's in view (AgentPrompts).
+    func go(to way: PromptWay) { if ready { call("hammock.prompt(d)", ["d": way.rawValue]) } }
+
     /// The director's commands (AgentDebug).
     func debug(_ cmd: String, _ arg: String) {
         guard ready else { return }
@@ -1163,6 +1166,16 @@ final class AgentPageView: WKWebView {
     /// shows Siri's button by it even with writingToolsBehavior .none (fixed
     /// in WebKit: bugs.webkit.org/show_bug.cgi?id=327446).
     override var inputContext: NSTextInputContext? { nil }
+
+    /// ⌘ and an arrow, Home, End or a page key are the menus' first (Previous
+    /// Prompt's ⌘↑): WebKit would scroll the page to its end with them.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, event.modifierFlags.contains(.command), let k = event.specialKey,
+           [.upArrow, .downArrow, .home, .end, .pageUp, .pageDown].contains(k),
+           let r = window?.firstResponder as? NSView, r.isDescendant(of: self),
+           NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         menu.items.removeAll { $0.identifier?.rawValue == "WKMenuItemIdentifierReload" }

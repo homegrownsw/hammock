@@ -179,6 +179,62 @@ struct AgentPageLifetimeTests {
         try letGo(again)
     }
 
+    /// Turns where every tenth is a message of yours.
+    private func yours(_ r: Range<Int>, more: Bool = false, older: Bool = false) -> Hammock_V1_AgentView {
+        var v = turns(r, more: more, older: older)
+        for i in v.blocks.indices where v.blocks[i].id.hasSuffix("0") { v.blocks[i].kind = .user }
+        return v
+    }
+
+    /// The window isn't on screen, so it draws no frames and its timers are slow: a glide needs neither.
+    private func glideAtOnce(_ b: AgentWebBridge) async {
+        _ = await eval(b, "window.requestAnimationFrame = (f) => queueMicrotask(() => f(performance.now() + 1e6)); 0")
+    }
+
+    /// Previous and Next Prompt go on from where you came back to, through
+    /// earlier messages that were loaded to get there and more loaded since.
+    @Test(arguments: [false, true]) func goesBetweenYourMessagesFromThere(reduceMotion: Bool) async throws {
+        let b = try await open(yours(0..<60))
+        try await read(b, at: "b35")
+        try letGo(b)
+        let again = try await open(yours(40..<60, more: true))
+        let s = try #require(again.session)
+        s.apply(yours(20..<40, more: true, older: true))
+        try await until(again, top("b35", -12))
+        await glideAtOnce(again)
+        _ = await eval(again, "window.matchMedia = () => ({ matches: \(reduceMotion) }); 0") // whatever this Mac's setting
+        again.go(to: .previous)
+        try await until(again, top("b30", 12))
+        // It stays: the place it came back to doesn't take it back.
+        try await Task.sleep(for: .milliseconds(400))
+        try await until(again, top("b30", 12))
+        again.go(to: .previous)
+        try await until(again, top("b20", 12))
+        again.go(to: .previous)
+        s.apply(yours(0..<20, older: true))
+        try await until(again, top("b10", 12))
+        again.go(to: .next)
+        try await until(again, top("b20", 12))
+        try letGo(again)
+    }
+
+    /// The first of them, with Show earlier messages above it gone, moves nothing you're reading.
+    @Test func earlierMessagesLeaveYouWhereYouAre() async throws {
+        let b = try await open(yours(20..<60, more: true))
+        try await until(b, Self.atEnd)
+        await glideAtOnce(b)
+        for id in ["b50", "b40", "b30", "b20"] {
+            b.go(to: .previous)
+            try await until(b, top(id, 12))
+        }
+        try #require(b.session).apply(yours(0..<20, older: true))
+        try await until(b, "!!document.querySelector('[data-id=\"b0\"]')")
+        #expect(await eval(b, top("b20", 12)) as? Bool == true)
+        b.go(to: .previous)
+        try await until(b, top("b10", 12))
+        try letGo(b)
+    }
+
     /// A run of tools shows by its first, which depends on where what's loaded begins.
     @Test func findsARunThatBeginsEarlierNow() async throws {
         func view(from first: Int) -> Hammock_V1_AgentView {
