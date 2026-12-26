@@ -973,6 +973,17 @@ class AppModel private constructor(
         }
     }
 
+    /** Tells an agent of its tab's pull request's failing checks, in the daemon's words: now, or once it can take it (SendPullRequestFailures). */
+    fun sendFailures(agent: Pane) = scope.launch {
+        val name = agent.displayName.replaceFirstChar { it.uppercase() }
+        val r = request { setSendPullRequestFailures(Hammock.SendPullRequestFailures.newBuilder().setPaneId(agent.id).build()) }
+        showToast(when {
+            r == null -> "Couldn't send the failures: ${lastError ?: "unknown error"}"
+            r.pullRequestFailuresReply.queued -> "$name gets the failures once it can take them"
+            else -> "Sent the failures to $name"
+        })
+    }
+
     /** Its agent, stopped at its usage limit, isn't sent "continue" when the limit resets (CancelLimitResume). */
     fun cancelLimitResume(paneID: String) = scope.launch {
         if (request { setCancelLimitResume(Hammock.CancelLimitResume.newBuilder().setPaneId(paneID).build()) } == null) {

@@ -90,16 +90,18 @@ func devPairingMsg(msg *pb.ClientMessage) bool {
 
 // plainAllowed reports whether msg, refused to agents, is still yours to
 // send without asking from a pane's shell or a terminal (not the app): it
-// does no more than what those may anyway (typing into a browser pane as
-// into any pane, reopening a tab, reading or resuming a session whose
-// files are yours to read, listing devices and displays, a stream's
-// acks), so asking you each time would only teach you to say yes.
+// does no more than what those may anyway (typing into a browser pane, or
+// failing checks to an agent, as into any pane, reopening a tab, reading or
+// resuming a session whose files are yours to read, listing devices and
+// displays, a stream's acks), so asking you each time would only teach you
+// to say yes.
 func plainAllowed(msg *pb.ClientMessage) bool {
 	switch msg.Msg.(type) {
 	case *pb.ClientMessage_BrowserInput, *pb.ClientMessage_BrowserMenuChoice, *pb.ClientMessage_ReopenClosed, *pb.ClientMessage_ReopenGroup,
 		*pb.ClientMessage_ResumeSession, *pb.ClientMessage_ReadSession, *pb.ClientMessage_ListDevices,
 		*pb.ClientMessage_DiscoverComputers, *pb.ClientMessage_SetComputerTint, *pb.ClientMessage_ListDisplays,
-		*pb.ClientMessage_MediaAck, *pb.ClientMessage_CloseMedia, *pb.ClientMessage_SetMediaView:
+		*pb.ClientMessage_MediaAck, *pb.ClientMessage_CloseMedia, *pb.ClientMessage_SetMediaView,
+		*pb.ClientMessage_SendPullRequestFailures:
 		return true
 	}
 	return false

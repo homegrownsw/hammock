@@ -145,6 +145,9 @@ struct TabActions: View {
                 git.append(.button("Open Pull Request", systemImage: "arrow.triangle.pull") { UIApplication.shared.open(url) })
                 git.append(.button("Copy Pull Request Link", systemImage: "link") { UIPasteboard.general.string = url.absoluteString })
             }
+            if let p = model.failuresAgent(of: tab) {
+                git.append(.button("Send Failures to Agent", systemImage: "xmark.circle") { model.sendFailures(to: p) })
+            }
             if !tab.git.branch.isEmpty {
                 git.append(.button("Copy Branch Name", systemImage: "arrow.triangle.branch") { UIPasteboard.general.string = tab.git.branch })
             }

@@ -1,6 +1,9 @@
 package com.homegrownsw.hammock.client
 
+import hammock.v1.Hammock.AgentState
 import hammock.v1.Hammock.Group
+import hammock.v1.Hammock.Pane
+import hammock.v1.Hammock.PullRequestChecks
 import hammock.v1.Hammock.Tab
 import hammock.v1.Hammock.TabGit
 
@@ -26,7 +29,36 @@ val TabGit.worktreeName: String get() = worktree.trimEnd('/').substringAfterLast
 /** Whether the tab shows a git mark: a linked worktree, or a pull request. */
 val TabGit.shown: Boolean get() = worktree.isNotEmpty() || (hasPr() && pr.number > 0)
 
-/** The tab's git state in words: "Worktree on pricing · Pull request #42, merged". */
+/** Its open pull request's checks, if it has any. */
+val TabGit.checks: PullRequestChecks? get() = if (hasPr() && pr.number > 0 && pr.hasChecks()) pr.checks else null
+
+/** "2 checks failing: lint, test", "3 checks running", "Checks passing". */
+val PullRequestChecks.summary: String? get() {
+    fun count(n: Int) = if (n == 1) "1 check" else "$n checks"
+    return when (state) {
+        PullRequestChecks.State.STATE_FAILING -> {
+            val names = failingList.map { it.name }
+            val more = failed - names.size
+            "${count(failed)} failing" + (if (names.isEmpty()) "" else ": " + names.joinToString(", ") + (if (more > 0) " and $more more" else ""))
+        }
+        PullRequestChecks.State.STATE_RUNNING -> "${count(running)} running"
+        PullRequestChecks.State.STATE_PASSING -> "Checks passing"
+        else -> null
+    }
+}
+
+/**
+ * The agent in [tab] of [g] that its pull request's failing checks go to (the one its row stands for, else the focused
+ * one, else the first), while some fail: null without one, or in a Group shared with you.
+ */
+fun Workspace.failuresAgent(tab: Tab, g: Group): Pane? {
+    if (!tab.hasGit() || tab.git.checks?.state != PullRequestChecks.State.STATE_FAILING || g.offline || (g.isRemote && !g.isOnLinkedComputer)) return null
+    val agents = panes(tab).filter { it.hasAgent() && it.agent.harness.isNotEmpty() && !it.exited && it.agent.state != AgentState.AGENT_STATE_EXITED }
+    val shown = shownAgentPane(tab)?.id
+    return agents.firstOrNull { it.id == shown } ?: agents.firstOrNull { it.id == tab.focusedPaneId } ?: agents.firstOrNull()
+}
+
+/** The tab's git state in words: "Worktree on pricing · Pull request #42, open · 2 checks failing: lint, test". */
 val TabGit.summary: String get() = listOfNotNull(
     when {
         branch.isNotEmpty() -> (if (worktree.isEmpty()) "On " else if (jj) "Workspace on " else "Worktree on ") + branch
@@ -34,6 +66,7 @@ val TabGit.summary: String get() = listOfNotNull(
         else -> null
     },
     if (hasPr() && pr.number > 0) "Pull request #${pr.number}, ${pr.state}" + (if (pr.title.isEmpty()) "" else ": ${pr.title}") else null,
+    checks?.summary,
 ).joinToString(" · ")
 
 /** What Remove Worktree's confirmation says. [canRemove] false: uncommitted changes the repository's own command won't drop, so nothing to confirm. */

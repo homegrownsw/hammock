@@ -270,6 +270,7 @@ public enum Keybinds {
             .init("move_tab_down", "Move Tab Down", "File", nil, "reorder order later right after sidebar tab bar"),
             .init("open_pull_request", "Open Pull Request", "File", nil, "git github branch pr web page browser"),
             .init("copy_pull_request_link", "Copy Pull Request Link", "File", nil, "git github branch pr url address clipboard"),
+            .init("send_pull_request_failures", "Send Failures to Agent", "File", nil, "git github pull request pr checks failing failed ci tests fix"),
             .init("copy_branch_name", "Copy Branch Name", "File", nil, "git worktree clipboard"),
             .init("remove_worktree", "Remove Worktree…", "File", nil, "git worktree branch merged pull request delete clean up"),
             .init("configure_group", "Configure Group…", "File", c("g", co), "rename name icon emoji picture edit settings"),

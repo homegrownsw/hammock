@@ -27,7 +27,7 @@ Tap a session to open it, or swipe left to close it. Touch and hold one to see i
 
 Groups shows each Group with its tabs, as on your Mac. Each Group's header has buttons for a new tab (**Terminal** or **Agent…**) and a menu to edit, delete or leave it. The button at the top right makes a new Group.
 
-Tap a tab to open it, swipe left to close or rename it, or touch and hold it to see its pane, live, with the rest of its actions. For a tab on a git branch those include **Open Pull Request**, **Copy Pull Request Link** and **Copy Branch Name**. **Edit** at the top reorders tabs.
+Tap a tab to open it, swipe left to close or rename it, or touch and hold it to see its pane, live, with the rest of its actions. For a tab on a git branch those include **Open Pull Request**, **Copy Pull Request Link**, **Copy Branch Name** and, while its checks fail (a red cross on its mark), **Send Failures to Agent**. **Edit** at the top reorders tabs.
 
 A tab with several panes opens on the one you last had open there. A strip along the bottom has a pill for each pane, its floating ones after a divider: tap one to switch, or swipe sideways across the pane (beside a simulator's screen or a browser's page, not on it). A pill turns orange when its agent is waiting on you, and shows a dot when one has finished. Touch and hold a pill for more, such as **Interrupt**, **Copy Path**, **Put Agent to Sleep** or **Move to New Tab**.
 

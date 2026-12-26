@@ -2407,6 +2407,58 @@ func (FilesCommand_Action) EnumDescriptor() ([]byte, []int) {
 	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{338, 0}
 }
 
+type PullRequestChecks_State int32
+
+const (
+	PullRequestChecks_STATE_UNSPECIFIED PullRequestChecks_State = 0
+	PullRequestChecks_STATE_PASSING     PullRequestChecks_State = 1 // or skipped, or neutral
+	PullRequestChecks_STATE_RUNNING     PullRequestChecks_State = 2 // none failed, some not finished
+	PullRequestChecks_STATE_FAILING     PullRequestChecks_State = 3 // some failed, whether or not others still run
+)
+
+// Enum value maps for PullRequestChecks_State.
+var (
+	PullRequestChecks_State_name = map[int32]string{
+		0: "STATE_UNSPECIFIED",
+		1: "STATE_PASSING",
+		2: "STATE_RUNNING",
+		3: "STATE_FAILING",
+	}
+	PullRequestChecks_State_value = map[string]int32{
+		"STATE_UNSPECIFIED": 0,
+		"STATE_PASSING":     1,
+		"STATE_RUNNING":     2,
+		"STATE_FAILING":     3,
+	}
+)
+
+func (x PullRequestChecks_State) Enum() *PullRequestChecks_State {
+	p := new(PullRequestChecks_State)
+	*p = x
+	return p
+}
+
+func (x PullRequestChecks_State) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PullRequestChecks_State) Descriptor() protoreflect.EnumDescriptor {
+	return file_hammock_v1_hammock_proto_enumTypes[41].Descriptor()
+}
+
+func (PullRequestChecks_State) Type() protoreflect.EnumType {
+	return &file_hammock_v1_hammock_proto_enumTypes[41]
+}
+
+func (x PullRequestChecks_State) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PullRequestChecks_State.Descriptor instead.
+func (PullRequestChecks_State) EnumDescriptor() ([]byte, []int) {
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{341, 0}
+}
+
 type PinCommand_Action int32
 
 const (
@@ -2455,11 +2507,11 @@ func (x PinCommand_Action) String() string {
 }
 
 func (PinCommand_Action) Descriptor() protoreflect.EnumDescriptor {
-	return file_hammock_v1_hammock_proto_enumTypes[41].Descriptor()
+	return file_hammock_v1_hammock_proto_enumTypes[42].Descriptor()
 }
 
 func (PinCommand_Action) Type() protoreflect.EnumType {
-	return &file_hammock_v1_hammock_proto_enumTypes[41]
+	return &file_hammock_v1_hammock_proto_enumTypes[42]
 }
 
 func (x PinCommand_Action) Number() protoreflect.EnumNumber {
@@ -2468,7 +2520,7 @@ func (x PinCommand_Action) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PinCommand_Action.Descriptor instead.
 func (PinCommand_Action) EnumDescriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{347, 0}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{351, 0}
 }
 
 type Group struct {
@@ -5250,6 +5302,7 @@ type ClientMessage struct {
 	//	*ClientMessage_BrowserHistoryQuery
 	//	*ClientMessage_ClearBrowsingData
 	//	*ClientMessage_PreviewSchedule
+	//	*ClientMessage_SendPullRequestFailures
 	Msg           isClientMessage_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6658,6 +6711,15 @@ func (x *ClientMessage) GetPreviewSchedule() *PreviewSchedule {
 	return nil
 }
 
+func (x *ClientMessage) GetSendPullRequestFailures() *SendPullRequestFailures {
+	if x != nil {
+		if x, ok := x.Msg.(*ClientMessage_SendPullRequestFailures); ok {
+			return x.SendPullRequestFailures
+		}
+	}
+	return nil
+}
+
 type isClientMessage_Msg interface {
 	isClientMessage_Msg()
 }
@@ -7403,6 +7465,13 @@ type ClientMessage_PreviewSchedule struct {
 	PreviewSchedule *PreviewSchedule `protobuf:"bytes,189,opt,name=preview_schedule,json=previewSchedule,proto3,oneof"`
 }
 
+type ClientMessage_SendPullRequestFailures struct {
+	// Tells the agent in a pane which of its tab's pull request's checks are
+	// failing, in the daemon's words. People only, and never guests (who
+	// aren't told of the checks). Replies PullRequestFailuresReply.
+	SendPullRequestFailures *SendPullRequestFailures `protobuf:"bytes,192,opt,name=send_pull_request_failures,json=sendPullRequestFailures,proto3,oneof"`
+}
+
 func (*ClientMessage_Hello) isClientMessage_Msg() {}
 
 func (*ClientMessage_Subscribe) isClientMessage_Msg() {}
@@ -7704,6 +7773,8 @@ func (*ClientMessage_BrowserHistoryQuery) isClientMessage_Msg() {}
 func (*ClientMessage_ClearBrowsingData) isClientMessage_Msg() {}
 
 func (*ClientMessage_PreviewSchedule) isClientMessage_Msg() {}
+
+func (*ClientMessage_SendPullRequestFailures) isClientMessage_Msg() {}
 
 type Hello struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -10271,6 +10342,7 @@ type ServerMessage struct {
 	//	*ServerMessage_BrowserExtensions
 	//	*ServerMessage_BrowserHistory
 	//	*ServerMessage_SchedulePreview
+	//	*ServerMessage_PullRequestFailuresReply
 	Msg           isServerMessage_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -11004,6 +11076,15 @@ func (x *ServerMessage) GetSchedulePreview() *SchedulePreview {
 	return nil
 }
 
+func (x *ServerMessage) GetPullRequestFailuresReply() *PullRequestFailuresReply {
+	if x != nil {
+		if x, ok := x.Msg.(*ServerMessage_PullRequestFailuresReply); ok {
+			return x.PullRequestFailuresReply
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Msg interface {
 	isServerMessage_Msg()
 }
@@ -11315,6 +11396,10 @@ type ServerMessage_SchedulePreview struct {
 	SchedulePreview *SchedulePreview `protobuf:"bytes,98,opt,name=schedule_preview,json=schedulePreview,proto3,oneof"` // reply to PreviewSchedule
 }
 
+type ServerMessage_PullRequestFailuresReply struct {
+	PullRequestFailuresReply *PullRequestFailuresReply `protobuf:"bytes,99,opt,name=pull_request_failures_reply,json=pullRequestFailuresReply,proto3,oneof"` // reply to SendPullRequestFailures
+}
+
 func (*ServerMessage_HelloReply) isServerMessage_Msg() {}
 
 func (*ServerMessage_Error) isServerMessage_Msg() {}
@@ -11466,6 +11551,8 @@ func (*ServerMessage_BrowserExtensions) isServerMessage_Msg() {}
 func (*ServerMessage_BrowserHistory) isServerMessage_Msg() {}
 
 func (*ServerMessage_SchedulePreview) isServerMessage_Msg() {}
+
+func (*ServerMessage_PullRequestFailuresReply) isServerMessage_Msg() {}
 
 // The Mac app, on a new connection to this Mac's daemon and before anything
 // else, asks to prove it's the app: the daemon answers AppChallenge, and the
@@ -32811,11 +32898,14 @@ func (x *TabGit) GetJj() bool {
 }
 
 type PullRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Number        int32                  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
-	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"` // "open", "draft", "merged" or "closed"
-	Url           string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
-	Title         string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Number int32                  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	State  string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"` // "open", "draft", "merged" or "closed"
+	Url    string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
+	Title  string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
+	// While it's open: its last commit's checks, if it has any and gh can say.
+	// Not sent to guests of a shared Group.
+	Checks        *PullRequestChecks `protobuf:"bytes,5,opt,name=checks,proto3" json:"checks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -32878,6 +32968,233 @@ func (x *PullRequest) GetTitle() string {
 	return ""
 }
 
+func (x *PullRequest) GetChecks() *PullRequestChecks {
+	if x != nil {
+		return x.Checks
+	}
+	return nil
+}
+
+// A pull request's checks (prchecks.go): each check's latest run.
+type PullRequestChecks struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	State         PullRequestChecks_State `protobuf:"varint,1,opt,name=state,proto3,enum=hammock.v1.PullRequestChecks_State" json:"state,omitempty"`
+	Failed        int32                   `protobuf:"varint,2,opt,name=failed,proto3" json:"failed,omitempty"`
+	Running       int32                   `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"` // or waiting to
+	Passed        int32                   `protobuf:"varint,4,opt,name=passed,proto3" json:"passed,omitempty"`
+	Failing       []*PullRequestCheck     `protobuf:"bytes,5,rep,name=failing,proto3" json:"failing,omitempty"` // the failed ones, five at most
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PullRequestChecks) Reset() {
+	*x = PullRequestChecks{}
+	mi := &file_hammock_v1_hammock_proto_msgTypes[341]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PullRequestChecks) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PullRequestChecks) ProtoMessage() {}
+
+func (x *PullRequestChecks) ProtoReflect() protoreflect.Message {
+	mi := &file_hammock_v1_hammock_proto_msgTypes[341]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PullRequestChecks.ProtoReflect.Descriptor instead.
+func (*PullRequestChecks) Descriptor() ([]byte, []int) {
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{341}
+}
+
+func (x *PullRequestChecks) GetState() PullRequestChecks_State {
+	if x != nil {
+		return x.State
+	}
+	return PullRequestChecks_STATE_UNSPECIFIED
+}
+
+func (x *PullRequestChecks) GetFailed() int32 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *PullRequestChecks) GetRunning() int32 {
+	if x != nil {
+		return x.Running
+	}
+	return 0
+}
+
+func (x *PullRequestChecks) GetPassed() int32 {
+	if x != nil {
+		return x.Passed
+	}
+	return 0
+}
+
+func (x *PullRequestChecks) GetFailing() []*PullRequestCheck {
+	if x != nil {
+		return x.Failing
+	}
+	return nil
+}
+
+type PullRequestCheck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"` // its page, http or https; "" without one
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PullRequestCheck) Reset() {
+	*x = PullRequestCheck{}
+	mi := &file_hammock_v1_hammock_proto_msgTypes[342]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PullRequestCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PullRequestCheck) ProtoMessage() {}
+
+func (x *PullRequestCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_hammock_v1_hammock_proto_msgTypes[342]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PullRequestCheck.ProtoReflect.Descriptor instead.
+func (*PullRequestCheck) Descriptor() ([]byte, []int) {
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{342}
+}
+
+func (x *PullRequestCheck) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PullRequestCheck) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+// Has the agent in the pane look at its tab's pull request's failing checks.
+type SendPullRequestFailures struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PaneId        string                 `protobuf:"bytes,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendPullRequestFailures) Reset() {
+	*x = SendPullRequestFailures{}
+	mi := &file_hammock_v1_hammock_proto_msgTypes[343]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendPullRequestFailures) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendPullRequestFailures) ProtoMessage() {}
+
+func (x *SendPullRequestFailures) ProtoReflect() protoreflect.Message {
+	mi := &file_hammock_v1_hammock_proto_msgTypes[343]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendPullRequestFailures.ProtoReflect.Descriptor instead.
+func (*SendPullRequestFailures) Descriptor() ([]byte, []int) {
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{343}
+}
+
+func (x *SendPullRequestFailures) GetPaneId() string {
+	if x != nil {
+		return x.PaneId
+	}
+	return ""
+}
+
+// queued: the agent is asking you something, asleep or still starting, and
+// gets it once it can take it (if the checks still fail then).
+type PullRequestFailuresReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Queued        bool                   `protobuf:"varint,1,opt,name=queued,proto3" json:"queued,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PullRequestFailuresReply) Reset() {
+	*x = PullRequestFailuresReply{}
+	mi := &file_hammock_v1_hammock_proto_msgTypes[344]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PullRequestFailuresReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PullRequestFailuresReply) ProtoMessage() {}
+
+func (x *PullRequestFailuresReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hammock_v1_hammock_proto_msgTypes[344]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PullRequestFailuresReply.ProtoReflect.Descriptor instead.
+func (*PullRequestFailuresReply) Descriptor() ([]byte, []int) {
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{344}
+}
+
+func (x *PullRequestFailuresReply) GetQueued() bool {
+	if x != nil {
+		return x.Queued
+	}
+	return false
+}
+
 // Removes a linked worktree: the tab's (tab_id), else the one at path.
 // Refused while it has uncommitted changes, unless force (and then still,
 // when the repository's own command removes it: TabGit.needs_clean).
@@ -32892,7 +33209,7 @@ type RemoveWorktree struct {
 
 func (x *RemoveWorktree) Reset() {
 	*x = RemoveWorktree{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[341]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[345]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -32904,7 +33221,7 @@ func (x *RemoveWorktree) String() string {
 func (*RemoveWorktree) ProtoMessage() {}
 
 func (x *RemoveWorktree) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[341]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[345]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -32917,7 +33234,7 @@ func (x *RemoveWorktree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveWorktree.ProtoReflect.Descriptor instead.
 func (*RemoveWorktree) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{341}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{345}
 }
 
 func (x *RemoveWorktree) GetTabId() string {
@@ -32958,7 +33275,7 @@ type LimitResume struct {
 
 func (x *LimitResume) Reset() {
 	*x = LimitResume{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[342]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[346]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -32970,7 +33287,7 @@ func (x *LimitResume) String() string {
 func (*LimitResume) ProtoMessage() {}
 
 func (x *LimitResume) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[342]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[346]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -32983,7 +33300,7 @@ func (x *LimitResume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LimitResume.ProtoReflect.Descriptor instead.
 func (*LimitResume) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{342}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{346}
 }
 
 func (x *LimitResume) GetAtUnixMs() int64 {
@@ -33023,7 +33340,7 @@ type CancelLimitResume struct {
 
 func (x *CancelLimitResume) Reset() {
 	*x = CancelLimitResume{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[343]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[347]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -33035,7 +33352,7 @@ func (x *CancelLimitResume) String() string {
 func (*CancelLimitResume) ProtoMessage() {}
 
 func (x *CancelLimitResume) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[343]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[347]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -33048,7 +33365,7 @@ func (x *CancelLimitResume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelLimitResume.ProtoReflect.Descriptor instead.
 func (*CancelLimitResume) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{343}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{347}
 }
 
 func (x *CancelLimitResume) GetPaneId() string {
@@ -33075,7 +33392,7 @@ type PinBoard struct {
 
 func (x *PinBoard) Reset() {
 	*x = PinBoard{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[344]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[348]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -33087,7 +33404,7 @@ func (x *PinBoard) String() string {
 func (*PinBoard) ProtoMessage() {}
 
 func (x *PinBoard) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[344]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[348]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -33100,7 +33417,7 @@ func (x *PinBoard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinBoard.ProtoReflect.Descriptor instead.
 func (*PinBoard) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{344}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{348}
 }
 
 func (x *PinBoard) GetPins() []*Pin {
@@ -33154,7 +33471,7 @@ type Pin struct {
 
 func (x *Pin) Reset() {
 	*x = Pin{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[345]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[349]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -33166,7 +33483,7 @@ func (x *Pin) String() string {
 func (*Pin) ProtoMessage() {}
 
 func (x *Pin) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[345]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[349]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -33179,7 +33496,7 @@ func (x *Pin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pin.ProtoReflect.Descriptor instead.
 func (*Pin) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{345}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{349}
 }
 
 func (x *Pin) GetId() string {
@@ -33257,7 +33574,7 @@ type PinRect struct {
 
 func (x *PinRect) Reset() {
 	*x = PinRect{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[346]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[350]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -33269,7 +33586,7 @@ func (x *PinRect) String() string {
 func (*PinRect) ProtoMessage() {}
 
 func (x *PinRect) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[346]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[350]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -33282,7 +33599,7 @@ func (x *PinRect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinRect.ProtoReflect.Descriptor instead.
 func (*PinRect) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{346}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{350}
 }
 
 func (x *PinRect) GetX() float64 {
@@ -33328,7 +33645,7 @@ type PinCommand struct {
 
 func (x *PinCommand) Reset() {
 	*x = PinCommand{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[347]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[351]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -33340,7 +33657,7 @@ func (x *PinCommand) String() string {
 func (*PinCommand) ProtoMessage() {}
 
 func (x *PinCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[347]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[351]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -33353,7 +33670,7 @@ func (x *PinCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinCommand.ProtoReflect.Descriptor instead.
 func (*PinCommand) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{347}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{351}
 }
 
 func (x *PinCommand) GetPaneId() string {
@@ -33417,7 +33734,7 @@ type PinReply struct {
 
 func (x *PinReply) Reset() {
 	*x = PinReply{}
-	mi := &file_hammock_v1_hammock_proto_msgTypes[348]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[352]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -33429,7 +33746,7 @@ func (x *PinReply) String() string {
 func (*PinReply) ProtoMessage() {}
 
 func (x *PinReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hammock_v1_hammock_proto_msgTypes[348]
+	mi := &file_hammock_v1_hammock_proto_msgTypes[352]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -33442,7 +33759,7 @@ func (x *PinReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinReply.ProtoReflect.Descriptor instead.
 func (*PinReply) Descriptor() ([]byte, []int) {
-	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{348}
+	return file_hammock_v1_hammock_proto_rawDescGZIP(), []int{352}
 }
 
 func (x *PinReply) GetPinId() string {
@@ -33747,7 +34064,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\fused_percent\x18\x02 \x01(\x01R\vusedPercent\x12\x1f\n" +
 	"\vresets_unix\x18\x03 \x01(\x03R\n" +
 	"resetsUnix\x12%\n" +
-	"\x0ewindow_minutes\x18\x04 \x01(\x05R\rwindowMinutes\"\xc9L\n" +
+	"\x0ewindow_minutes\x18\x04 \x01(\x05R\rwindowMinutes\"\xaeM\n" +
 	"\rClientMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12)\n" +
 	"\x05hello\x18\n" +
@@ -33934,7 +34251,8 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x19browser_extension_command\x18\xba\x01 \x01(\v2#.hammock.v1.BrowserExtensionCommandH\x00R\x17browserExtensionCommand\x12V\n" +
 	"\x15browser_history_query\x18\xbb\x01 \x01(\v2\x1f.hammock.v1.BrowserHistoryQueryH\x00R\x13browserHistoryQuery\x12P\n" +
 	"\x13clear_browsing_data\x18\xbc\x01 \x01(\v2\x1d.hammock.v1.ClearBrowsingDataH\x00R\x11clearBrowsingData\x12I\n" +
-	"\x10preview_schedule\x18\xbd\x01 \x01(\v2\x1b.hammock.v1.PreviewScheduleH\x00R\x0fpreviewScheduleB\x05\n" +
+	"\x10preview_schedule\x18\xbd\x01 \x01(\v2\x1b.hammock.v1.PreviewScheduleH\x00R\x0fpreviewSchedule\x12c\n" +
+	"\x1asend_pull_request_failures\x18\xc0\x01 \x01(\v2#.hammock.v1.SendPullRequestFailuresH\x00R\x17sendPullRequestFailuresB\x05\n" +
 	"\x03msgJ\x04\b6\x107J\x04\b`\x10aR\x10set_group_agents\"\xb3\x01\n" +
 	"\x05Hello\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12\x1f\n" +
@@ -34140,7 +34458,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\aMoveTab\x12\x15\n" +
 	"\x06tab_id\x18\x01 \x01(\tR\x05tabId\x12\x19\n" +
 	"\bgroup_id\x18\x02 \x01(\tR\agroupId\x12\x14\n" +
-	"\x05index\x18\x03 \x01(\x05R\x05index\"\xdf%\n" +
+	"\x05index\x18\x03 \x01(\x05R\x05index\"\xc6&\n" +
 	"\rServerMessage\x12\x19\n" +
 	"\breply_to\x18\x01 \x01(\x04R\areplyTo\x129\n" +
 	"\vhello_reply\x18\n" +
@@ -34233,7 +34551,8 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x0fprofile_written\x18_ \x01(\v2\x1a.hammock.v1.ProfileWrittenH\x00R\x0eprofileWritten\x12N\n" +
 	"\x12browser_extensions\x18` \x01(\v2\x1d.hammock.v1.BrowserExtensionsH\x00R\x11browserExtensions\x12E\n" +
 	"\x0fbrowser_history\x18a \x01(\v2\x1a.hammock.v1.BrowserHistoryH\x00R\x0ebrowserHistory\x12H\n" +
-	"\x10schedule_preview\x18b \x01(\v2\x1b.hammock.v1.SchedulePreviewH\x00R\x0fschedulePreviewB\x05\n" +
+	"\x10schedule_preview\x18b \x01(\v2\x1b.hammock.v1.SchedulePreviewH\x00R\x0fschedulePreview\x12e\n" +
+	"\x1bpull_request_failures_reply\x18c \x01(\v2$.hammock.v1.PullRequestFailuresReplyH\x00R\x18pullRequestFailuresReplyB\x05\n" +
 	"\x03msg\"\n" +
 	"\n" +
 	"\bProveApp\"R\n" +
@@ -36299,12 +36618,31 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\vneeds_clean\x18\t \x01(\bR\n" +
 	"needsClean\x12\x0e\n" +
 	"\x02jj\x18\n" +
-	" \x01(\bR\x02jj\"c\n" +
+	" \x01(\bR\x02jj\"\x9a\x01\n" +
 	"\vPullRequest\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x05R\x06number\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x10\n" +
 	"\x03url\x18\x03 \x01(\tR\x03url\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\"Q\n" +
+	"\x05title\x18\x04 \x01(\tR\x05title\x125\n" +
+	"\x06checks\x18\x05 \x01(\v2\x1d.hammock.v1.PullRequestChecksR\x06checks\"\xa9\x02\n" +
+	"\x11PullRequestChecks\x129\n" +
+	"\x05state\x18\x01 \x01(\x0e2#.hammock.v1.PullRequestChecks.StateR\x05state\x12\x16\n" +
+	"\x06failed\x18\x02 \x01(\x05R\x06failed\x12\x18\n" +
+	"\arunning\x18\x03 \x01(\x05R\arunning\x12\x16\n" +
+	"\x06passed\x18\x04 \x01(\x05R\x06passed\x126\n" +
+	"\afailing\x18\x05 \x03(\v2\x1c.hammock.v1.PullRequestCheckR\afailing\"W\n" +
+	"\x05State\x12\x15\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rSTATE_PASSING\x10\x01\x12\x11\n" +
+	"\rSTATE_RUNNING\x10\x02\x12\x11\n" +
+	"\rSTATE_FAILING\x10\x03\"8\n" +
+	"\x10PullRequestCheck\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\"2\n" +
+	"\x17SendPullRequestFailures\x12\x17\n" +
+	"\apane_id\x18\x01 \x01(\tR\x06paneId\"2\n" +
+	"\x18PullRequestFailuresReply\x12\x16\n" +
+	"\x06queued\x18\x01 \x01(\bR\x06queued\"Q\n" +
 	"\x0eRemoveWorktree\x12\x15\n" +
 	"\x06tab_id\x18\x01 \x01(\tR\x05tabId\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x14\n" +
@@ -36407,856 +36745,866 @@ func file_hammock_v1_hammock_proto_rawDescGZIP() []byte {
 	return file_hammock_v1_hammock_proto_rawDescData
 }
 
-var file_hammock_v1_hammock_proto_enumTypes = make([]protoimpl.EnumInfo, 42)
-var file_hammock_v1_hammock_proto_msgTypes = make([]protoimpl.MessageInfo, 352)
+var file_hammock_v1_hammock_proto_enumTypes = make([]protoimpl.EnumInfo, 43)
+var file_hammock_v1_hammock_proto_msgTypes = make([]protoimpl.MessageInfo, 356)
 var file_hammock_v1_hammock_proto_goTypes = []any{
-	(Role)(0),                       // 0: hammock.v1.Role
-	(PaneKind)(0),                   // 1: hammock.v1.PaneKind
-	(AgentState)(0),                 // 2: hammock.v1.AgentState
-	(LogLevel)(0),                   // 3: hammock.v1.LogLevel
-	(Split_Direction)(0),            // 4: hammock.v1.Split.Direction
-	(FloatPane_Action)(0),           // 5: hammock.v1.FloatPane.Action
-	(RespondGrant_Decision)(0),      // 6: hammock.v1.RespondGrant.Decision
-	(AgentBlock_Kind)(0),            // 7: hammock.v1.AgentBlock.Kind
-	(AgentPrompt_Kind)(0),           // 8: hammock.v1.AgentPrompt.Kind
-	(AgentShellStep_State)(0),       // 9: hammock.v1.AgentShellStep.State
-	(AgentTask_Status)(0),           // 10: hammock.v1.AgentTask.Status
-	(AgentLink_Kind)(0),             // 11: hammock.v1.AgentLink.Kind
-	(AgentAnswer_Decision)(0),       // 12: hammock.v1.AgentAnswer.Decision
-	(OpenWindow_Kind)(0),            // 13: hammock.v1.OpenWindow.Kind
-	(EditorInfo_View)(0),            // 14: hammock.v1.EditorInfo.View
-	(EditorCommand_Action)(0),       // 15: hammock.v1.EditorCommand.Action
-	(GitMark_Kind)(0),               // 16: hammock.v1.GitMark.Kind
-	(SlackCommand_Action)(0),        // 17: hammock.v1.SlackCommand.Action
-	(HammockKeyCommand_Op)(0),       // 18: hammock.v1.HammockKeyCommand.Op
-	(Schedule_Overlap)(0),           // 19: hammock.v1.Schedule.Overlap
-	(Schedule_Notify)(0),            // 20: hammock.v1.Schedule.Notify
-	(Schedule_Timing)(0),            // 21: hammock.v1.Schedule.Timing
-	(Schedule_Session)(0),           // 22: hammock.v1.Schedule.Session
-	(Condition_Kind)(0),             // 23: hammock.v1.Condition.Kind
-	(ScheduleRun_Status)(0),         // 24: hammock.v1.ScheduleRun.Status
-	(GitHubTrigger_Event)(0),        // 25: hammock.v1.GitHubTrigger.Event
-	(CalendarTrigger_When)(0),       // 26: hammock.v1.CalendarTrigger.When
-	(MacTrigger_Event)(0),           // 27: hammock.v1.MacTrigger.Event
-	(CommandCheckTrigger_On)(0),     // 28: hammock.v1.CommandCheckTrigger.On
-	(UrlCheckTrigger_On)(0),         // 29: hammock.v1.UrlCheckTrigger.On
-	(SlackTrigger_Event)(0),         // 30: hammock.v1.SlackTrigger.Event
-	(TriggerReply_Status)(0),        // 31: hammock.v1.TriggerReply.Status
-	(DiffSource_Kind)(0),            // 32: hammock.v1.DiffSource.Kind
-	(DiffFile_Status)(0),            // 33: hammock.v1.DiffFile.Status
-	(DiffCommand_Action)(0),         // 34: hammock.v1.DiffCommand.Action
-	(ReviewFinish_Verdict)(0),       // 35: hammock.v1.ReviewFinish.Verdict
-	(ReviewThread_Side)(0),          // 36: hammock.v1.ReviewThread.Side
-	(ReviewThread_State)(0),         // 37: hammock.v1.ReviewThread.State
-	(ReviewComment_Delivery)(0),     // 38: hammock.v1.ReviewComment.Delivery
-	(ReviewCommand_Action)(0),       // 39: hammock.v1.ReviewCommand.Action
-	(FilesCommand_Action)(0),        // 40: hammock.v1.FilesCommand.Action
-	(PinCommand_Action)(0),          // 41: hammock.v1.PinCommand.Action
-	(*Group)(nil),                   // 42: hammock.v1.Group
-	(*Member)(nil),                  // 43: hammock.v1.Member
-	(*Person)(nil),                  // 44: hammock.v1.Person
-	(*JoinRequest)(nil),             // 45: hammock.v1.JoinRequest
-	(*Tab)(nil),                     // 46: hammock.v1.Tab
-	(*FloatingPane)(nil),            // 47: hammock.v1.FloatingPane
-	(*Frame)(nil),                   // 48: hammock.v1.Frame
-	(*Layout)(nil),                  // 49: hammock.v1.Layout
-	(*Split)(nil),                   // 50: hammock.v1.Split
-	(*Pane)(nil),                    // 51: hammock.v1.Pane
-	(*Agent)(nil),                   // 52: hammock.v1.Agent
-	(*ProgramStatus)(nil),           // 53: hammock.v1.ProgramStatus
-	(*AttentionItem)(nil),           // 54: hammock.v1.AttentionItem
-	(*StateUpdate)(nil),             // 55: hammock.v1.StateUpdate
-	(*ClosedGroup)(nil),             // 56: hammock.v1.ClosedGroup
-	(*LiveActivity)(nil),            // 57: hammock.v1.LiveActivity
-	(*HostTheme)(nil),               // 58: hammock.v1.HostTheme
-	(*AgentKind)(nil),               // 59: hammock.v1.AgentKind
-	(*UsageLimits)(nil),             // 60: hammock.v1.UsageLimits
-	(*AgentUsage)(nil),              // 61: hammock.v1.AgentUsage
-	(*UsageWindow)(nil),             // 62: hammock.v1.UsageWindow
-	(*ClientMessage)(nil),           // 63: hammock.v1.ClientMessage
-	(*Hello)(nil),                   // 64: hammock.v1.Hello
-	(*Subscribe)(nil),               // 65: hammock.v1.Subscribe
-	(*CreateGroup)(nil),             // 66: hammock.v1.CreateGroup
-	(*RenameGroup)(nil),             // 67: hammock.v1.RenameGroup
-	(*SetGroupIcon)(nil),            // 68: hammock.v1.SetGroupIcon
-	(*CloseGroup)(nil),              // 69: hammock.v1.CloseGroup
-	(*SetGroupFolder)(nil),          // 70: hammock.v1.SetGroupFolder
-	(*CreateTab)(nil),               // 71: hammock.v1.CreateTab
-	(*RenameTab)(nil),               // 72: hammock.v1.RenameTab
-	(*RenamePane)(nil),              // 73: hammock.v1.RenamePane
-	(*CloseTab)(nil),                // 74: hammock.v1.CloseTab
-	(*ReopenClosed)(nil),            // 75: hammock.v1.ReopenClosed
-	(*ReopenGroup)(nil),             // 76: hammock.v1.ReopenGroup
-	(*PaneSpec)(nil),                // 77: hammock.v1.PaneSpec
-	(*CreatePane)(nil),              // 78: hammock.v1.CreatePane
-	(*ClosePane)(nil),               // 79: hammock.v1.ClosePane
-	(*MergeTab)(nil),                // 80: hammock.v1.MergeTab
-	(*BreakOutPane)(nil),            // 81: hammock.v1.BreakOutPane
-	(*FloatPane)(nil),               // 82: hammock.v1.FloatPane
-	(*ReplacePane)(nil),             // 83: hammock.v1.ReplacePane
-	(*BrowserNavigate)(nil),         // 84: hammock.v1.BrowserNavigate
-	(*AttachPane)(nil),              // 85: hammock.v1.AttachPane
-	(*DetachPane)(nil),              // 86: hammock.v1.DetachPane
-	(*Input)(nil),                   // 87: hammock.v1.Input
-	(*Resize)(nil),                  // 88: hammock.v1.Resize
-	(*Focus)(nil),                   // 89: hammock.v1.Focus
-	(*ReadPane)(nil),                // 90: hammock.v1.ReadPane
-	(*SignalPane)(nil),              // 91: hammock.v1.SignalPane
-	(*Presence)(nil),                // 92: hammock.v1.Presence
-	(*ClearAttention)(nil),          // 93: hammock.v1.ClearAttention
-	(*ShutdownDaemon)(nil),          // 94: hammock.v1.ShutdownDaemon
-	(*SetColors)(nil),               // 95: hammock.v1.SetColors
-	(*GrantRequest)(nil),            // 96: hammock.v1.GrantRequest
-	(*GrantDetail)(nil),             // 97: hammock.v1.GrantDetail
-	(*RequestGrant)(nil),            // 98: hammock.v1.RequestGrant
-	(*RespondGrant)(nil),            // 99: hammock.v1.RespondGrant
-	(*GrantDecision)(nil),           // 100: hammock.v1.GrantDecision
-	(*SetLayout)(nil),               // 101: hammock.v1.SetLayout
-	(*MoveTab)(nil),                 // 102: hammock.v1.MoveTab
-	(*ServerMessage)(nil),           // 103: hammock.v1.ServerMessage
-	(*ProveApp)(nil),                // 104: hammock.v1.ProveApp
-	(*AppChallenge)(nil),            // 105: hammock.v1.AppChallenge
-	(*ApprovalPending)(nil),         // 106: hammock.v1.ApprovalPending
-	(*HelloReply)(nil),              // 107: hammock.v1.HelloReply
-	(*Error)(nil),                   // 108: hammock.v1.Error
-	(*Ok)(nil),                      // 109: hammock.v1.Ok
-	(*Created)(nil),                 // 110: hammock.v1.Created
-	(*PaneSnapshot)(nil),            // 111: hammock.v1.PaneSnapshot
-	(*PaneOutput)(nil),              // 112: hammock.v1.PaneOutput
-	(*PaneText)(nil),                // 113: hammock.v1.PaneText
-	(*AuthChallenge)(nil),           // 114: hammock.v1.AuthChallenge
-	(*Pair)(nil),                    // 115: hammock.v1.Pair
-	(*Paired)(nil),                  // 116: hammock.v1.Paired
-	(*Authenticate)(nil),            // 117: hammock.v1.Authenticate
-	(*CreatePairing)(nil),           // 118: hammock.v1.CreatePairing
-	(*ShowPairing)(nil),             // 119: hammock.v1.ShowPairing
-	(*DevicePaired)(nil),            // 120: hammock.v1.DevicePaired
-	(*Pairing)(nil),                 // 121: hammock.v1.Pairing
-	(*Device)(nil),                  // 122: hammock.v1.Device
-	(*ListAudit)(nil),               // 123: hammock.v1.ListAudit
-	(*AuditEvent)(nil),              // 124: hammock.v1.AuditEvent
-	(*AuditLog)(nil),                // 125: hammock.v1.AuditLog
-	(*ListDevices)(nil),             // 126: hammock.v1.ListDevices
-	(*Devices)(nil),                 // 127: hammock.v1.Devices
-	(*RemoteNetwork)(nil),           // 128: hammock.v1.RemoteNetwork
-	(*SetRemoteNetworks)(nil),       // 129: hammock.v1.SetRemoteNetworks
-	(*RevokeDevice)(nil),            // 130: hammock.v1.RevokeDevice
-	(*SetRemoteAccess)(nil),         // 131: hammock.v1.SetRemoteAccess
-	(*RestartRemoteAccess)(nil),     // 132: hammock.v1.RestartRemoteAccess
-	(*SwitchAgent)(nil),             // 133: hammock.v1.SwitchAgent
-	(*AgentSwitched)(nil),           // 134: hammock.v1.AgentSwitched
-	(*ListSessions)(nil),            // 135: hammock.v1.ListSessions
-	(*SessionInfo)(nil),             // 136: hammock.v1.SessionInfo
-	(*SessionList)(nil),             // 137: hammock.v1.SessionList
-	(*SessionExcerpts)(nil),         // 138: hammock.v1.SessionExcerpts
-	(*SessionExcerpt)(nil),          // 139: hammock.v1.SessionExcerpt
-	(*SessionMessage)(nil),          // 140: hammock.v1.SessionMessage
-	(*ResumeSession)(nil),           // 141: hammock.v1.ResumeSession
-	(*SessionResumed)(nil),          // 142: hammock.v1.SessionResumed
-	(*AgentBlock)(nil),              // 143: hammock.v1.AgentBlock
-	(*AgentSender)(nil),             // 144: hammock.v1.AgentSender
-	(*AgentQuestion)(nil),           // 145: hammock.v1.AgentQuestion
-	(*AgentOption)(nil),             // 146: hammock.v1.AgentOption
-	(*AgentImage)(nil),              // 147: hammock.v1.AgentImage
-	(*AgentPrompt)(nil),             // 148: hammock.v1.AgentPrompt
-	(*AgentReviewItem)(nil),         // 149: hammock.v1.AgentReviewItem
-	(*AgentView)(nil),               // 150: hammock.v1.AgentView
-	(*AgentShellProgress)(nil),      // 151: hammock.v1.AgentShellProgress
-	(*AgentShellStep)(nil),          // 152: hammock.v1.AgentShellStep
-	(*AgentShellProcess)(nil),       // 153: hammock.v1.AgentShellProcess
-	(*AgentTaskList)(nil),           // 154: hammock.v1.AgentTaskList
-	(*AgentTask)(nil),               // 155: hammock.v1.AgentTask
-	(*AgentLinks)(nil),              // 156: hammock.v1.AgentLinks
-	(*AgentLink)(nil),               // 157: hammock.v1.AgentLink
-	(*AgentSubagent)(nil),           // 158: hammock.v1.AgentSubagent
-	(*AgentShell)(nil),              // 159: hammock.v1.AgentShell
-	(*WatchAgent)(nil),              // 160: hammock.v1.WatchAgent
-	(*AgentAnswer)(nil),             // 161: hammock.v1.AgentAnswer
-	(*AgentSend)(nil),               // 162: hammock.v1.AgentSend
-	(*AgentAttachment)(nil),         // 163: hammock.v1.AgentAttachment
-	(*SetComposerDraft)(nil),        // 164: hammock.v1.SetComposerDraft
-	(*ReadAgentFile)(nil),           // 165: hammock.v1.ReadAgentFile
-	(*AgentFile)(nil),               // 166: hammock.v1.AgentFile
-	(*CreateInvite)(nil),            // 167: hammock.v1.CreateInvite
-	(*Invite)(nil),                  // 168: hammock.v1.Invite
-	(*RevokeInvite)(nil),            // 169: hammock.v1.RevokeInvite
-	(*RespondJoin)(nil),             // 170: hammock.v1.RespondJoin
-	(*SetMember)(nil),               // 171: hammock.v1.SetMember
-	(*StopSharing)(nil),             // 172: hammock.v1.StopSharing
-	(*SetProfile)(nil),              // 173: hammock.v1.SetProfile
-	(*JoinShared)(nil),              // 174: hammock.v1.JoinShared
-	(*LeaveShared)(nil),             // 175: hammock.v1.LeaveShared
-	(*InviteToken)(nil),             // 176: hammock.v1.InviteToken
-	(*PeerHello)(nil),               // 177: hammock.v1.PeerHello
-	(*PeerWelcome)(nil),             // 178: hammock.v1.PeerWelcome
-	(*PeerJoin)(nil),                // 179: hammock.v1.PeerJoin
-	(*PeerJoined)(nil),              // 180: hammock.v1.PeerJoined
-	(*MoveGroup)(nil),               // 181: hammock.v1.MoveGroup
-	(*UploadFile)(nil),              // 182: hammock.v1.UploadFile
-	(*RegisterPush)(nil),            // 183: hammock.v1.RegisterPush
-	(*BrowserCall)(nil),             // 184: hammock.v1.BrowserCall
-	(*BrowserLogs)(nil),             // 185: hammock.v1.BrowserLogs
-	(*BrowserResult)(nil),           // 186: hammock.v1.BrowserResult
-	(*AgentAction)(nil),             // 187: hammock.v1.AgentAction
-	(*HoldPane)(nil),                // 188: hammock.v1.HoldPane
-	(*SleepPane)(nil),               // 189: hammock.v1.SleepPane
-	(*RestartPane)(nil),             // 190: hammock.v1.RestartPane
-	(*RestartAgent)(nil),            // 191: hammock.v1.RestartAgent
-	(*OpenWindow)(nil),              // 192: hammock.v1.OpenWindow
-	(*SimulatorCall)(nil),           // 193: hammock.v1.SimulatorCall
-	(*OpenMedia)(nil),               // 194: hammock.v1.OpenMedia
-	(*MediaTicket)(nil),             // 195: hammock.v1.MediaTicket
-	(*CloseMedia)(nil),              // 196: hammock.v1.CloseMedia
-	(*BrowserInput)(nil),            // 197: hammock.v1.BrowserInput
-	(*ListDisplays)(nil),            // 198: hammock.v1.ListDisplays
-	(*ScreenSnapshot)(nil),          // 199: hammock.v1.ScreenSnapshot
-	(*ScreenSnapshotReply)(nil),     // 200: hammock.v1.ScreenSnapshotReply
-	(*Displays)(nil),                // 201: hammock.v1.Displays
-	(*Display)(nil),                 // 202: hammock.v1.Display
-	(*ScreenInput)(nil),             // 203: hammock.v1.ScreenInput
-	(*BrowserMenu)(nil),             // 204: hammock.v1.BrowserMenu
-	(*BrowserMenuItem)(nil),         // 205: hammock.v1.BrowserMenuItem
-	(*BrowserClipboard)(nil),        // 206: hammock.v1.BrowserClipboard
-	(*BrowserMenuChoice)(nil),       // 207: hammock.v1.BrowserMenuChoice
-	(*MediaAck)(nil),                // 208: hammock.v1.MediaAck
-	(*MediaFrame)(nil),              // 209: hammock.v1.MediaFrame
-	(*ScreenCursor)(nil),            // 210: hammock.v1.ScreenCursor
-	(*WriteProfile)(nil),            // 211: hammock.v1.WriteProfile
-	(*ProfileWritten)(nil),          // 212: hammock.v1.ProfileWritten
-	(*BrowserExtensionCommand)(nil), // 213: hammock.v1.BrowserExtensionCommand
-	(*BrowserExtensions)(nil),       // 214: hammock.v1.BrowserExtensions
-	(*BrowserExtension)(nil),        // 215: hammock.v1.BrowserExtension
-	(*BrowserHistoryQuery)(nil),     // 216: hammock.v1.BrowserHistoryQuery
-	(*BrowserHistory)(nil),          // 217: hammock.v1.BrowserHistory
-	(*BrowserHistoryEntry)(nil),     // 218: hammock.v1.BrowserHistoryEntry
-	(*ClearBrowsingData)(nil),       // 219: hammock.v1.ClearBrowsingData
-	(*ServerStatus)(nil),            // 220: hammock.v1.ServerStatus
-	(*ServerStatusReply)(nil),       // 221: hammock.v1.ServerStatusReply
-	(*Connected)(nil),               // 222: hammock.v1.Connected
-	(*ScreenViewer)(nil),            // 223: hammock.v1.ScreenViewer
-	(*EndScreenSession)(nil),        // 224: hammock.v1.EndScreenSession
-	(*ScreenState)(nil),             // 225: hammock.v1.ScreenState
-	(*SetMediaView)(nil),            // 226: hammock.v1.SetMediaView
-	(*MediaEnded)(nil),              // 227: hammock.v1.MediaEnded
-	(*SimulatorResult)(nil),         // 228: hammock.v1.SimulatorResult
-	(*EditorOpen)(nil),              // 229: hammock.v1.EditorOpen
-	(*EditorInfo)(nil),              // 230: hammock.v1.EditorInfo
-	(*EditorPush)(nil),              // 231: hammock.v1.EditorPush
-	(*EditorChange)(nil),            // 232: hammock.v1.EditorChange
-	(*EditorPushReply)(nil),         // 233: hammock.v1.EditorPushReply
-	(*EditorSelect)(nil),            // 234: hammock.v1.EditorSelect
-	(*EditorCommand)(nil),           // 235: hammock.v1.EditorCommand
-	(*ReadEditorImage)(nil),         // 236: hammock.v1.ReadEditorImage
-	(*EditorImage)(nil),             // 237: hammock.v1.EditorImage
-	(*ResolveEditorLinks)(nil),      // 238: hammock.v1.ResolveEditorLinks
-	(*EditorLinks)(nil),             // 239: hammock.v1.EditorLinks
-	(*EditorLink)(nil),              // 240: hammock.v1.EditorLink
-	(*ReadEditor)(nil),              // 241: hammock.v1.ReadEditor
-	(*EditorUpdate)(nil),            // 242: hammock.v1.EditorUpdate
-	(*EditorSelection)(nil),         // 243: hammock.v1.EditorSelection
-	(*GitMark)(nil),                 // 244: hammock.v1.GitMark
-	(*ListFiles)(nil),               // 245: hammock.v1.ListFiles
-	(*FileList)(nil),                // 246: hammock.v1.FileList
-	(*DeviceDriver)(nil),            // 247: hammock.v1.DeviceDriver
-	(*DeviceSetup)(nil),             // 248: hammock.v1.DeviceSetup
-	(*DeviceTeam)(nil),              // 249: hammock.v1.DeviceTeam
-	(*LogSource)(nil),               // 250: hammock.v1.LogSource
-	(*LogEntry)(nil),                // 251: hammock.v1.LogEntry
-	(*LogFilter)(nil),               // 252: hammock.v1.LogFilter
-	(*LogFacet)(nil),                // 253: hammock.v1.LogFacet
-	(*WatchLog)(nil),                // 254: hammock.v1.WatchLog
-	(*ReadLog)(nil),                 // 255: hammock.v1.ReadLog
-	(*ClearLog)(nil),                // 256: hammock.v1.ClearLog
-	(*LogView)(nil),                 // 257: hammock.v1.LogView
-	(*StartAgent)(nil),              // 258: hammock.v1.StartAgent
-	(*ListFolders)(nil),             // 259: hammock.v1.ListFolders
-	(*FolderList)(nil),              // 260: hammock.v1.FolderList
-	(*FolderSuggestion)(nil),        // 261: hammock.v1.FolderSuggestion
-	(*ReadSession)(nil),             // 262: hammock.v1.ReadSession
-	(*ReadGroupIcon)(nil),           // 263: hammock.v1.ReadGroupIcon
-	(*GroupIcon)(nil),               // 264: hammock.v1.GroupIcon
-	(*SetGroupIconImage)(nil),       // 265: hammock.v1.SetGroupIconImage
-	(*Computers)(nil),               // 266: hammock.v1.Computers
-	(*Computer)(nil),                // 267: hammock.v1.Computer
-	(*SlackLink)(nil),               // 268: hammock.v1.SlackLink
-	(*SlackCommand)(nil),            // 269: hammock.v1.SlackCommand
-	(*SlackReply)(nil),              // 270: hammock.v1.SlackReply
-	(*QuickReplyCommand)(nil),       // 271: hammock.v1.QuickReplyCommand
-	(*QuickReplies)(nil),            // 272: hammock.v1.QuickReplies
-	(*StoredLink)(nil),              // 273: hammock.v1.StoredLink
-	(*IntroHop)(nil),                // 274: hammock.v1.IntroHop
-	(*Refusal)(nil),                 // 275: hammock.v1.Refusal
-	(*PendingUnlink)(nil),           // 276: hammock.v1.PendingUnlink
-	(*LegacyComputer)(nil),          // 277: hammock.v1.LegacyComputer
-	(*LegacyLink)(nil),              // 278: hammock.v1.LegacyLink
-	(*LegacyUnlink)(nil),            // 279: hammock.v1.LegacyUnlink
-	(*LinkRequest)(nil),             // 280: hammock.v1.LinkRequest
-	(*DiscoverComputers)(nil),       // 281: hammock.v1.DiscoverComputers
-	(*DiscoveredComputers)(nil),     // 282: hammock.v1.DiscoveredComputers
-	(*DiscoveredComputer)(nil),      // 283: hammock.v1.DiscoveredComputer
-	(*LinkComputer)(nil),            // 284: hammock.v1.LinkComputer
-	(*RespondLink)(nil),             // 285: hammock.v1.RespondLink
-	(*UnlinkComputer)(nil),          // 286: hammock.v1.UnlinkComputer
-	(*SetComputerTint)(nil),         // 287: hammock.v1.SetComputerTint
-	(*CreateLinkInvite)(nil),        // 288: hammock.v1.CreateLinkInvite
-	(*LinkToken)(nil),               // 289: hammock.v1.LinkToken
-	(*PeerLinkHello)(nil),           // 290: hammock.v1.PeerLinkHello
-	(*PeerLinkNonce)(nil),           // 291: hammock.v1.PeerLinkNonce
-	(*PeerLinkReveal)(nil),          // 292: hammock.v1.PeerLinkReveal
-	(*PeerLinkConfirm)(nil),         // 293: hammock.v1.PeerLinkConfirm
-	(*PeerLinked)(nil),              // 294: hammock.v1.PeerLinked
-	(*IntroduceComputers)(nil),      // 295: hammock.v1.IntroduceComputers
-	(*PeerIntroLink)(nil),           // 296: hammock.v1.PeerIntroLink
-	(*PeerIntroLinked)(nil),         // 297: hammock.v1.PeerIntroLinked
-	(*UnlinkRequest)(nil),           // 298: hammock.v1.UnlinkRequest
-	(*UnlinkTaken)(nil),             // 299: hammock.v1.UnlinkTaken
-	(*SshAgentCall)(nil),            // 300: hammock.v1.SshAgentCall
-	(*SshAgentRequest)(nil),         // 301: hammock.v1.SshAgentRequest
-	(*SshAgentAnswer)(nil),          // 302: hammock.v1.SshAgentAnswer
-	(*SshAgentReply)(nil),           // 303: hammock.v1.SshAgentReply
-	(*SshAgentKey)(nil),             // 304: hammock.v1.SshAgentKey
-	(*HammockKeyStatus)(nil),        // 305: hammock.v1.HammockKeyStatus
-	(*HammockKeyRule)(nil),          // 306: hammock.v1.HammockKeyRule
-	(*HammockKeyApprover)(nil),      // 307: hammock.v1.HammockKeyApprover
-	(*HammockKeyCommand)(nil),       // 308: hammock.v1.HammockKeyCommand
-	(*HammockKeyRequest)(nil),       // 309: hammock.v1.HammockKeyRequest
-	(*RespondHammockKey)(nil),       // 310: hammock.v1.RespondHammockKey
-	(*SetApprovalKey)(nil),          // 311: hammock.v1.SetApprovalKey
-	(*SshSetup)(nil),                // 312: hammock.v1.SshSetup
-	(*SshSetupReply)(nil),           // 313: hammock.v1.SshSetupReply
-	(*Schedule)(nil),                // 314: hammock.v1.Schedule
-	(*Condition)(nil),               // 315: hammock.v1.Condition
-	(*ScheduleRun)(nil),             // 316: hammock.v1.ScheduleRun
-	(*EventTrigger)(nil),            // 317: hammock.v1.EventTrigger
-	(*GitHubTrigger)(nil),           // 318: hammock.v1.GitHubTrigger
-	(*AgentTrigger)(nil),            // 319: hammock.v1.AgentTrigger
-	(*ExitTrigger)(nil),             // 320: hammock.v1.ExitTrigger
-	(*LogTrigger)(nil),              // 321: hammock.v1.LogTrigger
-	(*FilesTrigger)(nil),            // 322: hammock.v1.FilesTrigger
-	(*CalendarTrigger)(nil),         // 323: hammock.v1.CalendarTrigger
-	(*MacTrigger)(nil),              // 324: hammock.v1.MacTrigger
-	(*WebProcesses)(nil),            // 325: hammock.v1.WebProcesses
-	(*WebProcess)(nil),              // 326: hammock.v1.WebProcess
-	(*MacAppState)(nil),             // 327: hammock.v1.MacAppState
-	(*MacApp)(nil),                  // 328: hammock.v1.MacApp
-	(*MacDisplay)(nil),              // 329: hammock.v1.MacDisplay
-	(*CommandCheckTrigger)(nil),     // 330: hammock.v1.CommandCheckTrigger
-	(*UrlCheckTrigger)(nil),         // 331: hammock.v1.UrlCheckTrigger
-	(*ShortcutTrigger)(nil),         // 332: hammock.v1.ShortcutTrigger
-	(*SlackTrigger)(nil),            // 333: hammock.v1.SlackTrigger
-	(*WebhookTrigger)(nil),          // 334: hammock.v1.WebhookTrigger
-	(*ScheduleWebhook)(nil),         // 335: hammock.v1.ScheduleWebhook
-	(*ScheduleWebhookReply)(nil),    // 336: hammock.v1.ScheduleWebhookReply
-	(*CalendarEvents)(nil),          // 337: hammock.v1.CalendarEvents
-	(*CalendarEvent)(nil),           // 338: hammock.v1.CalendarEvent
-	(*SaveSchedule)(nil),            // 339: hammock.v1.SaveSchedule
-	(*DeleteSchedule)(nil),          // 340: hammock.v1.DeleteSchedule
-	(*RunSchedule)(nil),             // 341: hammock.v1.RunSchedule
-	(*TriggerReply)(nil),            // 342: hammock.v1.TriggerReply
-	(*SetSchedulePaused)(nil),       // 343: hammock.v1.SetSchedulePaused
-	(*SkipScheduleRun)(nil),         // 344: hammock.v1.SkipScheduleRun
-	(*PreviewSchedule)(nil),         // 345: hammock.v1.PreviewSchedule
-	(*SchedulePreview)(nil),         // 346: hammock.v1.SchedulePreview
-	(*ScheduleReply)(nil),           // 347: hammock.v1.ScheduleReply
-	(*ShowOutput)(nil),              // 348: hammock.v1.ShowOutput
-	(*ConfigWritten)(nil),           // 349: hammock.v1.ConfigWritten
-	(*ConfigEntry)(nil),             // 350: hammock.v1.ConfigEntry
-	(*DiffSource)(nil),              // 351: hammock.v1.DiffSource
-	(*DiffOpen)(nil),                // 352: hammock.v1.DiffOpen
-	(*DiffView)(nil),                // 353: hammock.v1.DiffView
-	(*DiffInfo)(nil),                // 354: hammock.v1.DiffInfo
-	(*ReadDiff)(nil),                // 355: hammock.v1.ReadDiff
-	(*DiffContent)(nil),             // 356: hammock.v1.DiffContent
-	(*ReadRepo)(nil),                // 357: hammock.v1.ReadRepo
-	(*RepoInfo)(nil),                // 358: hammock.v1.RepoInfo
-	(*DiffFile)(nil),                // 359: hammock.v1.DiffFile
-	(*DiffCommit)(nil),              // 360: hammock.v1.DiffCommit
-	(*ReadDiffFile)(nil),            // 361: hammock.v1.ReadDiffFile
-	(*DiffFileText)(nil),            // 362: hammock.v1.DiffFileText
-	(*DiffCommand)(nil),             // 363: hammock.v1.DiffCommand
-	(*Review)(nil),                  // 364: hammock.v1.Review
-	(*ReviewFinish)(nil),            // 365: hammock.v1.ReviewFinish
-	(*ReviewViewed)(nil),            // 366: hammock.v1.ReviewViewed
-	(*ReviewThread)(nil),            // 367: hammock.v1.ReviewThread
-	(*ReviewComment)(nil),           // 368: hammock.v1.ReviewComment
-	(*ReadReview)(nil),              // 369: hammock.v1.ReadReview
-	(*ListReviews)(nil),             // 370: hammock.v1.ListReviews
-	(*ReviewList)(nil),              // 371: hammock.v1.ReviewList
-	(*ReviewCommand)(nil),           // 372: hammock.v1.ReviewCommand
-	(*ReviewReply)(nil),             // 373: hammock.v1.ReviewReply
-	(*FilesOpen)(nil),               // 374: hammock.v1.FilesOpen
-	(*FilesInfo)(nil),               // 375: hammock.v1.FilesInfo
-	(*ListDir)(nil),                 // 376: hammock.v1.ListDir
-	(*DirEntry)(nil),                // 377: hammock.v1.DirEntry
-	(*DirListing)(nil),              // 378: hammock.v1.DirListing
-	(*FilesChanged)(nil),            // 379: hammock.v1.FilesChanged
-	(*FilesCommand)(nil),            // 380: hammock.v1.FilesCommand
-	(*TabGit)(nil),                  // 381: hammock.v1.TabGit
-	(*PullRequest)(nil),             // 382: hammock.v1.PullRequest
-	(*RemoveWorktree)(nil),          // 383: hammock.v1.RemoveWorktree
-	(*LimitResume)(nil),             // 384: hammock.v1.LimitResume
-	(*CancelLimitResume)(nil),       // 385: hammock.v1.CancelLimitResume
-	(*PinBoard)(nil),                // 386: hammock.v1.PinBoard
-	(*Pin)(nil),                     // 387: hammock.v1.Pin
-	(*PinRect)(nil),                 // 388: hammock.v1.PinRect
-	(*PinCommand)(nil),              // 389: hammock.v1.PinCommand
-	(*PinReply)(nil),                // 390: hammock.v1.PinReply
-	nil,                             // 391: hammock.v1.PaneSpec.EnvEntry
-	nil,                             // 392: hammock.v1.ServerStatusReply.PlacesEntry
-	nil,                             // 393: hammock.v1.LogEntry.FieldsEntry
+	(Role)(0),                        // 0: hammock.v1.Role
+	(PaneKind)(0),                    // 1: hammock.v1.PaneKind
+	(AgentState)(0),                  // 2: hammock.v1.AgentState
+	(LogLevel)(0),                    // 3: hammock.v1.LogLevel
+	(Split_Direction)(0),             // 4: hammock.v1.Split.Direction
+	(FloatPane_Action)(0),            // 5: hammock.v1.FloatPane.Action
+	(RespondGrant_Decision)(0),       // 6: hammock.v1.RespondGrant.Decision
+	(AgentBlock_Kind)(0),             // 7: hammock.v1.AgentBlock.Kind
+	(AgentPrompt_Kind)(0),            // 8: hammock.v1.AgentPrompt.Kind
+	(AgentShellStep_State)(0),        // 9: hammock.v1.AgentShellStep.State
+	(AgentTask_Status)(0),            // 10: hammock.v1.AgentTask.Status
+	(AgentLink_Kind)(0),              // 11: hammock.v1.AgentLink.Kind
+	(AgentAnswer_Decision)(0),        // 12: hammock.v1.AgentAnswer.Decision
+	(OpenWindow_Kind)(0),             // 13: hammock.v1.OpenWindow.Kind
+	(EditorInfo_View)(0),             // 14: hammock.v1.EditorInfo.View
+	(EditorCommand_Action)(0),        // 15: hammock.v1.EditorCommand.Action
+	(GitMark_Kind)(0),                // 16: hammock.v1.GitMark.Kind
+	(SlackCommand_Action)(0),         // 17: hammock.v1.SlackCommand.Action
+	(HammockKeyCommand_Op)(0),        // 18: hammock.v1.HammockKeyCommand.Op
+	(Schedule_Overlap)(0),            // 19: hammock.v1.Schedule.Overlap
+	(Schedule_Notify)(0),             // 20: hammock.v1.Schedule.Notify
+	(Schedule_Timing)(0),             // 21: hammock.v1.Schedule.Timing
+	(Schedule_Session)(0),            // 22: hammock.v1.Schedule.Session
+	(Condition_Kind)(0),              // 23: hammock.v1.Condition.Kind
+	(ScheduleRun_Status)(0),          // 24: hammock.v1.ScheduleRun.Status
+	(GitHubTrigger_Event)(0),         // 25: hammock.v1.GitHubTrigger.Event
+	(CalendarTrigger_When)(0),        // 26: hammock.v1.CalendarTrigger.When
+	(MacTrigger_Event)(0),            // 27: hammock.v1.MacTrigger.Event
+	(CommandCheckTrigger_On)(0),      // 28: hammock.v1.CommandCheckTrigger.On
+	(UrlCheckTrigger_On)(0),          // 29: hammock.v1.UrlCheckTrigger.On
+	(SlackTrigger_Event)(0),          // 30: hammock.v1.SlackTrigger.Event
+	(TriggerReply_Status)(0),         // 31: hammock.v1.TriggerReply.Status
+	(DiffSource_Kind)(0),             // 32: hammock.v1.DiffSource.Kind
+	(DiffFile_Status)(0),             // 33: hammock.v1.DiffFile.Status
+	(DiffCommand_Action)(0),          // 34: hammock.v1.DiffCommand.Action
+	(ReviewFinish_Verdict)(0),        // 35: hammock.v1.ReviewFinish.Verdict
+	(ReviewThread_Side)(0),           // 36: hammock.v1.ReviewThread.Side
+	(ReviewThread_State)(0),          // 37: hammock.v1.ReviewThread.State
+	(ReviewComment_Delivery)(0),      // 38: hammock.v1.ReviewComment.Delivery
+	(ReviewCommand_Action)(0),        // 39: hammock.v1.ReviewCommand.Action
+	(FilesCommand_Action)(0),         // 40: hammock.v1.FilesCommand.Action
+	(PullRequestChecks_State)(0),     // 41: hammock.v1.PullRequestChecks.State
+	(PinCommand_Action)(0),           // 42: hammock.v1.PinCommand.Action
+	(*Group)(nil),                    // 43: hammock.v1.Group
+	(*Member)(nil),                   // 44: hammock.v1.Member
+	(*Person)(nil),                   // 45: hammock.v1.Person
+	(*JoinRequest)(nil),              // 46: hammock.v1.JoinRequest
+	(*Tab)(nil),                      // 47: hammock.v1.Tab
+	(*FloatingPane)(nil),             // 48: hammock.v1.FloatingPane
+	(*Frame)(nil),                    // 49: hammock.v1.Frame
+	(*Layout)(nil),                   // 50: hammock.v1.Layout
+	(*Split)(nil),                    // 51: hammock.v1.Split
+	(*Pane)(nil),                     // 52: hammock.v1.Pane
+	(*Agent)(nil),                    // 53: hammock.v1.Agent
+	(*ProgramStatus)(nil),            // 54: hammock.v1.ProgramStatus
+	(*AttentionItem)(nil),            // 55: hammock.v1.AttentionItem
+	(*StateUpdate)(nil),              // 56: hammock.v1.StateUpdate
+	(*ClosedGroup)(nil),              // 57: hammock.v1.ClosedGroup
+	(*LiveActivity)(nil),             // 58: hammock.v1.LiveActivity
+	(*HostTheme)(nil),                // 59: hammock.v1.HostTheme
+	(*AgentKind)(nil),                // 60: hammock.v1.AgentKind
+	(*UsageLimits)(nil),              // 61: hammock.v1.UsageLimits
+	(*AgentUsage)(nil),               // 62: hammock.v1.AgentUsage
+	(*UsageWindow)(nil),              // 63: hammock.v1.UsageWindow
+	(*ClientMessage)(nil),            // 64: hammock.v1.ClientMessage
+	(*Hello)(nil),                    // 65: hammock.v1.Hello
+	(*Subscribe)(nil),                // 66: hammock.v1.Subscribe
+	(*CreateGroup)(nil),              // 67: hammock.v1.CreateGroup
+	(*RenameGroup)(nil),              // 68: hammock.v1.RenameGroup
+	(*SetGroupIcon)(nil),             // 69: hammock.v1.SetGroupIcon
+	(*CloseGroup)(nil),               // 70: hammock.v1.CloseGroup
+	(*SetGroupFolder)(nil),           // 71: hammock.v1.SetGroupFolder
+	(*CreateTab)(nil),                // 72: hammock.v1.CreateTab
+	(*RenameTab)(nil),                // 73: hammock.v1.RenameTab
+	(*RenamePane)(nil),               // 74: hammock.v1.RenamePane
+	(*CloseTab)(nil),                 // 75: hammock.v1.CloseTab
+	(*ReopenClosed)(nil),             // 76: hammock.v1.ReopenClosed
+	(*ReopenGroup)(nil),              // 77: hammock.v1.ReopenGroup
+	(*PaneSpec)(nil),                 // 78: hammock.v1.PaneSpec
+	(*CreatePane)(nil),               // 79: hammock.v1.CreatePane
+	(*ClosePane)(nil),                // 80: hammock.v1.ClosePane
+	(*MergeTab)(nil),                 // 81: hammock.v1.MergeTab
+	(*BreakOutPane)(nil),             // 82: hammock.v1.BreakOutPane
+	(*FloatPane)(nil),                // 83: hammock.v1.FloatPane
+	(*ReplacePane)(nil),              // 84: hammock.v1.ReplacePane
+	(*BrowserNavigate)(nil),          // 85: hammock.v1.BrowserNavigate
+	(*AttachPane)(nil),               // 86: hammock.v1.AttachPane
+	(*DetachPane)(nil),               // 87: hammock.v1.DetachPane
+	(*Input)(nil),                    // 88: hammock.v1.Input
+	(*Resize)(nil),                   // 89: hammock.v1.Resize
+	(*Focus)(nil),                    // 90: hammock.v1.Focus
+	(*ReadPane)(nil),                 // 91: hammock.v1.ReadPane
+	(*SignalPane)(nil),               // 92: hammock.v1.SignalPane
+	(*Presence)(nil),                 // 93: hammock.v1.Presence
+	(*ClearAttention)(nil),           // 94: hammock.v1.ClearAttention
+	(*ShutdownDaemon)(nil),           // 95: hammock.v1.ShutdownDaemon
+	(*SetColors)(nil),                // 96: hammock.v1.SetColors
+	(*GrantRequest)(nil),             // 97: hammock.v1.GrantRequest
+	(*GrantDetail)(nil),              // 98: hammock.v1.GrantDetail
+	(*RequestGrant)(nil),             // 99: hammock.v1.RequestGrant
+	(*RespondGrant)(nil),             // 100: hammock.v1.RespondGrant
+	(*GrantDecision)(nil),            // 101: hammock.v1.GrantDecision
+	(*SetLayout)(nil),                // 102: hammock.v1.SetLayout
+	(*MoveTab)(nil),                  // 103: hammock.v1.MoveTab
+	(*ServerMessage)(nil),            // 104: hammock.v1.ServerMessage
+	(*ProveApp)(nil),                 // 105: hammock.v1.ProveApp
+	(*AppChallenge)(nil),             // 106: hammock.v1.AppChallenge
+	(*ApprovalPending)(nil),          // 107: hammock.v1.ApprovalPending
+	(*HelloReply)(nil),               // 108: hammock.v1.HelloReply
+	(*Error)(nil),                    // 109: hammock.v1.Error
+	(*Ok)(nil),                       // 110: hammock.v1.Ok
+	(*Created)(nil),                  // 111: hammock.v1.Created
+	(*PaneSnapshot)(nil),             // 112: hammock.v1.PaneSnapshot
+	(*PaneOutput)(nil),               // 113: hammock.v1.PaneOutput
+	(*PaneText)(nil),                 // 114: hammock.v1.PaneText
+	(*AuthChallenge)(nil),            // 115: hammock.v1.AuthChallenge
+	(*Pair)(nil),                     // 116: hammock.v1.Pair
+	(*Paired)(nil),                   // 117: hammock.v1.Paired
+	(*Authenticate)(nil),             // 118: hammock.v1.Authenticate
+	(*CreatePairing)(nil),            // 119: hammock.v1.CreatePairing
+	(*ShowPairing)(nil),              // 120: hammock.v1.ShowPairing
+	(*DevicePaired)(nil),             // 121: hammock.v1.DevicePaired
+	(*Pairing)(nil),                  // 122: hammock.v1.Pairing
+	(*Device)(nil),                   // 123: hammock.v1.Device
+	(*ListAudit)(nil),                // 124: hammock.v1.ListAudit
+	(*AuditEvent)(nil),               // 125: hammock.v1.AuditEvent
+	(*AuditLog)(nil),                 // 126: hammock.v1.AuditLog
+	(*ListDevices)(nil),              // 127: hammock.v1.ListDevices
+	(*Devices)(nil),                  // 128: hammock.v1.Devices
+	(*RemoteNetwork)(nil),            // 129: hammock.v1.RemoteNetwork
+	(*SetRemoteNetworks)(nil),        // 130: hammock.v1.SetRemoteNetworks
+	(*RevokeDevice)(nil),             // 131: hammock.v1.RevokeDevice
+	(*SetRemoteAccess)(nil),          // 132: hammock.v1.SetRemoteAccess
+	(*RestartRemoteAccess)(nil),      // 133: hammock.v1.RestartRemoteAccess
+	(*SwitchAgent)(nil),              // 134: hammock.v1.SwitchAgent
+	(*AgentSwitched)(nil),            // 135: hammock.v1.AgentSwitched
+	(*ListSessions)(nil),             // 136: hammock.v1.ListSessions
+	(*SessionInfo)(nil),              // 137: hammock.v1.SessionInfo
+	(*SessionList)(nil),              // 138: hammock.v1.SessionList
+	(*SessionExcerpts)(nil),          // 139: hammock.v1.SessionExcerpts
+	(*SessionExcerpt)(nil),           // 140: hammock.v1.SessionExcerpt
+	(*SessionMessage)(nil),           // 141: hammock.v1.SessionMessage
+	(*ResumeSession)(nil),            // 142: hammock.v1.ResumeSession
+	(*SessionResumed)(nil),           // 143: hammock.v1.SessionResumed
+	(*AgentBlock)(nil),               // 144: hammock.v1.AgentBlock
+	(*AgentSender)(nil),              // 145: hammock.v1.AgentSender
+	(*AgentQuestion)(nil),            // 146: hammock.v1.AgentQuestion
+	(*AgentOption)(nil),              // 147: hammock.v1.AgentOption
+	(*AgentImage)(nil),               // 148: hammock.v1.AgentImage
+	(*AgentPrompt)(nil),              // 149: hammock.v1.AgentPrompt
+	(*AgentReviewItem)(nil),          // 150: hammock.v1.AgentReviewItem
+	(*AgentView)(nil),                // 151: hammock.v1.AgentView
+	(*AgentShellProgress)(nil),       // 152: hammock.v1.AgentShellProgress
+	(*AgentShellStep)(nil),           // 153: hammock.v1.AgentShellStep
+	(*AgentShellProcess)(nil),        // 154: hammock.v1.AgentShellProcess
+	(*AgentTaskList)(nil),            // 155: hammock.v1.AgentTaskList
+	(*AgentTask)(nil),                // 156: hammock.v1.AgentTask
+	(*AgentLinks)(nil),               // 157: hammock.v1.AgentLinks
+	(*AgentLink)(nil),                // 158: hammock.v1.AgentLink
+	(*AgentSubagent)(nil),            // 159: hammock.v1.AgentSubagent
+	(*AgentShell)(nil),               // 160: hammock.v1.AgentShell
+	(*WatchAgent)(nil),               // 161: hammock.v1.WatchAgent
+	(*AgentAnswer)(nil),              // 162: hammock.v1.AgentAnswer
+	(*AgentSend)(nil),                // 163: hammock.v1.AgentSend
+	(*AgentAttachment)(nil),          // 164: hammock.v1.AgentAttachment
+	(*SetComposerDraft)(nil),         // 165: hammock.v1.SetComposerDraft
+	(*ReadAgentFile)(nil),            // 166: hammock.v1.ReadAgentFile
+	(*AgentFile)(nil),                // 167: hammock.v1.AgentFile
+	(*CreateInvite)(nil),             // 168: hammock.v1.CreateInvite
+	(*Invite)(nil),                   // 169: hammock.v1.Invite
+	(*RevokeInvite)(nil),             // 170: hammock.v1.RevokeInvite
+	(*RespondJoin)(nil),              // 171: hammock.v1.RespondJoin
+	(*SetMember)(nil),                // 172: hammock.v1.SetMember
+	(*StopSharing)(nil),              // 173: hammock.v1.StopSharing
+	(*SetProfile)(nil),               // 174: hammock.v1.SetProfile
+	(*JoinShared)(nil),               // 175: hammock.v1.JoinShared
+	(*LeaveShared)(nil),              // 176: hammock.v1.LeaveShared
+	(*InviteToken)(nil),              // 177: hammock.v1.InviteToken
+	(*PeerHello)(nil),                // 178: hammock.v1.PeerHello
+	(*PeerWelcome)(nil),              // 179: hammock.v1.PeerWelcome
+	(*PeerJoin)(nil),                 // 180: hammock.v1.PeerJoin
+	(*PeerJoined)(nil),               // 181: hammock.v1.PeerJoined
+	(*MoveGroup)(nil),                // 182: hammock.v1.MoveGroup
+	(*UploadFile)(nil),               // 183: hammock.v1.UploadFile
+	(*RegisterPush)(nil),             // 184: hammock.v1.RegisterPush
+	(*BrowserCall)(nil),              // 185: hammock.v1.BrowserCall
+	(*BrowserLogs)(nil),              // 186: hammock.v1.BrowserLogs
+	(*BrowserResult)(nil),            // 187: hammock.v1.BrowserResult
+	(*AgentAction)(nil),              // 188: hammock.v1.AgentAction
+	(*HoldPane)(nil),                 // 189: hammock.v1.HoldPane
+	(*SleepPane)(nil),                // 190: hammock.v1.SleepPane
+	(*RestartPane)(nil),              // 191: hammock.v1.RestartPane
+	(*RestartAgent)(nil),             // 192: hammock.v1.RestartAgent
+	(*OpenWindow)(nil),               // 193: hammock.v1.OpenWindow
+	(*SimulatorCall)(nil),            // 194: hammock.v1.SimulatorCall
+	(*OpenMedia)(nil),                // 195: hammock.v1.OpenMedia
+	(*MediaTicket)(nil),              // 196: hammock.v1.MediaTicket
+	(*CloseMedia)(nil),               // 197: hammock.v1.CloseMedia
+	(*BrowserInput)(nil),             // 198: hammock.v1.BrowserInput
+	(*ListDisplays)(nil),             // 199: hammock.v1.ListDisplays
+	(*ScreenSnapshot)(nil),           // 200: hammock.v1.ScreenSnapshot
+	(*ScreenSnapshotReply)(nil),      // 201: hammock.v1.ScreenSnapshotReply
+	(*Displays)(nil),                 // 202: hammock.v1.Displays
+	(*Display)(nil),                  // 203: hammock.v1.Display
+	(*ScreenInput)(nil),              // 204: hammock.v1.ScreenInput
+	(*BrowserMenu)(nil),              // 205: hammock.v1.BrowserMenu
+	(*BrowserMenuItem)(nil),          // 206: hammock.v1.BrowserMenuItem
+	(*BrowserClipboard)(nil),         // 207: hammock.v1.BrowserClipboard
+	(*BrowserMenuChoice)(nil),        // 208: hammock.v1.BrowserMenuChoice
+	(*MediaAck)(nil),                 // 209: hammock.v1.MediaAck
+	(*MediaFrame)(nil),               // 210: hammock.v1.MediaFrame
+	(*ScreenCursor)(nil),             // 211: hammock.v1.ScreenCursor
+	(*WriteProfile)(nil),             // 212: hammock.v1.WriteProfile
+	(*ProfileWritten)(nil),           // 213: hammock.v1.ProfileWritten
+	(*BrowserExtensionCommand)(nil),  // 214: hammock.v1.BrowserExtensionCommand
+	(*BrowserExtensions)(nil),        // 215: hammock.v1.BrowserExtensions
+	(*BrowserExtension)(nil),         // 216: hammock.v1.BrowserExtension
+	(*BrowserHistoryQuery)(nil),      // 217: hammock.v1.BrowserHistoryQuery
+	(*BrowserHistory)(nil),           // 218: hammock.v1.BrowserHistory
+	(*BrowserHistoryEntry)(nil),      // 219: hammock.v1.BrowserHistoryEntry
+	(*ClearBrowsingData)(nil),        // 220: hammock.v1.ClearBrowsingData
+	(*ServerStatus)(nil),             // 221: hammock.v1.ServerStatus
+	(*ServerStatusReply)(nil),        // 222: hammock.v1.ServerStatusReply
+	(*Connected)(nil),                // 223: hammock.v1.Connected
+	(*ScreenViewer)(nil),             // 224: hammock.v1.ScreenViewer
+	(*EndScreenSession)(nil),         // 225: hammock.v1.EndScreenSession
+	(*ScreenState)(nil),              // 226: hammock.v1.ScreenState
+	(*SetMediaView)(nil),             // 227: hammock.v1.SetMediaView
+	(*MediaEnded)(nil),               // 228: hammock.v1.MediaEnded
+	(*SimulatorResult)(nil),          // 229: hammock.v1.SimulatorResult
+	(*EditorOpen)(nil),               // 230: hammock.v1.EditorOpen
+	(*EditorInfo)(nil),               // 231: hammock.v1.EditorInfo
+	(*EditorPush)(nil),               // 232: hammock.v1.EditorPush
+	(*EditorChange)(nil),             // 233: hammock.v1.EditorChange
+	(*EditorPushReply)(nil),          // 234: hammock.v1.EditorPushReply
+	(*EditorSelect)(nil),             // 235: hammock.v1.EditorSelect
+	(*EditorCommand)(nil),            // 236: hammock.v1.EditorCommand
+	(*ReadEditorImage)(nil),          // 237: hammock.v1.ReadEditorImage
+	(*EditorImage)(nil),              // 238: hammock.v1.EditorImage
+	(*ResolveEditorLinks)(nil),       // 239: hammock.v1.ResolveEditorLinks
+	(*EditorLinks)(nil),              // 240: hammock.v1.EditorLinks
+	(*EditorLink)(nil),               // 241: hammock.v1.EditorLink
+	(*ReadEditor)(nil),               // 242: hammock.v1.ReadEditor
+	(*EditorUpdate)(nil),             // 243: hammock.v1.EditorUpdate
+	(*EditorSelection)(nil),          // 244: hammock.v1.EditorSelection
+	(*GitMark)(nil),                  // 245: hammock.v1.GitMark
+	(*ListFiles)(nil),                // 246: hammock.v1.ListFiles
+	(*FileList)(nil),                 // 247: hammock.v1.FileList
+	(*DeviceDriver)(nil),             // 248: hammock.v1.DeviceDriver
+	(*DeviceSetup)(nil),              // 249: hammock.v1.DeviceSetup
+	(*DeviceTeam)(nil),               // 250: hammock.v1.DeviceTeam
+	(*LogSource)(nil),                // 251: hammock.v1.LogSource
+	(*LogEntry)(nil),                 // 252: hammock.v1.LogEntry
+	(*LogFilter)(nil),                // 253: hammock.v1.LogFilter
+	(*LogFacet)(nil),                 // 254: hammock.v1.LogFacet
+	(*WatchLog)(nil),                 // 255: hammock.v1.WatchLog
+	(*ReadLog)(nil),                  // 256: hammock.v1.ReadLog
+	(*ClearLog)(nil),                 // 257: hammock.v1.ClearLog
+	(*LogView)(nil),                  // 258: hammock.v1.LogView
+	(*StartAgent)(nil),               // 259: hammock.v1.StartAgent
+	(*ListFolders)(nil),              // 260: hammock.v1.ListFolders
+	(*FolderList)(nil),               // 261: hammock.v1.FolderList
+	(*FolderSuggestion)(nil),         // 262: hammock.v1.FolderSuggestion
+	(*ReadSession)(nil),              // 263: hammock.v1.ReadSession
+	(*ReadGroupIcon)(nil),            // 264: hammock.v1.ReadGroupIcon
+	(*GroupIcon)(nil),                // 265: hammock.v1.GroupIcon
+	(*SetGroupIconImage)(nil),        // 266: hammock.v1.SetGroupIconImage
+	(*Computers)(nil),                // 267: hammock.v1.Computers
+	(*Computer)(nil),                 // 268: hammock.v1.Computer
+	(*SlackLink)(nil),                // 269: hammock.v1.SlackLink
+	(*SlackCommand)(nil),             // 270: hammock.v1.SlackCommand
+	(*SlackReply)(nil),               // 271: hammock.v1.SlackReply
+	(*QuickReplyCommand)(nil),        // 272: hammock.v1.QuickReplyCommand
+	(*QuickReplies)(nil),             // 273: hammock.v1.QuickReplies
+	(*StoredLink)(nil),               // 274: hammock.v1.StoredLink
+	(*IntroHop)(nil),                 // 275: hammock.v1.IntroHop
+	(*Refusal)(nil),                  // 276: hammock.v1.Refusal
+	(*PendingUnlink)(nil),            // 277: hammock.v1.PendingUnlink
+	(*LegacyComputer)(nil),           // 278: hammock.v1.LegacyComputer
+	(*LegacyLink)(nil),               // 279: hammock.v1.LegacyLink
+	(*LegacyUnlink)(nil),             // 280: hammock.v1.LegacyUnlink
+	(*LinkRequest)(nil),              // 281: hammock.v1.LinkRequest
+	(*DiscoverComputers)(nil),        // 282: hammock.v1.DiscoverComputers
+	(*DiscoveredComputers)(nil),      // 283: hammock.v1.DiscoveredComputers
+	(*DiscoveredComputer)(nil),       // 284: hammock.v1.DiscoveredComputer
+	(*LinkComputer)(nil),             // 285: hammock.v1.LinkComputer
+	(*RespondLink)(nil),              // 286: hammock.v1.RespondLink
+	(*UnlinkComputer)(nil),           // 287: hammock.v1.UnlinkComputer
+	(*SetComputerTint)(nil),          // 288: hammock.v1.SetComputerTint
+	(*CreateLinkInvite)(nil),         // 289: hammock.v1.CreateLinkInvite
+	(*LinkToken)(nil),                // 290: hammock.v1.LinkToken
+	(*PeerLinkHello)(nil),            // 291: hammock.v1.PeerLinkHello
+	(*PeerLinkNonce)(nil),            // 292: hammock.v1.PeerLinkNonce
+	(*PeerLinkReveal)(nil),           // 293: hammock.v1.PeerLinkReveal
+	(*PeerLinkConfirm)(nil),          // 294: hammock.v1.PeerLinkConfirm
+	(*PeerLinked)(nil),               // 295: hammock.v1.PeerLinked
+	(*IntroduceComputers)(nil),       // 296: hammock.v1.IntroduceComputers
+	(*PeerIntroLink)(nil),            // 297: hammock.v1.PeerIntroLink
+	(*PeerIntroLinked)(nil),          // 298: hammock.v1.PeerIntroLinked
+	(*UnlinkRequest)(nil),            // 299: hammock.v1.UnlinkRequest
+	(*UnlinkTaken)(nil),              // 300: hammock.v1.UnlinkTaken
+	(*SshAgentCall)(nil),             // 301: hammock.v1.SshAgentCall
+	(*SshAgentRequest)(nil),          // 302: hammock.v1.SshAgentRequest
+	(*SshAgentAnswer)(nil),           // 303: hammock.v1.SshAgentAnswer
+	(*SshAgentReply)(nil),            // 304: hammock.v1.SshAgentReply
+	(*SshAgentKey)(nil),              // 305: hammock.v1.SshAgentKey
+	(*HammockKeyStatus)(nil),         // 306: hammock.v1.HammockKeyStatus
+	(*HammockKeyRule)(nil),           // 307: hammock.v1.HammockKeyRule
+	(*HammockKeyApprover)(nil),       // 308: hammock.v1.HammockKeyApprover
+	(*HammockKeyCommand)(nil),        // 309: hammock.v1.HammockKeyCommand
+	(*HammockKeyRequest)(nil),        // 310: hammock.v1.HammockKeyRequest
+	(*RespondHammockKey)(nil),        // 311: hammock.v1.RespondHammockKey
+	(*SetApprovalKey)(nil),           // 312: hammock.v1.SetApprovalKey
+	(*SshSetup)(nil),                 // 313: hammock.v1.SshSetup
+	(*SshSetupReply)(nil),            // 314: hammock.v1.SshSetupReply
+	(*Schedule)(nil),                 // 315: hammock.v1.Schedule
+	(*Condition)(nil),                // 316: hammock.v1.Condition
+	(*ScheduleRun)(nil),              // 317: hammock.v1.ScheduleRun
+	(*EventTrigger)(nil),             // 318: hammock.v1.EventTrigger
+	(*GitHubTrigger)(nil),            // 319: hammock.v1.GitHubTrigger
+	(*AgentTrigger)(nil),             // 320: hammock.v1.AgentTrigger
+	(*ExitTrigger)(nil),              // 321: hammock.v1.ExitTrigger
+	(*LogTrigger)(nil),               // 322: hammock.v1.LogTrigger
+	(*FilesTrigger)(nil),             // 323: hammock.v1.FilesTrigger
+	(*CalendarTrigger)(nil),          // 324: hammock.v1.CalendarTrigger
+	(*MacTrigger)(nil),               // 325: hammock.v1.MacTrigger
+	(*WebProcesses)(nil),             // 326: hammock.v1.WebProcesses
+	(*WebProcess)(nil),               // 327: hammock.v1.WebProcess
+	(*MacAppState)(nil),              // 328: hammock.v1.MacAppState
+	(*MacApp)(nil),                   // 329: hammock.v1.MacApp
+	(*MacDisplay)(nil),               // 330: hammock.v1.MacDisplay
+	(*CommandCheckTrigger)(nil),      // 331: hammock.v1.CommandCheckTrigger
+	(*UrlCheckTrigger)(nil),          // 332: hammock.v1.UrlCheckTrigger
+	(*ShortcutTrigger)(nil),          // 333: hammock.v1.ShortcutTrigger
+	(*SlackTrigger)(nil),             // 334: hammock.v1.SlackTrigger
+	(*WebhookTrigger)(nil),           // 335: hammock.v1.WebhookTrigger
+	(*ScheduleWebhook)(nil),          // 336: hammock.v1.ScheduleWebhook
+	(*ScheduleWebhookReply)(nil),     // 337: hammock.v1.ScheduleWebhookReply
+	(*CalendarEvents)(nil),           // 338: hammock.v1.CalendarEvents
+	(*CalendarEvent)(nil),            // 339: hammock.v1.CalendarEvent
+	(*SaveSchedule)(nil),             // 340: hammock.v1.SaveSchedule
+	(*DeleteSchedule)(nil),           // 341: hammock.v1.DeleteSchedule
+	(*RunSchedule)(nil),              // 342: hammock.v1.RunSchedule
+	(*TriggerReply)(nil),             // 343: hammock.v1.TriggerReply
+	(*SetSchedulePaused)(nil),        // 344: hammock.v1.SetSchedulePaused
+	(*SkipScheduleRun)(nil),          // 345: hammock.v1.SkipScheduleRun
+	(*PreviewSchedule)(nil),          // 346: hammock.v1.PreviewSchedule
+	(*SchedulePreview)(nil),          // 347: hammock.v1.SchedulePreview
+	(*ScheduleReply)(nil),            // 348: hammock.v1.ScheduleReply
+	(*ShowOutput)(nil),               // 349: hammock.v1.ShowOutput
+	(*ConfigWritten)(nil),            // 350: hammock.v1.ConfigWritten
+	(*ConfigEntry)(nil),              // 351: hammock.v1.ConfigEntry
+	(*DiffSource)(nil),               // 352: hammock.v1.DiffSource
+	(*DiffOpen)(nil),                 // 353: hammock.v1.DiffOpen
+	(*DiffView)(nil),                 // 354: hammock.v1.DiffView
+	(*DiffInfo)(nil),                 // 355: hammock.v1.DiffInfo
+	(*ReadDiff)(nil),                 // 356: hammock.v1.ReadDiff
+	(*DiffContent)(nil),              // 357: hammock.v1.DiffContent
+	(*ReadRepo)(nil),                 // 358: hammock.v1.ReadRepo
+	(*RepoInfo)(nil),                 // 359: hammock.v1.RepoInfo
+	(*DiffFile)(nil),                 // 360: hammock.v1.DiffFile
+	(*DiffCommit)(nil),               // 361: hammock.v1.DiffCommit
+	(*ReadDiffFile)(nil),             // 362: hammock.v1.ReadDiffFile
+	(*DiffFileText)(nil),             // 363: hammock.v1.DiffFileText
+	(*DiffCommand)(nil),              // 364: hammock.v1.DiffCommand
+	(*Review)(nil),                   // 365: hammock.v1.Review
+	(*ReviewFinish)(nil),             // 366: hammock.v1.ReviewFinish
+	(*ReviewViewed)(nil),             // 367: hammock.v1.ReviewViewed
+	(*ReviewThread)(nil),             // 368: hammock.v1.ReviewThread
+	(*ReviewComment)(nil),            // 369: hammock.v1.ReviewComment
+	(*ReadReview)(nil),               // 370: hammock.v1.ReadReview
+	(*ListReviews)(nil),              // 371: hammock.v1.ListReviews
+	(*ReviewList)(nil),               // 372: hammock.v1.ReviewList
+	(*ReviewCommand)(nil),            // 373: hammock.v1.ReviewCommand
+	(*ReviewReply)(nil),              // 374: hammock.v1.ReviewReply
+	(*FilesOpen)(nil),                // 375: hammock.v1.FilesOpen
+	(*FilesInfo)(nil),                // 376: hammock.v1.FilesInfo
+	(*ListDir)(nil),                  // 377: hammock.v1.ListDir
+	(*DirEntry)(nil),                 // 378: hammock.v1.DirEntry
+	(*DirListing)(nil),               // 379: hammock.v1.DirListing
+	(*FilesChanged)(nil),             // 380: hammock.v1.FilesChanged
+	(*FilesCommand)(nil),             // 381: hammock.v1.FilesCommand
+	(*TabGit)(nil),                   // 382: hammock.v1.TabGit
+	(*PullRequest)(nil),              // 383: hammock.v1.PullRequest
+	(*PullRequestChecks)(nil),        // 384: hammock.v1.PullRequestChecks
+	(*PullRequestCheck)(nil),         // 385: hammock.v1.PullRequestCheck
+	(*SendPullRequestFailures)(nil),  // 386: hammock.v1.SendPullRequestFailures
+	(*PullRequestFailuresReply)(nil), // 387: hammock.v1.PullRequestFailuresReply
+	(*RemoveWorktree)(nil),           // 388: hammock.v1.RemoveWorktree
+	(*LimitResume)(nil),              // 389: hammock.v1.LimitResume
+	(*CancelLimitResume)(nil),        // 390: hammock.v1.CancelLimitResume
+	(*PinBoard)(nil),                 // 391: hammock.v1.PinBoard
+	(*Pin)(nil),                      // 392: hammock.v1.Pin
+	(*PinRect)(nil),                  // 393: hammock.v1.PinRect
+	(*PinCommand)(nil),               // 394: hammock.v1.PinCommand
+	(*PinReply)(nil),                 // 395: hammock.v1.PinReply
+	nil,                              // 396: hammock.v1.PaneSpec.EnvEntry
+	nil,                              // 397: hammock.v1.ServerStatusReply.PlacesEntry
+	nil,                              // 398: hammock.v1.LogEntry.FieldsEntry
 }
 var file_hammock_v1_hammock_proto_depIdxs = []int32{
-	43,  // 0: hammock.v1.Group.members:type_name -> hammock.v1.Member
+	44,  // 0: hammock.v1.Group.members:type_name -> hammock.v1.Member
 	0,   // 1: hammock.v1.Group.my_role:type_name -> hammock.v1.Role
 	0,   // 2: hammock.v1.Member.role:type_name -> hammock.v1.Role
-	49,  // 3: hammock.v1.Tab.layout:type_name -> hammock.v1.Layout
-	47,  // 4: hammock.v1.Tab.floating:type_name -> hammock.v1.FloatingPane
-	381, // 5: hammock.v1.Tab.git:type_name -> hammock.v1.TabGit
-	48,  // 6: hammock.v1.FloatingPane.frame:type_name -> hammock.v1.Frame
+	50,  // 3: hammock.v1.Tab.layout:type_name -> hammock.v1.Layout
+	48,  // 4: hammock.v1.Tab.floating:type_name -> hammock.v1.FloatingPane
+	382, // 5: hammock.v1.Tab.git:type_name -> hammock.v1.TabGit
+	49,  // 6: hammock.v1.FloatingPane.frame:type_name -> hammock.v1.Frame
 	4,   // 7: hammock.v1.FloatingPane.origin_direction:type_name -> hammock.v1.Split.Direction
-	50,  // 8: hammock.v1.Layout.split:type_name -> hammock.v1.Split
+	51,  // 8: hammock.v1.Layout.split:type_name -> hammock.v1.Split
 	4,   // 9: hammock.v1.Split.direction:type_name -> hammock.v1.Split.Direction
-	49,  // 10: hammock.v1.Split.children:type_name -> hammock.v1.Layout
+	50,  // 10: hammock.v1.Split.children:type_name -> hammock.v1.Layout
 	1,   // 11: hammock.v1.Pane.kind:type_name -> hammock.v1.PaneKind
-	52,  // 12: hammock.v1.Pane.agent:type_name -> hammock.v1.Agent
-	247, // 13: hammock.v1.Pane.device_driver:type_name -> hammock.v1.DeviceDriver
-	248, // 14: hammock.v1.Pane.device_setup:type_name -> hammock.v1.DeviceSetup
-	250, // 15: hammock.v1.Pane.log:type_name -> hammock.v1.LogSource
-	230, // 16: hammock.v1.Pane.editor:type_name -> hammock.v1.EditorInfo
-	354, // 17: hammock.v1.Pane.diff:type_name -> hammock.v1.DiffInfo
-	375, // 18: hammock.v1.Pane.files:type_name -> hammock.v1.FilesInfo
-	386, // 19: hammock.v1.Pane.pins:type_name -> hammock.v1.PinBoard
+	53,  // 12: hammock.v1.Pane.agent:type_name -> hammock.v1.Agent
+	248, // 13: hammock.v1.Pane.device_driver:type_name -> hammock.v1.DeviceDriver
+	249, // 14: hammock.v1.Pane.device_setup:type_name -> hammock.v1.DeviceSetup
+	251, // 15: hammock.v1.Pane.log:type_name -> hammock.v1.LogSource
+	231, // 16: hammock.v1.Pane.editor:type_name -> hammock.v1.EditorInfo
+	355, // 17: hammock.v1.Pane.diff:type_name -> hammock.v1.DiffInfo
+	376, // 18: hammock.v1.Pane.files:type_name -> hammock.v1.FilesInfo
+	391, // 19: hammock.v1.Pane.pins:type_name -> hammock.v1.PinBoard
 	2,   // 20: hammock.v1.Agent.state:type_name -> hammock.v1.AgentState
-	53,  // 21: hammock.v1.Agent.records:type_name -> hammock.v1.ProgramStatus
-	384, // 22: hammock.v1.Agent.limit_resume:type_name -> hammock.v1.LimitResume
+	54,  // 21: hammock.v1.Agent.records:type_name -> hammock.v1.ProgramStatus
+	389, // 22: hammock.v1.Agent.limit_resume:type_name -> hammock.v1.LimitResume
 	2,   // 23: hammock.v1.AttentionItem.state:type_name -> hammock.v1.AgentState
-	42,  // 24: hammock.v1.StateUpdate.groups:type_name -> hammock.v1.Group
-	46,  // 25: hammock.v1.StateUpdate.tabs:type_name -> hammock.v1.Tab
-	51,  // 26: hammock.v1.StateUpdate.panes:type_name -> hammock.v1.Pane
-	54,  // 27: hammock.v1.StateUpdate.attention:type_name -> hammock.v1.AttentionItem
-	96,  // 28: hammock.v1.StateUpdate.grants:type_name -> hammock.v1.GrantRequest
-	44,  // 29: hammock.v1.StateUpdate.people:type_name -> hammock.v1.Person
-	45,  // 30: hammock.v1.StateUpdate.join_requests:type_name -> hammock.v1.JoinRequest
-	60,  // 31: hammock.v1.StateUpdate.usage:type_name -> hammock.v1.UsageLimits
-	266, // 32: hammock.v1.StateUpdate.computers:type_name -> hammock.v1.Computers
-	280, // 33: hammock.v1.StateUpdate.link_requests:type_name -> hammock.v1.LinkRequest
-	314, // 34: hammock.v1.StateUpdate.schedules:type_name -> hammock.v1.Schedule
-	305, // 35: hammock.v1.StateUpdate.hammock_key:type_name -> hammock.v1.HammockKeyStatus
-	309, // 36: hammock.v1.StateUpdate.hammock_key_requests:type_name -> hammock.v1.HammockKeyRequest
-	58,  // 37: hammock.v1.StateUpdate.theme:type_name -> hammock.v1.HostTheme
-	59,  // 38: hammock.v1.StateUpdate.agent_kinds:type_name -> hammock.v1.AgentKind
-	57,  // 39: hammock.v1.StateUpdate.live_activity:type_name -> hammock.v1.LiveActivity
-	56,  // 40: hammock.v1.StateUpdate.closed_groups:type_name -> hammock.v1.ClosedGroup
-	42,  // 41: hammock.v1.ClosedGroup.group:type_name -> hammock.v1.Group
-	61,  // 42: hammock.v1.UsageLimits.agents:type_name -> hammock.v1.AgentUsage
-	62,  // 43: hammock.v1.AgentUsage.windows:type_name -> hammock.v1.UsageWindow
-	64,  // 44: hammock.v1.ClientMessage.hello:type_name -> hammock.v1.Hello
-	65,  // 45: hammock.v1.ClientMessage.subscribe:type_name -> hammock.v1.Subscribe
-	66,  // 46: hammock.v1.ClientMessage.create_group:type_name -> hammock.v1.CreateGroup
-	67,  // 47: hammock.v1.ClientMessage.rename_group:type_name -> hammock.v1.RenameGroup
-	69,  // 48: hammock.v1.ClientMessage.close_group:type_name -> hammock.v1.CloseGroup
-	71,  // 49: hammock.v1.ClientMessage.create_tab:type_name -> hammock.v1.CreateTab
-	72,  // 50: hammock.v1.ClientMessage.rename_tab:type_name -> hammock.v1.RenameTab
-	74,  // 51: hammock.v1.ClientMessage.close_tab:type_name -> hammock.v1.CloseTab
-	78,  // 52: hammock.v1.ClientMessage.create_pane:type_name -> hammock.v1.CreatePane
-	79,  // 53: hammock.v1.ClientMessage.close_pane:type_name -> hammock.v1.ClosePane
-	85,  // 54: hammock.v1.ClientMessage.attach_pane:type_name -> hammock.v1.AttachPane
-	86,  // 55: hammock.v1.ClientMessage.detach_pane:type_name -> hammock.v1.DetachPane
-	87,  // 56: hammock.v1.ClientMessage.input:type_name -> hammock.v1.Input
-	88,  // 57: hammock.v1.ClientMessage.resize:type_name -> hammock.v1.Resize
-	89,  // 58: hammock.v1.ClientMessage.focus:type_name -> hammock.v1.Focus
-	90,  // 59: hammock.v1.ClientMessage.read_pane:type_name -> hammock.v1.ReadPane
-	91,  // 60: hammock.v1.ClientMessage.signal_pane:type_name -> hammock.v1.SignalPane
-	92,  // 61: hammock.v1.ClientMessage.presence:type_name -> hammock.v1.Presence
-	93,  // 62: hammock.v1.ClientMessage.clear_attention:type_name -> hammock.v1.ClearAttention
-	101, // 63: hammock.v1.ClientMessage.set_layout:type_name -> hammock.v1.SetLayout
-	98,  // 64: hammock.v1.ClientMessage.request_grant:type_name -> hammock.v1.RequestGrant
-	99,  // 65: hammock.v1.ClientMessage.respond_grant:type_name -> hammock.v1.RespondGrant
-	102, // 66: hammock.v1.ClientMessage.move_tab:type_name -> hammock.v1.MoveTab
-	133, // 67: hammock.v1.ClientMessage.switch_agent:type_name -> hammock.v1.SwitchAgent
-	118, // 68: hammock.v1.ClientMessage.create_pairing:type_name -> hammock.v1.CreatePairing
-	126, // 69: hammock.v1.ClientMessage.list_devices:type_name -> hammock.v1.ListDevices
-	130, // 70: hammock.v1.ClientMessage.revoke_device:type_name -> hammock.v1.RevokeDevice
-	115, // 71: hammock.v1.ClientMessage.pair:type_name -> hammock.v1.Pair
-	117, // 72: hammock.v1.ClientMessage.authenticate:type_name -> hammock.v1.Authenticate
-	131, // 73: hammock.v1.ClientMessage.set_remote_access:type_name -> hammock.v1.SetRemoteAccess
-	95,  // 74: hammock.v1.ClientMessage.set_colors:type_name -> hammock.v1.SetColors
-	68,  // 75: hammock.v1.ClientMessage.set_group_icon:type_name -> hammock.v1.SetGroupIcon
-	94,  // 76: hammock.v1.ClientMessage.shutdown_daemon:type_name -> hammock.v1.ShutdownDaemon
-	123, // 77: hammock.v1.ClientMessage.list_audit:type_name -> hammock.v1.ListAudit
-	84,  // 78: hammock.v1.ClientMessage.browser_navigate:type_name -> hammock.v1.BrowserNavigate
-	160, // 79: hammock.v1.ClientMessage.watch_agent:type_name -> hammock.v1.WatchAgent
-	161, // 80: hammock.v1.ClientMessage.agent_answer:type_name -> hammock.v1.AgentAnswer
-	162, // 81: hammock.v1.ClientMessage.agent_send:type_name -> hammock.v1.AgentSend
-	165, // 82: hammock.v1.ClientMessage.read_agent_file:type_name -> hammock.v1.ReadAgentFile
-	167, // 83: hammock.v1.ClientMessage.create_invite:type_name -> hammock.v1.CreateInvite
-	169, // 84: hammock.v1.ClientMessage.revoke_invite:type_name -> hammock.v1.RevokeInvite
-	170, // 85: hammock.v1.ClientMessage.respond_join:type_name -> hammock.v1.RespondJoin
-	171, // 86: hammock.v1.ClientMessage.set_member:type_name -> hammock.v1.SetMember
-	172, // 87: hammock.v1.ClientMessage.stop_sharing:type_name -> hammock.v1.StopSharing
-	173, // 88: hammock.v1.ClientMessage.set_profile:type_name -> hammock.v1.SetProfile
-	174, // 89: hammock.v1.ClientMessage.join_shared:type_name -> hammock.v1.JoinShared
-	175, // 90: hammock.v1.ClientMessage.leave_shared:type_name -> hammock.v1.LeaveShared
-	177, // 91: hammock.v1.ClientMessage.peer_hello:type_name -> hammock.v1.PeerHello
-	179, // 92: hammock.v1.ClientMessage.peer_join:type_name -> hammock.v1.PeerJoin
-	182, // 93: hammock.v1.ClientMessage.upload_file:type_name -> hammock.v1.UploadFile
-	181, // 94: hammock.v1.ClientMessage.move_group:type_name -> hammock.v1.MoveGroup
-	183, // 95: hammock.v1.ClientMessage.register_push:type_name -> hammock.v1.RegisterPush
-	184, // 96: hammock.v1.ClientMessage.browser_call:type_name -> hammock.v1.BrowserCall
-	185, // 97: hammock.v1.ClientMessage.browser_logs:type_name -> hammock.v1.BrowserLogs
-	193, // 98: hammock.v1.ClientMessage.simulator_call:type_name -> hammock.v1.SimulatorCall
-	80,  // 99: hammock.v1.ClientMessage.merge_tab:type_name -> hammock.v1.MergeTab
-	81,  // 100: hammock.v1.ClientMessage.break_out_pane:type_name -> hammock.v1.BreakOutPane
-	83,  // 101: hammock.v1.ClientMessage.replace_pane:type_name -> hammock.v1.ReplacePane
-	119, // 102: hammock.v1.ClientMessage.show_pairing:type_name -> hammock.v1.ShowPairing
-	194, // 103: hammock.v1.ClientMessage.open_media:type_name -> hammock.v1.OpenMedia
-	196, // 104: hammock.v1.ClientMessage.close_media:type_name -> hammock.v1.CloseMedia
-	208, // 105: hammock.v1.ClientMessage.media_ack:type_name -> hammock.v1.MediaAck
-	197, // 106: hammock.v1.ClientMessage.browser_input:type_name -> hammock.v1.BrowserInput
-	207, // 107: hammock.v1.ClientMessage.browser_menu_choice:type_name -> hammock.v1.BrowserMenuChoice
-	135, // 108: hammock.v1.ClientMessage.list_sessions:type_name -> hammock.v1.ListSessions
-	141, // 109: hammock.v1.ClientMessage.resume_session:type_name -> hammock.v1.ResumeSession
-	254, // 110: hammock.v1.ClientMessage.watch_log:type_name -> hammock.v1.WatchLog
-	255, // 111: hammock.v1.ClientMessage.read_log:type_name -> hammock.v1.ReadLog
-	256, // 112: hammock.v1.ClientMessage.clear_log:type_name -> hammock.v1.ClearLog
-	258, // 113: hammock.v1.ClientMessage.start_agent:type_name -> hammock.v1.StartAgent
-	259, // 114: hammock.v1.ClientMessage.list_folders:type_name -> hammock.v1.ListFolders
-	262, // 115: hammock.v1.ClientMessage.read_session:type_name -> hammock.v1.ReadSession
-	263, // 116: hammock.v1.ClientMessage.read_group_icon:type_name -> hammock.v1.ReadGroupIcon
-	265, // 117: hammock.v1.ClientMessage.set_group_icon_image:type_name -> hammock.v1.SetGroupIconImage
-	138, // 118: hammock.v1.ClientMessage.session_excerpts:type_name -> hammock.v1.SessionExcerpts
-	75,  // 119: hammock.v1.ClientMessage.reopen_closed:type_name -> hammock.v1.ReopenClosed
-	281, // 120: hammock.v1.ClientMessage.discover_computers:type_name -> hammock.v1.DiscoverComputers
-	284, // 121: hammock.v1.ClientMessage.link_computer:type_name -> hammock.v1.LinkComputer
-	285, // 122: hammock.v1.ClientMessage.respond_link:type_name -> hammock.v1.RespondLink
-	286, // 123: hammock.v1.ClientMessage.unlink_computer:type_name -> hammock.v1.UnlinkComputer
-	287, // 124: hammock.v1.ClientMessage.set_computer_tint:type_name -> hammock.v1.SetComputerTint
-	288, // 125: hammock.v1.ClientMessage.create_link_invite:type_name -> hammock.v1.CreateLinkInvite
-	290, // 126: hammock.v1.ClientMessage.peer_link_hello:type_name -> hammock.v1.PeerLinkHello
-	292, // 127: hammock.v1.ClientMessage.peer_link_reveal:type_name -> hammock.v1.PeerLinkReveal
-	293, // 128: hammock.v1.ClientMessage.peer_link_confirm:type_name -> hammock.v1.PeerLinkConfirm
-	295, // 129: hammock.v1.ClientMessage.introduce_computers:type_name -> hammock.v1.IntroduceComputers
-	296, // 130: hammock.v1.ClientMessage.peer_intro_link:type_name -> hammock.v1.PeerIntroLink
-	298, // 131: hammock.v1.ClientMessage.unlink_request:type_name -> hammock.v1.UnlinkRequest
-	300, // 132: hammock.v1.ClientMessage.ssh_agent_call:type_name -> hammock.v1.SshAgentCall
-	70,  // 133: hammock.v1.ClientMessage.set_group_folder:type_name -> hammock.v1.SetGroupFolder
-	198, // 134: hammock.v1.ClientMessage.list_displays:type_name -> hammock.v1.ListDisplays
-	203, // 135: hammock.v1.ClientMessage.screen_input:type_name -> hammock.v1.ScreenInput
-	226, // 136: hammock.v1.ClientMessage.set_media_view:type_name -> hammock.v1.SetMediaView
-	220, // 137: hammock.v1.ClientMessage.server_status:type_name -> hammock.v1.ServerStatus
-	224, // 138: hammock.v1.ClientMessage.end_screen_session:type_name -> hammock.v1.EndScreenSession
-	199, // 139: hammock.v1.ClientMessage.screen_snapshot:type_name -> hammock.v1.ScreenSnapshot
-	339, // 140: hammock.v1.ClientMessage.save_schedule:type_name -> hammock.v1.SaveSchedule
-	340, // 141: hammock.v1.ClientMessage.delete_schedule:type_name -> hammock.v1.DeleteSchedule
-	341, // 142: hammock.v1.ClientMessage.run_schedule:type_name -> hammock.v1.RunSchedule
-	343, // 143: hammock.v1.ClientMessage.set_schedule_paused:type_name -> hammock.v1.SetSchedulePaused
-	344, // 144: hammock.v1.ClientMessage.skip_schedule_run:type_name -> hammock.v1.SkipScheduleRun
-	335, // 145: hammock.v1.ClientMessage.schedule_webhook:type_name -> hammock.v1.ScheduleWebhook
-	337, // 146: hammock.v1.ClientMessage.calendar_events:type_name -> hammock.v1.CalendarEvents
-	348, // 147: hammock.v1.ClientMessage.show_output:type_name -> hammock.v1.ShowOutput
-	82,  // 148: hammock.v1.ClientMessage.float_pane:type_name -> hammock.v1.FloatPane
-	308, // 149: hammock.v1.ClientMessage.hammock_key_command:type_name -> hammock.v1.HammockKeyCommand
-	310, // 150: hammock.v1.ClientMessage.respond_hammock_key:type_name -> hammock.v1.RespondHammockKey
-	311, // 151: hammock.v1.ClientMessage.set_approval_key:type_name -> hammock.v1.SetApprovalKey
-	312, // 152: hammock.v1.ClientMessage.ssh_setup:type_name -> hammock.v1.SshSetup
-	129, // 153: hammock.v1.ClientMessage.set_remote_networks:type_name -> hammock.v1.SetRemoteNetworks
-	231, // 154: hammock.v1.ClientMessage.editor_push:type_name -> hammock.v1.EditorPush
-	234, // 155: hammock.v1.ClientMessage.editor_select:type_name -> hammock.v1.EditorSelect
-	235, // 156: hammock.v1.ClientMessage.editor_command:type_name -> hammock.v1.EditorCommand
-	241, // 157: hammock.v1.ClientMessage.read_editor:type_name -> hammock.v1.ReadEditor
-	245, // 158: hammock.v1.ClientMessage.list_files:type_name -> hammock.v1.ListFiles
-	349, // 159: hammock.v1.ClientMessage.config_written:type_name -> hammock.v1.ConfigWritten
-	104, // 160: hammock.v1.ClientMessage.prove_app:type_name -> hammock.v1.ProveApp
-	355, // 161: hammock.v1.ClientMessage.read_diff:type_name -> hammock.v1.ReadDiff
-	361, // 162: hammock.v1.ClientMessage.read_diff_file:type_name -> hammock.v1.ReadDiffFile
-	363, // 163: hammock.v1.ClientMessage.diff_command:type_name -> hammock.v1.DiffCommand
-	369, // 164: hammock.v1.ClientMessage.read_review:type_name -> hammock.v1.ReadReview
-	370, // 165: hammock.v1.ClientMessage.list_reviews:type_name -> hammock.v1.ListReviews
-	372, // 166: hammock.v1.ClientMessage.review_command:type_name -> hammock.v1.ReviewCommand
-	357, // 167: hammock.v1.ClientMessage.read_repo:type_name -> hammock.v1.ReadRepo
-	188, // 168: hammock.v1.ClientMessage.hold_pane:type_name -> hammock.v1.HoldPane
-	189, // 169: hammock.v1.ClientMessage.sleep_pane:type_name -> hammock.v1.SleepPane
-	192, // 170: hammock.v1.ClientMessage.open_window:type_name -> hammock.v1.OpenWindow
-	236, // 171: hammock.v1.ClientMessage.read_editor_image:type_name -> hammock.v1.ReadEditorImage
-	190, // 172: hammock.v1.ClientMessage.restart_pane:type_name -> hammock.v1.RestartPane
-	376, // 173: hammock.v1.ClientMessage.list_dir:type_name -> hammock.v1.ListDir
-	380, // 174: hammock.v1.ClientMessage.files_command:type_name -> hammock.v1.FilesCommand
-	238, // 175: hammock.v1.ClientMessage.resolve_editor_links:type_name -> hammock.v1.ResolveEditorLinks
-	132, // 176: hammock.v1.ClientMessage.restart_remote_access:type_name -> hammock.v1.RestartRemoteAccess
-	164, // 177: hammock.v1.ClientMessage.set_composer_draft:type_name -> hammock.v1.SetComposerDraft
-	383, // 178: hammock.v1.ClientMessage.remove_worktree:type_name -> hammock.v1.RemoveWorktree
-	385, // 179: hammock.v1.ClientMessage.cancel_limit_resume:type_name -> hammock.v1.CancelLimitResume
-	389, // 180: hammock.v1.ClientMessage.pin_command:type_name -> hammock.v1.PinCommand
-	266, // 181: hammock.v1.ClientMessage.peer_record:type_name -> hammock.v1.Computers
-	327, // 182: hammock.v1.ClientMessage.mac_app_state:type_name -> hammock.v1.MacAppState
-	269, // 183: hammock.v1.ClientMessage.slack_command:type_name -> hammock.v1.SlackCommand
-	271, // 184: hammock.v1.ClientMessage.quick_reply_command:type_name -> hammock.v1.QuickReplyCommand
-	76,  // 185: hammock.v1.ClientMessage.reopen_group:type_name -> hammock.v1.ReopenGroup
-	191, // 186: hammock.v1.ClientMessage.restart_agent:type_name -> hammock.v1.RestartAgent
-	325, // 187: hammock.v1.ClientMessage.web_processes:type_name -> hammock.v1.WebProcesses
-	302, // 188: hammock.v1.ClientMessage.ssh_agent_answer:type_name -> hammock.v1.SshAgentAnswer
-	73,  // 189: hammock.v1.ClientMessage.rename_pane:type_name -> hammock.v1.RenamePane
-	211, // 190: hammock.v1.ClientMessage.write_profile:type_name -> hammock.v1.WriteProfile
-	213, // 191: hammock.v1.ClientMessage.browser_extension_command:type_name -> hammock.v1.BrowserExtensionCommand
-	216, // 192: hammock.v1.ClientMessage.browser_history_query:type_name -> hammock.v1.BrowserHistoryQuery
-	219, // 193: hammock.v1.ClientMessage.clear_browsing_data:type_name -> hammock.v1.ClearBrowsingData
-	345, // 194: hammock.v1.ClientMessage.preview_schedule:type_name -> hammock.v1.PreviewSchedule
-	77,  // 195: hammock.v1.CreateTab.pane:type_name -> hammock.v1.PaneSpec
-	391, // 196: hammock.v1.PaneSpec.env:type_name -> hammock.v1.PaneSpec.EnvEntry
-	250, // 197: hammock.v1.PaneSpec.log:type_name -> hammock.v1.LogSource
-	229, // 198: hammock.v1.PaneSpec.editor:type_name -> hammock.v1.EditorOpen
-	352, // 199: hammock.v1.PaneSpec.diff:type_name -> hammock.v1.DiffOpen
-	374, // 200: hammock.v1.PaneSpec.files:type_name -> hammock.v1.FilesOpen
-	4,   // 201: hammock.v1.CreatePane.direction:type_name -> hammock.v1.Split.Direction
-	77,  // 202: hammock.v1.CreatePane.spec:type_name -> hammock.v1.PaneSpec
-	48,  // 203: hammock.v1.CreatePane.frame:type_name -> hammock.v1.Frame
-	4,   // 204: hammock.v1.MergeTab.direction:type_name -> hammock.v1.Split.Direction
-	5,   // 205: hammock.v1.FloatPane.action:type_name -> hammock.v1.FloatPane.Action
-	48,  // 206: hammock.v1.FloatPane.frame:type_name -> hammock.v1.Frame
-	4,   // 207: hammock.v1.FloatPane.direction:type_name -> hammock.v1.Split.Direction
-	77,  // 208: hammock.v1.ReplacePane.spec:type_name -> hammock.v1.PaneSpec
-	97,  // 209: hammock.v1.GrantRequest.details:type_name -> hammock.v1.GrantDetail
-	6,   // 210: hammock.v1.RespondGrant.decision:type_name -> hammock.v1.RespondGrant.Decision
-	49,  // 211: hammock.v1.SetLayout.layout:type_name -> hammock.v1.Layout
-	107, // 212: hammock.v1.ServerMessage.hello_reply:type_name -> hammock.v1.HelloReply
-	108, // 213: hammock.v1.ServerMessage.error:type_name -> hammock.v1.Error
-	109, // 214: hammock.v1.ServerMessage.ok:type_name -> hammock.v1.Ok
-	55,  // 215: hammock.v1.ServerMessage.state:type_name -> hammock.v1.StateUpdate
-	111, // 216: hammock.v1.ServerMessage.pane_snapshot:type_name -> hammock.v1.PaneSnapshot
-	112, // 217: hammock.v1.ServerMessage.pane_output:type_name -> hammock.v1.PaneOutput
-	113, // 218: hammock.v1.ServerMessage.pane_text:type_name -> hammock.v1.PaneText
-	110, // 219: hammock.v1.ServerMessage.created:type_name -> hammock.v1.Created
-	100, // 220: hammock.v1.ServerMessage.grant_decision:type_name -> hammock.v1.GrantDecision
-	114, // 221: hammock.v1.ServerMessage.auth_challenge:type_name -> hammock.v1.AuthChallenge
-	121, // 222: hammock.v1.ServerMessage.pairing:type_name -> hammock.v1.Pairing
-	127, // 223: hammock.v1.ServerMessage.devices:type_name -> hammock.v1.Devices
-	116, // 224: hammock.v1.ServerMessage.paired:type_name -> hammock.v1.Paired
-	125, // 225: hammock.v1.ServerMessage.audit_log:type_name -> hammock.v1.AuditLog
-	150, // 226: hammock.v1.ServerMessage.agent_view:type_name -> hammock.v1.AgentView
-	166, // 227: hammock.v1.ServerMessage.agent_file:type_name -> hammock.v1.AgentFile
-	168, // 228: hammock.v1.ServerMessage.invite:type_name -> hammock.v1.Invite
-	180, // 229: hammock.v1.ServerMessage.peer_joined:type_name -> hammock.v1.PeerJoined
-	186, // 230: hammock.v1.ServerMessage.browser_result:type_name -> hammock.v1.BrowserResult
-	228, // 231: hammock.v1.ServerMessage.simulator_result:type_name -> hammock.v1.SimulatorResult
-	178, // 232: hammock.v1.ServerMessage.peer_welcome:type_name -> hammock.v1.PeerWelcome
-	119, // 233: hammock.v1.ServerMessage.show_pairing:type_name -> hammock.v1.ShowPairing
-	120, // 234: hammock.v1.ServerMessage.device_paired:type_name -> hammock.v1.DevicePaired
-	195, // 235: hammock.v1.ServerMessage.media_ticket:type_name -> hammock.v1.MediaTicket
-	209, // 236: hammock.v1.ServerMessage.media_frame:type_name -> hammock.v1.MediaFrame
-	227, // 237: hammock.v1.ServerMessage.media_ended:type_name -> hammock.v1.MediaEnded
-	204, // 238: hammock.v1.ServerMessage.browser_menu:type_name -> hammock.v1.BrowserMenu
-	206, // 239: hammock.v1.ServerMessage.browser_clipboard:type_name -> hammock.v1.BrowserClipboard
-	134, // 240: hammock.v1.ServerMessage.agent_switched:type_name -> hammock.v1.AgentSwitched
-	137, // 241: hammock.v1.ServerMessage.session_list:type_name -> hammock.v1.SessionList
-	142, // 242: hammock.v1.ServerMessage.session_resumed:type_name -> hammock.v1.SessionResumed
-	257, // 243: hammock.v1.ServerMessage.log_view:type_name -> hammock.v1.LogView
-	260, // 244: hammock.v1.ServerMessage.folder_list:type_name -> hammock.v1.FolderList
-	264, // 245: hammock.v1.ServerMessage.group_icon:type_name -> hammock.v1.GroupIcon
-	139, // 246: hammock.v1.ServerMessage.session_excerpt:type_name -> hammock.v1.SessionExcerpt
-	282, // 247: hammock.v1.ServerMessage.discovered_computers:type_name -> hammock.v1.DiscoveredComputers
-	291, // 248: hammock.v1.ServerMessage.peer_link_nonce:type_name -> hammock.v1.PeerLinkNonce
-	294, // 249: hammock.v1.ServerMessage.peer_linked:type_name -> hammock.v1.PeerLinked
-	297, // 250: hammock.v1.ServerMessage.peer_intro_linked:type_name -> hammock.v1.PeerIntroLinked
-	299, // 251: hammock.v1.ServerMessage.unlink_taken:type_name -> hammock.v1.UnlinkTaken
-	303, // 252: hammock.v1.ServerMessage.ssh_agent_reply:type_name -> hammock.v1.SshAgentReply
-	201, // 253: hammock.v1.ServerMessage.displays:type_name -> hammock.v1.Displays
-	210, // 254: hammock.v1.ServerMessage.screen_cursor:type_name -> hammock.v1.ScreenCursor
-	225, // 255: hammock.v1.ServerMessage.screen_state:type_name -> hammock.v1.ScreenState
-	221, // 256: hammock.v1.ServerMessage.server_status_reply:type_name -> hammock.v1.ServerStatusReply
-	200, // 257: hammock.v1.ServerMessage.screen_snapshot_reply:type_name -> hammock.v1.ScreenSnapshotReply
-	347, // 258: hammock.v1.ServerMessage.schedule_reply:type_name -> hammock.v1.ScheduleReply
-	305, // 259: hammock.v1.ServerMessage.hammock_key_status:type_name -> hammock.v1.HammockKeyStatus
-	313, // 260: hammock.v1.ServerMessage.ssh_setup_reply:type_name -> hammock.v1.SshSetupReply
-	242, // 261: hammock.v1.ServerMessage.editor_update:type_name -> hammock.v1.EditorUpdate
-	233, // 262: hammock.v1.ServerMessage.editor_push_reply:type_name -> hammock.v1.EditorPushReply
-	246, // 263: hammock.v1.ServerMessage.file_list:type_name -> hammock.v1.FileList
-	106, // 264: hammock.v1.ServerMessage.approval_pending:type_name -> hammock.v1.ApprovalPending
-	105, // 265: hammock.v1.ServerMessage.app_challenge:type_name -> hammock.v1.AppChallenge
-	356, // 266: hammock.v1.ServerMessage.diff_content:type_name -> hammock.v1.DiffContent
-	362, // 267: hammock.v1.ServerMessage.diff_file_text:type_name -> hammock.v1.DiffFileText
-	364, // 268: hammock.v1.ServerMessage.review:type_name -> hammock.v1.Review
-	371, // 269: hammock.v1.ServerMessage.review_list:type_name -> hammock.v1.ReviewList
-	373, // 270: hammock.v1.ServerMessage.review_reply:type_name -> hammock.v1.ReviewReply
-	358, // 271: hammock.v1.ServerMessage.repo_info:type_name -> hammock.v1.RepoInfo
-	187, // 272: hammock.v1.ServerMessage.agent_action:type_name -> hammock.v1.AgentAction
-	192, // 273: hammock.v1.ServerMessage.open_window:type_name -> hammock.v1.OpenWindow
-	237, // 274: hammock.v1.ServerMessage.editor_image:type_name -> hammock.v1.EditorImage
-	378, // 275: hammock.v1.ServerMessage.dir_listing:type_name -> hammock.v1.DirListing
-	379, // 276: hammock.v1.ServerMessage.files_changed:type_name -> hammock.v1.FilesChanged
-	239, // 277: hammock.v1.ServerMessage.editor_links:type_name -> hammock.v1.EditorLinks
-	336, // 278: hammock.v1.ServerMessage.schedule_webhook_reply:type_name -> hammock.v1.ScheduleWebhookReply
-	390, // 279: hammock.v1.ServerMessage.pin_reply:type_name -> hammock.v1.PinReply
-	342, // 280: hammock.v1.ServerMessage.trigger_reply:type_name -> hammock.v1.TriggerReply
-	270, // 281: hammock.v1.ServerMessage.slack_reply:type_name -> hammock.v1.SlackReply
-	272, // 282: hammock.v1.ServerMessage.quick_replies:type_name -> hammock.v1.QuickReplies
-	301, // 283: hammock.v1.ServerMessage.ssh_agent_request:type_name -> hammock.v1.SshAgentRequest
-	212, // 284: hammock.v1.ServerMessage.profile_written:type_name -> hammock.v1.ProfileWritten
-	214, // 285: hammock.v1.ServerMessage.browser_extensions:type_name -> hammock.v1.BrowserExtensions
-	217, // 286: hammock.v1.ServerMessage.browser_history:type_name -> hammock.v1.BrowserHistory
-	346, // 287: hammock.v1.ServerMessage.schedule_preview:type_name -> hammock.v1.SchedulePreview
-	124, // 288: hammock.v1.AuditLog.events:type_name -> hammock.v1.AuditEvent
-	122, // 289: hammock.v1.Devices.devices:type_name -> hammock.v1.Device
-	128, // 290: hammock.v1.Devices.networks:type_name -> hammock.v1.RemoteNetwork
-	136, // 291: hammock.v1.SessionList.sessions:type_name -> hammock.v1.SessionInfo
-	136, // 292: hammock.v1.SessionExcerpt.session:type_name -> hammock.v1.SessionInfo
-	140, // 293: hammock.v1.SessionExcerpt.messages:type_name -> hammock.v1.SessionMessage
-	7,   // 294: hammock.v1.AgentBlock.kind:type_name -> hammock.v1.AgentBlock.Kind
-	145, // 295: hammock.v1.AgentBlock.questions:type_name -> hammock.v1.AgentQuestion
-	147, // 296: hammock.v1.AgentBlock.images:type_name -> hammock.v1.AgentImage
-	144, // 297: hammock.v1.AgentBlock.from:type_name -> hammock.v1.AgentSender
-	146, // 298: hammock.v1.AgentQuestion.options:type_name -> hammock.v1.AgentOption
-	8,   // 299: hammock.v1.AgentPrompt.kind:type_name -> hammock.v1.AgentPrompt.Kind
-	149, // 300: hammock.v1.AgentPrompt.review:type_name -> hammock.v1.AgentReviewItem
-	143, // 301: hammock.v1.AgentView.blocks:type_name -> hammock.v1.AgentBlock
-	148, // 302: hammock.v1.AgentView.prompt:type_name -> hammock.v1.AgentPrompt
-	158, // 303: hammock.v1.AgentView.subagents:type_name -> hammock.v1.AgentSubagent
-	159, // 304: hammock.v1.AgentView.shells:type_name -> hammock.v1.AgentShell
-	154, // 305: hammock.v1.AgentView.tasks:type_name -> hammock.v1.AgentTaskList
-	156, // 306: hammock.v1.AgentView.links:type_name -> hammock.v1.AgentLinks
-	151, // 307: hammock.v1.AgentView.shell_progress:type_name -> hammock.v1.AgentShellProgress
-	152, // 308: hammock.v1.AgentShellProgress.steps:type_name -> hammock.v1.AgentShellStep
-	153, // 309: hammock.v1.AgentShellProgress.processes:type_name -> hammock.v1.AgentShellProcess
-	9,   // 310: hammock.v1.AgentShellStep.state:type_name -> hammock.v1.AgentShellStep.State
-	155, // 311: hammock.v1.AgentTaskList.tasks:type_name -> hammock.v1.AgentTask
-	10,  // 312: hammock.v1.AgentTask.status:type_name -> hammock.v1.AgentTask.Status
-	157, // 313: hammock.v1.AgentLinks.links:type_name -> hammock.v1.AgentLink
-	11,  // 314: hammock.v1.AgentLink.kind:type_name -> hammock.v1.AgentLink.Kind
-	12,  // 315: hammock.v1.AgentAnswer.decision:type_name -> hammock.v1.AgentAnswer.Decision
-	163, // 316: hammock.v1.AgentSend.attachments:type_name -> hammock.v1.AgentAttachment
-	0,   // 317: hammock.v1.RespondJoin.role:type_name -> hammock.v1.Role
-	0,   // 318: hammock.v1.SetMember.role:type_name -> hammock.v1.Role
-	0,   // 319: hammock.v1.PeerJoined.role:type_name -> hammock.v1.Role
-	13,  // 320: hammock.v1.OpenWindow.kind:type_name -> hammock.v1.OpenWindow.Kind
-	202, // 321: hammock.v1.Displays.displays:type_name -> hammock.v1.Display
-	205, // 322: hammock.v1.BrowserMenu.items:type_name -> hammock.v1.BrowserMenuItem
-	215, // 323: hammock.v1.BrowserExtensions.extensions:type_name -> hammock.v1.BrowserExtension
-	215, // 324: hammock.v1.BrowserExtensions.added:type_name -> hammock.v1.BrowserExtension
-	218, // 325: hammock.v1.BrowserHistory.entries:type_name -> hammock.v1.BrowserHistoryEntry
-	222, // 326: hammock.v1.ServerStatusReply.connected:type_name -> hammock.v1.Connected
-	223, // 327: hammock.v1.ServerStatusReply.screen_viewers:type_name -> hammock.v1.ScreenViewer
-	54,  // 328: hammock.v1.ServerStatusReply.needs_you:type_name -> hammock.v1.AttentionItem
-	54,  // 329: hammock.v1.ServerStatusReply.finished:type_name -> hammock.v1.AttentionItem
-	392, // 330: hammock.v1.ServerStatusReply.places:type_name -> hammock.v1.ServerStatusReply.PlacesEntry
-	14,  // 331: hammock.v1.EditorOpen.view:type_name -> hammock.v1.EditorInfo.View
-	14,  // 332: hammock.v1.EditorInfo.view:type_name -> hammock.v1.EditorInfo.View
-	232, // 333: hammock.v1.EditorPush.updates:type_name -> hammock.v1.EditorChange
-	15,  // 334: hammock.v1.EditorCommand.action:type_name -> hammock.v1.EditorCommand.Action
-	14,  // 335: hammock.v1.EditorCommand.view:type_name -> hammock.v1.EditorInfo.View
-	240, // 336: hammock.v1.EditorLinks.links:type_name -> hammock.v1.EditorLink
-	232, // 337: hammock.v1.EditorUpdate.updates:type_name -> hammock.v1.EditorChange
-	243, // 338: hammock.v1.EditorUpdate.selection:type_name -> hammock.v1.EditorSelection
-	244, // 339: hammock.v1.EditorUpdate.git:type_name -> hammock.v1.GitMark
-	16,  // 340: hammock.v1.GitMark.kind:type_name -> hammock.v1.GitMark.Kind
-	249, // 341: hammock.v1.DeviceSetup.teams:type_name -> hammock.v1.DeviceTeam
-	3,   // 342: hammock.v1.LogEntry.level:type_name -> hammock.v1.LogLevel
-	393, // 343: hammock.v1.LogEntry.fields:type_name -> hammock.v1.LogEntry.FieldsEntry
-	3,   // 344: hammock.v1.LogFilter.levels:type_name -> hammock.v1.LogLevel
-	252, // 345: hammock.v1.WatchLog.filter:type_name -> hammock.v1.LogFilter
-	252, // 346: hammock.v1.ReadLog.filter:type_name -> hammock.v1.LogFilter
-	251, // 347: hammock.v1.LogView.entries:type_name -> hammock.v1.LogEntry
-	253, // 348: hammock.v1.LogView.facets:type_name -> hammock.v1.LogFacet
-	252, // 349: hammock.v1.LogView.filter:type_name -> hammock.v1.LogFilter
-	4,   // 350: hammock.v1.StartAgent.direction:type_name -> hammock.v1.Split.Direction
-	261, // 351: hammock.v1.FolderList.suggestions:type_name -> hammock.v1.FolderSuggestion
-	267, // 352: hammock.v1.Computers.list:type_name -> hammock.v1.Computer
-	274, // 353: hammock.v1.Computer.chain:type_name -> hammock.v1.IntroHop
-	268, // 354: hammock.v1.Computer.slack:type_name -> hammock.v1.SlackLink
-	17,  // 355: hammock.v1.SlackCommand.action:type_name -> hammock.v1.SlackCommand.Action
-	268, // 356: hammock.v1.SlackReply.link:type_name -> hammock.v1.SlackLink
-	267, // 357: hammock.v1.StoredLink.record:type_name -> hammock.v1.Computer
-	274, // 358: hammock.v1.StoredLink.chain:type_name -> hammock.v1.IntroHop
-	273, // 359: hammock.v1.Refusal.link:type_name -> hammock.v1.StoredLink
-	267, // 360: hammock.v1.PendingUnlink.to_record:type_name -> hammock.v1.Computer
-	283, // 361: hammock.v1.DiscoveredComputers.list:type_name -> hammock.v1.DiscoveredComputer
-	267, // 362: hammock.v1.PeerLinkHello.computer:type_name -> hammock.v1.Computer
-	267, // 363: hammock.v1.PeerLinkNonce.computer:type_name -> hammock.v1.Computer
-	267, // 364: hammock.v1.PeerLinked.computers:type_name -> hammock.v1.Computer
-	267, // 365: hammock.v1.IntroduceComputers.computers:type_name -> hammock.v1.Computer
-	267, // 366: hammock.v1.PeerIntroLink.computer:type_name -> hammock.v1.Computer
-	267, // 367: hammock.v1.PeerIntroLinked.computer:type_name -> hammock.v1.Computer
-	300, // 368: hammock.v1.SshAgentRequest.call:type_name -> hammock.v1.SshAgentCall
-	303, // 369: hammock.v1.SshAgentAnswer.reply:type_name -> hammock.v1.SshAgentReply
-	304, // 370: hammock.v1.SshAgentReply.keys:type_name -> hammock.v1.SshAgentKey
-	307, // 371: hammock.v1.HammockKeyStatus.approvers:type_name -> hammock.v1.HammockKeyApprover
-	307, // 372: hammock.v1.HammockKeyStatus.can_add:type_name -> hammock.v1.HammockKeyApprover
-	306, // 373: hammock.v1.HammockKeyStatus.rules:type_name -> hammock.v1.HammockKeyRule
-	18,  // 374: hammock.v1.HammockKeyCommand.op:type_name -> hammock.v1.HammockKeyCommand.Op
-	19,  // 375: hammock.v1.Schedule.overlap:type_name -> hammock.v1.Schedule.Overlap
-	20,  // 376: hammock.v1.Schedule.notify:type_name -> hammock.v1.Schedule.Notify
-	316, // 377: hammock.v1.Schedule.runs:type_name -> hammock.v1.ScheduleRun
-	21,  // 378: hammock.v1.Schedule.timing:type_name -> hammock.v1.Schedule.Timing
-	317, // 379: hammock.v1.Schedule.events:type_name -> hammock.v1.EventTrigger
-	315, // 380: hammock.v1.Schedule.only_if:type_name -> hammock.v1.Condition
-	22,  // 381: hammock.v1.Schedule.session:type_name -> hammock.v1.Schedule.Session
-	23,  // 382: hammock.v1.Condition.kind:type_name -> hammock.v1.Condition.Kind
-	24,  // 383: hammock.v1.ScheduleRun.status:type_name -> hammock.v1.ScheduleRun.Status
-	318, // 384: hammock.v1.EventTrigger.github:type_name -> hammock.v1.GitHubTrigger
-	319, // 385: hammock.v1.EventTrigger.agent:type_name -> hammock.v1.AgentTrigger
-	320, // 386: hammock.v1.EventTrigger.exit:type_name -> hammock.v1.ExitTrigger
-	321, // 387: hammock.v1.EventTrigger.log:type_name -> hammock.v1.LogTrigger
-	322, // 388: hammock.v1.EventTrigger.files:type_name -> hammock.v1.FilesTrigger
-	323, // 389: hammock.v1.EventTrigger.calendar:type_name -> hammock.v1.CalendarTrigger
-	334, // 390: hammock.v1.EventTrigger.webhook:type_name -> hammock.v1.WebhookTrigger
-	330, // 391: hammock.v1.EventTrigger.check:type_name -> hammock.v1.CommandCheckTrigger
-	332, // 392: hammock.v1.EventTrigger.shortcut:type_name -> hammock.v1.ShortcutTrigger
-	324, // 393: hammock.v1.EventTrigger.mac:type_name -> hammock.v1.MacTrigger
-	331, // 394: hammock.v1.EventTrigger.url:type_name -> hammock.v1.UrlCheckTrigger
-	333, // 395: hammock.v1.EventTrigger.slack:type_name -> hammock.v1.SlackTrigger
-	25,  // 396: hammock.v1.GitHubTrigger.event:type_name -> hammock.v1.GitHubTrigger.Event
-	26,  // 397: hammock.v1.CalendarTrigger.when:type_name -> hammock.v1.CalendarTrigger.When
-	27,  // 398: hammock.v1.MacTrigger.event:type_name -> hammock.v1.MacTrigger.Event
-	326, // 399: hammock.v1.WebProcesses.processes:type_name -> hammock.v1.WebProcess
-	328, // 400: hammock.v1.MacAppState.apps:type_name -> hammock.v1.MacApp
-	329, // 401: hammock.v1.MacAppState.displays:type_name -> hammock.v1.MacDisplay
-	28,  // 402: hammock.v1.CommandCheckTrigger.on:type_name -> hammock.v1.CommandCheckTrigger.On
-	29,  // 403: hammock.v1.UrlCheckTrigger.on:type_name -> hammock.v1.UrlCheckTrigger.On
-	30,  // 404: hammock.v1.SlackTrigger.event:type_name -> hammock.v1.SlackTrigger.Event
-	338, // 405: hammock.v1.CalendarEvents.events:type_name -> hammock.v1.CalendarEvent
-	314, // 406: hammock.v1.SaveSchedule.schedule:type_name -> hammock.v1.Schedule
-	31,  // 407: hammock.v1.TriggerReply.status:type_name -> hammock.v1.TriggerReply.Status
-	314, // 408: hammock.v1.PreviewSchedule.schedule:type_name -> hammock.v1.Schedule
-	314, // 409: hammock.v1.ScheduleReply.schedule:type_name -> hammock.v1.Schedule
-	350, // 410: hammock.v1.ConfigWritten.entries:type_name -> hammock.v1.ConfigEntry
-	32,  // 411: hammock.v1.DiffSource.kind:type_name -> hammock.v1.DiffSource.Kind
-	351, // 412: hammock.v1.DiffOpen.source:type_name -> hammock.v1.DiffSource
-	353, // 413: hammock.v1.DiffOpen.view:type_name -> hammock.v1.DiffView
-	351, // 414: hammock.v1.DiffInfo.source:type_name -> hammock.v1.DiffSource
-	353, // 415: hammock.v1.DiffInfo.view:type_name -> hammock.v1.DiffView
-	359, // 416: hammock.v1.DiffContent.files:type_name -> hammock.v1.DiffFile
-	360, // 417: hammock.v1.DiffContent.commits:type_name -> hammock.v1.DiffCommit
-	360, // 418: hammock.v1.RepoInfo.commits:type_name -> hammock.v1.DiffCommit
-	33,  // 419: hammock.v1.DiffFile.status:type_name -> hammock.v1.DiffFile.Status
-	34,  // 420: hammock.v1.DiffCommand.action:type_name -> hammock.v1.DiffCommand.Action
-	351, // 421: hammock.v1.DiffCommand.source:type_name -> hammock.v1.DiffSource
-	353, // 422: hammock.v1.DiffCommand.view:type_name -> hammock.v1.DiffView
-	351, // 423: hammock.v1.Review.source:type_name -> hammock.v1.DiffSource
-	367, // 424: hammock.v1.Review.threads:type_name -> hammock.v1.ReviewThread
-	366, // 425: hammock.v1.Review.viewed:type_name -> hammock.v1.ReviewViewed
-	365, // 426: hammock.v1.Review.finished:type_name -> hammock.v1.ReviewFinish
-	35,  // 427: hammock.v1.ReviewFinish.verdict:type_name -> hammock.v1.ReviewFinish.Verdict
-	38,  // 428: hammock.v1.ReviewFinish.delivery:type_name -> hammock.v1.ReviewComment.Delivery
-	36,  // 429: hammock.v1.ReviewThread.side:type_name -> hammock.v1.ReviewThread.Side
-	37,  // 430: hammock.v1.ReviewThread.state:type_name -> hammock.v1.ReviewThread.State
-	368, // 431: hammock.v1.ReviewThread.comments:type_name -> hammock.v1.ReviewComment
-	38,  // 432: hammock.v1.ReviewComment.delivery:type_name -> hammock.v1.ReviewComment.Delivery
-	364, // 433: hammock.v1.ReviewList.reviews:type_name -> hammock.v1.Review
-	39,  // 434: hammock.v1.ReviewCommand.action:type_name -> hammock.v1.ReviewCommand.Action
-	36,  // 435: hammock.v1.ReviewCommand.side:type_name -> hammock.v1.ReviewThread.Side
-	37,  // 436: hammock.v1.ReviewCommand.state:type_name -> hammock.v1.ReviewThread.State
-	35,  // 437: hammock.v1.ReviewCommand.verdict:type_name -> hammock.v1.ReviewFinish.Verdict
-	364, // 438: hammock.v1.ReviewReply.review:type_name -> hammock.v1.Review
-	377, // 439: hammock.v1.DirListing.entries:type_name -> hammock.v1.DirEntry
-	40,  // 440: hammock.v1.FilesCommand.action:type_name -> hammock.v1.FilesCommand.Action
-	382, // 441: hammock.v1.TabGit.pr:type_name -> hammock.v1.PullRequest
-	387, // 442: hammock.v1.PinBoard.pins:type_name -> hammock.v1.Pin
-	388, // 443: hammock.v1.Pin.rect:type_name -> hammock.v1.PinRect
-	41,  // 444: hammock.v1.PinCommand.action:type_name -> hammock.v1.PinCommand.Action
-	388, // 445: hammock.v1.PinReply.rect:type_name -> hammock.v1.PinRect
-	446, // [446:446] is the sub-list for method output_type
-	446, // [446:446] is the sub-list for method input_type
-	446, // [446:446] is the sub-list for extension type_name
-	446, // [446:446] is the sub-list for extension extendee
-	0,   // [0:446] is the sub-list for field type_name
+	43,  // 24: hammock.v1.StateUpdate.groups:type_name -> hammock.v1.Group
+	47,  // 25: hammock.v1.StateUpdate.tabs:type_name -> hammock.v1.Tab
+	52,  // 26: hammock.v1.StateUpdate.panes:type_name -> hammock.v1.Pane
+	55,  // 27: hammock.v1.StateUpdate.attention:type_name -> hammock.v1.AttentionItem
+	97,  // 28: hammock.v1.StateUpdate.grants:type_name -> hammock.v1.GrantRequest
+	45,  // 29: hammock.v1.StateUpdate.people:type_name -> hammock.v1.Person
+	46,  // 30: hammock.v1.StateUpdate.join_requests:type_name -> hammock.v1.JoinRequest
+	61,  // 31: hammock.v1.StateUpdate.usage:type_name -> hammock.v1.UsageLimits
+	267, // 32: hammock.v1.StateUpdate.computers:type_name -> hammock.v1.Computers
+	281, // 33: hammock.v1.StateUpdate.link_requests:type_name -> hammock.v1.LinkRequest
+	315, // 34: hammock.v1.StateUpdate.schedules:type_name -> hammock.v1.Schedule
+	306, // 35: hammock.v1.StateUpdate.hammock_key:type_name -> hammock.v1.HammockKeyStatus
+	310, // 36: hammock.v1.StateUpdate.hammock_key_requests:type_name -> hammock.v1.HammockKeyRequest
+	59,  // 37: hammock.v1.StateUpdate.theme:type_name -> hammock.v1.HostTheme
+	60,  // 38: hammock.v1.StateUpdate.agent_kinds:type_name -> hammock.v1.AgentKind
+	58,  // 39: hammock.v1.StateUpdate.live_activity:type_name -> hammock.v1.LiveActivity
+	57,  // 40: hammock.v1.StateUpdate.closed_groups:type_name -> hammock.v1.ClosedGroup
+	43,  // 41: hammock.v1.ClosedGroup.group:type_name -> hammock.v1.Group
+	62,  // 42: hammock.v1.UsageLimits.agents:type_name -> hammock.v1.AgentUsage
+	63,  // 43: hammock.v1.AgentUsage.windows:type_name -> hammock.v1.UsageWindow
+	65,  // 44: hammock.v1.ClientMessage.hello:type_name -> hammock.v1.Hello
+	66,  // 45: hammock.v1.ClientMessage.subscribe:type_name -> hammock.v1.Subscribe
+	67,  // 46: hammock.v1.ClientMessage.create_group:type_name -> hammock.v1.CreateGroup
+	68,  // 47: hammock.v1.ClientMessage.rename_group:type_name -> hammock.v1.RenameGroup
+	70,  // 48: hammock.v1.ClientMessage.close_group:type_name -> hammock.v1.CloseGroup
+	72,  // 49: hammock.v1.ClientMessage.create_tab:type_name -> hammock.v1.CreateTab
+	73,  // 50: hammock.v1.ClientMessage.rename_tab:type_name -> hammock.v1.RenameTab
+	75,  // 51: hammock.v1.ClientMessage.close_tab:type_name -> hammock.v1.CloseTab
+	79,  // 52: hammock.v1.ClientMessage.create_pane:type_name -> hammock.v1.CreatePane
+	80,  // 53: hammock.v1.ClientMessage.close_pane:type_name -> hammock.v1.ClosePane
+	86,  // 54: hammock.v1.ClientMessage.attach_pane:type_name -> hammock.v1.AttachPane
+	87,  // 55: hammock.v1.ClientMessage.detach_pane:type_name -> hammock.v1.DetachPane
+	88,  // 56: hammock.v1.ClientMessage.input:type_name -> hammock.v1.Input
+	89,  // 57: hammock.v1.ClientMessage.resize:type_name -> hammock.v1.Resize
+	90,  // 58: hammock.v1.ClientMessage.focus:type_name -> hammock.v1.Focus
+	91,  // 59: hammock.v1.ClientMessage.read_pane:type_name -> hammock.v1.ReadPane
+	92,  // 60: hammock.v1.ClientMessage.signal_pane:type_name -> hammock.v1.SignalPane
+	93,  // 61: hammock.v1.ClientMessage.presence:type_name -> hammock.v1.Presence
+	94,  // 62: hammock.v1.ClientMessage.clear_attention:type_name -> hammock.v1.ClearAttention
+	102, // 63: hammock.v1.ClientMessage.set_layout:type_name -> hammock.v1.SetLayout
+	99,  // 64: hammock.v1.ClientMessage.request_grant:type_name -> hammock.v1.RequestGrant
+	100, // 65: hammock.v1.ClientMessage.respond_grant:type_name -> hammock.v1.RespondGrant
+	103, // 66: hammock.v1.ClientMessage.move_tab:type_name -> hammock.v1.MoveTab
+	134, // 67: hammock.v1.ClientMessage.switch_agent:type_name -> hammock.v1.SwitchAgent
+	119, // 68: hammock.v1.ClientMessage.create_pairing:type_name -> hammock.v1.CreatePairing
+	127, // 69: hammock.v1.ClientMessage.list_devices:type_name -> hammock.v1.ListDevices
+	131, // 70: hammock.v1.ClientMessage.revoke_device:type_name -> hammock.v1.RevokeDevice
+	116, // 71: hammock.v1.ClientMessage.pair:type_name -> hammock.v1.Pair
+	118, // 72: hammock.v1.ClientMessage.authenticate:type_name -> hammock.v1.Authenticate
+	132, // 73: hammock.v1.ClientMessage.set_remote_access:type_name -> hammock.v1.SetRemoteAccess
+	96,  // 74: hammock.v1.ClientMessage.set_colors:type_name -> hammock.v1.SetColors
+	69,  // 75: hammock.v1.ClientMessage.set_group_icon:type_name -> hammock.v1.SetGroupIcon
+	95,  // 76: hammock.v1.ClientMessage.shutdown_daemon:type_name -> hammock.v1.ShutdownDaemon
+	124, // 77: hammock.v1.ClientMessage.list_audit:type_name -> hammock.v1.ListAudit
+	85,  // 78: hammock.v1.ClientMessage.browser_navigate:type_name -> hammock.v1.BrowserNavigate
+	161, // 79: hammock.v1.ClientMessage.watch_agent:type_name -> hammock.v1.WatchAgent
+	162, // 80: hammock.v1.ClientMessage.agent_answer:type_name -> hammock.v1.AgentAnswer
+	163, // 81: hammock.v1.ClientMessage.agent_send:type_name -> hammock.v1.AgentSend
+	166, // 82: hammock.v1.ClientMessage.read_agent_file:type_name -> hammock.v1.ReadAgentFile
+	168, // 83: hammock.v1.ClientMessage.create_invite:type_name -> hammock.v1.CreateInvite
+	170, // 84: hammock.v1.ClientMessage.revoke_invite:type_name -> hammock.v1.RevokeInvite
+	171, // 85: hammock.v1.ClientMessage.respond_join:type_name -> hammock.v1.RespondJoin
+	172, // 86: hammock.v1.ClientMessage.set_member:type_name -> hammock.v1.SetMember
+	173, // 87: hammock.v1.ClientMessage.stop_sharing:type_name -> hammock.v1.StopSharing
+	174, // 88: hammock.v1.ClientMessage.set_profile:type_name -> hammock.v1.SetProfile
+	175, // 89: hammock.v1.ClientMessage.join_shared:type_name -> hammock.v1.JoinShared
+	176, // 90: hammock.v1.ClientMessage.leave_shared:type_name -> hammock.v1.LeaveShared
+	178, // 91: hammock.v1.ClientMessage.peer_hello:type_name -> hammock.v1.PeerHello
+	180, // 92: hammock.v1.ClientMessage.peer_join:type_name -> hammock.v1.PeerJoin
+	183, // 93: hammock.v1.ClientMessage.upload_file:type_name -> hammock.v1.UploadFile
+	182, // 94: hammock.v1.ClientMessage.move_group:type_name -> hammock.v1.MoveGroup
+	184, // 95: hammock.v1.ClientMessage.register_push:type_name -> hammock.v1.RegisterPush
+	185, // 96: hammock.v1.ClientMessage.browser_call:type_name -> hammock.v1.BrowserCall
+	186, // 97: hammock.v1.ClientMessage.browser_logs:type_name -> hammock.v1.BrowserLogs
+	194, // 98: hammock.v1.ClientMessage.simulator_call:type_name -> hammock.v1.SimulatorCall
+	81,  // 99: hammock.v1.ClientMessage.merge_tab:type_name -> hammock.v1.MergeTab
+	82,  // 100: hammock.v1.ClientMessage.break_out_pane:type_name -> hammock.v1.BreakOutPane
+	84,  // 101: hammock.v1.ClientMessage.replace_pane:type_name -> hammock.v1.ReplacePane
+	120, // 102: hammock.v1.ClientMessage.show_pairing:type_name -> hammock.v1.ShowPairing
+	195, // 103: hammock.v1.ClientMessage.open_media:type_name -> hammock.v1.OpenMedia
+	197, // 104: hammock.v1.ClientMessage.close_media:type_name -> hammock.v1.CloseMedia
+	209, // 105: hammock.v1.ClientMessage.media_ack:type_name -> hammock.v1.MediaAck
+	198, // 106: hammock.v1.ClientMessage.browser_input:type_name -> hammock.v1.BrowserInput
+	208, // 107: hammock.v1.ClientMessage.browser_menu_choice:type_name -> hammock.v1.BrowserMenuChoice
+	136, // 108: hammock.v1.ClientMessage.list_sessions:type_name -> hammock.v1.ListSessions
+	142, // 109: hammock.v1.ClientMessage.resume_session:type_name -> hammock.v1.ResumeSession
+	255, // 110: hammock.v1.ClientMessage.watch_log:type_name -> hammock.v1.WatchLog
+	256, // 111: hammock.v1.ClientMessage.read_log:type_name -> hammock.v1.ReadLog
+	257, // 112: hammock.v1.ClientMessage.clear_log:type_name -> hammock.v1.ClearLog
+	259, // 113: hammock.v1.ClientMessage.start_agent:type_name -> hammock.v1.StartAgent
+	260, // 114: hammock.v1.ClientMessage.list_folders:type_name -> hammock.v1.ListFolders
+	263, // 115: hammock.v1.ClientMessage.read_session:type_name -> hammock.v1.ReadSession
+	264, // 116: hammock.v1.ClientMessage.read_group_icon:type_name -> hammock.v1.ReadGroupIcon
+	266, // 117: hammock.v1.ClientMessage.set_group_icon_image:type_name -> hammock.v1.SetGroupIconImage
+	139, // 118: hammock.v1.ClientMessage.session_excerpts:type_name -> hammock.v1.SessionExcerpts
+	76,  // 119: hammock.v1.ClientMessage.reopen_closed:type_name -> hammock.v1.ReopenClosed
+	282, // 120: hammock.v1.ClientMessage.discover_computers:type_name -> hammock.v1.DiscoverComputers
+	285, // 121: hammock.v1.ClientMessage.link_computer:type_name -> hammock.v1.LinkComputer
+	286, // 122: hammock.v1.ClientMessage.respond_link:type_name -> hammock.v1.RespondLink
+	287, // 123: hammock.v1.ClientMessage.unlink_computer:type_name -> hammock.v1.UnlinkComputer
+	288, // 124: hammock.v1.ClientMessage.set_computer_tint:type_name -> hammock.v1.SetComputerTint
+	289, // 125: hammock.v1.ClientMessage.create_link_invite:type_name -> hammock.v1.CreateLinkInvite
+	291, // 126: hammock.v1.ClientMessage.peer_link_hello:type_name -> hammock.v1.PeerLinkHello
+	293, // 127: hammock.v1.ClientMessage.peer_link_reveal:type_name -> hammock.v1.PeerLinkReveal
+	294, // 128: hammock.v1.ClientMessage.peer_link_confirm:type_name -> hammock.v1.PeerLinkConfirm
+	296, // 129: hammock.v1.ClientMessage.introduce_computers:type_name -> hammock.v1.IntroduceComputers
+	297, // 130: hammock.v1.ClientMessage.peer_intro_link:type_name -> hammock.v1.PeerIntroLink
+	299, // 131: hammock.v1.ClientMessage.unlink_request:type_name -> hammock.v1.UnlinkRequest
+	301, // 132: hammock.v1.ClientMessage.ssh_agent_call:type_name -> hammock.v1.SshAgentCall
+	71,  // 133: hammock.v1.ClientMessage.set_group_folder:type_name -> hammock.v1.SetGroupFolder
+	199, // 134: hammock.v1.ClientMessage.list_displays:type_name -> hammock.v1.ListDisplays
+	204, // 135: hammock.v1.ClientMessage.screen_input:type_name -> hammock.v1.ScreenInput
+	227, // 136: hammock.v1.ClientMessage.set_media_view:type_name -> hammock.v1.SetMediaView
+	221, // 137: hammock.v1.ClientMessage.server_status:type_name -> hammock.v1.ServerStatus
+	225, // 138: hammock.v1.ClientMessage.end_screen_session:type_name -> hammock.v1.EndScreenSession
+	200, // 139: hammock.v1.ClientMessage.screen_snapshot:type_name -> hammock.v1.ScreenSnapshot
+	340, // 140: hammock.v1.ClientMessage.save_schedule:type_name -> hammock.v1.SaveSchedule
+	341, // 141: hammock.v1.ClientMessage.delete_schedule:type_name -> hammock.v1.DeleteSchedule
+	342, // 142: hammock.v1.ClientMessage.run_schedule:type_name -> hammock.v1.RunSchedule
+	344, // 143: hammock.v1.ClientMessage.set_schedule_paused:type_name -> hammock.v1.SetSchedulePaused
+	345, // 144: hammock.v1.ClientMessage.skip_schedule_run:type_name -> hammock.v1.SkipScheduleRun
+	336, // 145: hammock.v1.ClientMessage.schedule_webhook:type_name -> hammock.v1.ScheduleWebhook
+	338, // 146: hammock.v1.ClientMessage.calendar_events:type_name -> hammock.v1.CalendarEvents
+	349, // 147: hammock.v1.ClientMessage.show_output:type_name -> hammock.v1.ShowOutput
+	83,  // 148: hammock.v1.ClientMessage.float_pane:type_name -> hammock.v1.FloatPane
+	309, // 149: hammock.v1.ClientMessage.hammock_key_command:type_name -> hammock.v1.HammockKeyCommand
+	311, // 150: hammock.v1.ClientMessage.respond_hammock_key:type_name -> hammock.v1.RespondHammockKey
+	312, // 151: hammock.v1.ClientMessage.set_approval_key:type_name -> hammock.v1.SetApprovalKey
+	313, // 152: hammock.v1.ClientMessage.ssh_setup:type_name -> hammock.v1.SshSetup
+	130, // 153: hammock.v1.ClientMessage.set_remote_networks:type_name -> hammock.v1.SetRemoteNetworks
+	232, // 154: hammock.v1.ClientMessage.editor_push:type_name -> hammock.v1.EditorPush
+	235, // 155: hammock.v1.ClientMessage.editor_select:type_name -> hammock.v1.EditorSelect
+	236, // 156: hammock.v1.ClientMessage.editor_command:type_name -> hammock.v1.EditorCommand
+	242, // 157: hammock.v1.ClientMessage.read_editor:type_name -> hammock.v1.ReadEditor
+	246, // 158: hammock.v1.ClientMessage.list_files:type_name -> hammock.v1.ListFiles
+	350, // 159: hammock.v1.ClientMessage.config_written:type_name -> hammock.v1.ConfigWritten
+	105, // 160: hammock.v1.ClientMessage.prove_app:type_name -> hammock.v1.ProveApp
+	356, // 161: hammock.v1.ClientMessage.read_diff:type_name -> hammock.v1.ReadDiff
+	362, // 162: hammock.v1.ClientMessage.read_diff_file:type_name -> hammock.v1.ReadDiffFile
+	364, // 163: hammock.v1.ClientMessage.diff_command:type_name -> hammock.v1.DiffCommand
+	370, // 164: hammock.v1.ClientMessage.read_review:type_name -> hammock.v1.ReadReview
+	371, // 165: hammock.v1.ClientMessage.list_reviews:type_name -> hammock.v1.ListReviews
+	373, // 166: hammock.v1.ClientMessage.review_command:type_name -> hammock.v1.ReviewCommand
+	358, // 167: hammock.v1.ClientMessage.read_repo:type_name -> hammock.v1.ReadRepo
+	189, // 168: hammock.v1.ClientMessage.hold_pane:type_name -> hammock.v1.HoldPane
+	190, // 169: hammock.v1.ClientMessage.sleep_pane:type_name -> hammock.v1.SleepPane
+	193, // 170: hammock.v1.ClientMessage.open_window:type_name -> hammock.v1.OpenWindow
+	237, // 171: hammock.v1.ClientMessage.read_editor_image:type_name -> hammock.v1.ReadEditorImage
+	191, // 172: hammock.v1.ClientMessage.restart_pane:type_name -> hammock.v1.RestartPane
+	377, // 173: hammock.v1.ClientMessage.list_dir:type_name -> hammock.v1.ListDir
+	381, // 174: hammock.v1.ClientMessage.files_command:type_name -> hammock.v1.FilesCommand
+	239, // 175: hammock.v1.ClientMessage.resolve_editor_links:type_name -> hammock.v1.ResolveEditorLinks
+	133, // 176: hammock.v1.ClientMessage.restart_remote_access:type_name -> hammock.v1.RestartRemoteAccess
+	165, // 177: hammock.v1.ClientMessage.set_composer_draft:type_name -> hammock.v1.SetComposerDraft
+	388, // 178: hammock.v1.ClientMessage.remove_worktree:type_name -> hammock.v1.RemoveWorktree
+	390, // 179: hammock.v1.ClientMessage.cancel_limit_resume:type_name -> hammock.v1.CancelLimitResume
+	394, // 180: hammock.v1.ClientMessage.pin_command:type_name -> hammock.v1.PinCommand
+	267, // 181: hammock.v1.ClientMessage.peer_record:type_name -> hammock.v1.Computers
+	328, // 182: hammock.v1.ClientMessage.mac_app_state:type_name -> hammock.v1.MacAppState
+	270, // 183: hammock.v1.ClientMessage.slack_command:type_name -> hammock.v1.SlackCommand
+	272, // 184: hammock.v1.ClientMessage.quick_reply_command:type_name -> hammock.v1.QuickReplyCommand
+	77,  // 185: hammock.v1.ClientMessage.reopen_group:type_name -> hammock.v1.ReopenGroup
+	192, // 186: hammock.v1.ClientMessage.restart_agent:type_name -> hammock.v1.RestartAgent
+	326, // 187: hammock.v1.ClientMessage.web_processes:type_name -> hammock.v1.WebProcesses
+	303, // 188: hammock.v1.ClientMessage.ssh_agent_answer:type_name -> hammock.v1.SshAgentAnswer
+	74,  // 189: hammock.v1.ClientMessage.rename_pane:type_name -> hammock.v1.RenamePane
+	212, // 190: hammock.v1.ClientMessage.write_profile:type_name -> hammock.v1.WriteProfile
+	214, // 191: hammock.v1.ClientMessage.browser_extension_command:type_name -> hammock.v1.BrowserExtensionCommand
+	217, // 192: hammock.v1.ClientMessage.browser_history_query:type_name -> hammock.v1.BrowserHistoryQuery
+	220, // 193: hammock.v1.ClientMessage.clear_browsing_data:type_name -> hammock.v1.ClearBrowsingData
+	346, // 194: hammock.v1.ClientMessage.preview_schedule:type_name -> hammock.v1.PreviewSchedule
+	386, // 195: hammock.v1.ClientMessage.send_pull_request_failures:type_name -> hammock.v1.SendPullRequestFailures
+	78,  // 196: hammock.v1.CreateTab.pane:type_name -> hammock.v1.PaneSpec
+	396, // 197: hammock.v1.PaneSpec.env:type_name -> hammock.v1.PaneSpec.EnvEntry
+	251, // 198: hammock.v1.PaneSpec.log:type_name -> hammock.v1.LogSource
+	230, // 199: hammock.v1.PaneSpec.editor:type_name -> hammock.v1.EditorOpen
+	353, // 200: hammock.v1.PaneSpec.diff:type_name -> hammock.v1.DiffOpen
+	375, // 201: hammock.v1.PaneSpec.files:type_name -> hammock.v1.FilesOpen
+	4,   // 202: hammock.v1.CreatePane.direction:type_name -> hammock.v1.Split.Direction
+	78,  // 203: hammock.v1.CreatePane.spec:type_name -> hammock.v1.PaneSpec
+	49,  // 204: hammock.v1.CreatePane.frame:type_name -> hammock.v1.Frame
+	4,   // 205: hammock.v1.MergeTab.direction:type_name -> hammock.v1.Split.Direction
+	5,   // 206: hammock.v1.FloatPane.action:type_name -> hammock.v1.FloatPane.Action
+	49,  // 207: hammock.v1.FloatPane.frame:type_name -> hammock.v1.Frame
+	4,   // 208: hammock.v1.FloatPane.direction:type_name -> hammock.v1.Split.Direction
+	78,  // 209: hammock.v1.ReplacePane.spec:type_name -> hammock.v1.PaneSpec
+	98,  // 210: hammock.v1.GrantRequest.details:type_name -> hammock.v1.GrantDetail
+	6,   // 211: hammock.v1.RespondGrant.decision:type_name -> hammock.v1.RespondGrant.Decision
+	50,  // 212: hammock.v1.SetLayout.layout:type_name -> hammock.v1.Layout
+	108, // 213: hammock.v1.ServerMessage.hello_reply:type_name -> hammock.v1.HelloReply
+	109, // 214: hammock.v1.ServerMessage.error:type_name -> hammock.v1.Error
+	110, // 215: hammock.v1.ServerMessage.ok:type_name -> hammock.v1.Ok
+	56,  // 216: hammock.v1.ServerMessage.state:type_name -> hammock.v1.StateUpdate
+	112, // 217: hammock.v1.ServerMessage.pane_snapshot:type_name -> hammock.v1.PaneSnapshot
+	113, // 218: hammock.v1.ServerMessage.pane_output:type_name -> hammock.v1.PaneOutput
+	114, // 219: hammock.v1.ServerMessage.pane_text:type_name -> hammock.v1.PaneText
+	111, // 220: hammock.v1.ServerMessage.created:type_name -> hammock.v1.Created
+	101, // 221: hammock.v1.ServerMessage.grant_decision:type_name -> hammock.v1.GrantDecision
+	115, // 222: hammock.v1.ServerMessage.auth_challenge:type_name -> hammock.v1.AuthChallenge
+	122, // 223: hammock.v1.ServerMessage.pairing:type_name -> hammock.v1.Pairing
+	128, // 224: hammock.v1.ServerMessage.devices:type_name -> hammock.v1.Devices
+	117, // 225: hammock.v1.ServerMessage.paired:type_name -> hammock.v1.Paired
+	126, // 226: hammock.v1.ServerMessage.audit_log:type_name -> hammock.v1.AuditLog
+	151, // 227: hammock.v1.ServerMessage.agent_view:type_name -> hammock.v1.AgentView
+	167, // 228: hammock.v1.ServerMessage.agent_file:type_name -> hammock.v1.AgentFile
+	169, // 229: hammock.v1.ServerMessage.invite:type_name -> hammock.v1.Invite
+	181, // 230: hammock.v1.ServerMessage.peer_joined:type_name -> hammock.v1.PeerJoined
+	187, // 231: hammock.v1.ServerMessage.browser_result:type_name -> hammock.v1.BrowserResult
+	229, // 232: hammock.v1.ServerMessage.simulator_result:type_name -> hammock.v1.SimulatorResult
+	179, // 233: hammock.v1.ServerMessage.peer_welcome:type_name -> hammock.v1.PeerWelcome
+	120, // 234: hammock.v1.ServerMessage.show_pairing:type_name -> hammock.v1.ShowPairing
+	121, // 235: hammock.v1.ServerMessage.device_paired:type_name -> hammock.v1.DevicePaired
+	196, // 236: hammock.v1.ServerMessage.media_ticket:type_name -> hammock.v1.MediaTicket
+	210, // 237: hammock.v1.ServerMessage.media_frame:type_name -> hammock.v1.MediaFrame
+	228, // 238: hammock.v1.ServerMessage.media_ended:type_name -> hammock.v1.MediaEnded
+	205, // 239: hammock.v1.ServerMessage.browser_menu:type_name -> hammock.v1.BrowserMenu
+	207, // 240: hammock.v1.ServerMessage.browser_clipboard:type_name -> hammock.v1.BrowserClipboard
+	135, // 241: hammock.v1.ServerMessage.agent_switched:type_name -> hammock.v1.AgentSwitched
+	138, // 242: hammock.v1.ServerMessage.session_list:type_name -> hammock.v1.SessionList
+	143, // 243: hammock.v1.ServerMessage.session_resumed:type_name -> hammock.v1.SessionResumed
+	258, // 244: hammock.v1.ServerMessage.log_view:type_name -> hammock.v1.LogView
+	261, // 245: hammock.v1.ServerMessage.folder_list:type_name -> hammock.v1.FolderList
+	265, // 246: hammock.v1.ServerMessage.group_icon:type_name -> hammock.v1.GroupIcon
+	140, // 247: hammock.v1.ServerMessage.session_excerpt:type_name -> hammock.v1.SessionExcerpt
+	283, // 248: hammock.v1.ServerMessage.discovered_computers:type_name -> hammock.v1.DiscoveredComputers
+	292, // 249: hammock.v1.ServerMessage.peer_link_nonce:type_name -> hammock.v1.PeerLinkNonce
+	295, // 250: hammock.v1.ServerMessage.peer_linked:type_name -> hammock.v1.PeerLinked
+	298, // 251: hammock.v1.ServerMessage.peer_intro_linked:type_name -> hammock.v1.PeerIntroLinked
+	300, // 252: hammock.v1.ServerMessage.unlink_taken:type_name -> hammock.v1.UnlinkTaken
+	304, // 253: hammock.v1.ServerMessage.ssh_agent_reply:type_name -> hammock.v1.SshAgentReply
+	202, // 254: hammock.v1.ServerMessage.displays:type_name -> hammock.v1.Displays
+	211, // 255: hammock.v1.ServerMessage.screen_cursor:type_name -> hammock.v1.ScreenCursor
+	226, // 256: hammock.v1.ServerMessage.screen_state:type_name -> hammock.v1.ScreenState
+	222, // 257: hammock.v1.ServerMessage.server_status_reply:type_name -> hammock.v1.ServerStatusReply
+	201, // 258: hammock.v1.ServerMessage.screen_snapshot_reply:type_name -> hammock.v1.ScreenSnapshotReply
+	348, // 259: hammock.v1.ServerMessage.schedule_reply:type_name -> hammock.v1.ScheduleReply
+	306, // 260: hammock.v1.ServerMessage.hammock_key_status:type_name -> hammock.v1.HammockKeyStatus
+	314, // 261: hammock.v1.ServerMessage.ssh_setup_reply:type_name -> hammock.v1.SshSetupReply
+	243, // 262: hammock.v1.ServerMessage.editor_update:type_name -> hammock.v1.EditorUpdate
+	234, // 263: hammock.v1.ServerMessage.editor_push_reply:type_name -> hammock.v1.EditorPushReply
+	247, // 264: hammock.v1.ServerMessage.file_list:type_name -> hammock.v1.FileList
+	107, // 265: hammock.v1.ServerMessage.approval_pending:type_name -> hammock.v1.ApprovalPending
+	106, // 266: hammock.v1.ServerMessage.app_challenge:type_name -> hammock.v1.AppChallenge
+	357, // 267: hammock.v1.ServerMessage.diff_content:type_name -> hammock.v1.DiffContent
+	363, // 268: hammock.v1.ServerMessage.diff_file_text:type_name -> hammock.v1.DiffFileText
+	365, // 269: hammock.v1.ServerMessage.review:type_name -> hammock.v1.Review
+	372, // 270: hammock.v1.ServerMessage.review_list:type_name -> hammock.v1.ReviewList
+	374, // 271: hammock.v1.ServerMessage.review_reply:type_name -> hammock.v1.ReviewReply
+	359, // 272: hammock.v1.ServerMessage.repo_info:type_name -> hammock.v1.RepoInfo
+	188, // 273: hammock.v1.ServerMessage.agent_action:type_name -> hammock.v1.AgentAction
+	193, // 274: hammock.v1.ServerMessage.open_window:type_name -> hammock.v1.OpenWindow
+	238, // 275: hammock.v1.ServerMessage.editor_image:type_name -> hammock.v1.EditorImage
+	379, // 276: hammock.v1.ServerMessage.dir_listing:type_name -> hammock.v1.DirListing
+	380, // 277: hammock.v1.ServerMessage.files_changed:type_name -> hammock.v1.FilesChanged
+	240, // 278: hammock.v1.ServerMessage.editor_links:type_name -> hammock.v1.EditorLinks
+	337, // 279: hammock.v1.ServerMessage.schedule_webhook_reply:type_name -> hammock.v1.ScheduleWebhookReply
+	395, // 280: hammock.v1.ServerMessage.pin_reply:type_name -> hammock.v1.PinReply
+	343, // 281: hammock.v1.ServerMessage.trigger_reply:type_name -> hammock.v1.TriggerReply
+	271, // 282: hammock.v1.ServerMessage.slack_reply:type_name -> hammock.v1.SlackReply
+	273, // 283: hammock.v1.ServerMessage.quick_replies:type_name -> hammock.v1.QuickReplies
+	302, // 284: hammock.v1.ServerMessage.ssh_agent_request:type_name -> hammock.v1.SshAgentRequest
+	213, // 285: hammock.v1.ServerMessage.profile_written:type_name -> hammock.v1.ProfileWritten
+	215, // 286: hammock.v1.ServerMessage.browser_extensions:type_name -> hammock.v1.BrowserExtensions
+	218, // 287: hammock.v1.ServerMessage.browser_history:type_name -> hammock.v1.BrowserHistory
+	347, // 288: hammock.v1.ServerMessage.schedule_preview:type_name -> hammock.v1.SchedulePreview
+	387, // 289: hammock.v1.ServerMessage.pull_request_failures_reply:type_name -> hammock.v1.PullRequestFailuresReply
+	125, // 290: hammock.v1.AuditLog.events:type_name -> hammock.v1.AuditEvent
+	123, // 291: hammock.v1.Devices.devices:type_name -> hammock.v1.Device
+	129, // 292: hammock.v1.Devices.networks:type_name -> hammock.v1.RemoteNetwork
+	137, // 293: hammock.v1.SessionList.sessions:type_name -> hammock.v1.SessionInfo
+	137, // 294: hammock.v1.SessionExcerpt.session:type_name -> hammock.v1.SessionInfo
+	141, // 295: hammock.v1.SessionExcerpt.messages:type_name -> hammock.v1.SessionMessage
+	7,   // 296: hammock.v1.AgentBlock.kind:type_name -> hammock.v1.AgentBlock.Kind
+	146, // 297: hammock.v1.AgentBlock.questions:type_name -> hammock.v1.AgentQuestion
+	148, // 298: hammock.v1.AgentBlock.images:type_name -> hammock.v1.AgentImage
+	145, // 299: hammock.v1.AgentBlock.from:type_name -> hammock.v1.AgentSender
+	147, // 300: hammock.v1.AgentQuestion.options:type_name -> hammock.v1.AgentOption
+	8,   // 301: hammock.v1.AgentPrompt.kind:type_name -> hammock.v1.AgentPrompt.Kind
+	150, // 302: hammock.v1.AgentPrompt.review:type_name -> hammock.v1.AgentReviewItem
+	144, // 303: hammock.v1.AgentView.blocks:type_name -> hammock.v1.AgentBlock
+	149, // 304: hammock.v1.AgentView.prompt:type_name -> hammock.v1.AgentPrompt
+	159, // 305: hammock.v1.AgentView.subagents:type_name -> hammock.v1.AgentSubagent
+	160, // 306: hammock.v1.AgentView.shells:type_name -> hammock.v1.AgentShell
+	155, // 307: hammock.v1.AgentView.tasks:type_name -> hammock.v1.AgentTaskList
+	157, // 308: hammock.v1.AgentView.links:type_name -> hammock.v1.AgentLinks
+	152, // 309: hammock.v1.AgentView.shell_progress:type_name -> hammock.v1.AgentShellProgress
+	153, // 310: hammock.v1.AgentShellProgress.steps:type_name -> hammock.v1.AgentShellStep
+	154, // 311: hammock.v1.AgentShellProgress.processes:type_name -> hammock.v1.AgentShellProcess
+	9,   // 312: hammock.v1.AgentShellStep.state:type_name -> hammock.v1.AgentShellStep.State
+	156, // 313: hammock.v1.AgentTaskList.tasks:type_name -> hammock.v1.AgentTask
+	10,  // 314: hammock.v1.AgentTask.status:type_name -> hammock.v1.AgentTask.Status
+	158, // 315: hammock.v1.AgentLinks.links:type_name -> hammock.v1.AgentLink
+	11,  // 316: hammock.v1.AgentLink.kind:type_name -> hammock.v1.AgentLink.Kind
+	12,  // 317: hammock.v1.AgentAnswer.decision:type_name -> hammock.v1.AgentAnswer.Decision
+	164, // 318: hammock.v1.AgentSend.attachments:type_name -> hammock.v1.AgentAttachment
+	0,   // 319: hammock.v1.RespondJoin.role:type_name -> hammock.v1.Role
+	0,   // 320: hammock.v1.SetMember.role:type_name -> hammock.v1.Role
+	0,   // 321: hammock.v1.PeerJoined.role:type_name -> hammock.v1.Role
+	13,  // 322: hammock.v1.OpenWindow.kind:type_name -> hammock.v1.OpenWindow.Kind
+	203, // 323: hammock.v1.Displays.displays:type_name -> hammock.v1.Display
+	206, // 324: hammock.v1.BrowserMenu.items:type_name -> hammock.v1.BrowserMenuItem
+	216, // 325: hammock.v1.BrowserExtensions.extensions:type_name -> hammock.v1.BrowserExtension
+	216, // 326: hammock.v1.BrowserExtensions.added:type_name -> hammock.v1.BrowserExtension
+	219, // 327: hammock.v1.BrowserHistory.entries:type_name -> hammock.v1.BrowserHistoryEntry
+	223, // 328: hammock.v1.ServerStatusReply.connected:type_name -> hammock.v1.Connected
+	224, // 329: hammock.v1.ServerStatusReply.screen_viewers:type_name -> hammock.v1.ScreenViewer
+	55,  // 330: hammock.v1.ServerStatusReply.needs_you:type_name -> hammock.v1.AttentionItem
+	55,  // 331: hammock.v1.ServerStatusReply.finished:type_name -> hammock.v1.AttentionItem
+	397, // 332: hammock.v1.ServerStatusReply.places:type_name -> hammock.v1.ServerStatusReply.PlacesEntry
+	14,  // 333: hammock.v1.EditorOpen.view:type_name -> hammock.v1.EditorInfo.View
+	14,  // 334: hammock.v1.EditorInfo.view:type_name -> hammock.v1.EditorInfo.View
+	233, // 335: hammock.v1.EditorPush.updates:type_name -> hammock.v1.EditorChange
+	15,  // 336: hammock.v1.EditorCommand.action:type_name -> hammock.v1.EditorCommand.Action
+	14,  // 337: hammock.v1.EditorCommand.view:type_name -> hammock.v1.EditorInfo.View
+	241, // 338: hammock.v1.EditorLinks.links:type_name -> hammock.v1.EditorLink
+	233, // 339: hammock.v1.EditorUpdate.updates:type_name -> hammock.v1.EditorChange
+	244, // 340: hammock.v1.EditorUpdate.selection:type_name -> hammock.v1.EditorSelection
+	245, // 341: hammock.v1.EditorUpdate.git:type_name -> hammock.v1.GitMark
+	16,  // 342: hammock.v1.GitMark.kind:type_name -> hammock.v1.GitMark.Kind
+	250, // 343: hammock.v1.DeviceSetup.teams:type_name -> hammock.v1.DeviceTeam
+	3,   // 344: hammock.v1.LogEntry.level:type_name -> hammock.v1.LogLevel
+	398, // 345: hammock.v1.LogEntry.fields:type_name -> hammock.v1.LogEntry.FieldsEntry
+	3,   // 346: hammock.v1.LogFilter.levels:type_name -> hammock.v1.LogLevel
+	253, // 347: hammock.v1.WatchLog.filter:type_name -> hammock.v1.LogFilter
+	253, // 348: hammock.v1.ReadLog.filter:type_name -> hammock.v1.LogFilter
+	252, // 349: hammock.v1.LogView.entries:type_name -> hammock.v1.LogEntry
+	254, // 350: hammock.v1.LogView.facets:type_name -> hammock.v1.LogFacet
+	253, // 351: hammock.v1.LogView.filter:type_name -> hammock.v1.LogFilter
+	4,   // 352: hammock.v1.StartAgent.direction:type_name -> hammock.v1.Split.Direction
+	262, // 353: hammock.v1.FolderList.suggestions:type_name -> hammock.v1.FolderSuggestion
+	268, // 354: hammock.v1.Computers.list:type_name -> hammock.v1.Computer
+	275, // 355: hammock.v1.Computer.chain:type_name -> hammock.v1.IntroHop
+	269, // 356: hammock.v1.Computer.slack:type_name -> hammock.v1.SlackLink
+	17,  // 357: hammock.v1.SlackCommand.action:type_name -> hammock.v1.SlackCommand.Action
+	269, // 358: hammock.v1.SlackReply.link:type_name -> hammock.v1.SlackLink
+	268, // 359: hammock.v1.StoredLink.record:type_name -> hammock.v1.Computer
+	275, // 360: hammock.v1.StoredLink.chain:type_name -> hammock.v1.IntroHop
+	274, // 361: hammock.v1.Refusal.link:type_name -> hammock.v1.StoredLink
+	268, // 362: hammock.v1.PendingUnlink.to_record:type_name -> hammock.v1.Computer
+	284, // 363: hammock.v1.DiscoveredComputers.list:type_name -> hammock.v1.DiscoveredComputer
+	268, // 364: hammock.v1.PeerLinkHello.computer:type_name -> hammock.v1.Computer
+	268, // 365: hammock.v1.PeerLinkNonce.computer:type_name -> hammock.v1.Computer
+	268, // 366: hammock.v1.PeerLinked.computers:type_name -> hammock.v1.Computer
+	268, // 367: hammock.v1.IntroduceComputers.computers:type_name -> hammock.v1.Computer
+	268, // 368: hammock.v1.PeerIntroLink.computer:type_name -> hammock.v1.Computer
+	268, // 369: hammock.v1.PeerIntroLinked.computer:type_name -> hammock.v1.Computer
+	301, // 370: hammock.v1.SshAgentRequest.call:type_name -> hammock.v1.SshAgentCall
+	304, // 371: hammock.v1.SshAgentAnswer.reply:type_name -> hammock.v1.SshAgentReply
+	305, // 372: hammock.v1.SshAgentReply.keys:type_name -> hammock.v1.SshAgentKey
+	308, // 373: hammock.v1.HammockKeyStatus.approvers:type_name -> hammock.v1.HammockKeyApprover
+	308, // 374: hammock.v1.HammockKeyStatus.can_add:type_name -> hammock.v1.HammockKeyApprover
+	307, // 375: hammock.v1.HammockKeyStatus.rules:type_name -> hammock.v1.HammockKeyRule
+	18,  // 376: hammock.v1.HammockKeyCommand.op:type_name -> hammock.v1.HammockKeyCommand.Op
+	19,  // 377: hammock.v1.Schedule.overlap:type_name -> hammock.v1.Schedule.Overlap
+	20,  // 378: hammock.v1.Schedule.notify:type_name -> hammock.v1.Schedule.Notify
+	317, // 379: hammock.v1.Schedule.runs:type_name -> hammock.v1.ScheduleRun
+	21,  // 380: hammock.v1.Schedule.timing:type_name -> hammock.v1.Schedule.Timing
+	318, // 381: hammock.v1.Schedule.events:type_name -> hammock.v1.EventTrigger
+	316, // 382: hammock.v1.Schedule.only_if:type_name -> hammock.v1.Condition
+	22,  // 383: hammock.v1.Schedule.session:type_name -> hammock.v1.Schedule.Session
+	23,  // 384: hammock.v1.Condition.kind:type_name -> hammock.v1.Condition.Kind
+	24,  // 385: hammock.v1.ScheduleRun.status:type_name -> hammock.v1.ScheduleRun.Status
+	319, // 386: hammock.v1.EventTrigger.github:type_name -> hammock.v1.GitHubTrigger
+	320, // 387: hammock.v1.EventTrigger.agent:type_name -> hammock.v1.AgentTrigger
+	321, // 388: hammock.v1.EventTrigger.exit:type_name -> hammock.v1.ExitTrigger
+	322, // 389: hammock.v1.EventTrigger.log:type_name -> hammock.v1.LogTrigger
+	323, // 390: hammock.v1.EventTrigger.files:type_name -> hammock.v1.FilesTrigger
+	324, // 391: hammock.v1.EventTrigger.calendar:type_name -> hammock.v1.CalendarTrigger
+	335, // 392: hammock.v1.EventTrigger.webhook:type_name -> hammock.v1.WebhookTrigger
+	331, // 393: hammock.v1.EventTrigger.check:type_name -> hammock.v1.CommandCheckTrigger
+	333, // 394: hammock.v1.EventTrigger.shortcut:type_name -> hammock.v1.ShortcutTrigger
+	325, // 395: hammock.v1.EventTrigger.mac:type_name -> hammock.v1.MacTrigger
+	332, // 396: hammock.v1.EventTrigger.url:type_name -> hammock.v1.UrlCheckTrigger
+	334, // 397: hammock.v1.EventTrigger.slack:type_name -> hammock.v1.SlackTrigger
+	25,  // 398: hammock.v1.GitHubTrigger.event:type_name -> hammock.v1.GitHubTrigger.Event
+	26,  // 399: hammock.v1.CalendarTrigger.when:type_name -> hammock.v1.CalendarTrigger.When
+	27,  // 400: hammock.v1.MacTrigger.event:type_name -> hammock.v1.MacTrigger.Event
+	327, // 401: hammock.v1.WebProcesses.processes:type_name -> hammock.v1.WebProcess
+	329, // 402: hammock.v1.MacAppState.apps:type_name -> hammock.v1.MacApp
+	330, // 403: hammock.v1.MacAppState.displays:type_name -> hammock.v1.MacDisplay
+	28,  // 404: hammock.v1.CommandCheckTrigger.on:type_name -> hammock.v1.CommandCheckTrigger.On
+	29,  // 405: hammock.v1.UrlCheckTrigger.on:type_name -> hammock.v1.UrlCheckTrigger.On
+	30,  // 406: hammock.v1.SlackTrigger.event:type_name -> hammock.v1.SlackTrigger.Event
+	339, // 407: hammock.v1.CalendarEvents.events:type_name -> hammock.v1.CalendarEvent
+	315, // 408: hammock.v1.SaveSchedule.schedule:type_name -> hammock.v1.Schedule
+	31,  // 409: hammock.v1.TriggerReply.status:type_name -> hammock.v1.TriggerReply.Status
+	315, // 410: hammock.v1.PreviewSchedule.schedule:type_name -> hammock.v1.Schedule
+	315, // 411: hammock.v1.ScheduleReply.schedule:type_name -> hammock.v1.Schedule
+	351, // 412: hammock.v1.ConfigWritten.entries:type_name -> hammock.v1.ConfigEntry
+	32,  // 413: hammock.v1.DiffSource.kind:type_name -> hammock.v1.DiffSource.Kind
+	352, // 414: hammock.v1.DiffOpen.source:type_name -> hammock.v1.DiffSource
+	354, // 415: hammock.v1.DiffOpen.view:type_name -> hammock.v1.DiffView
+	352, // 416: hammock.v1.DiffInfo.source:type_name -> hammock.v1.DiffSource
+	354, // 417: hammock.v1.DiffInfo.view:type_name -> hammock.v1.DiffView
+	360, // 418: hammock.v1.DiffContent.files:type_name -> hammock.v1.DiffFile
+	361, // 419: hammock.v1.DiffContent.commits:type_name -> hammock.v1.DiffCommit
+	361, // 420: hammock.v1.RepoInfo.commits:type_name -> hammock.v1.DiffCommit
+	33,  // 421: hammock.v1.DiffFile.status:type_name -> hammock.v1.DiffFile.Status
+	34,  // 422: hammock.v1.DiffCommand.action:type_name -> hammock.v1.DiffCommand.Action
+	352, // 423: hammock.v1.DiffCommand.source:type_name -> hammock.v1.DiffSource
+	354, // 424: hammock.v1.DiffCommand.view:type_name -> hammock.v1.DiffView
+	352, // 425: hammock.v1.Review.source:type_name -> hammock.v1.DiffSource
+	368, // 426: hammock.v1.Review.threads:type_name -> hammock.v1.ReviewThread
+	367, // 427: hammock.v1.Review.viewed:type_name -> hammock.v1.ReviewViewed
+	366, // 428: hammock.v1.Review.finished:type_name -> hammock.v1.ReviewFinish
+	35,  // 429: hammock.v1.ReviewFinish.verdict:type_name -> hammock.v1.ReviewFinish.Verdict
+	38,  // 430: hammock.v1.ReviewFinish.delivery:type_name -> hammock.v1.ReviewComment.Delivery
+	36,  // 431: hammock.v1.ReviewThread.side:type_name -> hammock.v1.ReviewThread.Side
+	37,  // 432: hammock.v1.ReviewThread.state:type_name -> hammock.v1.ReviewThread.State
+	369, // 433: hammock.v1.ReviewThread.comments:type_name -> hammock.v1.ReviewComment
+	38,  // 434: hammock.v1.ReviewComment.delivery:type_name -> hammock.v1.ReviewComment.Delivery
+	365, // 435: hammock.v1.ReviewList.reviews:type_name -> hammock.v1.Review
+	39,  // 436: hammock.v1.ReviewCommand.action:type_name -> hammock.v1.ReviewCommand.Action
+	36,  // 437: hammock.v1.ReviewCommand.side:type_name -> hammock.v1.ReviewThread.Side
+	37,  // 438: hammock.v1.ReviewCommand.state:type_name -> hammock.v1.ReviewThread.State
+	35,  // 439: hammock.v1.ReviewCommand.verdict:type_name -> hammock.v1.ReviewFinish.Verdict
+	365, // 440: hammock.v1.ReviewReply.review:type_name -> hammock.v1.Review
+	378, // 441: hammock.v1.DirListing.entries:type_name -> hammock.v1.DirEntry
+	40,  // 442: hammock.v1.FilesCommand.action:type_name -> hammock.v1.FilesCommand.Action
+	383, // 443: hammock.v1.TabGit.pr:type_name -> hammock.v1.PullRequest
+	384, // 444: hammock.v1.PullRequest.checks:type_name -> hammock.v1.PullRequestChecks
+	41,  // 445: hammock.v1.PullRequestChecks.state:type_name -> hammock.v1.PullRequestChecks.State
+	385, // 446: hammock.v1.PullRequestChecks.failing:type_name -> hammock.v1.PullRequestCheck
+	392, // 447: hammock.v1.PinBoard.pins:type_name -> hammock.v1.Pin
+	393, // 448: hammock.v1.Pin.rect:type_name -> hammock.v1.PinRect
+	42,  // 449: hammock.v1.PinCommand.action:type_name -> hammock.v1.PinCommand.Action
+	393, // 450: hammock.v1.PinReply.rect:type_name -> hammock.v1.PinRect
+	451, // [451:451] is the sub-list for method output_type
+	451, // [451:451] is the sub-list for method input_type
+	451, // [451:451] is the sub-list for extension type_name
+	451, // [451:451] is the sub-list for extension extendee
+	0,   // [0:451] is the sub-list for field type_name
 }
 
 func init() { file_hammock_v1_hammock_proto_init() }
@@ -37422,6 +37770,7 @@ func file_hammock_v1_hammock_proto_init() {
 		(*ClientMessage_BrowserHistoryQuery)(nil),
 		(*ClientMessage_ClearBrowsingData)(nil),
 		(*ClientMessage_PreviewSchedule)(nil),
+		(*ClientMessage_SendPullRequestFailures)(nil),
 	}
 	file_hammock_v1_hammock_proto_msgTypes[61].OneofWrappers = []any{
 		(*ServerMessage_HelloReply)(nil),
@@ -37500,6 +37849,7 @@ func file_hammock_v1_hammock_proto_init() {
 		(*ServerMessage_BrowserExtensions)(nil),
 		(*ServerMessage_BrowserHistory)(nil),
 		(*ServerMessage_SchedulePreview)(nil),
+		(*ServerMessage_PullRequestFailuresReply)(nil),
 	}
 	file_hammock_v1_hammock_proto_msgTypes[131].OneofWrappers = []any{}
 	file_hammock_v1_hammock_proto_msgTypes[245].OneofWrappers = []any{}
@@ -37523,8 +37873,8 @@ func file_hammock_v1_hammock_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hammock_v1_hammock_proto_rawDesc), len(file_hammock_v1_hammock_proto_rawDesc)),
-			NumEnums:      42,
-			NumMessages:   352,
+			NumEnums:      43,
+			NumMessages:   356,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

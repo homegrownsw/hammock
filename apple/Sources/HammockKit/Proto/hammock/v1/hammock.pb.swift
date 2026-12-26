@@ -398,76 +398,56 @@ public nonisolated struct Hammock_V1_JoinRequest: Sendable {
   public init() {}
 }
 
-public nonisolated struct Hammock_V1_Tab: @unchecked Sendable {
+public nonisolated struct Hammock_V1_Tab: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var id: String {
-    get {_storage._id}
-    set {_uniqueStorage()._id = newValue}
-  }
+  public var id: String = String()
 
-  public var groupID: String {
-    get {_storage._groupID}
-    set {_uniqueStorage()._groupID = newValue}
-  }
+  public var groupID: String = String()
 
   /// set by you (or an agent); wins over auto_name
-  public var name: String {
-    get {_storage._name}
-    set {_uniqueStorage()._name = newValue}
-  }
+  public var name: String = String()
 
   public var layout: Hammock_V1_Layout {
-    get {_storage._layout ?? Hammock_V1_Layout()}
-    set {_uniqueStorage()._layout = newValue}
+    get {_layout ?? Hammock_V1_Layout()}
+    set {_layout = newValue}
   }
   /// Returns true if `layout` has been explicitly set.
-  public var hasLayout: Bool {_storage._layout != nil}
+  public var hasLayout: Bool {self._layout != nil}
   /// Clears the value of `layout`. Subsequent reads from it will return its default value.
-  public mutating func clearLayout() {_uniqueStorage()._layout = nil}
+  public mutating func clearLayout() {self._layout = nil}
 
-  public var focusedPaneID: String {
-    get {_storage._focusedPaneID}
-    set {_uniqueStorage()._focusedPaneID = newValue}
-  }
+  public var focusedPaneID: String = String()
 
   /// what the tab's work looks like, for unnamed tabs (see daemon/tabnames.go)
-  public var autoName: String {
-    get {_storage._autoName}
-    set {_uniqueStorage()._autoName = newValue}
-  }
+  public var autoName: String = String()
 
   /// what auto_name came from (session or branch); a new one renames
-  public var autoKey: String {
-    get {_storage._autoKey}
-    set {_uniqueStorage()._autoKey = newValue}
-  }
+  public var autoKey: String = String()
 
   /// Panes floating over the layout, back to front (the last is in front).
   /// A tab always has a layout: floats are never its only panes.
-  public var floating: [Hammock_V1_FloatingPane] {
-    get {_storage._floating}
-    set {_uniqueStorage()._floating = newValue}
-  }
+  public var floating: [Hammock_V1_FloatingPane] = []
 
   /// The git checkout its work is in (worktrees.go): its branch, the pull
   /// request for it, and whether to offer Remove Worktree. Unset outside a repository.
   public var git: Hammock_V1_TabGit {
-    get {_storage._git ?? Hammock_V1_TabGit()}
-    set {_uniqueStorage()._git = newValue}
+    get {_git ?? Hammock_V1_TabGit()}
+    set {_git = newValue}
   }
   /// Returns true if `git` has been explicitly set.
-  public var hasGit: Bool {_storage._git != nil}
+  public var hasGit: Bool {self._git != nil}
   /// Clears the value of `git`. Subsequent reads from it will return its default value.
-  public mutating func clearGit() {_uniqueStorage()._git = nil}
+  public mutating func clearGit() {self._git = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _layout: Hammock_V1_Layout? = nil
+  fileprivate var _git: Hammock_V1_TabGit? = nil
 }
 
 /// A pane floating over its tab's layout instead of being in it.
@@ -2983,6 +2963,17 @@ public nonisolated struct Hammock_V1_ClientMessage: Sendable {
     set {msg = .previewSchedule(newValue)}
   }
 
+  /// Tells the agent in a pane which of its tab's pull request's checks are
+  /// failing, in the daemon's words. People only, and never guests (who
+  /// aren't told of the checks). Replies PullRequestFailuresReply.
+  public var sendPullRequestFailures: Hammock_V1_SendPullRequestFailures {
+    get {
+      if case .sendPullRequestFailures(let v)? = msg {return v}
+      return Hammock_V1_SendPullRequestFailures()
+    }
+    set {msg = .sendPullRequestFailures(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Msg: Equatable, Sendable {
@@ -3288,6 +3279,10 @@ public nonisolated struct Hammock_V1_ClientMessage: Sendable {
     /// nothing; anyone of yours may ask, agents and phones too. Replies
     /// SchedulePreview.
     case previewSchedule(Hammock_V1_PreviewSchedule)
+    /// Tells the agent in a pane which of its tab's pull request's checks are
+    /// failing, in the daemon's words. People only, and never guests (who
+    /// aren't told of the checks). Replies PullRequestFailuresReply.
+    case sendPullRequestFailures(Hammock_V1_SendPullRequestFailures)
 
   }
 
@@ -4943,6 +4938,15 @@ public nonisolated struct Hammock_V1_ServerMessage: Sendable {
     set {msg = .schedulePreview(newValue)}
   }
 
+  /// reply to SendPullRequestFailures
+  public var pullRequestFailuresReply: Hammock_V1_PullRequestFailuresReply {
+    get {
+      if case .pullRequestFailuresReply(let v)? = msg {return v}
+      return Hammock_V1_PullRequestFailuresReply()
+    }
+    set {msg = .pullRequestFailuresReply(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Msg: Equatable, Sendable {
@@ -5074,6 +5078,8 @@ public nonisolated struct Hammock_V1_ServerMessage: Sendable {
     case browserHistory(Hammock_V1_BrowserHistory)
     /// reply to PreviewSchedule
     case schedulePreview(Hammock_V1_SchedulePreview)
+    /// reply to SendPullRequestFailures
+    case pullRequestFailuresReply(Hammock_V1_PullRequestFailuresReply)
 
   }
 
@@ -14671,57 +14677,84 @@ public nonisolated struct Hammock_V1_FilesCommand: Sendable {
 }
 
 /// Worktrees (worktrees.go): what Hammock knows of a tab's git checkout.
-public nonisolated struct Hammock_V1_TabGit: Sendable {
+public nonisolated struct Hammock_V1_TabGit: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// the repository's main folder
-  public var repo: String = String()
+  public var repo: String {
+    get {_storage._repo}
+    set {_uniqueStorage()._repo = newValue}
+  }
 
   /// "" when detached
-  public var branch: String = String()
+  public var branch: String {
+    get {_storage._branch}
+    set {_uniqueStorage()._branch = newValue}
+  }
 
   /// a linked worktree's folder; "" in the repository's main one
-  public var worktree: String = String()
+  public var worktree: String {
+    get {_storage._worktree}
+    set {_uniqueStorage()._worktree = newValue}
+  }
 
   /// the branch's pull request, when gh finds one
   public var pr: Hammock_V1_PullRequest {
-    get {_pr ?? Hammock_V1_PullRequest()}
-    set {_pr = newValue}
+    get {_storage._pr ?? Hammock_V1_PullRequest()}
+    set {_uniqueStorage()._pr = newValue}
   }
   /// Returns true if `pr` has been explicitly set.
-  public var hasPr: Bool {self._pr != nil}
+  public var hasPr: Bool {_storage._pr != nil}
   /// Clears the value of `pr`. Subsequent reads from it will return its default value.
-  public mutating func clearPr() {self._pr = nil}
+  public mutating func clearPr() {_uniqueStorage()._pr = nil}
 
   /// The branch is merged into the default branch (locally, or its pull
   /// request), or its pull request was closed.
-  public var done: Bool = false
+  public var done: Bool {
+    get {_storage._done}
+    set {_uniqueStorage()._done = newValue}
+  }
 
   /// Offer Remove Worktree: a linked worktree whose branch is done, a while
   /// after (an agent that cleans up after itself gets there first).
-  public var removable: Bool = false
+  public var removable: Bool {
+    get {_storage._removable}
+    set {_uniqueStorage()._removable = newValue}
+  }
 
   /// with removable: it has uncommitted changes
-  public var dirty: Bool = false
+  public var dirty: Bool {
+    get {_storage._dirty}
+    set {_uniqueStorage()._dirty = newValue}
+  }
 
   /// With removable: the command that removes it ("git worktree remove …",
   /// or the repository's own), shown before it runs.
-  public var removeWith: String = String()
+  public var removeWith: String {
+    get {_storage._removeWith}
+    set {_uniqueStorage()._removeWith = newValue}
+  }
 
   /// With dirty: the repository's own command removes it, which can't be
   /// told to drop uncommitted changes: commit or discard them first.
-  public var needsClean: Bool = false
+  public var needsClean: Bool {
+    get {_storage._needsClean}
+    set {_uniqueStorage()._needsClean = newValue}
+  }
 
   /// a jj repository: worktree is a jj workspace
-  public var jj: Bool = false
+  public var jj: Bool {
+    get {_storage._jj}
+    set {_uniqueStorage()._jj = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _pr: Hammock_V1_PullRequest? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Hammock_V1_PullRequest: Sendable {
@@ -14737,6 +14770,132 @@ public nonisolated struct Hammock_V1_PullRequest: Sendable {
   public var url: String = String()
 
   public var title: String = String()
+
+  /// While it's open: its last commit's checks, if it has any and gh can say.
+  /// Not sent to guests of a shared Group.
+  public var checks: Hammock_V1_PullRequestChecks {
+    get {_checks ?? Hammock_V1_PullRequestChecks()}
+    set {_checks = newValue}
+  }
+  /// Returns true if `checks` has been explicitly set.
+  public var hasChecks: Bool {self._checks != nil}
+  /// Clears the value of `checks`. Subsequent reads from it will return its default value.
+  public mutating func clearChecks() {self._checks = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _checks: Hammock_V1_PullRequestChecks? = nil
+}
+
+/// A pull request's checks (prchecks.go): each check's latest run.
+public nonisolated struct Hammock_V1_PullRequestChecks: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var state: Hammock_V1_PullRequestChecks.State = .unspecified
+
+  public var failed: Int32 = 0
+
+  /// or waiting to
+  public var running: Int32 = 0
+
+  public var passed: Int32 = 0
+
+  /// the failed ones, five at most
+  public var failing: [Hammock_V1_PullRequestCheck] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum State: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+    case unspecified // = 0
+
+    /// or skipped, or neutral
+    case passing // = 1
+
+    /// none failed, some not finished
+    case running // = 2
+
+    /// some failed, whether or not others still run
+    case failing // = 3
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .passing
+      case 2: self = .running
+      case 3: self = .failing
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .passing: return 1
+      case .running: return 2
+      case .failing: return 3
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [Hammock_V1_PullRequestChecks.State] = [
+      .unspecified,
+      .passing,
+      .running,
+      .failing,
+    ]
+
+  }
+
+  public init() {}
+}
+
+public nonisolated struct Hammock_V1_PullRequestCheck: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var name: String = String()
+
+  /// its page, http or https; "" without one
+  public var url: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Has the agent in the pane look at its tab's pull request's failing checks.
+public nonisolated struct Hammock_V1_SendPullRequestFailures: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var paneID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// queued: the agent is asking you something, asleep or still starting, and
+/// gets it once it can take it (if the checks still fail then).
+public nonisolated struct Hammock_V1_PullRequestFailuresReply: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var queued: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -15295,123 +15454,71 @@ nonisolated extension Hammock_V1_Tab: SwiftProtobuf.Message, SwiftProtobuf._Mess
   public static let protoMessageName: String = _protobuf_package + ".Tab"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}group_id\0\u{1}name\0\u{1}layout\0\u{3}focused_pane_id\0\u{3}auto_name\0\u{3}auto_key\0\u{1}floating\0\u{2}\u{c}git\0")
 
-  fileprivate class _StorageClass {
-    var _id: String = String()
-    var _groupID: String = String()
-    var _name: String = String()
-    var _layout: Hammock_V1_Layout? = nil
-    var _focusedPaneID: String = String()
-    var _autoName: String = String()
-    var _autoKey: String = String()
-    var _floating: [Hammock_V1_FloatingPane] = []
-    var _git: Hammock_V1_TabGit? = nil
-
-      // This property is used as the initial default value for new instances of the type.
-      // The type itself is protecting the reference to its storage via CoW semantics.
-      // This will force a copy to be made of this reference when the first mutation occurs;
-      // hence, it is safe to mark this as `nonisolated(unsafe)`.
-      static nonisolated(unsafe) let defaultInstance = _StorageClass()
-
-    private init() {}
-
-    init(copying source: _StorageClass) {
-      _id = source._id
-      _groupID = source._groupID
-      _name = source._name
-      _layout = source._layout
-      _focusedPaneID = source._focusedPaneID
-      _autoName = source._autoName
-      _autoKey = source._autoKey
-      _floating = source._floating
-      _git = source._git
-    }
-  }
-
-  fileprivate mutating func _uniqueStorage() -> _StorageClass {
-    if !isKnownUniquelyReferenced(&_storage) {
-      _storage = _StorageClass(copying: _storage)
-    }
-    return _storage
-  }
-
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    _ = _uniqueStorage()
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      while let fieldNumber = try decoder.nextFieldNumber() {
-        // The use of inline closures is to circumvent an issue where the compiler
-        // allocates stack space for every case branch when no optimizations are
-        // enabled. https://github.com/apple/swift-protobuf/issues/1034
-        switch fieldNumber {
-        case 1: try { try decoder.decodeSingularStringField(value: &_storage._id) }()
-        case 2: try { try decoder.decodeSingularStringField(value: &_storage._groupID) }()
-        case 3: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
-        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._layout) }()
-        case 5: try { try decoder.decodeSingularStringField(value: &_storage._focusedPaneID) }()
-        case 6: try { try decoder.decodeSingularStringField(value: &_storage._autoName) }()
-        case 7: try { try decoder.decodeSingularStringField(value: &_storage._autoKey) }()
-        case 8: try { try decoder.decodeRepeatedMessageField(value: &_storage._floating) }()
-        case 20: try { try decoder.decodeSingularMessageField(value: &_storage._git) }()
-        default: break
-        }
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.groupID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._layout) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.focusedPaneID) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.autoName) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.autoKey) }()
+      case 8: try { try decoder.decodeRepeatedMessageField(value: &self.floating) }()
+      case 20: try { try decoder.decodeSingularMessageField(value: &self._git) }()
+      default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every if/case branch local when no optimizations
-      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-      // https://github.com/apple/swift-protobuf/issues/1182
-      if !_storage._id.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._id, fieldNumber: 1)
-      }
-      if !_storage._groupID.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._groupID, fieldNumber: 2)
-      }
-      if !_storage._name.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._name, fieldNumber: 3)
-      }
-      try { if let v = _storage._layout {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-      } }()
-      if !_storage._focusedPaneID.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._focusedPaneID, fieldNumber: 5)
-      }
-      if !_storage._autoName.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._autoName, fieldNumber: 6)
-      }
-      if !_storage._autoKey.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._autoKey, fieldNumber: 7)
-      }
-      if !_storage._floating.isEmpty {
-        try visitor.visitRepeatedMessageField(value: _storage._floating, fieldNumber: 8)
-      }
-      try { if let v = _storage._git {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 20)
-      } }()
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
     }
+    if !self.groupID.isEmpty {
+      try visitor.visitSingularStringField(value: self.groupID, fieldNumber: 2)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 3)
+    }
+    try { if let v = self._layout {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    if !self.focusedPaneID.isEmpty {
+      try visitor.visitSingularStringField(value: self.focusedPaneID, fieldNumber: 5)
+    }
+    if !self.autoName.isEmpty {
+      try visitor.visitSingularStringField(value: self.autoName, fieldNumber: 6)
+    }
+    if !self.autoKey.isEmpty {
+      try visitor.visitSingularStringField(value: self.autoKey, fieldNumber: 7)
+    }
+    if !self.floating.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.floating, fieldNumber: 8)
+    }
+    try { if let v = self._git {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 20)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hammock_V1_Tab, rhs: Hammock_V1_Tab) -> Bool {
-    if lhs._storage !== rhs._storage {
-      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
-        let _storage = _args.0
-        let rhs_storage = _args.1
-        if _storage._id != rhs_storage._id {return false}
-        if _storage._groupID != rhs_storage._groupID {return false}
-        if _storage._name != rhs_storage._name {return false}
-        if _storage._layout != rhs_storage._layout {return false}
-        if _storage._focusedPaneID != rhs_storage._focusedPaneID {return false}
-        if _storage._autoName != rhs_storage._autoName {return false}
-        if _storage._autoKey != rhs_storage._autoKey {return false}
-        if _storage._floating != rhs_storage._floating {return false}
-        if _storage._git != rhs_storage._git {return false}
-        return true
-      }
-      if !storagesAreEqual {return false}
-    }
+    if lhs.id != rhs.id {return false}
+    if lhs.groupID != rhs.groupID {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs._layout != rhs._layout {return false}
+    if lhs.focusedPaneID != rhs.focusedPaneID {return false}
+    if lhs.autoName != rhs.autoName {return false}
+    if lhs.autoKey != rhs.autoKey {return false}
+    if lhs.floating != rhs.floating {return false}
+    if lhs._git != rhs._git {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -17001,7 +17108,7 @@ nonisolated extension Hammock_V1_UsageWindow: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ClientMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{2}\u{9}hello\0\u{1}subscribe\0\u{3}create_group\0\u{3}rename_group\0\u{3}close_group\0\u{3}create_tab\0\u{3}rename_tab\0\u{3}close_tab\0\u{3}create_pane\0\u{3}close_pane\0\u{3}attach_pane\0\u{3}detach_pane\0\u{1}input\0\u{1}resize\0\u{1}focus\0\u{3}read_pane\0\u{3}signal_pane\0\u{1}presence\0\u{3}clear_attention\0\u{3}set_layout\0\u{3}request_grant\0\u{3}respond_grant\0\u{3}move_tab\0\u{3}create_pairing\0\u{3}list_devices\0\u{3}revoke_device\0\u{1}pair\0\u{1}authenticate\0\u{3}set_remote_access\0\u{3}switch_agent\0\u{3}set_colors\0\u{3}set_group_icon\0\u{3}shutdown_daemon\0\u{3}list_audit\0\u{3}browser_navigate\0\u{3}watch_agent\0\u{3}agent_answer\0\u{3}agent_send\0\u{3}read_agent_file\0\u{3}create_invite\0\u{3}revoke_invite\0\u{3}respond_join\0\u{3}set_member\0\u{3}stop_sharing\0\u{4}\u{2}set_profile\0\u{3}join_shared\0\u{3}leave_shared\0\u{3}peer_hello\0\u{3}peer_join\0\u{3}upload_file\0\u{3}move_group\0\u{3}register_push\0\u{3}browser_call\0\u{3}browser_logs\0\u{3}simulator_call\0\u{3}merge_tab\0\u{3}break_out_pane\0\u{3}replace_pane\0\u{3}show_pairing\0\u{3}open_media\0\u{3}close_media\0\u{3}media_ack\0\u{3}browser_input\0\u{3}browser_menu_choice\0\u{3}list_sessions\0\u{3}resume_session\0\u{3}watch_log\0\u{3}read_log\0\u{3}clear_log\0\u{3}start_agent\0\u{3}list_folders\0\u{3}read_session\0\u{3}read_group_icon\0\u{3}set_group_icon_image\0\u{3}session_excerpts\0\u{3}reopen_closed\0\u{3}discover_computers\0\u{3}link_computer\0\u{3}respond_link\0\u{3}unlink_computer\0\u{3}set_computer_tint\0\u{3}create_link_invite\0\u{3}peer_link_hello\0\u{3}peer_link_reveal\0\u{3}peer_link_confirm\0\u{4}\u{2}introduce_computers\0\u{3}peer_intro_link\0\u{3}unlink_request\0\u{3}ssh_agent_call\0\u{3}set_group_folder\0\u{3}list_displays\0\u{3}screen_input\0\u{3}set_media_view\0\u{3}server_status\0\u{3}end_screen_session\0\u{3}screen_snapshot\0\u{3}save_schedule\0\u{3}delete_schedule\0\u{3}run_schedule\0\u{3}set_schedule_paused\0\u{3}skip_schedule_run\0\u{3}show_output\0\u{3}float_pane\0\u{3}hammock_key_command\0\u{3}respond_hammock_key\0\u{3}set_approval_key\0\u{3}ssh_setup\0\u{3}set_remote_networks\0\u{3}editor_push\0\u{3}editor_select\0\u{3}editor_command\0\u{3}read_editor\0\u{3}list_files\0\u{3}config_written\0\u{3}prove_app\0\u{3}read_diff\0\u{3}read_diff_file\0\u{3}diff_command\0\u{3}read_review\0\u{3}list_reviews\0\u{3}review_command\0\u{3}read_repo\0\u{3}hold_pane\0\u{3}sleep_pane\0\u{3}open_window\0\u{3}read_editor_image\0\u{3}restart_pane\0\u{3}list_dir\0\u{3}files_command\0\u{3}resolve_editor_links\0\u{3}restart_remote_access\0\u{3}set_composer_draft\0\u{3}cancel_limit_resume\0\u{4}\u{6}schedule_webhook\0\u{3}calendar_events\0\u{4}\u{13}remove_worktree\0\u{4}\u{5}pin_command\0\u{3}peer_record\0\u{3}mac_app_state\0\u{3}slack_command\0\u{3}quick_reply_command\0\u{3}reopen_group\0\u{3}restart_agent\0\u{3}web_processes\0\u{3}ssh_agent_answer\0\u{3}rename_pane\0\u{3}write_profile\0\u{3}browser_extension_command\0\u{3}browser_history_query\0\u{3}clear_browsing_data\0\u{3}preview_schedule\0\u{b}set_group_agents\0\u{c}6\u{1}\u{c}`\u{1}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{2}\u{9}hello\0\u{1}subscribe\0\u{3}create_group\0\u{3}rename_group\0\u{3}close_group\0\u{3}create_tab\0\u{3}rename_tab\0\u{3}close_tab\0\u{3}create_pane\0\u{3}close_pane\0\u{3}attach_pane\0\u{3}detach_pane\0\u{1}input\0\u{1}resize\0\u{1}focus\0\u{3}read_pane\0\u{3}signal_pane\0\u{1}presence\0\u{3}clear_attention\0\u{3}set_layout\0\u{3}request_grant\0\u{3}respond_grant\0\u{3}move_tab\0\u{3}create_pairing\0\u{3}list_devices\0\u{3}revoke_device\0\u{1}pair\0\u{1}authenticate\0\u{3}set_remote_access\0\u{3}switch_agent\0\u{3}set_colors\0\u{3}set_group_icon\0\u{3}shutdown_daemon\0\u{3}list_audit\0\u{3}browser_navigate\0\u{3}watch_agent\0\u{3}agent_answer\0\u{3}agent_send\0\u{3}read_agent_file\0\u{3}create_invite\0\u{3}revoke_invite\0\u{3}respond_join\0\u{3}set_member\0\u{3}stop_sharing\0\u{4}\u{2}set_profile\0\u{3}join_shared\0\u{3}leave_shared\0\u{3}peer_hello\0\u{3}peer_join\0\u{3}upload_file\0\u{3}move_group\0\u{3}register_push\0\u{3}browser_call\0\u{3}browser_logs\0\u{3}simulator_call\0\u{3}merge_tab\0\u{3}break_out_pane\0\u{3}replace_pane\0\u{3}show_pairing\0\u{3}open_media\0\u{3}close_media\0\u{3}media_ack\0\u{3}browser_input\0\u{3}browser_menu_choice\0\u{3}list_sessions\0\u{3}resume_session\0\u{3}watch_log\0\u{3}read_log\0\u{3}clear_log\0\u{3}start_agent\0\u{3}list_folders\0\u{3}read_session\0\u{3}read_group_icon\0\u{3}set_group_icon_image\0\u{3}session_excerpts\0\u{3}reopen_closed\0\u{3}discover_computers\0\u{3}link_computer\0\u{3}respond_link\0\u{3}unlink_computer\0\u{3}set_computer_tint\0\u{3}create_link_invite\0\u{3}peer_link_hello\0\u{3}peer_link_reveal\0\u{3}peer_link_confirm\0\u{4}\u{2}introduce_computers\0\u{3}peer_intro_link\0\u{3}unlink_request\0\u{3}ssh_agent_call\0\u{3}set_group_folder\0\u{3}list_displays\0\u{3}screen_input\0\u{3}set_media_view\0\u{3}server_status\0\u{3}end_screen_session\0\u{3}screen_snapshot\0\u{3}save_schedule\0\u{3}delete_schedule\0\u{3}run_schedule\0\u{3}set_schedule_paused\0\u{3}skip_schedule_run\0\u{3}show_output\0\u{3}float_pane\0\u{3}hammock_key_command\0\u{3}respond_hammock_key\0\u{3}set_approval_key\0\u{3}ssh_setup\0\u{3}set_remote_networks\0\u{3}editor_push\0\u{3}editor_select\0\u{3}editor_command\0\u{3}read_editor\0\u{3}list_files\0\u{3}config_written\0\u{3}prove_app\0\u{3}read_diff\0\u{3}read_diff_file\0\u{3}diff_command\0\u{3}read_review\0\u{3}list_reviews\0\u{3}review_command\0\u{3}read_repo\0\u{3}hold_pane\0\u{3}sleep_pane\0\u{3}open_window\0\u{3}read_editor_image\0\u{3}restart_pane\0\u{3}list_dir\0\u{3}files_command\0\u{3}resolve_editor_links\0\u{3}restart_remote_access\0\u{3}set_composer_draft\0\u{3}cancel_limit_resume\0\u{4}\u{6}schedule_webhook\0\u{3}calendar_events\0\u{4}\u{13}remove_worktree\0\u{4}\u{5}pin_command\0\u{3}peer_record\0\u{3}mac_app_state\0\u{3}slack_command\0\u{3}quick_reply_command\0\u{3}reopen_group\0\u{3}restart_agent\0\u{3}web_processes\0\u{3}ssh_agent_answer\0\u{3}rename_pane\0\u{3}write_profile\0\u{3}browser_extension_command\0\u{3}browser_history_query\0\u{3}clear_browsing_data\0\u{3}preview_schedule\0\u{4}\u{3}send_pull_request_failures\0\u{b}set_group_agents\0\u{c}6\u{1}\u{c}`\u{1}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -18973,6 +19080,19 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
           self.msg = .previewSchedule(v)
         }
       }()
+      case 192: try {
+        var v: Hammock_V1_SendPullRequestFailures?
+        var hadOneofValue = false
+        if let current = self.msg {
+          hadOneofValue = true
+          if case .sendPullRequestFailures(let m) = current {v = m; self.msg = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.msg = .sendPullRequestFailures(v)
+        }
+      }()
       default: break
       }
     }
@@ -19590,6 +19710,10 @@ nonisolated extension Hammock_V1_ClientMessage: SwiftProtobuf.Message, SwiftProt
     case .previewSchedule?: try {
       guard case .previewSchedule(let v)? = self.msg else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 189)
+    }()
+    case .sendPullRequestFailures?: try {
+      guard case .sendPullRequestFailures(let v)? = self.msg else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 192)
     }()
     case nil: break
     }
@@ -21287,7 +21411,7 @@ nonisolated extension Hammock_V1_MoveTab: SwiftProtobuf.Message, SwiftProtobuf._
 
 nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ServerMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}reply_to\0\u{4}\u{9}hello_reply\0\u{1}error\0\u{1}ok\0\u{1}state\0\u{3}pane_snapshot\0\u{3}pane_output\0\u{3}pane_text\0\u{1}created\0\u{3}grant_decision\0\u{3}auth_challenge\0\u{1}pairing\0\u{1}devices\0\u{1}paired\0\u{3}audit_log\0\u{3}agent_view\0\u{3}agent_file\0\u{1}invite\0\u{3}peer_joined\0\u{3}browser_result\0\u{3}simulator_result\0\u{3}peer_welcome\0\u{3}show_pairing\0\u{3}device_paired\0\u{3}media_ticket\0\u{3}media_frame\0\u{3}media_ended\0\u{3}browser_menu\0\u{3}browser_clipboard\0\u{3}agent_switched\0\u{3}session_list\0\u{3}session_resumed\0\u{3}log_view\0\u{3}folder_list\0\u{3}group_icon\0\u{3}session_excerpt\0\u{3}discovered_computers\0\u{3}peer_link_nonce\0\u{3}peer_linked\0\u{3}peer_intro_linked\0\u{3}unlink_taken\0\u{3}ssh_agent_reply\0\u{1}displays\0\u{3}screen_cursor\0\u{3}screen_state\0\u{3}server_status_reply\0\u{3}screen_snapshot_reply\0\u{3}schedule_reply\0\u{3}hammock_key_status\0\u{3}ssh_setup_reply\0\u{3}editor_update\0\u{3}editor_push_reply\0\u{3}file_list\0\u{3}approval_pending\0\u{3}app_challenge\0\u{3}diff_content\0\u{3}diff_file_text\0\u{1}review\0\u{3}review_list\0\u{3}review_reply\0\u{3}repo_info\0\u{3}agent_action\0\u{3}open_window\0\u{3}editor_image\0\u{3}dir_listing\0\u{3}files_changed\0\u{3}editor_links\0\u{4}\u{a}schedule_webhook_reply\0\u{4}\u{5}pin_reply\0\u{3}trigger_reply\0\u{3}slack_reply\0\u{3}quick_replies\0\u{3}ssh_agent_request\0\u{3}profile_written\0\u{3}browser_extensions\0\u{3}browser_history\0\u{3}schedule_preview\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}reply_to\0\u{4}\u{9}hello_reply\0\u{1}error\0\u{1}ok\0\u{1}state\0\u{3}pane_snapshot\0\u{3}pane_output\0\u{3}pane_text\0\u{1}created\0\u{3}grant_decision\0\u{3}auth_challenge\0\u{1}pairing\0\u{1}devices\0\u{1}paired\0\u{3}audit_log\0\u{3}agent_view\0\u{3}agent_file\0\u{1}invite\0\u{3}peer_joined\0\u{3}browser_result\0\u{3}simulator_result\0\u{3}peer_welcome\0\u{3}show_pairing\0\u{3}device_paired\0\u{3}media_ticket\0\u{3}media_frame\0\u{3}media_ended\0\u{3}browser_menu\0\u{3}browser_clipboard\0\u{3}agent_switched\0\u{3}session_list\0\u{3}session_resumed\0\u{3}log_view\0\u{3}folder_list\0\u{3}group_icon\0\u{3}session_excerpt\0\u{3}discovered_computers\0\u{3}peer_link_nonce\0\u{3}peer_linked\0\u{3}peer_intro_linked\0\u{3}unlink_taken\0\u{3}ssh_agent_reply\0\u{1}displays\0\u{3}screen_cursor\0\u{3}screen_state\0\u{3}server_status_reply\0\u{3}screen_snapshot_reply\0\u{3}schedule_reply\0\u{3}hammock_key_status\0\u{3}ssh_setup_reply\0\u{3}editor_update\0\u{3}editor_push_reply\0\u{3}file_list\0\u{3}approval_pending\0\u{3}app_challenge\0\u{3}diff_content\0\u{3}diff_file_text\0\u{1}review\0\u{3}review_list\0\u{3}review_reply\0\u{3}repo_info\0\u{3}agent_action\0\u{3}open_window\0\u{3}editor_image\0\u{3}dir_listing\0\u{3}files_changed\0\u{3}editor_links\0\u{4}\u{a}schedule_webhook_reply\0\u{4}\u{5}pin_reply\0\u{3}trigger_reply\0\u{3}slack_reply\0\u{3}quick_replies\0\u{3}ssh_agent_request\0\u{3}profile_written\0\u{3}browser_extensions\0\u{3}browser_history\0\u{3}schedule_preview\0\u{3}pull_request_failures_reply\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -22284,6 +22408,19 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
           self.msg = .schedulePreview(v)
         }
       }()
+      case 99: try {
+        var v: Hammock_V1_PullRequestFailuresReply?
+        var hadOneofValue = false
+        if let current = self.msg {
+          hadOneofValue = true
+          if case .pullRequestFailuresReply(let m) = current {v = m; self.msg = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.msg = .pullRequestFailuresReply(v)
+        }
+      }()
       default: break
       }
     }
@@ -22601,6 +22738,10 @@ nonisolated extension Hammock_V1_ServerMessage: SwiftProtobuf.Message, SwiftProt
     case .schedulePreview?: try {
       guard case .schedulePreview(let v)? = self.msg else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 98)
+    }()
+    case .pullRequestFailuresReply?: try {
+      guard case .pullRequestFailuresReply(let v)? = self.msg else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 99)
     }()
     case nil: break
     }
@@ -37146,76 +37287,130 @@ nonisolated extension Hammock_V1_TabGit: SwiftProtobuf.Message, SwiftProtobuf._M
   public static let protoMessageName: String = _protobuf_package + ".TabGit"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}repo\0\u{1}branch\0\u{1}worktree\0\u{1}pr\0\u{1}done\0\u{1}removable\0\u{1}dirty\0\u{3}remove_with\0\u{3}needs_clean\0\u{1}jj\0")
 
+  fileprivate class _StorageClass {
+    var _repo: String = String()
+    var _branch: String = String()
+    var _worktree: String = String()
+    var _pr: Hammock_V1_PullRequest? = nil
+    var _done: Bool = false
+    var _removable: Bool = false
+    var _dirty: Bool = false
+    var _removeWith: String = String()
+    var _needsClean: Bool = false
+    var _jj: Bool = false
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _repo = source._repo
+      _branch = source._branch
+      _worktree = source._worktree
+      _pr = source._pr
+      _done = source._done
+      _removable = source._removable
+      _dirty = source._dirty
+      _removeWith = source._removeWith
+      _needsClean = source._needsClean
+      _jj = source._jj
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.repo) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.branch) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.worktree) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._pr) }()
-      case 5: try { try decoder.decodeSingularBoolField(value: &self.done) }()
-      case 6: try { try decoder.decodeSingularBoolField(value: &self.removable) }()
-      case 7: try { try decoder.decodeSingularBoolField(value: &self.dirty) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.removeWith) }()
-      case 9: try { try decoder.decodeSingularBoolField(value: &self.needsClean) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self.jj) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._repo) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._branch) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._worktree) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._pr) }()
+        case 5: try { try decoder.decodeSingularBoolField(value: &_storage._done) }()
+        case 6: try { try decoder.decodeSingularBoolField(value: &_storage._removable) }()
+        case 7: try { try decoder.decodeSingularBoolField(value: &_storage._dirty) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._removeWith) }()
+        case 9: try { try decoder.decodeSingularBoolField(value: &_storage._needsClean) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._jj) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.repo.isEmpty {
-      try visitor.visitSingularStringField(value: self.repo, fieldNumber: 1)
-    }
-    if !self.branch.isEmpty {
-      try visitor.visitSingularStringField(value: self.branch, fieldNumber: 2)
-    }
-    if !self.worktree.isEmpty {
-      try visitor.visitSingularStringField(value: self.worktree, fieldNumber: 3)
-    }
-    try { if let v = self._pr {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
-    if self.done != false {
-      try visitor.visitSingularBoolField(value: self.done, fieldNumber: 5)
-    }
-    if self.removable != false {
-      try visitor.visitSingularBoolField(value: self.removable, fieldNumber: 6)
-    }
-    if self.dirty != false {
-      try visitor.visitSingularBoolField(value: self.dirty, fieldNumber: 7)
-    }
-    if !self.removeWith.isEmpty {
-      try visitor.visitSingularStringField(value: self.removeWith, fieldNumber: 8)
-    }
-    if self.needsClean != false {
-      try visitor.visitSingularBoolField(value: self.needsClean, fieldNumber: 9)
-    }
-    if self.jj != false {
-      try visitor.visitSingularBoolField(value: self.jj, fieldNumber: 10)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._repo.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._repo, fieldNumber: 1)
+      }
+      if !_storage._branch.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._branch, fieldNumber: 2)
+      }
+      if !_storage._worktree.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._worktree, fieldNumber: 3)
+      }
+      try { if let v = _storage._pr {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      if _storage._done != false {
+        try visitor.visitSingularBoolField(value: _storage._done, fieldNumber: 5)
+      }
+      if _storage._removable != false {
+        try visitor.visitSingularBoolField(value: _storage._removable, fieldNumber: 6)
+      }
+      if _storage._dirty != false {
+        try visitor.visitSingularBoolField(value: _storage._dirty, fieldNumber: 7)
+      }
+      if !_storage._removeWith.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._removeWith, fieldNumber: 8)
+      }
+      if _storage._needsClean != false {
+        try visitor.visitSingularBoolField(value: _storage._needsClean, fieldNumber: 9)
+      }
+      if _storage._jj != false {
+        try visitor.visitSingularBoolField(value: _storage._jj, fieldNumber: 10)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hammock_V1_TabGit, rhs: Hammock_V1_TabGit) -> Bool {
-    if lhs.repo != rhs.repo {return false}
-    if lhs.branch != rhs.branch {return false}
-    if lhs.worktree != rhs.worktree {return false}
-    if lhs._pr != rhs._pr {return false}
-    if lhs.done != rhs.done {return false}
-    if lhs.removable != rhs.removable {return false}
-    if lhs.dirty != rhs.dirty {return false}
-    if lhs.removeWith != rhs.removeWith {return false}
-    if lhs.needsClean != rhs.needsClean {return false}
-    if lhs.jj != rhs.jj {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._repo != rhs_storage._repo {return false}
+        if _storage._branch != rhs_storage._branch {return false}
+        if _storage._worktree != rhs_storage._worktree {return false}
+        if _storage._pr != rhs_storage._pr {return false}
+        if _storage._done != rhs_storage._done {return false}
+        if _storage._removable != rhs_storage._removable {return false}
+        if _storage._dirty != rhs_storage._dirty {return false}
+        if _storage._removeWith != rhs_storage._removeWith {return false}
+        if _storage._needsClean != rhs_storage._needsClean {return false}
+        if _storage._jj != rhs_storage._jj {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -37223,7 +37418,7 @@ nonisolated extension Hammock_V1_TabGit: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Hammock_V1_PullRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PullRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}number\0\u{1}state\0\u{1}url\0\u{1}title\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}number\0\u{1}state\0\u{1}url\0\u{1}title\0\u{1}checks\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -37235,12 +37430,17 @@ nonisolated extension Hammock_V1_PullRequest: SwiftProtobuf.Message, SwiftProtob
       case 2: try { try decoder.decodeSingularStringField(value: &self.state) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.url) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._checks) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.number != 0 {
       try visitor.visitSingularInt32Field(value: self.number, fieldNumber: 1)
     }
@@ -37253,6 +37453,9 @@ nonisolated extension Hammock_V1_PullRequest: SwiftProtobuf.Message, SwiftProtob
     if !self.title.isEmpty {
       try visitor.visitSingularStringField(value: self.title, fieldNumber: 4)
     }
+    try { if let v = self._checks {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -37261,6 +37464,156 @@ nonisolated extension Hammock_V1_PullRequest: SwiftProtobuf.Message, SwiftProtob
     if lhs.state != rhs.state {return false}
     if lhs.url != rhs.url {return false}
     if lhs.title != rhs.title {return false}
+    if lhs._checks != rhs._checks {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_PullRequestChecks: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PullRequestChecks"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}failed\0\u{1}running\0\u{1}passed\0\u{1}failing\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.failed) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.running) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.passed) }()
+      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.failing) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 1)
+    }
+    if self.failed != 0 {
+      try visitor.visitSingularInt32Field(value: self.failed, fieldNumber: 2)
+    }
+    if self.running != 0 {
+      try visitor.visitSingularInt32Field(value: self.running, fieldNumber: 3)
+    }
+    if self.passed != 0 {
+      try visitor.visitSingularInt32Field(value: self.passed, fieldNumber: 4)
+    }
+    if !self.failing.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.failing, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_PullRequestChecks, rhs: Hammock_V1_PullRequestChecks) -> Bool {
+    if lhs.state != rhs.state {return false}
+    if lhs.failed != rhs.failed {return false}
+    if lhs.running != rhs.running {return false}
+    if lhs.passed != rhs.passed {return false}
+    if lhs.failing != rhs.failing {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_PullRequestChecks.State: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0STATE_UNSPECIFIED\0\u{1}STATE_PASSING\0\u{1}STATE_RUNNING\0\u{1}STATE_FAILING\0")
+}
+
+nonisolated extension Hammock_V1_PullRequestCheck: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PullRequestCheck"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}url\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_PullRequestCheck, rhs: Hammock_V1_PullRequestCheck) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_SendPullRequestFailures: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SendPullRequestFailures"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.paneID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.paneID.isEmpty {
+      try visitor.visitSingularStringField(value: self.paneID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_SendPullRequestFailures, rhs: Hammock_V1_SendPullRequestFailures) -> Bool {
+    if lhs.paneID != rhs.paneID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hammock_V1_PullRequestFailuresReply: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PullRequestFailuresReply"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}queued\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.queued) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.queued != false {
+      try visitor.visitSingularBoolField(value: self.queued, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hammock_V1_PullRequestFailuresReply, rhs: Hammock_V1_PullRequestFailuresReply) -> Bool {
+    if lhs.queued != rhs.queued {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

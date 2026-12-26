@@ -408,6 +408,9 @@ func (a *App) gitItems(t *pb.Tab) []menuItem {
 		out = append(out, menuItem{label: "Open Pull Request", run: func() { a.openLink(u) }},
 			menuItem{label: "Copy Pull Request Link", run: func() { a.copyText(u) }})
 	}
+	if p := a.failuresAgent(t); p != nil {
+		out = append(out, menuItem{label: "Send Failures to Agent", run: func() { a.sendFailures(p) }})
+	}
 	if b := t.GetGit().GetBranch(); b != "" {
 		out = append(out, menuItem{label: "Copy Branch Name", run: func() { a.copyText(b) }})
 	}
@@ -878,7 +881,7 @@ func (a *App) paletteItems() []paletteItem {
 		})
 		act("close-tab", "Close Tab", "", "", func() { a.closeTab(t.Id) })
 		for _, it := range a.gitItems(t) {
-			act("git:"+it.label, it.label, "", "git github pr url", it.run)
+			act("git:"+it.label, it.label, "", "git github pr url checks failing ci", it.run)
 		}
 		if a.canRemoveWorktree(t) {
 			act("remove-worktree", "Remove Worktree…", "", "git worktree branch merged delete clean up", func() { a.removeWorktree(t) })

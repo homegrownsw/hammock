@@ -101,6 +101,7 @@ import com.homegrownsw.hammock.client.Workspace
 import com.homegrownsw.hammock.client.agentProgress
 import com.homegrownsw.hammock.client.canAddTabs
 import com.homegrownsw.hammock.client.canRemoveWorktree
+import com.homegrownsw.hammock.client.failuresAgent
 import com.homegrownsw.hammock.client.pullRequestURL
 import com.homegrownsw.hammock.client.shown
 import com.homegrownsw.hammock.client.canDrive
@@ -112,6 +113,7 @@ import com.homegrownsw.hammock.client.waitingOnLimit
 import hammock.v1.Hammock
 import hammock.v1.Hammock.AgentState
 import hammock.v1.Hammock.Group
+import hammock.v1.Hammock.Pane
 import hammock.v1.Hammock.Tab
 import kotlinx.coroutines.launch
 
@@ -524,18 +526,18 @@ fun TabActions(model: AppModel, w: Workspace, g: Group, tab: Tab, close: () -> U
         else if (agent.canSleep) DropdownMenuItem(text = { Text("Put Agent to Sleep") }, onClick = { close(); model.sleepPane(agent.id) })
         if (agent.canSleep) DropdownMenuItem(text = { Text("Restart Agent") }, onClick = { close(); model.restartAgent(agent.id) })
     }
-    GitActions(model, tab, close)
+    GitActions(model, tab, w.failuresAgent(tab, g), close)
     HorizontalDivider()
     if (canRemoveWorktree(tab, g)) DropdownMenuItem(text = { Text("Remove Worktree…", color = ErrorColor) }, onClick = { close(); closer.removeWorktree(model, w, tab) })
     DropdownMenuItem(text = { Text("Close Tab", color = ErrorColor) }, enabled = drive, onClick = { close(); closer.closeTab(model, w, tab) })
 }
 
-/** The tab's pull request to open or copy, and its branch's name to copy, under a divider: nothing without either. */
+/** The tab's pull request to open or copy, its failing checks for [agent], and its branch's name to copy, under a divider: nothing without any. */
 @Composable
-private fun GitActions(model: AppModel, tab: Tab, close: () -> Unit) {
+private fun GitActions(model: AppModel, tab: Tab, agent: Pane?, close: () -> Unit) {
     val url = if (tab.hasGit()) tab.git.pullRequestURL else null
     val branch = if (tab.hasGit()) tab.git.branch else ""
-    if (url == null && branch.isEmpty()) return
+    if (url == null && branch.isEmpty() && agent == null) return
     val uri = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     HorizontalDivider()
@@ -546,6 +548,7 @@ private fun GitActions(model: AppModel, tab: Tab, close: () -> Unit) {
         })
         DropdownMenuItem(text = { Text("Copy Pull Request Link") }, onClick = { close(); clipboard.setText(AnnotatedString(url)) })
     }
+    if (agent != null) DropdownMenuItem(text = { Text("Send Failures to Agent") }, onClick = { close(); model.sendFailures(agent) })
     if (branch.isNotEmpty()) DropdownMenuItem(text = { Text("Copy Branch Name") }, onClick = { close(); clipboard.setText(AnnotatedString(branch)) })
 }
 

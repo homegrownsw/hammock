@@ -852,6 +852,11 @@ struct CommandPalette: View {
                     PaneActions.copy(url.absoluteString)
                 }
             }
+            if let p = model.failuresAgent(of: tab) {
+                action("send-pull-request-failures", "Send Failures to Agent", "xmark.circle", .purple, "git github pull request pr checks failing failed ci tests fix", keys: Keys.sendPullRequestFailures) {
+                    model.sendFailures(to: p)
+                }
+            }
             if !tab.git.branch.isEmpty {
                 action("copy-branch-name", "Copy Branch Name", "arrow.triangle.branch", .purple, "git worktree clipboard \(tab.git.branch)", keys: Keys.copyBranchName) {
                     PaneActions.copy(tab.git.branch)

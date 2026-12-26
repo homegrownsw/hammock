@@ -73,6 +73,7 @@ func cleanHostState(u *pb.StateUpdate) {
 	}
 	for _, t := range u.Tabs {
 		t.Name, t.AutoName = cleanLine(t.Name, nameMax), cleanLine(t.AutoName, nameMax)
+		cleanChecks(t.GetGit().GetPr().GetChecks())
 	}
 	for _, p := range u.Panes {
 		p.Title, p.Cwd = cleanLine(p.Title, titleMax), cleanLine(p.Cwd, pathMax)

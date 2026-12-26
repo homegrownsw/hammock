@@ -66,6 +66,7 @@ enum Keys {
     static var moveTabDown: KeyboardShortcut? { shortcut("move_tab_down") }
     static var openPullRequest: KeyboardShortcut? { shortcut("open_pull_request") }
     static var copyPullRequestLink: KeyboardShortcut? { shortcut("copy_pull_request_link") }
+    static var sendPullRequestFailures: KeyboardShortcut? { shortcut("send_pull_request_failures") }
     static var copyBranchName: KeyboardShortcut? { shortcut("copy_branch_name") }
     static var removeWorktree: KeyboardShortcut? { shortcut("remove_worktree") }
     static var configureGroup: KeyboardShortcut? { shortcut("configure_group") }

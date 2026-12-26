@@ -721,6 +721,11 @@ func (d *Daemon) filterFor(c *conn, u *pb.StateUpdate) *pb.StateUpdate {
 	}
 	for _, t := range u.Tabs {
 		if _, in := sc[t.GroupId]; show(t.Id, in) {
+			if t.GetGit().GetPr().GetChecks() != nil && !d.isLinked(c.peer) {
+				// What a repository runs, and how it went, is for your own computers.
+				t = proto.CloneOf(t)
+				t.Git = withoutChecks(t.Git)
+			}
 			out.Tabs = append(out.Tabs, t)
 		} else {
 			gone(t.Id, &out.DeletedTabIds)
