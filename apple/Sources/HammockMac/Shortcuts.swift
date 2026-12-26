@@ -117,6 +117,10 @@ enum Keys {
     static var continueInOtherAgent: KeyboardShortcut? { shortcut("continue_in_other_agent") }
     static var copyPath: KeyboardShortcut? { shortcut("copy_path") }
     static var copyScreen: KeyboardShortcut? { shortcut("copy_screen") }
+    static var scrollToTop: KeyboardShortcut? { shortcut("scroll_to_top") }
+    static var scrollToBottom: KeyboardShortcut? { shortcut("scroll_to_bottom") }
+    static var scrollPageUp: KeyboardShortcut? { shortcut("scroll_page_up") }
+    static var scrollPageDown: KeyboardShortcut? { shortcut("scroll_page_down") }
     static var revealInFinder: KeyboardShortcut? { shortcut("reveal_in_finder") }
     static var splitBrowserRight: KeyboardShortcut? { shortcut("split_browser_right") }
     static var splitBrowserDown: KeyboardShortcut? { shortcut("split_browser_down") }

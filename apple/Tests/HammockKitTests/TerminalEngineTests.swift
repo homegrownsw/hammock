@@ -371,3 +371,18 @@ private func cells(_ s: String) -> [TerminalCell] { s.map { TerminalCell(text: $
     t.selectMatch(older: true)
     #expect(t.currentMatchRow == 2)
 }
+
+@Test func scrollsBackByAScreenAndToTheEnds() {
+    let t = TerminalEngine(cols: 20, rows: 5)
+    t.write(Data((1...30).map { "line \($0)" }.joined(separator: "\r\n").utf8))
+    func top() -> String { t.text().split(separator: "\n").first.map(String.init) ?? "" }
+    #expect(top() == "line 26")
+    t.scrollPage(up: true)
+    #expect(top() == "line 22") // one line of the last screen still in view
+    t.scrollToTop()
+    #expect(top() == "line 1")
+    t.scrollPage(up: false)
+    #expect(top() == "line 5")
+    t.scrollToBottom()
+    #expect(top() == "line 26")
+}

@@ -64,7 +64,8 @@ New panes and tabs in a Group open in the Group's folder: the working directory 
 - Scrollback that survives client disconnects and daemon upgrades.
 - Several clients on one pane at once. The PTY takes the size of whoever typed into or focused it last; the others fit it into their space.
 - Reopen the last closed tab or pane (agents resume their sessions).
-- Not built yet: searching a terminal's scrollback, and a keyboard copy mode.
+- Find in a terminal's screen and scrollback, and scroll it from the keyboard.
+- Not built yet: a keyboard copy mode.
 
 ### 6.2 Agent cockpit
 

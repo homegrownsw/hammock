@@ -49,6 +49,19 @@ enum PaneActions {
         NSWorkspace.shared.activateFileViewerSelecting(paths(model, paneID).map { URL(fileURLWithPath: $0) })
     }
 
+    // MARK: Scrolling a terminal
+
+    /// A terminal showing its screen (not its agent view, nor a log's list).
+    static func canScroll(_ model: AppModel, _ paneID: String?) -> Bool {
+        guard let paneID, let p = model.panes[paneID], p.kind == .terminal, model.hasScreen(paneID) else { return false }
+        if p.isLog { return LogUI.shared.showsRaw(paneID) }
+        return !(model.supportsAgentView(p) && AgentModes.shared.showsAgent(paneID))
+    }
+
+    static func scroll(_ paneID: String?, to place: TerminalNSView.ScrollTo) {
+        paneID.flatMap(TerminalDrivers.shown)?.scroll(to: place)
+    }
+
     // MARK: Agents
 
     /// An agent running in it, to send Esc to.
