@@ -8,8 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -406,7 +408,10 @@ func TestWriteLoopSendsMergedOutputWhole(t *testing.T) {
 // program) running once it answers.
 func TestClosePaneWhileHolderStarts(t *testing.T) {
 	dir := shortDir(t)
-	d := startDaemonWithHolder(t, dir, "sleep 0.5; exec '"+holderBin+"' \"$@\"")
+	// The holder starts once the pane is closed, saying which process it is.
+	closed, pidFile := filepath.Join(dir, "closed"), filepath.Join(dir, "holder.pid")
+	d := startDaemonWithHolder(t, dir, "while [ ! -e '"+closed+"' ]; do sleep 0.05; done\n"+
+		"echo $$ >'"+pidFile+"'; exec '"+holderBin+"' \"$@\"")
 	c := dial(t, dir)
 	marker := fmt.Sprintf("sleep %d", 50000+os.Getpid()%10000)
 
@@ -418,18 +423,29 @@ func TestClosePaneWhileHolderStarts(t *testing.T) {
 	paneID := d.tabs[tabID].FocusedPaneId
 	d.mu.Unlock()
 	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_ClosePane{ClosePane: &pb.ClosePane{PaneId: paneID}}})
-
-	time.Sleep(1500 * time.Millisecond) // past when the holder answers
-	if out, _ := exec.Command("pgrep", "-f", marker).Output(); len(out) > 0 {
-		t.Fatalf("the closed pane's program still runs (pids %s)", out)
-	}
-	snap, err := d.store.Load()
-	if err != nil {
+	if err := os.WriteFile(closed, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := snap.Runtimes[paneID]; ok {
-		t.Fatal("the closed pane's runtime record came back")
-	}
+
+	holderPID := 0
+	waitFor(t, "the holder to start", func() bool {
+		b, _ := os.ReadFile(pidFile)
+		holderPID, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		return holderPID > 0
+	})
+	// It runs until it's told to end, which is once it has answered.
+	waitFor(t, "the closed pane's holder to end", func() bool { return syscall.Kill(holderPID, 0) != nil })
+	waitFor(t, "the closed pane's program to end", func() bool {
+		return exec.Command("pgrep", "-f", marker).Run() != nil
+	})
+	waitFor(t, "the closed pane's runtime record to go", func() bool {
+		snap, err := d.store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ok := snap.Runtimes[paneID]
+		return !ok
+	})
 }
 
 // waitPaneStarted waits for a new pane's holder to answer (panes start in
