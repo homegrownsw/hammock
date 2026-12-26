@@ -238,6 +238,22 @@ strong, b, .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { letter-spacing: var(
 .thought > .head .ic { font-size: var(--caption); display: flex; }
 .thought > .body { padding-left: 18px; color: var(--fg2); font-size: calc(var(--size) * 0.9); white-space: pre-wrap; margin-top: calc(6px - var(--sp) / 2); margin-bottom: calc(var(--sp) / -2); }
 .done { display: flex; align-items: center; gap: 6px; font-size: calc(var(--size) * 0.88); line-height: var(--lh-b88, normal); color: var(--fg2); }
+/* A turn that edited files: the same line, opening the list of them. On two lines when one's too narrow. */
+.turn > .head { height: auto; min-height: var(--lh-b88, auto); gap: 6px; color: var(--fg2); }
+/* The dot between its two parts is in the second's margin, cut off when that starts a line. */
+.says { display: flex; flex-wrap: wrap; min-width: 0; margin-left: -14px; clip-path: inset(0 0 0 14px); }
+.says > :first-child { padding-left: 14px; }
+.edits { white-space: nowrap; }
+.edits::before { content: "·"; display: inline-block; width: 14px; text-align: center; }
+.edits .add { margin-left: 4px; } .edits .del { margin-left: 2px; }
+.turn > .body { padding-left: 18px; gap: 2px; margin-top: 6px; }
+.tfile { padding: 2px 0; } .touch .tfile { padding: 5px 0; } .tfile.open { padding-bottom: 8px; }
+.tfile > .head > .dname { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+/* All the shrinking is the folder's: a sliver off the name is enough to cut it. */
+.tfile > .head > .dfolder { flex: 0 100000 auto; }
+.review { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 4px 0; font-size: calc(var(--size) * 0.88); line-height: var(--lh-b88, normal); color: var(--accent); }
+.review .sf { width: 18px; }
+@media (max-width: 500px) { .turn > .body { padding-left: 0; } .tfile > .body { padding-left: 0; } }
 .working { display: flex; align-items: center; gap: 8px; line-height: var(--lh-b100, normal); }
 .working.arriving { animation: fadein 0.25s ease-out both; }
 .working .sparkle { color: var(--orange); display: flex; animation: turn 2.4s linear infinite, breathe 1.6s ease-in-out infinite; }

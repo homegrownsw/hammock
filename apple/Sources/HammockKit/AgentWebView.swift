@@ -427,6 +427,8 @@ final class AgentWebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case .done:
             r["kind"] = "done"
             r["words"] = TurnWords.words(durationMs: b.durationMs, doneUnixMs: b.timeUnixMs)
+            // The page has their blocks already: it sums them (turnfiles.js).
+            r["edits"] = it.edits
         default:
             r["kind"] = ""
         }

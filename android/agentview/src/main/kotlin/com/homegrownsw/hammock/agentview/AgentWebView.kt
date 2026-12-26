@@ -265,7 +265,8 @@ internal class AgentWebBridge(context: Context, private val session: AgentSessio
             AgentBlock.Kind.KIND_PLAN -> r.put("kind", "plan").put("b", block(b))
             AgentBlock.Kind.KIND_SUBAGENT -> r.put("kind", "subagent").put("b", block(b))
             AgentBlock.Kind.KIND_NOTE -> r.put("kind", "note").put("b", block(b))
-            AgentBlock.Kind.KIND_DONE -> r.put("kind", "done").put("words", TurnWords.words(b.durationMs, b.timeUnixMs))
+            // The page has the edits' blocks already: it sums them (turnfiles.js).
+            AgentBlock.Kind.KIND_DONE -> r.put("kind", "done").put("words", TurnWords.words(b.durationMs, b.timeUnixMs)).put("edits", JSONArray(it.edits))
             else -> r.put("kind", "")
         }
         return r

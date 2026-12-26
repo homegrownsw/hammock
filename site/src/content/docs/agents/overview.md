@@ -32,6 +32,8 @@ For most agents Hammock can show the conversation as a native, readable view ins
 
 A message from [another agent](/hammock/docs/agents/mcp/#what-agents-may-do) says which one it's from at the top, with that agent's icon and its pane's name, in a greyer shade of your messages' colour.
 
+When a Claude Code turn has edited files, the line at its end says how many, with the lines those edits added and removed. Click it (tap, on a phone) for the list: each file opens its diffs, and on the Mac **Review** opens a [diff pane](/hammock/docs/panes/#diff) with the repository's current changes. It adds up Claude's own edits, so a line edited twice counts twice, and files changed by a command or a subagent aren't in it.
+
 Type `/` for the agent's commands, matched by any part of their name, or `@` (in Claude Code and Codex) for a file in the Group's folder. Tab takes the highlighted one; ↑ and ↓ move the highlight, after which Return takes it too. Esc puts the list away.
 
 The gauge beside the model shows how full the agent's context is. Click it to see how many tokens are left, or to compact or clear the conversation (`/compact`, `/clear`; New Chat in Codex). A message sent while Claude Code works can wait until its turn ends: right-click it (touch and hold on a phone) and choose **Send Now** to give it to Claude straight away, as Ctrl+Enter does in its terminal.

@@ -61,6 +61,70 @@ final class AgentItemTests: XCTestCase {
     }
 }
 
+/// A turn's end lists the edits its agent's own tools made.
+final class TurnEditsTests: XCTestCase {
+    private func block(_ id: String, _ kind: AgentBlock.Kind, at s: Int64 = 0, _ set: (inout AgentBlock) -> Void = { _ in }) -> AgentBlock {
+        .with { $0.id = id; $0.kind = kind; $0.timeUnixMs = s * 1000; set(&$0) }
+    }
+    private func edit(_ id: String, tool: String = "Edit", _ set: (inout AgentBlock) -> Void = { _ in }) -> AgentBlock {
+        block(id, .tool) { $0.tool = tool; $0.input = "a.go"; $0.diff = "-x\n+y"; set(&$0) }
+    }
+    private func done(_ id: String, at s: Int64, worked: Int64) -> AgentBlock { block(id, .done, at: s) { $0.durationMs = worked * 1000 } }
+    private func edits(_ blocks: [AgentBlock], hasMore: Bool = false) -> [String: [String]] {
+        Dictionary(uniqueKeysWithValues: AgentItem.group(blocks, hasMore: hasMore).filter { $0.block?.kind == .done }.map { ($0.id, $0.edits) })
+    }
+
+    func testOnlyEditsThatWereMadeCount() {
+        XCTAssertEqual(edits([
+            block("u", .user, at: 100),
+            edit("e1"), edit("w", tool: "Write"),
+            edit("failed") { $0.error = true }, edit("never") { $0.pending = true },
+            // A command's changes aren't an edit tool's, though it may come with a diff.
+            edit("sh", tool: "Bash"), edit("read", tool: "Read") { $0.diff = "" },
+            edit("nb", tool: "NotebookEdit") { $0.diff = "" },
+            done("d", at: 200, worked: 100),
+        ]), ["d": ["e1", "w", "nb"]])
+    }
+
+    func testAMessageSentWhileItWorkedIsPartOfTheTurn() {
+        XCTAssertEqual(edits([
+            block("u", .user, at: 100), edit("e1"), block("q", .user, at: 150), edit("e2"), done("d", at: 200, worked: 100),
+        ]), ["d": ["e1", "e2"]])
+    }
+
+    func testAnInterruptedTurnsEditsArentTheNextOnes() {
+        XCTAssertEqual(edits([
+            block("u1", .user, at: 100), edit("e1"), block("i", .note, at: 120),
+            block("u2", .user, at: 150), edit("e2"), done("d", at: 200, worked: 50),
+        ]), ["d": ["e2"]])
+        // The next one's start not known by its time either.
+        XCTAssertEqual(edits([
+            block("u1", .user, at: 100), edit("e1"), block("i", .note, at: 120) { $0.text = "Interrupted" },
+            block("task", .note, at: 150), edit("e2"), done("d", at: 200, worked: 50),
+        ]), ["d": ["e2"]])
+    }
+
+    func testATurnWithACodexPatchListsNone() {
+        XCTAssertEqual(edits([
+            block("u", .user, at: 100), edit("e"), edit("p", tool: "apply_patch"), done("d", at: 200, worked: 100),
+            block("u2", .user, at: 300), edit("e2"), done("d2", at: 400, worked: 100),
+        ]), ["d": [], "d2": ["e2"]])
+    }
+
+    func testATurnWhoseStartIsntLoadedListsNone() {
+        let tail = [edit("e2"), done("d1", at: 200, worked: 100), block("note", .note), edit("e3"), done("d2", at: 300, worked: 60)]
+        XCTAssertEqual(edits(tail, hasMore: true), ["d1": [], "d2": ["e3"]])
+        XCTAssertEqual(edits([block("u", .user, at: 100), edit("e1")] + tail, hasMore: true), ["d1": ["e1", "e2"], "d2": ["e3"]])
+    }
+
+    func testAQuickTurnThatEditedHasAnEnd() {
+        let quick = [block("u", .user, at: 100), edit("e"), done("d", at: 105, worked: 5)]
+        XCTAssertEqual(AgentItem.group(quick).map(\.id), ["u", "g:e", "d"])
+        // Not one that may have edited more than is loaded.
+        XCTAssertEqual(AgentItem.group(Array(quick.dropFirst()), hasMore: true).map(\.id), ["g:e"])
+    }
+}
+
 final class AttachmentTests: XCTestCase {
     func testHEICGoesAsJPEG() throws {
         // A real HEIC: render a tiny image and encode it with ImageIO.

@@ -2,6 +2,7 @@ package com.homegrownsw.hammock.agentview
 
 import androidx.compose.runtime.Immutable
 import hammock.v1.Hammock.AgentBlock
+import kotlin.math.abs
 
 /**
  * A row of the conversation: one block, or a run of tool calls shown as one.
@@ -15,6 +16,8 @@ data class AgentItem(
     val block: AgentBlock? = null,
     val tools: List<AgentBlock> = emptyList(),
     val thoughtSeconds: Int? = null,
+    /** A turn's end: the turn's edits, by their blocks' ids ([TurnEdits]). */
+    val edits: List<String> = emptyList(),
 ) {
     /** What kind of row it is, for the list's contentType (rows of a kind reuse each other's layout). */
     val kind: String get() {
@@ -34,13 +37,17 @@ data class AgentItem(
     }
 
     companion object {
-        /** A turn shorter than this ends without a "Worked for" line. */
+        /** A turn shorter than this ends without a "Worked for" line, unless it edited files. */
         const val DONE_SHOWN_FROM_MS = 30_000L
 
-        /** The blocks as rows, as the iPhone groups them (AgentItem.group). */
-        fun group(blocks: List<AgentBlock>): List<AgentItem> {
+        /**
+         * The blocks as rows, as the iPhone groups them (AgentItem.group).
+         * [hasMore]: there are blocks before these, not loaded yet.
+         */
+        fun group(blocks: List<AgentBlock>, hasMore: Boolean = false): List<AgentItem> {
             val out = ArrayList<AgentItem>(blocks.size)
             var run = ArrayList<AgentBlock>()
+            val turn = TurnEdits(whole = !hasMore)
             // A run of tool calls is one row from its first call on, whatever
             // it grows to: its key doesn't change when a second call joins,
             // so the list doesn't swap one row for another.
@@ -49,6 +56,7 @@ data class AgentItem(
                 run = ArrayList()
             }
             for ((i, b) in blocks.withIndex()) {
+                turn.add(b)
                 when {
                     b.kind == AgentBlock.Kind.KIND_TOOL && (b.diff.isNotEmpty() || b.tool == "SendUserFile") -> {
                         // Edits stand on their own, so what changed shows without
@@ -65,8 +73,13 @@ data class AgentItem(
                         flush()
                         out.add(AgentItem(id = b.id, block = b))
                     }
-                    // A quick reply doesn't need to say how long it took.
-                    b.kind == AgentBlock.Kind.KIND_DONE && b.durationMs < DONE_SHOWN_FROM_MS -> continue
+                    b.kind == AgentBlock.Kind.KIND_DONE -> {
+                        val edits = turn.end(b)
+                        // A quick reply doesn't need to say how long it took.
+                        if (b.durationMs < DONE_SHOWN_FROM_MS && edits.isEmpty()) continue
+                        flush()
+                        out.add(AgentItem(id = b.id, block = b, edits = edits))
+                    }
                     b.kind == AgentBlock.Kind.KIND_THINKING -> {
                         // Silent thinking between tool calls folds into the run.
                         if (run.isNotEmpty()) continue
@@ -96,6 +109,52 @@ data class AgentItem(
             }
             return out
         }
+    }
+}
+
+/**
+ * The edits of the turn being read, block by block, as the iPhone finds them
+ * (TurnEdits): those its agent's edit tools made (not files a command changed,
+ * nor a subagent's edits, which aren't in this conversation), without any that
+ * failed or were refused. [whole]: its first block is known to be among those read.
+ */
+internal class TurnEdits(private var whole: Boolean) {
+    private var ids = ArrayList<String>()
+    /** What you sent since the last turn's end: when, and how many edits came before it. */
+    private val sent = ArrayList<Pair<Long, Int>>()
+    /** Whether a tool edits files, by its name. */
+    private val editing = HashMap<String, Boolean>()
+    /** It has a Codex patch: one that failed can come without its error (codex.go), so what was edited isn't known. */
+    private var unsure = false
+
+    fun add(b: AgentBlock) {
+        if (b.kind == AgentBlock.Kind.KIND_USER) sent.add(b.timeUnixMs to ids.size)
+        // Interrupted: that turn has no end of its own, and what follows is another's.
+        if (b.kind == AgentBlock.Kind.KIND_NOTE && b.text == "Interrupted") restart()
+        if (b.tool == "apply_patch") unsure = true
+        if (b.kind != AgentBlock.Kind.KIND_TOOL || b.error || b.pending || b.input.isEmpty()) return
+        if (editing.getOrPut(b.tool) { ToolSummary.kind(b.tool).let { it == ToolSummary.Kind.EDIT || it == ToolSummary.Kind.WRITE } }) ids.add(b.id)
+    }
+
+    /**
+     * The turn that ended at [done]: its edits, or none when it began before
+     * the blocks read (they'd be only some). It began with the message sent
+     * when its time says it did: ones sent while the agent worked are part of
+     * it. Failing that, it's all since the last turn's end.
+     */
+    fun end(done: AgentBlock): List<String> {
+        val began = done.timeUnixMs - done.durationMs
+        val first = if (done.timeUnixMs > 0) sent.minByOrNull { abs(it.first - began) }?.takeIf { abs(it.first - began) < 3_000 } else null
+        val edits = if (unsure) emptyList() else if (first != null) ids.subList(first.second, ids.size) else if (whole) ids else emptyList()
+        restart()
+        return edits
+    }
+
+    private fun restart() {
+        ids = ArrayList()
+        sent.clear()
+        whole = true
+        unsure = false
     }
 }
 

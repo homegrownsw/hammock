@@ -148,10 +148,10 @@ struct AgentPageLifetimeTests {
     }
 
     /// Reading at row id, some way into it.
-    private func read(_ b: AgentWebBridge, at id: String) async throws {
+    private func read(_ b: AgentWebBridge, at id: String, into: Int = 12) async throws {
         b.debug("show", id)
         try await until(b, top(id, 0))
-        _ = await eval(b, "document.scrollingElement.scrollTop += 12; hammock.setFront(false)")
+        _ = await eval(b, "document.scrollingElement.scrollTop += \(into); hammock.setFront(false)")
         for _ in 0..<200 where pool.place(in: b)?["id"] as? String != id { try await Task.sleep(for: .milliseconds(20)) }
         try #require(pool.place(in: b)?["id"] as? String == id)
     }
@@ -176,6 +176,35 @@ struct AgentPageLifetimeTests {
         s.apply(turns(20..<40, more: true, older: true))
         s.apply(turns(0..<20, older: true))
         try await until(again, top("b10", -12))
+        try letGo(again)
+    }
+
+    /// A turn's list of files needs its start: one you'd opened is waited for, as you may be part way down it.
+    @Test func comesBackIntoTheFilesATurnEdited() async throws {
+        func view(_ r: Range<Int>, more: Bool = false, older: Bool = false) -> Hammock_V1_AgentView {
+            var v = turns(r, more: more, older: older)
+            for (n, i) in r.enumerated() where i >= 10 && i <= 30 {
+                v.blocks[n].kind = i == 30 ? .done : .tool
+                v.blocks[n].durationMs = 60_000
+                if i < 30 { v.blocks[n].tool = "Edit"; v.blocks[n].input = "/Users/me/app/file\(i).go"; v.blocks[n].diff = "+line" }
+            }
+            return v
+        }
+        let listed = "document.querySelectorAll('[data-id=\"b30\"] .tfile').length == 20"
+        let b = try await open(view(0..<60))
+        b.debug("toggle", "b30")
+        try await until(b, listed)
+        // (Opened in full: its height springs open, and may not in a window that isn't shown.)
+        _ = await eval(b, "document.getAnimations().forEach((a) => a.finish())")
+        try await until(b, "document.querySelector('[data-id=\"b30\"]').offsetHeight > 300")
+        try await read(b, at: "b30", into: 150)
+        try letGo(b)
+        let again = try await open(view(20..<60, more: true))
+        try await until(again, Self.atEnd)
+        let s = try #require(again.session)
+        s.apply(view(0..<20, older: true))
+        try await until(again, listed)
+        try await until(again, top("b30", -150))
         try letGo(again)
     }
 
