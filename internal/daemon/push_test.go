@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -15,6 +16,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +29,39 @@ import (
 	"github.com/homegrownsw/hammock/internal/client"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
+
+// endPushes waits, once d has shut down, for the pushes it was holding or
+// sending to end: they outlive it (hmkd itself exits), still reading what a
+// test replaces (idleTime, pushPoll, pushClient). Called before those are put
+// back, with you away and a short pushPoll, so that none goes on waiting.
+func endPushes(t *testing.T, d *Daemon) {
+	t.Helper()
+	if d == nil {
+		return // it never started
+	}
+	buf := make([]byte, 4<<20)
+	waitFor(t, "the daemon's pushes to end", func() bool {
+		all := buf[:runtime.Stack(buf, true)]
+		return !slices.ContainsFunc([]string{"(*Daemon).push", "(*hammockKeyHub).push", "(*Daemon).sendClear", "(*Daemon).clearPushes", "(*Daemon).watchLive"},
+			func(fn string) bool { return bytes.Contains(all, []byte(fn)) })
+	})
+	d.mu.Lock() // each took it after its last look: this comes after them all
+	defer d.mu.Unlock()
+}
+
+// hearPushes has fn hear of each push ds ask for (pushed) until the test
+// ends, changing it under the locks they read it with.
+func hearPushes(t *testing.T, fn func(event, collapse string), ds ...*Daemon) {
+	set := func(fn func(event, collapse string)) {
+		for _, d := range ds {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+		}
+		pushed = fn
+	}
+	set(fn)
+	t.Cleanup(func() { set(nil) })
+}
 
 // A paired phone registers; when an agent needs input while nobody's at the
 // Mac, the relay gets a note only the phone can read.
@@ -53,16 +89,16 @@ func TestPushWhileAway(t *testing.T) {
 	pushClient, pushRelays, pushPoll, clearDelay = relay.Client(), []string{relayOrigin(relay.URL)}, 50*time.Millisecond, 0
 	idleTime = func() time.Duration { return time.Duration(idle.Load()) }
 	screenLocked = locked.Load
+	var d *Daemon
 	defer func() {
+		idle.Store(int64(time.Hour))
+		endPushes(t, d)
 		pushClient, idleTime, screenLocked, pushRelays, pushPoll, clearDelay = oldClient, oldIdle, oldLocked, oldRelays, oldPoll, oldDelay
 	}()
 
 	dir := shortDir(t)
-	d, err := New(Config{Dir: dir, HolderPath: holderBin, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	d = newDaemon(t, Config{Dir: dir, HolderPath: holderBin, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Remote: true, RemoteListen: []string{"127.0.0.1:0"}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	go d.Serve()
 	defer d.Shutdown()
 	for deadline := time.Now().Add(5 * time.Second); len(d.RemoteAddrs()) == 0; time.Sleep(10 * time.Millisecond) {
@@ -664,15 +700,14 @@ func TestPushAgentPrompt(t *testing.T) {
 	pushClient, pushRelays, pushPoll = relay.Client(), []string{relayOrigin(relay.URL)}, 20*time.Millisecond
 	idleTime = func() time.Duration { return time.Duration(idle.Load()) }
 	screenLocked = func() bool { return false }
+	var d *Daemon
 	defer func() {
+		idle.Store(int64(time.Hour))
+		endPushes(t, d)
 		pushClient, pushRelays, idleTime, screenLocked, pushPoll = oldClient, oldRelays, oldIdle, oldLocked, oldPoll
 	}()
 
-	dir := shortDir(t)
-	d, err := New(Config{Dir: dir, HolderPath: holderBin, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	if err != nil {
-		t.Fatal(err)
-	}
+	d = newDaemon(t, Config{Dir: shortDir(t), HolderPath: holderBin, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	defer d.Shutdown()
 	_ = d.store.SetSetting("remote", "true") // (off, nothing's pushed)
 	key := make([]byte, 32)

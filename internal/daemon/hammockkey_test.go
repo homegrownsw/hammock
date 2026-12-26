@@ -758,17 +758,17 @@ func TestHammockKeyAgentsAndScope(t *testing.T) {
 func TestHammockKeyListOrder(t *testing.T) {
 	sshConfig(t, "ssh-agent-forwarding = true\n")
 	useFakeKeyHelper(t, "allow")
+	oldLocked, oldIdle := screenLocked, idleTime
+	t.Cleanup(func() { screenLocked, idleTime = oldLocked, oldIdle })
+	screenLocked = func() bool { return false }
+	idleTime = func() time.Duration { return 0 }
 	d := startDaemon(t, shortDir(t))
 	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
 	sock, _ := testAgent(t, "own-key")
 	d.mu.Lock()
 	d.sshHub.own = sock
 	d.mu.Unlock()
-	oldLocked, oldIdle := screenLocked, idleTime
-	t.Cleanup(func() { screenLocked, idleTime = oldLocked, oldIdle })
-	idleTime = func() time.Duration { return 0 }
 
-	screenLocked = func() bool { return false }
 	keys, _ := agentConn(t, d).List()
 	if len(keys) != 2 || keys[0].Comment != "own-key" || !strings.HasPrefix(keys[1].Comment, "Hammock-Key") {
 		t.Fatalf("here: %v", keys)
@@ -941,9 +941,14 @@ func TestHammockKeyPushWhenAway(t *testing.T) {
 			pushes.Add(1)
 		}
 	}
-	t.Cleanup(func() { idleTime, screenLocked, pushPoll, pushed = oldIdle, oldLocked, oldPoll, nil })
+	var d *Daemon
+	t.Cleanup(func() {
+		locked.Store(true)
+		endPushes(t, d)
+		idleTime, screenLocked, pushPoll, pushed = oldIdle, oldLocked, oldPoll, nil
+	})
 
-	d := startDaemon(t, shortDir(t))
+	d = startDaemon(t, shortDir(t))
 	addPhone(t, d, "dv_phone")
 	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
 	t.Setenv("HMK_TEST_TOUCH", "wait")

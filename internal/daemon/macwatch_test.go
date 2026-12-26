@@ -36,21 +36,20 @@ func (f *fakeMac) setAway(idle time.Duration, locked bool) {
 	f.mu.Unlock()
 }
 
-// useFakeMac has the watcher look at f, and never on its own (the test
-// looks, with lookAtMac). Before startDaemon.
+// useFakeMac has the watcher look at f: when the test does, with lookAtMac
+// (never on its own: TestMain). Before startDaemon.
 func useFakeMac(t *testing.T) *fakeMac {
 	if runtime.GOOS != "darwin" {
 		t.Skip("This Mac triggers are a Mac's")
 	}
 	f := &fakeMac{}
-	oldV, oldP, oldIdle, oldLocked, oldTick := macVolumesNow, macPowerNow, idleTime, screenLocked, macTick
+	oldV, oldP, oldIdle, oldLocked := macVolumesNow, macPowerNow, idleTime, screenLocked
 	macVolumesNow = func() []macVolume { f.mu.Lock(); defer f.mu.Unlock(); return append([]macVolume(nil), f.volumes...) }
 	macPowerNow = func() macPower { f.mu.Lock(); defer f.mu.Unlock(); return f.power }
 	idleTime = func() time.Duration { f.mu.Lock(); defer f.mu.Unlock(); return f.idle }
 	screenLocked = func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.locked }
-	macTick = time.Hour
 	t.Cleanup(func() {
-		macVolumesNow, macPowerNow, idleTime, screenLocked, macTick = oldV, oldP, oldIdle, oldLocked, oldTick
+		macVolumesNow, macPowerNow, idleTime, screenLocked = oldV, oldP, oldIdle, oldLocked
 	})
 	return f
 }

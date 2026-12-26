@@ -407,11 +407,11 @@ func TestSSHAgentCallRefused(t *testing.T) {
 // sees, so its twin from where you are signs, or the Hammock Key.
 func TestSSHAwayAtAnotherComputer(t *testing.T) {
 	sshConfig(t, "ssh-agent-forwarding = true\n")
-	d := startComputer(t).d
 	oldLocked, oldIdle := screenLocked, idleTime
 	t.Cleanup(func() { screenLocked, idleTime = oldLocked, oldIdle })
 	screenLocked = func() bool { return false }
 	idleTime = func() time.Duration { return time.Minute }
+	d := startComputer(t).d
 	d.mu.Lock()
 	fakeLinked(t, d)
 	now := time.Now()

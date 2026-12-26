@@ -579,8 +579,7 @@ func linkedState(full bool, state pb.AgentState) *pb.StateUpdate {
 func TestLinkedAttentionPushes(t *testing.T) {
 	a := startComputer(t)
 	var got []string
-	pushed = func(event, collapse string) { got = append(got, event) }
-	t.Cleanup(func() { pushed = nil })
+	hearPushes(t, func(event, _ string) { got = append(got, event) }, a.d)
 	a.d.mu.Lock()
 	defer a.d.mu.Unlock()
 	l := fakeLinked(t, a.d)
@@ -1120,14 +1119,13 @@ func TestLinkedAttentionSurvivesReconnect(t *testing.T) {
 	id := "at_" + pane
 	var pmu sync.Mutex
 	pushes := 0
-	pushed = func(_, collapse string) {
+	hearPushes(t, func(_, collapse string) {
 		if collapse == id {
 			pmu.Lock()
 			pushes++
 			pmu.Unlock()
 		}
-	}
-	t.Cleanup(func() { pushed = nil })
+	}, a.d, b.d)
 	count := func() int { pmu.Lock(); defer pmu.Unlock(); return pushes }
 	link(t, a, b)
 	waitEvent(t, a.c, func(ev *pb.ServerMessage) bool {
@@ -1844,11 +1842,13 @@ func TestLinkedAttentionLeavesItsPhones(t *testing.T) {
 	oldClient, oldIdle, oldLocked, oldRelays, oldPoll := pushClient, idleTime, screenLocked, pushRelays, pushPoll
 	pushClient, pushRelays, pushPoll = relay.Client(), []string{relayOrigin(relay.URL)}, 50*time.Millisecond
 	idleTime, screenLocked = func() time.Duration { return time.Hour }, func() bool { return false }
+	var a *testComputer
 	t.Cleanup(func() {
+		endPushes(t, a.d)
 		pushClient, idleTime, screenLocked, pushRelays, pushPoll = oldClient, oldIdle, oldLocked, oldRelays, oldPoll
 	})
 
-	a := startComputer(t)
+	a = startComputer(t)
 	a.d.mu.Lock()
 	reg := func(device, relayID string) *pb.RegisterPush {
 		key := make([]byte, 32)

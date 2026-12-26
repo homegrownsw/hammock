@@ -50,6 +50,8 @@ func TestMain(m *testing.M) {
 	// Nor this Mac's own screen: locked while the suite runs, linked
 	// computers would stop notifying (watchInput) and their tests fail.
 	screenLocked = func() bool { return false }
+	// Nor its disks and battery, on a timer (macwatch_test.go looks itself).
+	macTick = time.Hour
 	dir, err := os.MkdirTemp("", "hmk-bin")
 	if err != nil {
 		panic(err)

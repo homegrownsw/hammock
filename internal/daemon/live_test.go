@@ -166,12 +166,14 @@ func liveDaemon(t *testing.T) (d *Daemon, dir string, sends chan liveSend, idle 
 	}))
 	t.Cleanup(relay.Close)
 	idle = &atomic.Int64{}
-	oldClient, oldIdle, oldLocked, oldRelays, oldPoll, oldGap := pushClient, idleTime, screenLocked, pushRelays, livePoll, liveGap
-	pushClient, pushRelays, livePoll, liveGap = relay.Client(), []string{relayOrigin(relay.URL)}, 20*time.Millisecond, 0
+	oldClient, oldIdle, oldLocked, oldRelays, oldGap, oldPoll := pushClient, idleTime, screenLocked, pushRelays, liveGap, pushPoll
+	pushClient, pushRelays, liveGap, pushPoll = relay.Client(), []string{relayOrigin(relay.URL)}, 0, 20*time.Millisecond
 	idleTime = func() time.Duration { return time.Duration(idle.Load()) }
 	screenLocked = func() bool { return false }
 	t.Cleanup(func() {
-		pushClient, idleTime, screenLocked, pushRelays, livePoll, liveGap = oldClient, oldIdle, oldLocked, oldRelays, oldPoll, oldGap
+		idle.Store(int64(time.Hour))
+		endPushes(t, d)
+		pushClient, idleTime, screenLocked, pushRelays, liveGap, pushPoll = oldClient, oldIdle, oldLocked, oldRelays, oldGap, oldPoll
 	})
 	dir = shortDir(t)
 	var err error
@@ -182,6 +184,18 @@ func liveDaemon(t *testing.T) (d *Daemon, dir string, sends chan liveSend, idle 
 	}
 	go d.Serve()
 	t.Cleanup(d.Shutdown)
+	// It looks again often. Not by a shorter livePoll: every daemon reads
+	// that as it starts, earlier tests' too, with nothing to say when.
+	go func() {
+		for {
+			select {
+			case <-d.Done():
+				return
+			case <-time.After(20 * time.Millisecond):
+				d.liveWake()
+			}
+		}
+	}()
 	for deadline := time.Now().Add(5 * time.Second); len(d.RemoteAddrs()) == 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("remote listener did not start")
@@ -241,7 +255,10 @@ func quietLive(t *testing.T, sends chan liveSend, why string) {
 // needing you goes at once.
 func TestLiveActivityHoldsBackWhatItsDoing(t *testing.T) {
 	d, dir, sends, idle, relayURL := liveDaemon(t)
-	liveGap = time.Hour // liveDaemon's cleanup puts it back
+	// (Under the lock liveTick reads it with. liveDaemon's cleanup puts it back.)
+	d.mu.Lock()
+	liveGap = time.Hour
+	d.mu.Unlock()
 	key := make([]byte, 32)
 	reg := func(token string) *pb.RegisterPush {
 		return &pb.RegisterPush{RelayUrl: relayURL, RelayId: "relay-id-1", Key: key, Events: []string{liveEvent}, LiveStartToken: "aa11", LiveToken: token}
