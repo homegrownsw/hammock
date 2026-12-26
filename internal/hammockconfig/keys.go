@@ -183,7 +183,7 @@ var Keys = []Key{
 	{Name: "notify-program-needs-input", Group: "Notifications", Value: "true", Default: "true",
 		Doc: "notify me when another program that reports what it's doing (like brew or your scripts, OSC 7501) waits for my input", Only: "Mac"},
 	{Name: "notify-program-finished", Group: "Notifications", Value: "true", Default: "true",
-		Doc: "the same, when such a program finishes", Only: "Mac"},
+		Doc: "the same, when such a program finishes, or any program sends a notification (OSC 9 or 777)", Only: "Mac"},
 	{Name: "notify-program-error", Group: "Notifications", Value: "true", Default: "true",
 		Doc: "the same, when such a program fails", Only: "Mac"},
 	{Name: "notify-style", Group: "Notifications", Value: "auto | system | in-app", Default: "auto",

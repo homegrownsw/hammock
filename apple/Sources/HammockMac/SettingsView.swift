@@ -345,7 +345,7 @@ struct NotificationSettings: View {
             Section("Notify me when another program") {
                 Toggle("Is waiting for my input", isOn: prefs.boolBinding(NotifyPrefs.programNeedsInput))
                     .settingAnchor("notify.program.input")
-                Toggle("Finishes", isOn: prefs.boolBinding(NotifyPrefs.programFinished))
+                Toggle("Finishes or sends a notification", isOn: prefs.boolBinding(NotifyPrefs.programFinished))
                     .settingAnchor("notify.program.finished")
                 Toggle("Hits an error", isOn: prefs.boolBinding(NotifyPrefs.programErrored))
                     .settingAnchor("notify.program.errored")

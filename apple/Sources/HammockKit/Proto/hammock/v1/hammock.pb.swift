@@ -1002,6 +1002,13 @@ public nonisolated struct Hammock_V1_Pane: @unchecked Sendable {
     set {_uniqueStorage()._name = newValue}
   }
 
+  /// Terminal panes: its bell rang (BEL) while nobody was watching it, and
+  /// nobody has looked since: a mark on its tab, nothing more.
+  public var bell: Bool {
+    get {_storage._bell}
+    set {_uniqueStorage()._bell = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -15669,7 +15676,7 @@ nonisolated extension Hammock_V1_Split.Direction: SwiftProtobuf._ProtoNameProvid
 
 nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Pane"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}tab_id\0\u{1}kind\0\u{1}title\0\u{1}cwd\0\u{1}command\0\u{1}cols\0\u{1}rows\0\u{1}exited\0\u{3}exit_status\0\u{1}agent\0\u{3}created_by_pane_id\0\u{1}url\0\u{1}loading\0\u{3}can_go_back\0\u{3}can_go_forward\0\u{3}favicon_url\0\u{3}device_udid\0\u{3}device_booted\0\u{1}processes\0\u{3}device_chrome\0\u{3}device_mask\0\u{1}log\0\u{3}device_foldable\0\u{3}device_hinge\0\u{3}schedule_id\0\u{3}schedule_run_id\0\u{3}shown_for_pane_id\0\u{1}program\0\u{1}editor\0\u{3}start_error\0\u{1}diff\0\u{1}interrupted\0\u{3}agent_held\0\u{1}asleep\0\u{3}device_platform\0\u{3}device_note\0\u{3}device_elsewhere\0\u{3}device_scale\0\u{3}last_output_unix_ms\0\u{1}files\0\u{4}\u{3}device_physical\0\u{3}device_driver\0\u{3}device_setup\0\u{3}device_agents\0\u{2}\u{d}pins\0\u{3}web_processes\0\u{1}name\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}tab_id\0\u{1}kind\0\u{1}title\0\u{1}cwd\0\u{1}command\0\u{1}cols\0\u{1}rows\0\u{1}exited\0\u{3}exit_status\0\u{1}agent\0\u{3}created_by_pane_id\0\u{1}url\0\u{1}loading\0\u{3}can_go_back\0\u{3}can_go_forward\0\u{3}favicon_url\0\u{3}device_udid\0\u{3}device_booted\0\u{1}processes\0\u{3}device_chrome\0\u{3}device_mask\0\u{1}log\0\u{3}device_foldable\0\u{3}device_hinge\0\u{3}schedule_id\0\u{3}schedule_run_id\0\u{3}shown_for_pane_id\0\u{1}program\0\u{1}editor\0\u{3}start_error\0\u{1}diff\0\u{1}interrupted\0\u{3}agent_held\0\u{1}asleep\0\u{3}device_platform\0\u{3}device_note\0\u{3}device_elsewhere\0\u{3}device_scale\0\u{3}last_output_unix_ms\0\u{1}files\0\u{4}\u{3}device_physical\0\u{3}device_driver\0\u{3}device_setup\0\u{3}device_agents\0\u{2}\u{d}pins\0\u{3}web_processes\0\u{1}name\0\u{2}\u{2}bell\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -15720,6 +15727,7 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
     var _pins: Hammock_V1_PinBoard? = nil
     var _webProcesses: [Int32] = []
     var _name: String = String()
+    var _bell: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -15778,6 +15786,7 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
       _pins = source._pins
       _webProcesses = source._webProcesses
       _name = source._name
+      _bell = source._bell
     }
   }
 
@@ -15844,6 +15853,7 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
         case 60: try { try decoder.decodeSingularMessageField(value: &_storage._pins) }()
         case 61: try { try decoder.decodeRepeatedInt32Field(value: &_storage._webProcesses) }()
         case 62: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
+        case 64: try { try decoder.decodeSingularBoolField(value: &_storage._bell) }()
         default: break
         }
       }
@@ -16000,6 +16010,9 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
       if !_storage._name.isEmpty {
         try visitor.visitSingularStringField(value: _storage._name, fieldNumber: 62)
       }
+      if _storage._bell != false {
+        try visitor.visitSingularBoolField(value: _storage._bell, fieldNumber: 64)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -16057,6 +16070,7 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
         if _storage._pins != rhs_storage._pins {return false}
         if _storage._webProcesses != rhs_storage._webProcesses {return false}
         if _storage._name != rhs_storage._name {return false}
+        if _storage._bell != rhs_storage._bell {return false}
         return true
       }
       if !storagesAreEqual {return false}

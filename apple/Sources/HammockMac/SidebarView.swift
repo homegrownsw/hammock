@@ -1262,6 +1262,7 @@ struct TabRow: View {
                 closeButton
             } else {
                 AvatarStack(model.presence(in: tab), size: compact ? 15 : 16)
+                if model.hasBell(tab) { BellMark(size: compact ? 10 : 10.5) }
                 gitMark
                 // A scheduled task's run: at the trailing edge, before the time
                 // if there is one (so it sits where the time would).

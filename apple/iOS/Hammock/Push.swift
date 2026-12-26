@@ -37,7 +37,7 @@ final class Push: NSObject {
 
     static let events = [("join", "Someone asks to join"), ("needs_input", "An agent needs you"), ("finished", "An agent finishes"), ("errored", "An agent hits an error"),
                          // Other programs reporting what they're doing (OSC 7501: brew, your scripts).
-                         ("program_needs_input", "Another program needs you"), ("program_finished", "Another program finishes"),
+                         ("program_needs_input", "Another program needs you"), ("program_finished", "Another program finishes or notifies you"),
                          ("program_errored", "Another program hits an error")]
     static func prefKey(_ event: String) -> String { "push." + event }
 

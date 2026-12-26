@@ -58,6 +58,7 @@ func (m *rawMirror) Compress() {}
 func (m *rawMirror) SetResponder(fn func([]byte)) {}
 
 func (m *rawMirror) SetStatusHandler(func(StatusReport), func()) {}
+func (m *rawMirror) SetNotifyHandler(func(Notification), func()) {}
 func (m *rawMirror) SetColors(Colors)                            {}
 
 func (m *rawMirror) BottomText(n int) string { return "" }

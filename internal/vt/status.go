@@ -91,24 +91,25 @@ const MaxStatusRecords = 64
 type StatusRecords struct {
 	recs map[string]*StatusRecord
 	seq  uint64
+	live bool // reported to since the last program ended
 }
 
 // Len is how many records there are.
 func (r *StatusRecords) Len() int { return len(r.recs) }
 
 // Apply applies a report: replaces its record whole, or clears it and those
-// beneath it (every record, for the root). Reports whether anything changed.
+// beneath it (every record, for the root, but a notification: it may be
+// another program's). Reports whether anything changed.
 func (r *StatusRecords) Apply(rep StatusReport) bool {
 	if rep.State == StatusClear {
 		n := len(r.recs)
-		if rep.ID == "" {
-			r.recs = nil
-			return n > 0
-		}
 		for id := range r.recs {
-			if id == rep.ID || strings.HasPrefix(id, rep.ID+"/") {
+			if id == rep.ID || rep.ID == "" && id != NotificationID || strings.HasPrefix(id, rep.ID+"/") {
 				delete(r.recs, id)
 			}
+		}
+		if _, note := r.recs[NotificationID]; len(r.recs) == 0 || note && len(r.recs) == 1 {
+			r.live = false
 		}
 		return len(r.recs) != n
 	}
@@ -125,6 +126,7 @@ func (r *StatusRecords) Apply(rep StatusReport) bool {
 	if r.recs == nil {
 		r.recs = map[string]*StatusRecord{}
 	}
+	r.live = r.live || rep.ID != NotificationID
 	old := r.recs[rep.ID]
 	r.seq++
 	if old != nil && old.StatusReport == rep {
@@ -159,6 +161,7 @@ func (r *StatusRecords) Drop(keep func(StatusRecord) bool) bool {
 // under way or waiting on the user, and resting ones. What it finished, or
 // failed at, stays for you to see.
 func (r *StatusRecords) Ended() bool {
+	r.live = false
 	return r.Drop(func(x StatusRecord) bool { return !x.Seen && (x.State == StatusDone || x.State == StatusError) })
 }
 
@@ -185,13 +188,36 @@ func (r *StatusRecords) Restore(recs []StatusRecord) {
 		r.seq++
 		x.seq = r.seq
 		r.recs[x.ID] = &x
+		r.live = r.live || x.State != StatusDone && x.State != StatusError
 	}
 }
 
-// Seen marks what was done or failed as looked at. Reports whether any
-// record changed.
+// NotificationID is the record of a program's last notification (OSC 9,
+// OSC 777), which no report can name: "!" isn't allowed in an id.
+const NotificationID = "!notification"
+
+// Notify keeps n as something finished, in place of the last one. Reports
+// whether that changed anything.
+func (r *StatusRecords) Notify(n Notification) bool {
+	return r.Apply(StatusReport{State: StatusDone, Progress: -1, ID: NotificationID, Title: n.Title, Message: n.Body})
+}
+
+// Reports: the program running reports its status itself. What one that
+// ended left to be seen doesn't count, nor do notifications.
+func (r *StatusRecords) Reports() bool { return r.live }
+
+// Read drops the notification: it has been seen. Reports whether there was
+// one.
+func (r *StatusRecords) Read() bool {
+	_, was := r.recs[NotificationID]
+	delete(r.recs, NotificationID)
+	return was
+}
+
+// Seen marks what was done or failed as looked at, and drops a
+// notification: it was only to be read. Reports whether any record changed.
 func (r *StatusRecords) Seen() bool {
-	changed := false
+	changed := r.Read()
 	for _, x := range r.recs {
 		if !x.Seen && (x.State == StatusDone || x.State == StatusError) {
 			x.Seen, changed = true, true

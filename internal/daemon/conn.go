@@ -1480,6 +1480,7 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 			d.peerPresence(d.id.me.UserId, m.Presence.FocusedPaneId)
 		}
 		d.presenceChanged()
+		d.bellsSeen(c)
 		d.mu.Unlock()
 		return nil, nil
 

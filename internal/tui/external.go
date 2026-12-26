@@ -130,6 +130,7 @@ func (a *App) suspend() {
 		term.Restore(a.fd, a.rawOld)
 	}
 	a.suspended = true
+	a.reportPresence() // its panes are out of sight
 }
 
 // resumeTTY takes the terminal again and redraws everything.

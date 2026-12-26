@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"strconv"
 	"strings"
 
 	"go.mitchellh.com/libghostty"
@@ -156,6 +157,33 @@ func (m *ghosttyMirror) SetStatusHandler(report func(StatusReport), prompt func(
 			}
 		})
 	}
+}
+
+func (m *ghosttyMirror) SetNotifyHandler(notify func(Notification), bell func()) {
+	if notify == nil {
+		m.t.SetEffectDesktopNotification(nil)
+	} else {
+		m.t.SetEffectDesktopNotification(func(_ *libghostty.Terminal, n libghostty.TerminalDesktopNotification) {
+			if n.Title == "" && conEmu(n.Body) {
+				return
+			}
+			notify(Notification{Title: n.Title, Body: n.Body})
+		})
+	}
+	if bell == nil {
+		m.t.SetEffectBell(nil)
+	} else {
+		m.t.SetEffectBell(func(*libghostty.Terminal) { bell() })
+	}
+}
+
+// conEmu: an OSC 9 that libghostty-vt passes on as a notification is one of
+// ConEmu's commands (1 to 12) all the same, one it couldn't parse: "4;"
+// (progress without a state) and "4;9;50" aren't words for anyone.
+func conEmu(body string) bool {
+	n, _, ok := strings.Cut(body, ";")
+	c, err := strconv.Atoi(n)
+	return ok && err == nil && len(n) <= 2 && c >= 1 && c <= 12
 }
 
 var ghosttyStates = map[libghostty.ProgramStatusState]StatusState{

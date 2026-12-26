@@ -47,6 +47,7 @@ enum VoiceOver {
         } else if let state = model.agentState(of: tab), let said = said(state) {
             parts.append(said)
         }
+        if model.hasBell(tab) { parts.append("bell rang") }
         if model.schedule(of: tab) != nil { parts.append("automation run") }
         if panes.count > 1 { parts.append("\(panes.count) panes") }
         return parts.joined(separator: ", ")

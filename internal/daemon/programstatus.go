@@ -33,7 +33,9 @@ import (
 //   - there's no heartbeat: working and blocked records (and idle ones) go
 //     when the program ends or the shell is back at its prompt (OSC 133 A,
 //     or the shell in front again, polled), done and error once you've
-//     seen them and then the program's gone.
+//     seen them and then the program's gone;
+//   - a program that only notifies (OSC 9, OSC 777: termnotify.go) is
+//     treated as one that finished, until you've looked.
 
 // statusEvent is a report, or a new prompt, from a mirror's Write.
 type statusEvent struct {
@@ -109,6 +111,7 @@ func (d *Daemon) statusEnded(p *pane) {
 // hold d.mu.
 func (d *Daemon) statusSeen(p *pane) bool {
 	p.mu.Lock()
+	p.term.note = nil // waiting out the gap
 	changed := p.status.Seen()
 	if changed && p.shellFront {
 		p.status.Ended()
@@ -253,6 +256,9 @@ func (d *Daemon) syncStatus(p *pane) {
 	u := &pb.StateUpdate{}
 	p.mu.Lock()
 	a := p.info.Agent
+	if top, _ := p.status.Top(); watched && reportsOwn(a) && top.State == vt.StatusDone && !top.Seen {
+		p.status.Seen() // finished in front of you
+	}
 	recs := p.status.Records()
 	top, any := p.status.Top()
 	switch {
@@ -277,10 +283,6 @@ func (d *Daemon) syncStatus(p *pane) {
 		d.clearAttentionForPane(p.id, u)
 		d.publishPane(p, u)
 		return
-	}
-	if top.State == vt.StatusDone && !top.Seen && watched {
-		p.status.Seen() // finished in front of you
-		top.Seen = true
 	}
 	state, seen, summary := statusAgentState(top, watched)
 	if a == nil {
