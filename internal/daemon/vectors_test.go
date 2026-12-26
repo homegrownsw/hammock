@@ -69,6 +69,7 @@ type noticeVector struct {
 	State    string `json:"state"` // vectorStates' names
 	Question bool   `json:"question"`
 	Program  bool   `json:"program"`
+	Reminder bool   `json:"reminder,omitempty"`
 	Reply    string `json:"reply,omitempty"`
 	Summary  string `json:"summary"`
 	Who      string `json:"who"`
@@ -138,7 +139,7 @@ func TestClientVectors(t *testing.T) {
 		if n.Reply != "" && replyPreview(n.Reply) != n.Summary {
 			t.Errorf("reply %q previewed %q, want %q", n.Reply, replyPreview(n.Reply), n.Summary)
 		}
-		item := &pb.AttentionItem{State: vectorStates[n.State], Question: n.Question, Program: n.Program, Summary: n.Summary}
+		item := &pb.AttentionItem{State: vectorStates[n.State], Question: n.Question, Program: n.Program, Reminder: n.Reminder, Summary: n.Summary}
 		if got := noticeBody(item, n.Who); got != n.Body {
 			t.Errorf("notice %+v says %q", n, got)
 		}
@@ -304,11 +305,13 @@ func writeClientVectors(t *testing.T) {
 		{State: "errored", Summary: "exited with status 1", Who: "Claude"},
 		{State: "errored", Who: "Agent"},
 		{State: "working", Summary: "Reading files", Who: "Claude"},
+		{State: "idle", Reminder: true, Who: "Claude"},
+		{State: "needs_input", Reminder: true, Question: true, Summary: "Which database should I use?", Who: "Claude"},
 	} {
 		if n.Reply != "" {
 			n.Summary = replyPreview(n.Reply)
 		}
-		n.Body = noticeBody(&pb.AttentionItem{State: vectorStates[n.State], Question: n.Question, Program: n.Program, Summary: n.Summary}, n.Who)
+		n.Body = noticeBody(&pb.AttentionItem{State: vectorStates[n.State], Question: n.Question, Program: n.Program, Reminder: n.Reminder, Summary: n.Summary}, n.Who)
 		v.Notice = append(v.Notice, n)
 	}
 	for _, name := range []string{"claude", "codex", "claude-code", "OpenCode", "gpt-5 x2y", "it's my_app.sh", "ÉCOLE"} {

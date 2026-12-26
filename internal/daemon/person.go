@@ -99,7 +99,8 @@ func plainAllowed(msg *pb.ClientMessage) bool {
 	case *pb.ClientMessage_BrowserInput, *pb.ClientMessage_BrowserMenuChoice, *pb.ClientMessage_ReopenClosed, *pb.ClientMessage_ReopenGroup,
 		*pb.ClientMessage_ResumeSession, *pb.ClientMessage_ReadSession, *pb.ClientMessage_ListDevices,
 		*pb.ClientMessage_DiscoverComputers, *pb.ClientMessage_SetComputerTint, *pb.ClientMessage_ListDisplays,
-		*pb.ClientMessage_MediaAck, *pb.ClientMessage_CloseMedia, *pb.ClientMessage_SetMediaView:
+		*pb.ClientMessage_MediaAck, *pb.ClientMessage_CloseMedia, *pb.ClientMessage_SetMediaView,
+		*pb.ClientMessage_MarkAgent:
 		return true
 	}
 	return false

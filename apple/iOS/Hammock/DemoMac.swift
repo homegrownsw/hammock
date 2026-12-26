@@ -156,6 +156,9 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
         case .clearAttention_p(let c):
             update { $0.clearedAttentionIds = [c.id] }
             state.attention.removeAll { $0.id == c.id }
+        case .markAgent(let m):
+            answer(msg)
+            marked(m)
         case .listFolders(let l):
             // Start an Agent: somewhere to start, and the agents it has.
             let path = l.path.isEmpty ? "/Users/me" : l.path
@@ -297,6 +300,33 @@ final class DemoMac: DaemonStandIn, @unchecked Sendable {
         let cleared = state.attention.filter { $0.paneID == paneID && $0.state == .idle }.map(\.id)
         state.attention.removeAll { cleared.contains($0.id) }
         update { $0.panes = [p]; $0.clearedAttentionIds = cleared }
+    }
+
+    /// As the daemon does (but for reminders coming due): seen or not, out
+    /// of or back in Finished and Needs You.
+    private func marked(_ m: Hammock_V1_MarkAgent) {
+        guard let i = state.panes.firstIndex(where: { $0.id == m.paneID }), state.panes[i].hasAgent else { return }
+        let a = state.panes[i].agent
+        let away = m.seen || m.remindAtUnixMs != 0
+        state.panes[i].agent.seen = away
+        state.panes[i].agent.clearReminder()
+        if m.remindAtUnixMs != 0 {
+            state.panes[i].agent.reminder = .with { $0.atUnixMs = m.remindAtUnixMs; $0.stateSinceUnixMs = a.stateSinceUnixMs; $0.state = a.state }
+        }
+        let p = state.panes[i]
+        let listed = state.attention.filter { $0.paneID == m.paneID }
+        if away {
+            let cleared = listed.filter { m.remindAtUnixMs != 0 || $0.state != .needsInput }.map(\.id)
+            state.attention.removeAll { cleared.contains($0.id) }
+            update { $0.panes = [p]; $0.clearedAttentionIds = cleared }
+        } else {
+            let back: [AttentionItem] = !listed.isEmpty ? [] : [.with {
+                $0.id = "at_" + p.id; $0.paneID = p.id; $0.state = a.state; $0.summary = a.summary
+                $0.createdUnixMs = a.stateSinceUnixMs; $0.putBack = true
+            }]
+            state.attention += back
+            update { $0.panes = [p]; $0.attention = back }
+        }
     }
 
     // MARK: Agents

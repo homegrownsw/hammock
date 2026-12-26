@@ -11,10 +11,14 @@ extension Hammock_V1_AttentionItem {
     /// `who` (its displayName, capitalized): "Claude asks: …", "Claude
     /// needs your input", "Claude: I've fixed the test…" (the start of its
     /// reply, as the daemon cut it) or "Claude finished", "Claude hit an
-    /// error". The
+    /// error"; first "Reminder: " for one you asked to be reminded of. The
     /// daemon's pushes to phones say the same (noticeBody in
     /// internal/daemon/notice.go; testdata/client/vectors.json pins both).
     public func noticeBody(who: String) -> String {
+        reminder ? "Reminder: " + noticeText(who: who) : noticeText(who: who)
+    }
+
+    private func noticeText(who: String) -> String {
         switch state {
         case .needsInput where question: "\(who) asks: " + summary
         case .needsInput: summary.isEmpty ? "\(who) needs your input" : summary
@@ -233,15 +237,7 @@ extension Hammock_V1_LimitResume {
     /// limit's reset isn't known.
     public func label(now: Date = Date(), calendar: Calendar = .current) -> String {
         let at = Date(timeIntervalSince1970: Double(atUnixMs) / 1000)
-        let verb = resetKnown ? "Continues" : "Tries again"
-        let time = at.formatted(date: .omitted, time: .shortened)
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: at)).day ?? 0
-        switch days {
-        case ...0: return "\(verb) at \(time)"
-        case 1: return "\(verb) tomorrow at \(time)"
-        case 2...6: return "\(verb) \(at.formatted(.dateTime.weekday(.wide))) at \(time)"
-        default: return "\(verb) \(at.formatted(.dateTime.day().month(.abbreviated))) at \(time)"
-        }
+        return "\(resetKnown ? "Continues" : "Tries again") \(whenLabel(at, now: now, calendar: calendar))"
     }
 }
 

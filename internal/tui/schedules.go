@@ -532,6 +532,7 @@ func (a *App) needsMenu(id string, x, y int) {
 			a.call(&pb.ClientMessage{Msg: &pb.ClientMessage_ClearAttention{ClearAttention: &pb.ClearAttention{Id: at.Id}}}, nil)
 		}})
 	}
+	items = append(items, a.unreadItems(pane)...)
 	if asking {
 		items = append(items, menuItem{sep: true})
 		if complete {

@@ -162,6 +162,12 @@ func (r *StatusRecords) Ended() bool {
 	return r.Drop(func(x StatusRecord) bool { return !x.Seen && (x.State == StatusDone || x.State == StatusError) })
 }
 
+// EndedKeepingSeen is Ended, but what it finished or failed at stays though
+// you've seen it (you asked to be reminded of it).
+func (r *StatusRecords) EndedKeepingSeen() bool {
+	return r.Drop(func(x StatusRecord) bool { return x.State == StatusDone || x.State == StatusError })
+}
+
 // Records lists the records, root first, then by id (each with the app it
 // inherits from its nearest ancestor that has one).
 func (r *StatusRecords) Records() []StatusRecord {
@@ -195,6 +201,17 @@ func (r *StatusRecords) Seen() bool {
 	for _, x := range r.recs {
 		if !x.Seen && (x.State == StatusDone || x.State == StatusError) {
 			x.Seen, changed = true, true
+		}
+	}
+	return changed
+}
+
+// Unseen is Seen undone, for what's still kept.
+func (r *StatusRecords) Unseen() bool {
+	changed := false
+	for _, x := range r.recs {
+		if x.Seen {
+			x.Seen, changed = false, true
 		}
 	}
 	return changed

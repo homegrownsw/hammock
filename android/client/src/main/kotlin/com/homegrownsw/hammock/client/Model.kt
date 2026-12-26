@@ -11,11 +11,7 @@ import hammock.v1.Hammock.Pane
 import hammock.v1.Hammock.PaneKind
 import hammock.v1.Hammock.Role
 import hammock.v1.Hammock.Tab
-import java.time.Instant
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 // Helpers on the protocol's messages, as the iPhone's Model+UI.swift,
@@ -120,16 +116,8 @@ fun Pane.limitResumeLabel(now: ZonedDateTime = ZonedDateTime.now(), locale: Loca
  * reset isn't known. As the iPhone says it.
  */
 fun LimitResume.label(now: ZonedDateTime = ZonedDateTime.now(), locale: Locale = Locale.getDefault()): String {
-    val at = Instant.ofEpochMilli(atUnixMs).atZone(now.zone)
     val verb = if (resetKnown) "Continues" else "Tries again"
-    val time = at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
-    val days = ChronoUnit.DAYS.between(now.toLocalDate(), at.toLocalDate())
-    return when {
-        days <= 0 -> "$verb at $time"
-        days == 1L -> "$verb tomorrow at $time"
-        days <= 6 -> "$verb ${at.format(DateTimeFormatter.ofPattern("EEEE", locale))} at $time"
-        else -> "$verb ${at.format(DateTimeFormatter.ofPattern("d MMM", locale))} at $time"
-    }
+    return "$verb ${whenLabel(atUnixMs, now, locale)}"
 }
 
 /** Its agent is at work (working, starting, waiting for you, or with subagents still running): closing the pane stops it. */

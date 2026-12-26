@@ -213,7 +213,9 @@ func (d *Daemon) detectAgents(found map[*pane]foundAgent) {
 			}
 			if a.Heuristic && a.State != state {
 				prev := a.State
+				carry := carryReminder(a, prev == pb.AgentState_AGENT_STATE_STARTING && state == pb.AgentState_AGENT_STATE_IDLE)
 				a.State, a.StateSinceUnixMs = state, time.Now().UnixMilli()
+				carry()
 				a.Seen = state == pb.AgentState_AGENT_STATE_IDLE && (prev != pb.AgentState_AGENT_STATE_WORKING || d.watched(p.id))
 				a.Summary = summary
 				changed = true

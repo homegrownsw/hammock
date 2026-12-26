@@ -95,6 +95,19 @@ class DemoDaemonTest {
         assertTrue(reply.agentView.getBlocks(0).text.contains("Hammock's demo"))
     }
 
+    @Test fun markingAnAgentAsUnreadAndRead() {
+        val h = Harness()
+        val state = h.call { subscribe = Hammock.Subscribe.getDefaultInstance() }.state
+        val seen = state.panesList.first { it.hasAgent() && it.agent.state == AgentState.AGENT_STATE_IDLE && it.agent.seen }
+        h.call { markAgent = Hammock.MarkAgent.newBuilder().setPaneId(seen.id).build() }
+        val back = h.next { it.hasState() && it.state.attentionCount > 0 }.state
+        assertFalse(back.getPanes(0).agent.seen)
+        assertTrue(back.getAttention(0).putBack)
+        h.call { markAgent = Hammock.MarkAgent.newBuilder().setPaneId(seen.id).setSeen(true).build() }
+        val gone = h.next { it.hasState() && it.state.clearedAttentionIdsCount > 0 }.state
+        assertTrue(gone.getPanes(0).agent.seen)
+    }
+
     @Test fun changingTheMacNeedsOne() {
         val h = Harness()
         for (build in listOf<ClientMessage.Builder.() -> Unit>(

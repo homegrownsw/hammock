@@ -175,6 +175,9 @@ type pushNote struct {
 	// this itself, as it says when the note is sent (holding d.mu): they're
 	// not sent it from here too.
 	leave func() []string
+	// reminder: you asked for this one (MarkAgent), so it goes to every
+	// phone that wants any, whatever it wants of its event.
+	reminder bool
 }
 
 // agentPromptCategory is the category of a note about an agent's
@@ -459,7 +462,7 @@ func (d *Daemon) pushAttention(item *pb.AttentionItem) {
 	// Until it's answered, seen or replaced. Its prompt as it is when it's
 	// sent (read off the screen, maybe after the item was raised), and a
 	// finished agent's reply at more length.
-	d.push(event, item.Id, pushNote{Title: title, Subtitle: sub, Body: body, Pane: item.PaneId,
+	d.push(event, item.Id, pushNote{Title: title, Subtitle: sub, Body: body, Pane: item.PaneId, reminder: item.Reminder,
 		fill: func(n *pushNote) {
 			agentPromptNote(n, item)
 			if p := d.panes[item.PaneId]; p != nil && item.State == pb.AgentState_AGENT_STATE_IDLE && !item.Program {
@@ -497,7 +500,7 @@ func (d *Daemon) pushLinkedAttention(l *peerLink, item *pb.AttentionItem) {
 	}
 	// Answered through this computer, which passes it on (d.routes).
 	uid := l.tok.HostUserId
-	d.push(event, item.Id, pushNote{Title: title, Subtitle: sub, Body: body, Pane: item.PaneId,
+	d.push(event, item.Id, pushNote{Title: title, Subtitle: sub, Body: body, Pane: item.PaneId, reminder: item.Reminder,
 		fill:  func(n *pushNote) { agentPromptNote(n, l.attn[item.Id]) },
 		leave: func() []string { return d.comp.links[uid].GetRecord().GetPushPhones() }},
 		func() bool {
@@ -597,7 +600,7 @@ func (d *Daemon) pushWhenAway(event, collapse string, n pushNote, pending func()
 	recs, _ := d.store.Records("push")
 	for deviceID, b := range recs {
 		r := &pb.RegisterPush{}
-		if proto.Unmarshal(b, r) == nil && slices.Contains(r.Events, event) && !slices.Contains(leave, phoneTag(r)) {
+		if proto.Unmarshal(b, r) == nil && (slices.Contains(r.Events, event) || n.reminder && notifies(r)) && !slices.Contains(leave, phoneTag(r)) {
 			to = append(to, target{deviceID, r})
 		}
 	}
@@ -616,6 +619,12 @@ func (d *Daemon) pushWhenAway(event, collapse string, n pushNote, pending func()
 			d.sendPush(t.id, t.r, sealed, n, collapse, pending)
 		}
 	}
+}
+
+// notifies: the phone wants notifications of some kind (not only its Live
+// Activity or its badge kept up to date).
+func notifies(r *pb.RegisterPush) bool {
+	return slices.ContainsFunc(r.Events, func(e string) bool { return e != liveEvent && e != badgeEvent })
 }
 
 // pushPlainMax is the most a note's JSON may be: the relay takes 3000
