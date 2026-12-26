@@ -69,8 +69,10 @@ type peerLink struct {
 	copyAsk   map[string][]copyRequest  // remote browser pane → copies your clients asked of it, not yet answered (oldest first)
 	menus     map[int32]*pb.BrowserMenu // menus shown to your clients, by the host's seq (dismissed if they leave)
 	menuTo    map[int32]*conn
-	sentAt    string // the presence last sent
-	pending   int    // joins waiting on the host
+	sent      *pb.Presence    // the presence last sent
+	telling   []*pb.Presence  // presence on its way (tell)
+	seenThere map[string]bool // finishes a guest's host said were seen, by pane id: true if you weren't looking here (seenHere)
+	pending   int             // joins waiting on the host
 	savedAt   time.Time
 	linked    bool // a linked computer of yours (computers.go): every Group, as owner
 	notYet    bool // (guarded by d.mu) it didn't link with this one yet: sign in again shortly
@@ -160,7 +162,7 @@ func (l *peerLink) setCopyAsk(pane string, q []copyRequest) {
 func newLink(d *Daemon, tok *pb.InviteToken) *peerLink {
 	return &peerLink{d: d, tok: tok, ready: make(chan struct{}), stop: make(chan struct{}), redial: make(chan struct{}, 1),
 		groups: map[string]*pb.Group{}, tabs: map[string]*pb.Tab{}, panes: map[string]*pb.Pane{},
-		attn: map[string]*pb.AttentionItem{}, seen: map[string]int64{}, dismissed: map[string]*pb.AttentionItem{}, grants: map[string]*pb.GrantRequest{}, scheds: map[string]*pb.Schedule{}, people: map[string]*pb.Person{},
+		attn: map[string]*pb.AttentionItem{}, seen: map[string]int64{}, seenThere: map[string]bool{}, dismissed: map[string]*pb.AttentionItem{}, grants: map[string]*pb.GrantRequest{}, scheds: map[string]*pb.Schedule{}, people: map[string]*pb.Person{},
 		attached: map[string]map[*conn]bool{}, watching: map[agentViewKey]map[*conn]bool{}, paging: map[agentViewKey]*conn{}, logs: map[string]*pb.WatchLog{}, logTo: map[string]*conn{}, inputs: map[string]*conn{}, copyAsk: map[string][]copyRequest{}, menus: map[int32]*pb.BrowserMenu{}, menuTo: map[int32]*conn{}}
 }
 
@@ -513,7 +515,7 @@ func (l *peerLink) signIn(ctx context.Context, cl *client.Client) error {
 		d.mu.Unlock()
 		return errNotLinkedYet
 	}
-	l.sentAt = ""
+	l.sent = &pb.Presence{}
 	d.certChangedLocked(l, false)
 	if l.linked {
 		// Its key, as it just proved it (a link from an earlier build may
@@ -740,6 +742,11 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 	cleanHostState(u)
 	out := &pb.StateUpdate{}
 	if u.Full {
+		for id := range l.panes {
+			if h := d.holds[id]; h != nil {
+				h.item = nil // (in u again if it's still so)
+			}
+		}
 		keep := map[string]bool{}
 		for _, g := range u.Groups {
 			keep[g.Id] = true
@@ -856,6 +863,9 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 		l.seenHere(p, slices.ContainsFunc(u.Attention, func(a *pb.AttentionItem) bool {
 			return a.PaneId == p.Id && a.CreatedUnixMs != l.seen[a.Id]
 		}))
+		if was := l.panes[p.Id].GetAgent(); l.linked && l.online && was != nil && heldThere(was, p.Agent) && d.looker(p.Id) == maybeLooking {
+			l.relayHold(p.Id)
+		}
 		l.panes[p.Id] = p
 		d.routes[p.Id] = l
 		out.Panes = append(out.Panes, p)
@@ -866,6 +876,9 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 		}
 		if g := l.panes[a.PaneId].Agent; !l.linked && g.GetSeen() && g.State == a.State {
 			l.seen[a.Id] = a.CreatedUnixMs
+			if h := d.holds[a.PaneId]; h != nil {
+				h.item = a // if it wasn't seen after all
+			}
 			old := &pb.StateUpdate{ClearedAttentionIds: []string{a.Id}}
 			l.drop(old) // an earlier one
 			out.ClearedAttentionIds = append(out.ClearedAttentionIds, old.ClearedAttentionIds...)
@@ -915,6 +928,9 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 		out.People = append(out.People, p)
 	}
 	for _, id := range u.ClearedAttentionIds {
+		if !l.linked {
+			d.dropHold(strings.TrimPrefix(id, "at_")) // dealt with there
+		}
 		delete(l.seen, id)
 		l.undismiss(id)
 	}
@@ -945,14 +961,74 @@ func (l *peerLink) applyLocked(u *pb.StateUpdate, publish bool) {
 // (presenceChanged). raised: u raises something new for p. Callers hold d.mu.
 func (l *peerLink) seenHere(p *pb.Pane, raised bool) {
 	a := p.Agent
-	if l.linked || a == nil || a.Seen || a.State != pb.AgentState_AGENT_STATE_IDLE && a.LimitResume == nil {
+	if l.linked || a == nil || a.State != pb.AgentState_AGENT_STATE_IDLE && a.LimitResume == nil {
 		return
 	}
 	was := l.panes[p.Id].GetAgent()
 	same := was.GetState() == a.State && was.GetStateSinceUnixMs() == a.StateSinceUnixMs && was.GetSummary() == a.Summary
+	if a.Seen {
+		// Seen there, though its host may take that back, having asked a
+		// phone that turns out to be gone (seen.go): news here, then.
+		if !same {
+			l.seenThere[p.Id] = l.d.looker(p.Id) != isLooking
+		}
+		l.d.dropHold(p.Id)
+		return
+	}
+	if l.seenThere[p.Id] {
+		same = false
+	}
+	delete(l.seenThere, p.Id)
 	// (A program's own reports are raised a moment after its pane says so.)
 	quiet := l.seen["at_"+p.Id] != 0 && !raised && !a.Reported
-	a.Seen = same && was.GetSeen() || !same && l.d.watched(p.Id) || quiet
+	look := notLooking
+	if !same {
+		look = l.d.looker(p.Id)
+	}
+	a.Seen = same && was.GetSeen() || look != notLooking || quiet
+	switch {
+	case same || quiet:
+	case look == maybeLooking:
+		l.holdHere(p)
+	default:
+		l.d.dropHold(p.Id) // this takes the place of what was held
+	}
+}
+
+// holdHere asks the phones showing p whether they're there, as its host's
+// agent finishes: if none is, it's news after all. Callers hold d.mu.
+func (l *peerLink) holdHere(p *pb.Pane) {
+	d, state := l.d, p.Agent.State
+	l.savedAt = time.Time{} // saved as unseen, in case the daemon stops first (save)
+	var h *seenHold
+	h = d.holdSeen(p.Id, func() { l.save(true) }, func() {
+		cur := l.panes[p.Id]
+		if l.gone || cur.GetAgent() == nil {
+			return
+		}
+		cur = proto.CloneOf(cur)
+		if cur.Agent.State == state { // (not in a background task's turn)
+			cur.Agent.Seen = false
+		}
+		l.panes[p.Id] = cur
+		u := &pb.StateUpdate{Panes: []*pb.Pane{cur}}
+		delete(l.seen, "at_"+p.Id)
+		if h.item != nil {
+			l.attn[h.item.Id] = h.item
+			d.routes[h.item.Id] = l
+			u.Attention = append(u.Attention, h.item)
+		}
+		l.save(true)
+		d.publish(u)
+	})
+}
+
+// heldThere: a, an agent's state after was, is a finish (or a stop at its
+// usage limit) its computer takes as seen, for now if a phone here is all
+// that shows it.
+func heldThere(was, a *pb.Agent) bool {
+	return a.GetSeen() && (a.State == pb.AgentState_AGENT_STATE_IDLE || a.LimitResume != nil) &&
+		(was.State != a.State || was.StateSinceUnixMs != a.StateSinceUnixMs || was.Summary != a.Summary)
 }
 
 // sameAttention: b is the same raising of a's item (a push for a is still
@@ -992,6 +1068,7 @@ func (l *peerLink) drop(u *pb.StateUpdate) {
 	u.DeletedPaneIds = filter(u.DeletedPaneIds, func(id string) bool { return l.panes[id] != nil }, func(id string) {
 		delete(l.panes, id)
 		delete(l.seen, "at_"+id)
+		delete(l.seenThere, id)
 		delete(l.attached, id)
 		maps.DeleteFunc(l.watching, func(k agentViewKey, _ map[*conn]bool) bool { return k.pane == id })
 		delete(l.logs, id)
@@ -1011,6 +1088,11 @@ func (l *peerLink) save(now bool) {
 	l.savedAt = time.Now()
 	snap := &pb.StateUpdate{Full: true}
 	l.fill(snap)
+	for _, p := range snap.Panes {
+		if !l.linked && l.d.holds[p.Id] != nil && p.Agent != nil {
+			p.Agent.Seen = false // not known yet (holdHere)
+		}
+	}
 	l.d.persist(l.d.store.PutRecord("peercache", linkKey(l.tok), snap))
 }
 
@@ -1072,6 +1154,7 @@ func (l *peerLink) restore(cache, dismissed []byte) {
 		u := &pb.StateUpdate{}
 		if proto.Unmarshal(cache, u) == nil {
 			l.applyLocked(u, false)
+			clear(l.seenThere) // (the cache says what's been seen here)
 		}
 	}
 }
@@ -1579,8 +1662,9 @@ func (d *Daemon) localClosed(c *conn) {
 }
 
 // presenceChanged tells each host where you are in its Groups: the pane a
-// client of yours last focused there (a frontmost one first; a window in the
-// background still counts as being there). Callers hold d.mu.
+// client of yours last focused there (one on screen first; a window in the
+// background still counts as being there), and whether you can be looking
+// at it. Callers hold d.mu.
 func (d *Daemon) presenceChanged() {
 	for _, l := range d.links {
 		at, front := "", false
@@ -1589,22 +1673,24 @@ func (d *Daemon) presenceChanged() {
 			if c.peer != "" || l.panes[c.focus] == nil {
 				continue
 			}
-			fg := c.presence != nil && c.presence.Foreground
+			fg := c.shows(c.focus)
 			if at == "" || (fg && !front) || (fg == front && c.lastInput.After(best)) {
 				at, front, best = c.focus, fg, c.lastInput
 			}
 		}
-		if at == l.sentAt || !l.online {
+		if l.linked && l.sent.GetRelayed() && d.holds[l.sent.FocusedPaneId] != nil {
+			continue // its phone's being asked, or reconnecting (relayHold)
+		}
+		p := &pb.Presence{FocusedPaneId: at}
+		if at != "" {
+			who := d.looker(at)
+			p.Foreground, p.Relayed = who != notLooking, who == maybeLooking
+		}
+		if !l.online || proto.Equal(p, l.sent) {
 			continue
 		}
-		l.sentAt = at
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			if cl, err := l.connected(ctx, time.Second); err == nil {
-				_ = cl.Send(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_Presence{Presence: &pb.Presence{Foreground: at != "", FocusedPaneId: at}}})
-			}
-		}()
+		l.sent = p
+		l.tell(p)
 	}
 }
 

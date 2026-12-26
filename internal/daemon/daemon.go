@@ -95,6 +95,7 @@ type Daemon struct {
 	tabs      map[string]*pb.Tab
 	panes     map[string]*pane
 	attention map[string]*pb.AttentionItem
+	holds     map[string]*seenHold // finishes phones are being asked about, by pane id (seen.go)
 
 	// default-agent, as the config file says (defaultagent.go; d.defaultAgent: if installed)
 	defaultAgentSet string
@@ -261,7 +262,7 @@ func New(cfg Config) (*Daemon, error) {
 	d := &Daemon{
 		cfg: cfg, log: cfg.Log, store: st, lock: lock, started: time.Now(), linkT: currentLinkTimings(),
 		groups: map[string]*pb.Group{}, tabs: map[string]*pb.Tab{},
-		panes: map[string]*pane{}, attention: map[string]*pb.AttentionItem{}, focusOrder: map[string][]string{},
+		panes: map[string]*pane{}, attention: map[string]*pb.AttentionItem{}, holds: map[string]*seenHold{}, focusOrder: map[string][]string{},
 		conns: map[*conn]struct{}{}, webProcs: map[*conn]map[string][]int32{},
 		grants: map[string]*pendingGrant{}, remembered: map[string]bool{},
 		remote: remoteState{pairings: map[string]time.Time{}},
@@ -1242,6 +1243,7 @@ func (d *Daemon) focusPane(id string, keepShelved bool) {
 	// Looking at a finished agent acknowledges it: the checkmark and its
 	// "finished" item in Needs You go away. So does looking at what a
 	// program reported it finished, or failed at.
+	d.endHold(id, true)
 	d.statusSeen(p)
 	p.mu.Lock()
 	a := p.info.Agent

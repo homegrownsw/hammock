@@ -991,6 +991,13 @@ func (d *Daemon) paneMatches(p *pane, paneID, groupID string) bool {
 	return true
 }
 
+// schedAgentFinished: p's agent finished its work, whether or not you were
+// looking. It's called once, as it does: not when a finish is put in Needs
+// You (or put back there). Callers hold d.mu.
+func (d *Daemon) schedAgentFinished(p *pane, summary string) {
+	d.schedAgentEvent(p, &pb.AttentionItem{PaneId: p.id, State: pb.AgentState_AGENT_STATE_IDLE, Summary: summary})
+}
+
 // schedAgentEvent: an agent in p finished or needs you (item, as Needs
 // You has it). Callers hold d.mu.
 func (d *Daemon) schedAgentEvent(p *pane, item *pb.AttentionItem) {

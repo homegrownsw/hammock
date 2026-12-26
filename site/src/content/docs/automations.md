@@ -119,7 +119,7 @@ A trigger starts a run when something happens, as well as at the automation's ti
 | | `github:issue-opened` | Someone opens an issue. |
 | | `github:workflow=NAME` | A run of the Actions workflow `NAME` (its name, or its file's, such as `ci.yml`) finishes. |
 | | `github:notification` | You get a GitHub notification about the repository. |
-| Agent | `agent:finished`, `agent:needs-you`, `agent:finished,needs-you` | An agent finishes, or needs you. Add `@GROUP` or `@PANE` for one Group or pane. |
+| Agent | `agent:finished`, `agent:needs-you`, `agent:finished,needs-you` | An agent finishes (whether or not you're watching it), or needs you. Add `@GROUP` or `@PANE` for one Group or pane. |
 | Command | `exit`, `exit@GROUP`, `exit@PANE` | A pane's command exits with an error. |
 | Log | `log:REGEX@PANE` | A line in a [log pane](/hammock/docs/panes/) matches. It ignores case unless the pattern has a capital. |
 | Files | `files`, `files:GLOB`, `files:GLOB@DIR` | Files change in the automation's folder (or `DIR`), once they've settled. `*.go` matches names anywhere; `src/**/*.ts` matches paths. In a git repository, what `.gitignore` leaves out isn't watched; elsewhere, `node_modules` and build folders aren't. |

@@ -974,6 +974,42 @@ func TestHammockKeyPushWhenAway(t *testing.T) {
 	}
 }
 
+// A request is pushed to an iPhone showing a pane, but not to a phone that
+// says Hammock's in front: that asks in the app.
+func TestHammockKeyPushToAPhoneInUse(t *testing.T) {
+	useFakeKeyHelper(t, "allow")
+	pushes := 0
+	pushed = func(event, _ string) {
+		if event == "hammock_key" {
+			pushes++
+		}
+	}
+	t.Cleanup(func() { pushed = nil })
+	d := startDaemon(t, shortDir(t))
+	addPhone(t, d, "dv_phone")
+	keyStatus(t, d, pb.HammockKeyCommand_OP_CREATE, "")
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	c := &conn{d: d, deviceID: "dv_phone"}
+	d.conns[c] = struct{}{}
+	defer delete(d.conns, c)
+	for _, x := range []struct {
+		name string
+		at   *pb.Presence
+		want int
+	}{
+		{"an iPhone showing a pane", &pb.Presence{OnScreen: true, VisiblePaneIds: []string{"pn_1"}}, 1},
+		{"in front", &pb.Presence{Foreground: true, VisiblePaneIds: []string{"pn_1"}}, 0},
+	} {
+		pushes, c.presence = 0, x.at
+		d.hammockKey.pushRequest(&keyReq{req: &pb.HammockKeyRequest{Id: "kr_1"}})
+		if pushes != x.want {
+			t.Errorf("%s: pushed %d times, want %d", x.name, pushes, x.want)
+		}
+	}
+}
+
 // The helper's panel gets where a request is from as its own fields:
 // the Group (and its emoji), the tab, the agent asking, the command.
 func TestHammockKeyPrompt(t *testing.T) {
