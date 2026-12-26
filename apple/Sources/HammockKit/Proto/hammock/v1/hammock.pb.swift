@@ -7003,9 +7003,10 @@ public nonisolated struct Hammock_V1_SetComposerDraft: Sendable {
   public init() {}
 }
 
-/// Fetches an image or a file the session referenced: the pane's agent's, or
-/// (with subagent_id or shell_id) the subagent's or background shell's view's,
-/// as WatchAgent.
+/// Fetches an image, a picture in a message ("pic:" its block's id ":" its
+/// address, both percent-encoded) or a file the session referenced: the
+/// pane's agent's, or (with subagent_id or shell_id) the subagent's or
+/// background shell's view's, as WatchAgent.
 public nonisolated struct Hammock_V1_ReadAgentFile: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for

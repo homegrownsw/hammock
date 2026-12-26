@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<!-- The page fetches nothing itself, whatever a message says: pictures come from the app, as data. -->
+<meta http-equiv="Content-Security-Policy" content="img-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
 <!-- Hammock's agent view: the conversation, drawn to match the native one.
      Built by `just editor-js` from apple/Editor: don't edit by hand. Colours,
      sizes and SF Symbols come from the app (AgentWebView.swift), resolved from
@@ -173,6 +176,33 @@ strong, b, .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { letter-spacing: var(
 .pic.loaded { cursor: pointer; }
 .pic:not(.loaded) { width: 120px; height: 80px; display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--fg4) 100%, transparent); color: var(--fg2); }
+/* Pictures in a message's Markdown: in its text, as words are. */
+.pic.said { display: inline-block; vertical-align: middle; }
+.pic.said:not(.loaded) { display: inline-flex; }
+.pic.said.tall { display: block; margin: 6px 0; }
+.tbl .pic.said img { max-width: 240px; max-height: 160px; }
+a > .pic.said.loaded { cursor: pointer; border-radius: 4px; }
+.pic.said:focus-visible, .web:focus-visible, .web button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* One on the web, not loaded. */
+.web { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; padding: 10px 12px; border-radius: 10px; vertical-align: middle;
+  background: var(--fill); color: var(--fg); cursor: pointer; }
+.web > .sf { color: var(--fg2); font-size: 1.3em; } .web > .spin { margin: 0 7px; }
+.web .about { display: flex; flex-direction: column; min-width: 0; margin-right: 8px; }
+.web .words { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.web a.host { color: var(--fg2); font-size: 0.88em; overflow-wrap: anywhere; text-decoration: none; unicode-bidi: isolate; } .web a.host:hover { text-decoration: underline; }
+.web .why { color: var(--red); font-size: 0.88em; }
+.web button { flex: none; color: var(--accent); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.web.loading button { color: var(--fg2); cursor: default; }
+.web.loading { cursor: default; }
+/* Small: in a line of text, a table, a link's place, or one of many. */
+.md a.web.small, a.web.small { gap: 5px; padding: 1px 8px 1px 6px; border-radius: 6px; font-size: calc(var(--size) * 0.88); font-weight: 400; letter-spacing: var(--track); color: var(--accent); text-decoration: none; white-space: nowrap; margin: 1px 0; }
+.md a.web.small:hover { text-decoration: none; }
+.web.small > .sf { font-size: 1em; color: inherit; } .web.small > .spin { margin: 0; }
+.web.small .words { display: block; max-width: 14em; white-space: nowrap; }
+.web.small .host { color: var(--fg2); min-width: 0; max-width: 18em; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
+.md a + a.web.small { margin-left: 5px; }
+.bubble .web { background: rgba(255, 255, 255, 0.16); color: #fff; white-space: normal; }
+.bubble .web :is(button, .host, .why, .sf), .bubble a.web.small { color: #fff; text-decoration: none; } .bubble .web .host { opacity: 0.8; }
 .tile { display: block; position: relative; width: fit-content; max-width: 100%; }
 .tile .num { position: absolute; left: 5px; bottom: 5px; padding: 2px 5px; border-radius: 999px; background: rgba(0, 0, 0, 0.42);
   color: #fff; font-size: var(--caption2); font-weight: 600; line-height: normal; font-variant-numeric: tabular-nums; pointer-events: none; }

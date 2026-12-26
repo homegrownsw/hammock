@@ -75,22 +75,24 @@ type agentWatch struct {
 	tasks *pb.AgentTaskList
 	links []*pb.AgentLink
 
-	mu      sync.Mutex
-	conns   map[*conn]bool
-	path    string
-	off     int64
-	mod     time.Time // a whole-read session's, when last read
-	partial []byte
-	parser  agentview.Parser
-	harness string // whose session file path is (claude, codex)
-	reread  bool   // a compressed session changed: read again, and replace what clients show
-	prompt  *pb.AgentPrompt
-	working bool
-	status  string
-	draft   string  // what's typed in its input box in the terminal
-	suggest string  // with no draft, the prompt its input box suggests (its placeholder)
-	bang    string  // a running "!" command's output so far, from the screen
-	ctx     ctxInfo // the model and context last sent
+	mu       sync.Mutex
+	conns    map[*conn]bool
+	path     string
+	off      int64
+	mod      time.Time // a whole-read session's, when last read
+	partial  []byte
+	parser   agentview.Parser
+	dir      string             // the folder the session works in, as parser was given it
+	pictures agentview.Pictures // its messages', read (not under mu)
+	harness  string             // whose session file path is (claude, codex)
+	reread   bool               // a compressed session changed: read again, and replace what clients show
+	prompt   *pb.AgentPrompt
+	working  bool
+	status   string
+	draft    string  // what's typed in its input box in the terminal
+	suggest  string  // with no draft, the prompt its input box suggests (its placeholder)
+	bang     string  // a running "!" command's output so far, from the screen
+	ctx      ctxInfo // the model and context last sent
 	// Claude's model and effort level as its start screen says, for before
 	// its transcript does (its first reply).
 	screenModel, screenEffort string
@@ -696,7 +698,8 @@ func (w *agentWatch) newParser() {
 	if ag == nil || ag.NewParser == nil {
 		w.harness, ag = "claude", agents.Claude
 	}
-	w.parser = ag.NewParser(w.p.cwd(), w.sub != "")
+	w.dir = w.p.cwd()
+	w.parser = ag.NewParser(w.dir, w.sub != "")
 }
 
 // readNew parses lines appended since the last read.
@@ -1343,9 +1346,10 @@ func copyFile(src, dst string) error {
 	return err
 }
 
-// readAgentFile serves an image from the session, or a file the session
-// referenced. A guest must be watching the agent itself, and one who can
-// only view gets only images (by their content).
+// readAgentFile serves an image from the session, a picture one of its
+// messages shows (agentpicture.go), or a file the session referenced. A guest
+// must be watching the agent itself, and one who can only view gets only
+// images (by their content).
 // errViewerFile is what a viewer sees for a file that isn't an image;
 // clients show it as is.
 var errViewerFile = errors.New("Only people who can drive can open files.")
@@ -1392,6 +1396,13 @@ func (d *Daemon) readAgentFile(c *conn, m *pb.ReadAgentFile) (*pb.ServerMessage,
 			return reply("image/png", data), nil
 		}
 		return reply(img.MediaType, img.Data), nil
+	}
+	if block, addr, isPicture := agentview.PictureRef(m.Ref); isPicture {
+		mt, data, err := readPicture(w.pictureFiles(block, addr))
+		if err != nil {
+			return nil, err
+		}
+		return reply(mt, data), nil
 	}
 	if !isFile || !referenced {
 		return nil, errors.New("not something this session referenced")

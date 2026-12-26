@@ -140,6 +140,13 @@ public final class AgentSession {
         c.totalCostLimit = 32 << 20
         return c
     }()
+    /// A picture as the page drew it (an SVG, which the viewer can't show):
+    /// the ref to open it by.
+    func keepDrawn(_ ref: String, _ png: Data) -> String {
+        let drawn = "drawn:" + ref
+        images.setObject(png as NSData, forKey: drawn as NSString, cost: png.count)
+        return drawn
+    }
     /// The rows you've opened (tool calls, groups, thinking, notes), by
     /// row: kept here, not in the rows, so a row made again (a lazy row
     /// scrolled away and back) stays open.
@@ -537,6 +544,8 @@ public final class AgentSession {
 
     /// An image or a referenced file, fetched once and cached.
     public func file(_ ref: String) async -> Data? {
+        // On the web: fetched when you asked for it (AgentWebView), never here.
+        if ref.hasPrefix(WebPictures.prefix) { return WebPictures.shared.picture(ref) }
         if let d = images.object(forKey: ref as NSString) { return d as Data }
         if imageWaiters[ref] != nil {
             return await withCheckedContinuation { imageWaiters[ref, default: []].append($0) }

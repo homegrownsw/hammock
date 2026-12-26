@@ -29,6 +29,8 @@ class AgentWebViewTest {
         assertEquals("image/heic", AgentWebBridge.mediaType(box("heic")))
         assertEquals("video/mp4", AgentWebBridge.mediaType(box("isom")))
         assertEquals("video/quicktime", AgentWebBridge.mediaType(box("qt  ")))
+        assertEquals("image/svg+xml", AgentWebBridge.mediaType("\uFEFF<?xml version=\"1.0\"?>\n<!-- a -->\n<svg xmlns=\"x\"/>".toByteArray()))
+        assertEquals("", AgentWebBridge.mediaType("<html><svg></svg></html>".toByteArray()))
         assertEquals("", AgentWebBridge.mediaType(bytes(1, 2, 3)))
     }
 

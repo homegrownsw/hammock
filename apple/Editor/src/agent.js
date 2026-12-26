@@ -11,6 +11,7 @@ import { fold, matchesIn, rangesIn, textIn, paint, findCSS } from "./find.js"
 import { copyLists } from "./copylists.js"
 import { esc, highlight } from "./highlight.js"
 import { linkBareAddresses } from "./linkify.js"
+import { drawPictures, filePicture, missing, webPicture } from "./pictures.js"
 
 const post = (m) => { try { window.webkit.messageHandlers.hammock.postMessage(m) } catch (e) { /* not in the app */ } }
 const $ = (id) => document.getElementById(id)
@@ -114,7 +115,7 @@ const barePath = /(?<![\w`(\[/])(\/(?:Users|tmp|private|var|opt|Volumes)\/[^\s`)
 
 function createMd() {
   // Single newlines break lines, as the native view keeps them.
-  const md = linkBareAddresses(new MarkdownIt({ html: false, linkify: true, breaks: true }))
+  const md = drawPictures(linkBareAddresses(new MarkdownIt({ html: false, linkify: true, breaks: true })))
   md.renderer.rules.fence = (toks, i) => {
     const t = toks[i]
     return codeBlock(t.content.replace(/\n$/, ""), (t.info || "").trim().split(/\s/)[0])
@@ -173,14 +174,16 @@ function createMd() {
   return md
 }
 const md = createMd()
+/** What a message's Markdown is drawn with: its block's id, for its pictures. */
+const drawnFor = (id) => ({ id, webState: (ref) => (images.get(ref) ? "loaded" : web.get(ref)) })
 
 /** A message's Markdown: prose blocks, code blocks and tables. */
-function markdownEl(text) {
+function markdownEl(text, id) {
   // Prose that runs together (headings, paragraphs, lists, quotes) goes in
   // one block, at the native view's spacing; code and tables stand apart.
   // The parsed elements are moved into place, not written out and parsed again.
   const tmp = document.createElement("div")
-  tmp.innerHTML = md.render(text || "")
+  tmp.innerHTML = md.render(text || "", drawnFor(id))
   const root = document.createElement("div")
   root.className = "md"
   let prose = null
@@ -197,18 +200,18 @@ function markdownEl(text) {
 }
 
 /** The same, as HTML, for rows made as a whole from a string. */
-const markdown = (text) => markdownEl(text).outerHTML
+const markdown = (text, id) => markdownEl(text, id).outerHTML
 
 /** One line of Markdown, without links (a row you tap as a whole). */
 function inlineText(s) {
   // One line (a title): no links, and no breaks after "/" (Chromium breaks at
   // <wbr> even where white-space is nowrap).
-  return md.renderInline(s || "").replace(/<a [^>]*>|<\/a>|<wbr>/g, "")
+  return md.renderInline(s || "", { plain: true }).replace(/<a [^>]*>|<\/a>|<wbr>/g, "")
 }
 
 /** One line or more, with links (your messages). */
-function inlineLinked(s) {
-  return md.renderInline(s || "")
+function inlineLinked(s, id) {
+  return md.renderInline(s || "", drawnFor(id))
 }
 
 // ---- code blocks ----
@@ -419,22 +422,23 @@ function keepPictures(from, to) {
     const p = shownPics.get(box.dataset.ref)
     if (!p) continue
     shownPics.delete(box.dataset.ref)
-    box.classList.add("set", "loaded")
+    box.className = p.className
     box.replaceChildren(...p.childNodes)
   }
 }
 
 function userRow(r, pending = false) {
   const refs = r.images || []
+  const id = pending ? "" : r.id // on its way, it isn't a block yet
   // Each attachment's chip where it sat in the text (RichBubbleText), when it says.
   const rich = r.rich || ""
   let body
   if (rich.includes("￼")) {
     const parts = rich.split("￼")
-    body = parts.map((p, k) => (p ? inlineLinked(p) : "") + (k < parts.length - 1 && k < refs.length ? chip(refs[k], k + 1) : "")).join("")
+    body = parts.map((p, k) => (p ? inlineLinked(p, id) : "") + (k < parts.length - 1 && k < refs.length ? chip(refs[k], k + 1) : "")).join("")
   } else {
     const text = (r.text || "").replace(/￼/g, "")
-    body = text.trim() ? inlineLinked(text) : ""
+    body = text.trim() ? inlineLinked(text, id) : ""
   }
   // The bubble keeps its text's line breaks (pre-wrap): without the <br>
   // Markdown makes of each too, a break isn't two.
@@ -456,7 +460,7 @@ function chip(ref, n) {
 }
 
 function thinkingRow(r) {
-  if (r.text.trim()) return markdown(r.text.trim())
+  if (r.text.trim()) return markdown(r.text.trim(), r.id)
   const open = opened.has(r.id)
   const words = r.seconds != null ? (r.seconds > 1 ? `Thought for ${r.seconds}s` : "Thought briefly") : "Thinking"
   return `<div class="thought${open ? " open" : ""}"><button class="head" data-toggle="${esc(r.id)}"${r.text ? expanded(open) : " disabled"}>` +
@@ -467,7 +471,7 @@ function thinkingRow(r) {
 function noteRow(b) {
   const open = opened.has(b.id)
   return `<div class="note${open ? " open" : ""}"><button class="head" data-toggle="${esc(b.id)}"${b.output ? expanded(open) : " disabled"}>` +
-    `<span>${esc(b.text)}</span>${b.output ? chev(open) : ""}</button>` + (open ? `<div class="body">${markdown(b.output)}</div>` : "") + `</div>`
+    `<span>${esc(b.text)}</span>${b.output ? chev(open) : ""}</button>` + (open ? `<div class="body">${markdown(b.output, b.id)}</div>` : "") + `</div>`
 }
 
 function questionCard(b) {
@@ -488,7 +492,7 @@ function planCard(b) {
   const st = b.pending ? `<span class="label">Waiting for approval</span>`
     : b.error ? `<span class="label">${sym("arrow.uturn.backward")}Not approved</span>`
     : `<span class="label ok">${sym("checkmark")}Approved</span>`
-  return `<div class="card plan"><div class="plan-head"><span class="label">${sym("list.bullet.clipboard")}Plan</span>${st}</div>${markdown(b.text)}</div>`
+  return `<div class="card plan"><div class="plan-head"><span class="label">${sym("list.bullet.clipboard")}Plan</span>${st}</div>${markdown(b.text, b.id)}</div>`
 }
 
 function subagentCard(b) {
@@ -498,8 +502,8 @@ function subagentCard(b) {
     (b.text ? `<span class="label">${esc(b.text)}</span>` : "") + `</span>` +
     `${status(b)}${chev(open)}</button>`
   if (open) {
-    if (b.input) h += `<div class="label">Asked to</div>${markdown(b.input)}`
-    if (b.output) h += `<hr><div class="label">Reported</div>${markdown(b.output)}`
+    if (b.input) h += `<div class="label">Asked to</div>${markdown(b.input, b.id)}`
+    if (b.output) h += `<hr><div class="label">Reported</div>${markdown(b.output, b.id)}`
   }
   return h + `</div>`
 }
@@ -507,14 +511,14 @@ function subagentCard(b) {
 function filesRow(b) {
   const others = (b.input || "").split("\n").filter((n) => n && !(b.images || []).some((r) => r.endsWith("/" + n)))
   return `<div class="files"><div class="label">${sym("paperclip")}${esc(b.title)}</div>` +
-    (b.text ? markdown(b.text) : "") + pics(b.images || [], 360) +
+    (b.text ? markdown(b.text, b.id) : "") + pics(b.images || [], 360) +
     (others.length ? `<div class="others">${esc(others.join(", "))}</div>` : "") + `</div>`
 }
 
 function rowHTML(r) {
   switch (r.kind) {
     case "user": return userRow(r)
-    case "text": return markdown(r.text)
+    case "text": return markdown(r.text, r.id)
     case "thinking": return thinkingRow(r)
     case "tool": return toolRow(r.b)
     case "group": return groupRow(r)
@@ -534,7 +538,7 @@ function build(r) {
   el.dataset.id = r.id
   // A message's Markdown, its parsed elements put straight in.
   const prose = r.kind === "text" ? r.text : r.kind === "thinking" && r.text.trim() ? r.text.trim() : null
-  if (prose != null) el.appendChild(markdownEl(prose))
+  if (prose != null) el.appendChild(markdownEl(prose, r.id))
   else el.innerHTML = rowHTML(r)
   if (el.querySelector(".mid, .code pre, .diff .lines")) fitSoon(el)
   unseen.push(el)
@@ -929,6 +933,11 @@ window.addEventListener("touchmove", (e) => {
   }
 }, { passive: true })
 for (const ev of ["touchend", "touchcancel"]) window.addEventListener(ev, () => { touching = false; touchY = null; lastInput = performance.now() }, { passive: true })
+/** A message's pictures by the keyboard, as buttons (Return on a small box, a link too, is a click already). */
+window.addEventListener("keydown", (e) => {
+  const at = e.target.closest?.(".pic.said[tabindex], .web.small")
+  if (at && (e.key === " " || (e.key === "Enter" && at.matches(".pic")))) { e.preventDefault(); e.stopImmediatePropagation(); at.click() }
+})
 window.addEventListener("keydown", (e) => { if (["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End", " "].includes(e.key)) input() })
 let scrollQueued = false
 const scrolls = pageScroll ? window : se
@@ -1020,6 +1029,7 @@ function update(u) {
     // Pictures that couldn't be shown are asked for again.
     for (const [ref, url] of images) if (!url) images.delete(ref)
     asked = new Set(images.keys())
+    asking.clear(); toAsk = []
     follow = true; replyStop = null; cancelGlide()
     held = null; placeTold = ""
     const { id, offset, open = [], all = [] } = u.place || {}
@@ -1091,47 +1101,155 @@ const isVideo = (ref) => /\.(mp4|mov|m4v|webm)$/i.test(ref)
 
 /** Another conversation shown: the last one's pictures go. */
 function dropOldPictures() {
-  const here = new Set()
+  const here = new Set([...rowsEl.querySelectorAll(".pic")].map((box) => box.dataset.ref)) // its messages' own
   for (const r of data.values()) for (const list of [r.images, r.b?.images, ...(r.tools || []).map((t) => t.images)]) for (const ref of list || []) here.add(ref)
   for (const ref of images.keys()) if (!here.has(ref)) { images.delete(ref); asked.delete(ref); shown.delete(ref) }
 }
 
 /** Each picture box not yet set, in roots (connected) or the whole page: its picture, or asked for. */
 function loadImages(roots = null) {
-  const boxes = roots ? new Set(roots.flatMap((r) => (r.isConnected ? [...r.querySelectorAll(".pic:not(.set)")] : []))) : document.querySelectorAll(".pic:not(.set)")
+  const find = (what) => (roots ? new Set(roots.flatMap((r) => (r.isConnected ? [...r.querySelectorAll(what)] : []))) : document.querySelectorAll(what))
+  const boxes = find(".pic:not(.set)")
+  // On the web: whether the app has it already, from when it was last loaded.
+  for (const { dataset: { ref } } of find(".web")) if (!web.has(ref)) { web.set(ref, ""); post({ type: "image", ref, kept: true }) }
   unseen = []
   for (const box of boxes) {
     const ref = box.dataset.ref
     if (images.has(ref)) setImage(box, images.get(ref))
-    else if (!asked.has(ref)) { asked.add(ref); post({ type: "image", ref }) }
+    else if (ref.startsWith("data:")) setImage(box, ref)
+    else if (!asked.has(ref)) {
+      asked.add(ref)
+      if (ref.startsWith("pic:")) { toAsk.push(ref); askNext() } else post({ type: "image", ref })
+    }
   }
+}
+
+/** Files' pictures in messages, however many one has: a few asked for at a time. */
+const asking = new Set()
+let toAsk = []
+
+function askNext() {
+  while (asking.size < 4 && toAsk.length) {
+    const ref = toAsk.shift()
+    asking.add(ref)
+    post({ type: "image", ref })
+  }
+}
+
+// Pictures on the web, by "web:" and address. The app fetches one only when
+// it's told to load it; it keeps them while it runs, so a page made again
+// asks which it has (kept).
+const web = new Map() // ref → "" (not loaded, as far as the app knows), "loading" or "failed"
+const boxesOf = (ref) => [...document.querySelectorAll(`.web[data-ref="${CSS.escape(ref)}"]`)]
+
+/** n in el's place, with the keyboard if el had it. */
+function swap(el, n) {
+  const had = el.contains(document.activeElement)
+  el.replaceWith(n)
+  if (had) (n.matches("[tabindex]") ? n : n.querySelector("[tabindex], button"))?.focus({ preventScroll: true })
+}
+
+function setWeb(ref, state) {
+  web.set(ref, state)
+  for (const el of boxesOf(ref)) swap(el, fromHTML(webPicture({ ...el.dataset }, state)))
+}
+
+/** You asked for a picture on the web. */
+function loadWeb(ref) {
+  if (web.get(ref) === "loading" || images.get(ref)) return
+  setWeb(ref, "loading")
+  post({ type: "image", ref })
+}
+
+/** One on the web, from the app: null when it hasn't got it, "" when it couldn't be loaded. */
+async function webImage(ref, url) {
+  if (url == null) return
+  // Decoded first, so its box becomes the picture at its size.
+  const img = new Image()
+  if (url) { img.src = url; try { await img.decode() } catch { url = "" } }
+  if (!url) return setWeb(ref, "failed")
+  web.delete(ref)
+  images.set(ref, url)
+  // What you're reading stays where it is; at the end still, it goes on following.
+  const following = follow
+  cancelGlide(); follow = false
+  recordAnchor()
+  boxesOf(ref).forEach((el, i) => {
+    // In a link, its words there become the picture, which follows it.
+    // (Past the buttons of others in the same link.)
+    let link = el.dataset.linked ? el.previousElementSibling : null
+    while (link?.matches(".web[data-linked]")) link = link.previousElementSibling
+    const slot = link?.querySelector(`.slot[data-ref="${CSS.escape(ref)}"]`)
+    const pic = fromHTML(filePicture(ref, el.dataset.words, !!slot))
+    if (slot) {
+      if (el === document.activeElement) link.focus({ preventScroll: true })
+      slot.replaceWith(pic); el.remove()
+    } else swap(el, pic)
+    if (i) setImage(pic, url)
+    else { pic.classList.add("set"); showImage(pic, img, url) }
+  })
+  if (following) requestAnimationFrame(() => requestAnimationFrame(() => { if (gap() < 60) follow = true }))
 }
 
 function setImage(box, url) {
   box.classList.add("set")
+  if (!url && box.matches(".said")) {
+    // One in a message: its words, linked to the file. Asked for again when the message changes.
+    const { ref, words, link } = box.dataset
+    images.delete(ref); asked.delete(ref)
+    const t = document.createElement("template")
+    t.innerHTML = missing(ref.startsWith("pic:") ? ref.slice(ref.indexOf(":", 4) + 1) : "", words, !!link)
+    box.replaceWith(t.content)
+    return
+  }
   if (!url) {
     box.classList.add("failed")
     box.innerHTML = sym(box.classList.contains("video") ? "film" : "photo")
     return
   }
   const img = new Image()
-  img.alt = ""
-  img.addEventListener("load", () => {
-    // Shown: its chips in the message's text can show it too.
-    if (!shown.has(box.dataset.ref)) {
-      shown.add(box.dataset.ref)
-      for (const t of document.querySelectorAll(".ct[data-thumb]")) if (t.dataset.thumb === box.dataset.ref) t.innerHTML = `<img src="${url}" alt="">`
-    }
-    box.classList.add("loaded")
-    box.replaceChildren(img)
-    if (box.classList.contains("video")) box.insertAdjacentHTML("beforeend", `<span class="play">${sym("play.fill")}</span>`)
-  }, { once: true })
+  img.addEventListener("load", () => showImage(box, img, url), { once: true })
   img.addEventListener("error", () => setImage(box, ""), { once: true })
   img.src = url
 }
 
+/** A picture that has loaded, in its box. */
+function showImage(box, img, url) {
+  img.alt = box.dataset.words || ""
+  // Shown: its chips in the message's text can show it too.
+  if (!shown.has(box.dataset.ref)) {
+    shown.add(box.dataset.ref)
+    for (const t of document.querySelectorAll(".ct[data-thumb]")) if (t.dataset.thumb === box.dataset.ref) t.innerHTML = `<img src="${url}" alt="">`
+  }
+  box.classList.add("loaded")
+  // Beside words, one much taller than they are goes on a line of its own.
+  if (box.matches(".said") && img.naturalHeight > 60 && [...box.parentNode.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())) box.classList.add("tall")
+  box.replaceChildren(img)
+  if (box.classList.contains("video")) box.insertAdjacentHTML("beforeend", `<span class="play">${sym("play.fill")}</span>`)
+}
+
+/**
+ * A picture opened in the app's viewer. One the app can't draw (an SVG), or
+ * hasn't got (one written into the message itself), goes as it's drawn here.
+ */
+function openPicture(box) {
+  const ref = box.dataset.ref, img = box.querySelector("img")
+  let png
+  if (img && (/^data:image\/svg/.test(img.src) || ref.startsWith("data:"))) {
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height
+    const scale = Math.min(4, 2000 / Math.max(w, h, 1))
+    const c = document.createElement("canvas")
+    c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale))
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height)
+    try { png = c.toDataURL("image/png") } catch { return }
+  }
+  post({ type: "openImage", ref, ...(png && { png }) })
+}
+
 /** A picture the app sent ("" when it couldn't: what it is shows instead). */
 function image(ref, url) {
+  if (ref.startsWith("web:")) return webImage(ref, url)
+  if (asking.delete(ref)) askNext()
   if (!asked.has(ref)) return // the last conversation's, come late
   images.set(ref, url)
   for (const box of document.querySelectorAll(".pic:not(.set)")) if (box.dataset.ref === ref) setImage(box, url)
@@ -1228,10 +1346,13 @@ function reveal(el, wasFollowing, height) {
 }
 
 document.addEventListener("click", (e) => {
+  // A picture's box loads it, wherever it's clicked but on the host, a link.
+  const box = e.target.closest("[data-load]") ? e.target.closest(".web") : !e.target.closest("a[href]") && document.getSelection()?.isCollapsed !== false && e.target.closest(".web")
+  if (box) { e.preventDefault(); loadWeb(box.dataset.ref); return }
   const a = e.target.closest("a[href]")
   if (a) { e.preventDefault(); post({ type: "link", href: a.getAttribute("href") }); return }
   const img = e.target.closest(".pic.loaded")
-  if (img) { post({ type: "openImage", ref: img.dataset.ref }); return }
+  if (img) { openPicture(img); return }
   const act = e.target.closest("[data-act]")
   if (act) {
     const code = act.closest(".code")
@@ -1388,8 +1509,8 @@ document.addEventListener("copy", copyLists)
 const findStyle = document.createElement("style")
 findStyle.textContent = findCSS
 document.head.appendChild(findStyle)
-/** What isn't the conversation's text: buttons, a block's language, running times. */
-const FIND_SKIP = ".showall, .code-head, .dhead button, .time"
+/** What isn't the conversation's text: buttons, a block's language, running times, a picture not loaded. */
+const FIND_SKIP = ".showall, .code-head, .dhead button, .time, .web"
 const finder = { q: "", at: null } // at: the current match, { key: its row, k: which in the row }
 const fullTexts = new WeakMap()
 
