@@ -14,6 +14,8 @@ public struct StartAgentView: View {
     /// Beside a pane (a split menu's Agent…) rather than in a new tab: no
     /// Computer or Group to pick, and the pane's folder to start with.
     let split: AgentSplit?
+    /// More tasks than one can be added, each an agent of its own.
+    let allowsSeveral: Bool
 
     @State private var groupID: String
     /// The computer it starts on ("": this one): its Groups and folders.
@@ -32,11 +34,21 @@ public struct StartAgentView: View {
     @State private var worktreeCommand = ""
     /// The folder's repository is jj's: a jj workspace, not a git worktree.
     @State private var worktreeJJ = false
+    /// What worktreeCommand is the answer for (worktreeQuestion).
+    @State private var worktreeAnswered = ""
+    /// In a New Worktree as it was with one task, to go back to.
+    @State private var oneInWorktree = false
+    /// Its several are starting, or have: they don't turn back into one as it closes.
+    @State private var startingSeveral = false
+    @FocusState private var focusedTask: UUID?
 
     /// harness nil: the default agent of the computer it starts on, else Claude Code.
-    public init(model: AppModel, groupID: String?, computerID: String? = nil, harness: String? = nil, split: AgentSplit? = nil, chooseLocal: (() -> String?)? = nil, onDone: @escaping (String?) -> Void, onStarted: ((String) -> Void)? = nil) {
+    public init(model: AppModel, groupID: String?, computerID: String? = nil, harness: String? = nil, split: AgentSplit? = nil, allowsSeveral: Bool = false, chooseLocal: (() -> String?)? = nil, onDone: @escaping (String?) -> Void, onStarted: ((String) -> Void)? = nil) {
         self.model = model
         self.split = split
+        self.allowsSeveral = allowsSeveral && split == nil // (beside a pane, there's room for one)
+        // Several kept from last time: in worktrees if they'd have been.
+        _inWorktree = State(initialValue: self.allowsSeveral && !model.agentTasks.isEmpty && model.agentTasks.inWorktrees)
         self.onStarted = onStarted
         self.onDone = onDone
         self.chooseLocal = chooseLocal
@@ -46,7 +58,7 @@ public struct StartAgentView: View {
             _cwd = State(initialValue: cwd)
             _cwdTouched = State(initialValue: true) // the pane's, kept as the suggestions come
         }
-        _prompt = State(initialValue: model.startAgentDraft)
+        _prompt = State(initialValue: model.startAgentDraft.text)
         _computerID = State(initialValue: computer)
         _groupID = State(initialValue: group)
         let fallback = group.isEmpty ? model.defaultAgent(onComputer: computer) : model.defaultAgent(in: model.groups.first { $0.id == group })
@@ -68,6 +80,9 @@ public struct StartAgentView: View {
     static func groups(_ model: AppModel, on computer: String) -> [WorkspaceGroup] {
         model.groups.filter { $0.canAddTabs && (computer.isEmpty ? !$0.isOnLinkedComputer : $0.isOnLinkedComputer && $0.hostUserID == computer) }
     }
+
+    private var tasks: AgentTaskList { model.agentTasks }
+    private var several: Bool { allowsSeveral && (!tasks.isEmpty || startingSeveral) }
 
     private var usable: [WorkspaceGroup] { Self.groups(model, on: computerID) }
 
@@ -177,7 +192,7 @@ public struct StartAgentView: View {
                 if split == nil, !worktreeCommand.isEmpty {
                     Section {
                         Toggle(worktreeJJ ? "In a New Workspace" : "In a New Worktree", isOn: $inWorktree)
-                        if inWorktree {
+                        if inWorktree, !several {
                             TextField(worktreeJJ ? "Name" : "Branch", text: $worktreeName, prompt: Text("fix-login"))
                                 .font(.system(.body, design: .monospaced))
                                 #if os(iOS)
@@ -187,24 +202,26 @@ public struct StartAgentView: View {
                         }
                     } footer: {
                         if inWorktree {
-                            if worktreeBranch.isEmpty || AppModel.canNameWorktree(worktreeBranch) {
+                            if several || worktreeBranch.isEmpty || AppModel.canNameWorktree(worktreeBranch) {
                                 Text(worktreeFooter)
                             } else {
-                                Text("Use letters, digits, - _ . and /").foregroundStyle(.orange)
+                                Text(Self.branchRule).foregroundStyle(.orange)
                             }
                         }
                     }
                 }
 
-                Section {
-                    TextField("First message", text: $prompt, prompt: Text("Optional: what to work on"), axis: .vertical)
-                        .lineLimit(3...8)
-                        .onChange(of: prompt) { if !starting { model.startAgentDraft = prompt } }
-                        // An earlier start failed: its message, to try again with.
-                        .onChange(of: model.startAgentDraft) { if !starting, prompt.isEmpty { prompt = model.startAgentDraft } }
+                if several {
+                    taskSections
+                } else if allowsSeveral {
+                    Section { messageField } footer: { addTaskButton }
+                } else {
+                    Section { messageField }
                 }
             }
             .formStyle(.grouped)
+            .disabled(several && tasks.isRunning)
+            .modifier(ScrollsAsItGrows(count: allowsSeveral ? tasks.items.count : 0, to: Self.addTaskID) { focusedTask = tasks.items.last?.id })
             .themedScreenBackground()
             .navigationTitle("Start an Agent")
             #if os(iOS)
@@ -212,11 +229,14 @@ public struct StartAgentView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onDone(nil) }
+                    Button("Cancel") {
+                        if several { tasks.stop() }
+                        onDone(nil)
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Start") { start() }
-                        .disabled(starting || cwd.trimmingCharacters(in: .whitespaces).isEmpty || usesWorktree && !AppModel.canNameWorktree(worktreeBranch))
+                    Button(several && tasks.items.count > 1 ? "Start \(tasks.items.count)" : "Start") { start() }
+                        .disabled(starting || cwd.trimmingCharacters(in: .whitespaces).isEmpty || !canStartTasks)
                 }
             }
             .navigationDestination(isPresented: $browsing) {
@@ -237,17 +257,171 @@ public struct StartAgentView: View {
             }
             if !l.agents.isEmpty, !l.agents.contains(harness), let other = l.agents.first { harness = other }
         }
-        .task(id: "\(groupID)|\(computerID)|\(cwd)|\(harness)") {
+        .onAppear { if several { tasks.noteTaken(model.branchesInTabs) } }
+        .onChange(of: inWorktree) { if several { tasks.inWorktrees = inWorktree } }
+        // The last kept from before has started since: one task again.
+        .onChange(of: several) { if !several { inWorktree = oneInWorktree } }
+        .task(id: worktreeQuestion) {
             // Whether the folder's in a repository, and how a worktree's made there.
             guard split == nil else { return }
+            let question = worktreeQuestion
             try? await Task.sleep(for: .milliseconds(300))
             let dir = cwd.trimmingCharacters(in: .whitespaces)
             guard !Task.isCancelled, !dir.isEmpty else { return }
-            let l = await model.listFolders(dir, groupID: groupID, computerID: computerID, harness: harness)
+            var l = await model.listFolders(dir, groupID: groupID, computerID: computerID, harness: harness)
+            // No answer isn't "no": several wait for one, rather than share the folder.
+            while allowsSeveral, l == nil, !Task.isCancelled {
+                worktreeCommand = ""
+                try? await Task.sleep(for: .seconds(2))
+                l = await model.listFolders(dir, groupID: groupID, computerID: computerID, harness: harness)
+            }
+            guard !Task.isCancelled else { return } // (the answer for a folder since changed)
             worktreeCommand = l?.worktreeCommand ?? ""
             worktreeJJ = l?.worktreeJj ?? false
+            guard allowsSeveral else { return }
+            if !worktreeCommand.isEmpty {
+                // The worktrees already there, tab or no tab, in the usual folder.
+                let there = await model.listFolders((dir as NSString).appendingPathComponent(".claude/worktrees"), groupID: groupID, computerID: computerID, harness: harness)
+                guard !Task.isCancelled else { return }
+                tasks.noteTaken(there?.folders ?? [])
+            }
+            worktreeAnswered = question
         }
     }
+
+    private var messageField: some View {
+        TextField("First message", text: $prompt, prompt: Text("Optional: what to work on"), axis: .vertical)
+            .lineLimit(3...8)
+            .onChange(of: prompt) { if !starting { model.startAgentDraft.text = prompt } }
+            // An earlier start failed: its message, to try again with.
+            .onChange(of: model.startAgentDraft) { if !starting, prompt.isEmpty { prompt = model.startAgentDraft.text } }
+            .onAppear { model.startAgentDraft.offerNext() }
+    }
+
+    // MARK: Several tasks
+
+    private static let addTaskID = "add-task"
+    private static let branchRule = "Use letters, digits, - _ . and /"
+
+    /// Each task's message and, in worktrees, its branch.
+    @ViewBuilder private var taskSections: some View {
+        let branches = tasks.branches, problems = tasks.branchProblems
+        let last = tasks.items.last?.id
+        ForEach(Array(tasks.items.enumerated()), id: \.element.id) { n, item in
+            Section {
+                // (Only an edit counts: a field also sets what it has as it appears.)
+                TextField("First message", text: Binding(get: { item.message }, set: { if $0 != item.message { tasks.setMessage($0, of: item.id) } }),
+                          prompt: Text(usesWorktree && item.branch == nil ? "What to work on" : "Optional: what to work on"), axis: .vertical)
+                    .lineLimit(2...8)
+                    .focused($focusedTask, equals: item.id)
+                if usesWorktree {
+                    TextField(worktreeJJ ? "Name" : "Branch", text: Binding(get: { item.branch ?? branches[n] }, set: { if $0 != item.branch ?? branches[n] { tasks.setBranch($0, of: item.id) } }),
+                              prompt: Text("fix-login"))
+                        .font(.system(.body, design: .monospaced))
+                }
+                if case .failed(let why) = item.state {
+                    Label(why, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .textSelection(.enabled)
+                }
+            } header: {
+                HStack {
+                    Text("Task \(n + 1)")
+                    Spacer()
+                    taskAccessory(item, number: n + 1)
+                }
+            } footer: {
+                let problem = usesWorktree ? problemText(problems[n], item) : nil
+                if problem != nil || item.id == last {
+                    HStack(alignment: .firstTextBaseline) {
+                        if let problem { Text(problem).foregroundStyle(.orange) }
+                        if item.id == last { addTaskButton }
+                    }
+                }
+            }
+        }
+    }
+
+    private func problemText(_ problem: AgentTaskList.BranchProblem?, _ item: AgentTaskList.Item) -> String? {
+        switch problem {
+        case .invalid: Self.branchRule
+        case .repeated: "Another task has this name"
+        // (Not on a task that's still blank.)
+        case .missing: item.branch == nil && item.message.allSatisfy(\.isWhitespace) ? nil : worktreeJJ ? "Needs a name" : "Needs a branch"
+        case nil: nil
+        }
+    }
+
+    /// How a task's start is going, or its Remove button.
+    @ViewBuilder private func taskAccessory(_ item: AgentTaskList.Item, number: Int) -> some View {
+        switch item.state {
+        case .starting:
+            ProgressView().controlSize(.small).accessibilityLabel("Starting")
+        case .started:
+            Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Started")
+        case .ready, .waiting, .failed:
+            if !tasks.isRunning {
+                Button { removeTask(item.id) } label: { Image(systemName: "minus.circle").contentShape(Rectangle()) }
+                    .buttonStyle(.borderless)
+                    .help("Remove Task")
+                    .accessibilityLabel("Remove Task \(number)")
+            }
+        }
+    }
+
+    private var addTaskButton: some View {
+        HStack {
+            Spacer()
+            Button(action: addTask) { Image(systemName: "plus").contentShape(Rectangle()) }
+                .buttonStyle(.borderless)
+                .help("Add Task")
+                .accessibilityLabel("Add Task")
+                .disabled(!tasks.canAdd)
+        }
+        .id(Self.addTaskID)
+    }
+
+    private func addTask() {
+        tasks.noteTaken(model.branchesInTabs)
+        guard tasks.isEmpty else { tasks.add(); return }
+        oneInWorktree = inWorktree
+        tasks.begin(message: prompt, branch: usesWorktree && !worktreeBranch.isEmpty ? worktreeBranch : nil)
+        inWorktree = true
+        prompt = ""
+        worktreeName = "" // the task's now
+        model.startAgentDraft.sent()
+    }
+
+    private func removeTask(_ id: UUID) {
+        tasks.remove(id)
+        if let last = tasks.takeLast() {
+            model.startAgentDraft.put(last.message)
+            prompt = model.startAgentDraft.text
+            worktreeName = last.branch ?? ""
+            oneInWorktree = inWorktree && (oneInWorktree || last.branch != nil)
+        }
+    }
+
+    private var canStartTasks: Bool {
+        guard several else { return !usesWorktree || AppModel.canNameWorktree(worktreeBranch) }
+        // Not before it's known whether they'd each have a worktree.
+        return worktreeAnswered == worktreeQuestion && tasks.canStart(worktrees: usesWorktree)
+    }
+
+    private func startSeveral() {
+        let (h, dir, gid, cid, worktrees, jj) = (harness, expand(cwd), groupID, computerID, usesWorktree, worktreeJJ)
+        startingSeveral = true
+        Task {
+            let first = await model.startAgentTasks(h, cwd: dir, groupID: gid, computerID: cid, worktrees: worktrees, jj: jj)
+            if let first { onStarted?(first) }
+            // Any that failed are still here, with why. (Stopped: closed already.)
+            if !tasks.isEmpty { startingSeveral = false } else if !tasks.stopped { onDone(nil) }
+        }
+    }
+
+    /// What a folder's worktree command depends on.
+    private var worktreeQuestion: String { "\(groupID)|\(computerID)|\(cwd)|\(harness)" }
 
     private var usesWorktree: Bool { inWorktree && !worktreeCommand.isEmpty && split == nil }
     private var worktreeBranch: String { worktreeName.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -255,7 +429,7 @@ public struct StartAgentView: View {
     /// The command that makes the worktree, as it'll run (in the repository,
     /// outside any sandbox): shown before it does.
     private var worktreeFooter: String {
-        "Runs: " + worktreeCommand.replacingOccurrences(of: "{name}", with: worktreeBranch.isEmpty ? "NAME" : worktreeBranch)
+        "Runs: " + worktreeCommand.replacingOccurrences(of: "{name}", with: several || worktreeBranch.isEmpty ? "NAME" : worktreeBranch)
     }
 
     /// Whose Mac the folders are on.
@@ -295,11 +469,12 @@ public struct StartAgentView: View {
     }
 
     private func start() {
+        if several { startSeveral(); return }
         starting = true
         let (h, dir, gid, text, cid) = (harness, expand(cwd), groupID, prompt.trimmingCharacters(in: .whitespacesAndNewlines), computerID)
         let (worktree, jj) = (usesWorktree ? worktreeBranch : "", worktreeJJ)
         // The tab shows at once; this closes as it does.
-        model.startAgentDraft = ""
+        model.startAgentDraft.sent()
         onDone(nil)
         Task {
             let id = if let split {
@@ -309,8 +484,28 @@ public struct StartAgentView: View {
             }
             if let id {
                 onStarted?(id)
-            } else if model.startAgentDraft.isEmpty {
-                model.startAgentDraft = text // to try again with
+            } else {
+                model.startAgentDraft.failed(text) // to try again with
+            }
+        }
+    }
+}
+
+/// Scrolls to a view as count grows, once what's new is laid out, then calls then.
+private struct ScrollsAsItGrows<ID: Hashable>: ViewModifier {
+    let count: Int
+    let to: ID
+    let then: () -> Void
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { scroller in
+            content.onChange(of: count) { old, new in
+                guard new > old else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    withAnimation { scroller.scrollTo(to, anchor: .bottom) }
+                    then()
+                }
             }
         }
     }
