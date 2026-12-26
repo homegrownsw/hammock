@@ -1362,6 +1362,9 @@ struct PaneScreen: View {
         .closeTabConfirmation(model: model, tab: $closingTab)
         .removeWorktreeConfirmation(model: model, tab: $removingWorktree)
         .sheet(item: $preview) { FilePreviewSheet(model: model, preview: $0) }
+        #if DEBUG
+        .task { if let f = ProcessInfo.processInfo.environment["HMK_DEBUG_FILE"] { preview = FilePreview(paneID: paneID, path: f) } }
+        #endif
         // Only the pane on screen titles the bar: not a neighbour a swipe
         // is bringing in (from a view of its own, so that changing doesn't
         // rebuild the pane).
@@ -1578,7 +1581,9 @@ struct FilePreview: Identifiable {
 struct FilePreviewSheet: View {
     let model: AppModel
     let preview: FilePreview
-    @State private var data: Data?
+    @State private var kind: PreviewKind?
+    /// Kept here to share, and for Quick Look.
+    @State private var file: PreviewFile?
     /// The file as a picture, if it is one: decoded once, no wider than the screen.
     @State private var image: UIImage?
     @State private var failed = false
@@ -1589,9 +1594,15 @@ struct FilePreviewSheet: View {
             Group {
                 if let image {
                     ScrollView { Image(uiImage: image).resizable().scaledToFit().padding() }
-                } else if let data {
+                } else if kind == .other || kind == .pdf {
+                    if let file, file.canPreview {
+                        QuickLookView(url: file.url).ignoresSafeArea(edges: .bottom)
+                    } else {
+                        ContentUnavailableView("No Preview", systemImage: "doc", description: Text(preview.path))
+                    }
+                } else if case .text(let text) = kind {
                     ScrollView([.vertical, .horizontal]) {
-                        Text(String(decoding: data.prefix(400_000), as: UTF8.self))
+                        Text(text)
                             .font(.system(.footnote, design: .monospaced))
                             .textSelection(.enabled)
                             .padding()
@@ -1606,20 +1617,40 @@ struct FilePreviewSheet: View {
             }
             .navigationTitle((preview.path as NSString).lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                if let file { ToolbarItem(placement: .topBarLeading) { ShareLink(item: file.url) } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
         }
+        .onDisappear { file?.removeSoon() }
         .task {
             let s = model.acquireAgent(preview.paneID)
-            let d = await s.file("file:" + preview.path)
+            let d = if let sample = Self.sample { sample } else { await s.file("file:" + preview.path) }
             model.releaseAgent(preview.paneID)
             if let d {
                 let screen = UIApplication.shared.activeScreen?.nativeBounds.size ?? .zero
                 let width = Int(max(screen.width, screen.height))
-                image = await Task.detached(priority: .userInitiated) { Self.picture(d, width: width) }.value
+                let name = (preview.path as NSString).lastPathComponent
+                let (picture, kind, file) = await Task.detached(priority: .userInitiated) {
+                    let kind = PreviewKind.of(d)
+                    // Quick Look has all of a PDF's pages; as a picture it's one.
+                    return (kind == .pdf ? nil : Self.picture(d, width: width), kind, PreviewFile(d, named: name))
+                }.value
+                // Closed meanwhile: nothing's left to take it away.
+                guard !Task.isCancelled else { file?.remove(); return }
+                (image, self.kind, self.file) = (picture, kind, file)
             }
-            data = d
             failed = d == nil
         }
+    }
+
+    /// Dev aid: HMK_DEBUG_FILE=<a file on this Mac> opens on the pane shown, read from here.
+    private static var sample: Data? {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["HMK_DEBUG_FILE"].flatMap { FileManager.default.contents(atPath: $0) }
+        #else
+        nil
+        #endif
     }
 
     /// `d` as a picture, if it's one: no more than `width` pixels across

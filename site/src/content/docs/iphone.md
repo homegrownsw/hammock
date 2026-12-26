@@ -45,7 +45,7 @@ Panes keep the size your Mac gave them, shrunk to fit if they're wider than the 
 
 For [agents that support it](/hammock/docs/reference/agents/), a pane can show the conversation as a native view instead of the terminal: messages, the tools it ran and the changes it made. Choose **Conversation** or **Terminal** in the … menu, and Settings ▸ Agent View chooses which agent tabs open in.
 
-Tap a file the agent mentions to see it, or one of its running tasks or subagents to watch it. **Latest** takes you back to the end.
+Tap a file the agent mentions to see it (PDFs, movies and documents too, up to 30 MB) and share it, or one of its running tasks or subagents to watch it. **Latest** takes you back to the end.
 
 **Replying.** Type in the box at the bottom and tap the arrow to send. While the agent works and the box is empty, the same button stops it. In Claude Code, a message starting with `!` runs as a shell command. Type `/` for the agent's commands, or `@` for a file in the Group's folder, and tap one to put it in. With a hardware keyboard, ↑ in the empty box brings back what you sent before. Tap the context gauge beside the model to compact or clear the conversation.
 
