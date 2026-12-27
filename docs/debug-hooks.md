@@ -183,3 +183,8 @@ Unset a pane's `HMK_SOCKET` first. Against that `HMK_DIR`, `hmk group new NAME`,
 browser host it starts, to look at what extensions see: `curl localhost:<port>/json` lists every target, extensions'
 service workers and popups included. Anything on this Mac could drive every page through it, so only on a β you're
 testing; restart the host (`hmk browser extension` add or remove, or quit it) to take it away.
+
+`HMK_DEBUG_BROWSER_STUCK=<file>`, in the daemon's environment, has the browser host act out a hung Chromium, to check it
+recovers: while the file says `open`, pages never open; `close`, they never close; `quit`, the host never leaves its
+run loop. It reads the file each time, so emptying it ends the hang. What it does about one is in the state dir's
+`logs/browser-host.log`.

@@ -380,8 +380,10 @@ func (h *browserHub) spawn() error {
 	cmd := exec.Command(h.path, "--socket="+BrowserSocketPath(dir), "--profile="+root, "--extensions="+exts)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.Env = baseEnv()
-	if port := os.Getenv("HMK_DEBUG_BROWSER_PORT"); port != "" { // (docs/debug-hooks.md)
-		cmd.Env = append(cmd.Env, "HMK_DEBUG_BROWSER_PORT="+port)
+	for _, k := range []string{"HMK_DEBUG_BROWSER_PORT", "HMK_DEBUG_BROWSER_STUCK"} { // (docs/debug-hooks.md)
+		if v := os.Getenv(k); v != "" {
+			cmd.Env = append(cmd.Env, k+"="+v)
+		}
 	}
 	// Its own session, so it outlives the daemon (as pane holders do).
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

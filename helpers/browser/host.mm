@@ -15,7 +15,9 @@
 // pickers) is shown by the app instead.
 //
 // The host outlives the app and the daemon: pages keep running, and a new
-// client reattaches. It quits after a while with no clients at all.
+// client reattaches. It quits after a while with no clients at all, or no
+// pages. When Chromium hangs (a page that never opens or closes, a quit that
+// never ends), it exits, and the daemon starts another with the same pages.
 //
 // Protocol: newline-delimited JSON over a Unix socket, any number of clients.
 // Every per-browser message carries the browser id ("id"; the pane id).
@@ -255,6 +257,7 @@ static std::string gExtensions;
 @property(weak) NSView *mouseTarget;
 @property(copy) NSString *url, *title, *icon, *pendingURL, *errorURL;
 @property BOOL loading, back, fwd, closing;
+@property BOOL stuck;  // closing, and hung (closeBrowser)
 @property BOOL focused;  // its pane is focused (the window spoofs key once it has one)
 @property CFTimeInterval focusedAt;  // when it last was: the page in use in its Group
 // The next navigation was asked for by a client (address bar, hammock, an
@@ -349,6 +352,7 @@ static std::string gExtensions;
 @property NSTimeInterval lonelySince;  // when the last client left (0 while any are connected)
 @property NSTimeInterval emptySince;   // when the last browser closed (0 while any are open)
 @property BOOL quitting;
+@property CFTimeInterval startedAt;
 @property time_t built;                // the executable's mtime at launch
 // While a window Chromium opened itself (a passkey dialog) is up: the app
 // it was raised over, which gets the focus back when it closes.
@@ -1626,6 +1630,7 @@ static time_t mtimeOf(const char *path) {
   }];
   // With no clients for a while (the daemon is gone for good), or no
   // browsers (the daemon starts another when it needs one), quit.
+  self.startedAt = CACurrentMediaTime();
   self.lonelySince = self.emptySince = NSDate.date.timeIntervalSince1970;
   [NSTimer scheduledTimerWithTimeInterval:30 repeats:YES block:^(NSTimer *) {
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
@@ -1883,8 +1888,32 @@ static NSSet<NSString *> *extensionsButtonNames() {
   return v;
 }
 
+// How long Chromium gets to open or close a page, or to quit, before it's
+// taken to have hung. (These clocks stop while the Mac sleeps.)
+static const int64_t kHung = 10 * NSEC_PER_SEC;
+
+// HMK_DEBUG_BROWSER_STUCK (docs/debug-hooks.md): what to act out hanging.
+static BOOL debugStuck(NSString *what) {
+  const char *path = getenv("HMK_DEBUG_BROWSER_STUCK");
+  if (!path || !*path) return NO;
+  NSString *s = [NSString stringWithContentsOfFile:@(path) encoding:NSUTF8StringEncoding error:nil];
+  return [[s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] isEqualToString:what];
+}
+
+// Restarts the host for a page that's still stuck in a while. It reloads
+// every other page too, so not in the host's first minutes: one that hangs
+// again each time it starts would keep reloading them.
+- (void)restartFor:(Browser *)b while:(BOOL (^)(void))stuck {
+  double wait = MAX(5, 300 - (CACurrentMediaTime() - self.startedAt));
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    if (self.quitting || self.browsers[b.bid] != b || !stuck()) return;
+    fprintf(stderr, "browser-host: restarting: %s is still stuck\n", b.bid.UTF8String);
+    [self quit];
+  });
+}
+
 - (void)create:(NSString *)bid url:(NSString *)url profile:(NSString *)profile {
-  if (self.quitting) return;
+  if (self.quitting) return;  // the daemon asks the next host for it
   if (Browser *old = self.browsers[bid]) {
     // Its pane moved to another Group: a live page can't change profile, so
     // it reopens in the new one, at the same address (browserClosed).
@@ -1901,6 +1930,13 @@ static NSSet<NSString *> *extensionsButtonNames() {
   b.profile = profile;
   self.browsers[bid] = b;
   std::string u = url.length ? url.UTF8String : "about:blank";
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kHung), dispatch_get_main_queue(), ^{
+    if (self.quitting || self.browsers[bid] != b || b->cef) return;
+    fprintf(stderr, "browser-host: %s hasn't opened (%s)\n", bid.UTF8String,
+            gReadyAt.count(profile.UTF8String) ? "its profile loaded" : "its profile hasn't loaded");
+    [self restartFor:b while:^BOOL { return !b->cef; }];
+  });
+  if (debugStuck(@"open")) return;
   whenReady(profile, ^(CefRefPtr<CefRequestContext> ctx) {
     if (b.closing) {  // closed before its profile loaded
       [self browserClosed:b];
@@ -1915,8 +1951,25 @@ static NSSet<NSString *> *extensionsButtonNames() {
 - (void)closeBrowser:(Browser *)b {
   if (b.closing) return;
   b.closing = YES;
-  if (b->cef) b->cef->GetHost()->CloseBrowser(true);
+  if (b->cef && !debugStuck(@"close")) b->cef->GetHost()->CloseBrowser(true);
   // else: closed as soon as it's created (OnAfterCreated)
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kHung), dispatch_get_main_queue(), ^{
+    if (self.quitting || self.browsers[b.bid] != b) return;
+    fprintf(stderr, "browser-host: %s hasn't closed\n", b.bid.UTF8String);
+    b.stuck = YES;
+    if (b.reopenURL) [self restartFor:b while:^BOOL { return YES; }];  // its pane is waiting for it
+    else [self quitIfAllStuck];
+  });
+}
+
+// A page that never closes would keep a host with no others open for good.
+// While there are others it does no harm, so they're left alone.
+- (void)quitIfAllStuck {
+  if (self.quitting || !self.browsers.count) return;
+  for (Browser *b in self.browsers.allValues) {
+    if (!b.stuck || b.reopenURL) return;
+  }
+  [self quit];
 }
 
 - (void)browserClosed:(Browser *)b {
@@ -1940,7 +1993,8 @@ static NSSet<NSString *> *extensionsButtonNames() {
   }
   // Not from inside Chromium's close callback.
   dispatch_async(dispatch_get_main_queue(), ^{ [self dropProfiles]; });
-  if (self.quitting && !self.browsers.count) CefQuitMessageLoop();
+  if (self.quitting && !self.browsers.count) [self endLoop];
+  [self quitIfAllStuck];
 }
 
 - (BOOL)profileUsed:(NSString *)key {
@@ -1970,11 +2024,22 @@ static NSSet<NSString *> *extensionsButtonNames() {
   }
 }
 
+- (void)endLoop {
+  if (!debugStuck(@"quit")) CefQuitMessageLoop();
+}
+
 - (void)quit {
   if (self.quitting) return;
   self.quitting = YES;
+  // From here on it opens no pages, so it has to end, even if Chromium
+  // doesn't: until it does, the daemon can't start the next. Not on the main
+  // thread, which may be what hangs.
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kHung), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    fprintf(stderr, "browser-host: Chromium hasn't quit: exiting\n");
+    _exit(1);
+  });
   if (!self.browsers.count) {
-    CefQuitMessageLoop();
+    [self endLoop];
     return;
   }
   for (Browser *b in self.browsers.allValues) [self closeBrowser:b];
