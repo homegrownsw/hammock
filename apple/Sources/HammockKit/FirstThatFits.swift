@@ -55,9 +55,13 @@ public struct FirstThatFits: Layout {
 
 extension View {
     /// A child of FirstThatFits: its own size when it's the one shown,
-    /// none (and cut off) when it isn't.
+    /// none (and cut off) when it isn't. Clipping cuts off only what's
+    /// drawn: the content shape keeps clicks off its buttons too, which lie
+    /// over those of the one that shows.
     public func firstThatFitsChoice() -> some View {
-        frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .leading).clipShape(UnlessEmpty())
+        frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .leading)
+            .clipShape(UnlessEmpty())
+            .contentShape(UnlessEmpty())
     }
 }
 
