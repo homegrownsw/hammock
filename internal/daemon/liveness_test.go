@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/homegrownsw/hammock/internal/client"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
 
@@ -380,6 +381,23 @@ func TestRenameWhileDialling(t *testing.T) {
 		d.mu.Unlock()
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// A link that comes up just as something asks for it gives its client, never
+// none without an error.
+func TestConnectedAsTheLinkComesUp(t *testing.T) {
+	for range 200_000 {
+		l := &peerLink{ready: make(chan struct{}), stop: make(chan struct{})}
+		go func() {
+			l.cmu.Lock()
+			l.cl = &client.Client{}
+			close(l.ready)
+			l.cmu.Unlock()
+		}()
+		if cl, err := l.connected(context.Background(), time.Minute); cl == nil {
+			t.Fatalf("no client, error %v", err)
 		}
 	}
 }

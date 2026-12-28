@@ -324,10 +324,8 @@ func (l *peerLink) connected(ctx context.Context, wait time.Duration) (*client.C
 	l.cmu.Lock()
 	ready, cl := l.ready, l.cl
 	l.cmu.Unlock()
-	select {
-	case <-ready:
+	if cl != nil {
 		return cl, nil
-	default:
 	}
 	select {
 	case <-ready:
