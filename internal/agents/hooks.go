@@ -14,6 +14,7 @@ type Hook struct {
 	Event            string
 	SessionID        string
 	TranscriptPath   string
+	Source           string // SessionStart's: startup, resume, clear, compact
 	Prompt           string
 	ToolName         string
 	ToolInput        json.RawMessage
@@ -57,6 +58,7 @@ func ParseHook(event string, payload []byte, events map[string]string) Hook {
 		ThreadID       string          `json:"thread-id"` // codex notify
 		TranscriptPath string          `json:"transcript_path"`
 		TranscriptCaml string          `json:"transcriptPath"`
+		Source         string          `json:"source"`
 		Prompt         string          `json:"prompt"`
 		UserPrompt     string          `json:"user_prompt"`
 		ToolName       string          `json:"tool_name"`
@@ -95,6 +97,7 @@ func ParseHook(event string, payload []byte, events map[string]string) Hook {
 		Event:            name,
 		SessionID:        cmp.Or(p.SessionID, p.SessionCamel, p.ConversationID, p.ThreadID),
 		TranscriptPath:   cmp.Or(p.TranscriptPath, p.TranscriptCaml),
+		Source:           p.Source,
 		Prompt:           cmp.Or(p.Prompt, p.UserPrompt),
 		ToolName:         cmp.Or(p.ToolName, p.ToolNameCamel),
 		ToolInput:        input,

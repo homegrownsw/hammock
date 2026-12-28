@@ -333,6 +333,12 @@ func (h *agentHub) handle(ev HookEvent) {
 	p.mu.Lock()
 	before := proto.CloneOf(p.info.Agent) // (all of the pane's info a hook changes)
 	p.hookAt = time.Now()
+	// Compacting starts the session again, in the middle of a turn when it's
+	// automatic: the agent carries on, and its Stop says when it's done.
+	compacted := event == "SessionStart" && payload.Source == "compact"
+	if compacted && before.GetState() == pb.AgentState_AGENT_STATE_WORKING {
+		state = pb.AgentState_AGENT_STATE_WORKING
+	}
 	// A Monitor's events wake an idle agent for a turn each (its
 	// UserPromptSubmit's prompt is the <task-notification>), every few
 	// seconds if it's noisy: those turns finishing isn't news. The task
@@ -342,7 +348,7 @@ func (h *agentHub) handle(ev HookEvent) {
 	case event == "UserPromptSubmit":
 		n, ok := agentview.ReadTaskNotice(payload.Prompt)
 		p.progressTurn = ok && !n.Ended()
-	case event == "SessionStart", event == "PreToolUse" && payload.ToolName == "TaskStop":
+	case event == "SessionStart" && !compacted, event == "PreToolUse" && payload.ToolName == "TaskStop":
 		p.progressTurn = false
 	}
 	progress := p.progressTurn

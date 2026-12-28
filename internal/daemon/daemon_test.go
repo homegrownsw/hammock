@@ -1308,6 +1308,37 @@ func TestStopFailureSummary(t *testing.T) {
 	}
 }
 
+// Compacting mid-turn starts the session again without ending the turn: the
+// agent stays working, and only its Stop alerts. Compacted at its prompt, it
+// stays idle.
+func TestCompactingDoesNotEndTheTurn(t *testing.T) {
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	c := dial(t, dir)
+	sid := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "Agents"}}}))
+	call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: sid, Pane: &pb.PaneSpec{Command: []string{"/bin/cat"}}}}})
+	pane := call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Subscribe{Subscribe: &pb.Subscribe{}}}).GetState().Panes[0].Id
+	check := func(when string, want pb.AgentState, alerted bool) {
+		t.Helper()
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		state, item := d.panes[pane].snapshotInfo().GetAgent().GetState(), d.attention["at_"+pane]
+		if state != want || (item != nil) != alerted {
+			t.Fatalf("%s: %v, alert %v; want %v, alerted %v", when, state, item, want, alerted)
+		}
+	}
+	compact := map[string]any{"session_id": "s1", "source": "compact"}
+
+	hook(d, pane, "SessionStart", map[string]any{"session_id": "s1", "source": "startup"})
+	hook(d, pane, "SessionStart", compact)
+	check("compacted at its prompt", pb.AgentState_AGENT_STATE_IDLE, false)
+	hook(d, pane, "UserPromptSubmit", map[string]any{"session_id": "s1", "prompt": "build it"})
+	hook(d, pane, "SessionStart", compact)
+	check("compacted mid-turn", pb.AgentState_AGENT_STATE_WORKING, false)
+	hook(d, pane, "Stop", map[string]any{"session_id": "s1", "last_assistant_message": "Built."})
+	check("turn done", pb.AgentState_AGENT_STATE_IDLE, true)
+}
+
 // A Monitor's events wake an idle agent for a turn each: those turns
 // finishing don't alert you (or take away a finish you haven't seen yet);
 // the task ending, the agent stopping it, and your own turns do.
