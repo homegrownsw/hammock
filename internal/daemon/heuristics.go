@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/homegrownsw/hammock/internal/agents"
+	"github.com/homegrownsw/hammock/internal/agentview"
 	"github.com/homegrownsw/hammock/internal/procinfo"
 	pb "github.com/homegrownsw/hammock/internal/proto/hammockv1"
 )
@@ -185,6 +186,12 @@ func (d *Daemon) detectAgents(found map[*pane]foundAgent) {
 			continue
 		}
 		d.checkTurnFailed(p) // (Codex's errors run no hook)
+		p.mu.Lock()
+		setup := noteSetup(p.info.Agent, screen)
+		p.mu.Unlock()
+		if setup {
+			d.paneChanged(p)
+		}
 		if time.Since(hookAt) < hookFreshness {
 			d.screenAsks(p, screen)
 			continue
@@ -209,6 +216,7 @@ func (d *Daemon) detectAgents(found map[*pane]foundAgent) {
 			if a == nil || a.Harness != harness {
 				a = &pb.Agent{Harness: harness, Heuristic: true}
 				p.info.Agent = a
+				noteSetup(a, screen) // (at once: the agent view isn't offered meanwhile)
 				changed = true
 			}
 			if a.Heuristic && a.State != state {
@@ -242,6 +250,18 @@ func (d *Daemon) detectAgents(found map[*pane]foundAgent) {
 			d.scheduleAgentChanged(p) // a scheduled run: started, waiting or done
 		}
 	}
+}
+
+// noteSetup notes on a whether it's still being set up (Agent.setting_up),
+// from its screen, and reports whether that changed. One with a session is
+// past it. Callers hold its pane's mu.
+func noteSetup(a *pb.Agent, screen string) bool {
+	if a == nil {
+		return false
+	}
+	was := a.SettingUp
+	a.SettingUp = a.Harness == agents.Claude.ID && a.SessionId == "" && agentview.ClaudeSetup(screen, was)
+	return a.SettingUp != was
 }
 
 // screenAsks: an agent whose hooks are flowing but never say it's asking

@@ -177,7 +177,7 @@ fun PaneScreen(model: AppModel, paneID: String, nav: Nav, showBack: Boolean, act
     }
     val group = w.groupOfPane(paneID)
     val drive = group?.canDrive != false && group?.offline != true
-    val hasAgentView = pane.hasAgent() && AgentCatalog.hasAgentView(pane.agent.harness, w.kinds)
+    val hasAgentView = AgentCatalog.hasAgentView(pane, w.kinds)
     var showAgent by remember(paneID) {
         mutableStateOf(PaneModes.get(ctx, paneID) ?: (Prefs.of(ctx).getString(Prefs.AGENT_TABS_OPEN_IN, "agent") == "agent"))
     }

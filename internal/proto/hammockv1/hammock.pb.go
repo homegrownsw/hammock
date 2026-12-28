@@ -3896,7 +3896,10 @@ type Agent struct {
 	// send it "continue" once the limit resets (agent-resume-after-limit,
 	// limitresume.go). Unset when it won't: the setting's off, it was
 	// cancelled (CancelLimitResume, or typing in the pane), or it moved on.
-	LimitResume   *LimitResume `protobuf:"bytes,18,opt,name=limit_resume,json=limitResume,proto3" json:"limit_resume,omitempty"`
+	LimitResume *LimitResume `protobuf:"bytes,18,opt,name=limit_resume,json=limitResume,proto3" json:"limit_resume,omitempty"`
+	// It's in its first-run setup (Claude Code's theme, sign-in…), before
+	// there's a session: show its terminal, and don't offer the agent view.
+	SettingUp     bool `protobuf:"varint,19,opt,name=setting_up,json=settingUp,proto3" json:"setting_up,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4055,6 +4058,13 @@ func (x *Agent) GetLimitResume() *LimitResume {
 		return x.LimitResume
 	}
 	return nil
+}
+
+func (x *Agent) GetSettingUp() bool {
+	if x != nil {
+		return x.SettingUp
+	}
+	return false
 }
 
 // One program status record (OSC 7501): the last report for its id.
@@ -33622,7 +33632,7 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x05files\x18) \x01(\v2\x15.hammock.v1.FilesInfoR\x05files\x12(\n" +
 	"\x04pins\x18< \x01(\v2\x14.hammock.v1.PinBoardR\x04pins\x12#\n" +
 	"\rweb_processes\x18= \x03(\x05R\fwebProcesses\x12\x12\n" +
-	"\x04name\x18> \x01(\tR\x04name\"\xf5\x04\n" +
+	"\x04name\x18> \x01(\tR\x04name\"\x94\x05\n" +
 	"\x05Agent\x12\x18\n" +
 	"\aharness\x18\x01 \x01(\tR\aharness\x12\x1d\n" +
 	"\n" +
@@ -33644,7 +33654,9 @@ const file_hammock_v1_hammock_proto_rawDesc = "" +
 	"\x05title\x18\x0f \x01(\tR\x05title\x12\x1f\n" +
 	"\bprogress\x18\x10 \x01(\x05H\x00R\bprogress\x88\x01\x01\x123\n" +
 	"\arecords\x18\x11 \x03(\v2\x19.hammock.v1.ProgramStatusR\arecords\x12:\n" +
-	"\flimit_resume\x18\x12 \x01(\v2\x17.hammock.v1.LimitResumeR\vlimitResumeB\v\n" +
+	"\flimit_resume\x18\x12 \x01(\v2\x17.hammock.v1.LimitResumeR\vlimitResume\x12\x1d\n" +
+	"\n" +
+	"setting_up\x18\x13 \x01(\bR\tsettingUpB\v\n" +
 	"\t_progress\"\xcd\x01\n" +
 	"\rProgramStatus\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +

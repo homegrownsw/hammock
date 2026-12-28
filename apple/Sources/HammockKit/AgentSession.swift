@@ -594,9 +594,10 @@ extension AppModel {
     /// How long a conversation no longer shown is kept.
     static var agentKept: Duration = .seconds(120)
 
-    /// Whether a pane runs an agent the agent view understands.
+    /// Whether a pane runs an agent the agent view understands, past its
+    /// first-run setup (which only its terminal shows).
     public func supportsAgentView(_ pane: Pane) -> Bool {
-        pane.hasAgent && AgentCatalog.hasAgentView(pane.agent.harness) && pane.agent.state != .exited
+        pane.hasAgent && AgentCatalog.hasAgentView(pane.agent.harness) && pane.agent.state != .exited && !pane.agent.settingUp
     }
 
     func rewatchAgents() {

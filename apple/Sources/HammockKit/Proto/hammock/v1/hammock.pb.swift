@@ -1138,6 +1138,13 @@ public nonisolated struct Hammock_V1_Agent: @unchecked Sendable {
   /// Clears the value of `limitResume`. Subsequent reads from it will return its default value.
   public mutating func clearLimitResume() {_uniqueStorage()._limitResume = nil}
 
+  /// It's in its first-run setup (Claude Code's theme, sign-in…), before
+  /// there's a session: show its terminal, and don't offer the agent view.
+  public var settingUp: Bool {
+    get {_storage._settingUp}
+    set {_uniqueStorage()._settingUp = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -16068,7 +16075,7 @@ nonisolated extension Hammock_V1_Pane: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Agent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}harness\0\u{3}session_id\0\u{1}state\0\u{3}state_since_unix_ms\0\u{1}summary\0\u{1}heuristic\0\u{3}transcript_path\0\u{1}seen\0\u{1}shells\0\u{3}running_command\0\u{1}subagents\0\u{3}session_url\0\u{1}reported\0\u{1}app\0\u{1}title\0\u{1}progress\0\u{1}records\0\u{3}limit_resume\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}harness\0\u{3}session_id\0\u{1}state\0\u{3}state_since_unix_ms\0\u{1}summary\0\u{1}heuristic\0\u{3}transcript_path\0\u{1}seen\0\u{1}shells\0\u{3}running_command\0\u{1}subagents\0\u{3}session_url\0\u{1}reported\0\u{1}app\0\u{1}title\0\u{1}progress\0\u{1}records\0\u{3}limit_resume\0\u{3}setting_up\0")
 
   fileprivate class _StorageClass {
     var _harness: String = String()
@@ -16089,6 +16096,7 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
     var _progress: Int32? = nil
     var _records: [Hammock_V1_ProgramStatus] = []
     var _limitResume: Hammock_V1_LimitResume? = nil
+    var _settingUp: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -16117,6 +16125,7 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
       _progress = source._progress
       _records = source._records
       _limitResume = source._limitResume
+      _settingUp = source._settingUp
     }
   }
 
@@ -16153,6 +16162,7 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
         case 16: try { try decoder.decodeSingularInt32Field(value: &_storage._progress) }()
         case 17: try { try decoder.decodeRepeatedMessageField(value: &_storage._records) }()
         case 18: try { try decoder.decodeSingularMessageField(value: &_storage._limitResume) }()
+        case 19: try { try decoder.decodeSingularBoolField(value: &_storage._settingUp) }()
         default: break
         }
       }
@@ -16219,6 +16229,9 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
       try { if let v = _storage._limitResume {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
       } }()
+      if _storage._settingUp != false {
+        try visitor.visitSingularBoolField(value: _storage._settingUp, fieldNumber: 19)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -16246,6 +16259,7 @@ nonisolated extension Hammock_V1_Agent: SwiftProtobuf.Message, SwiftProtobuf._Me
         if _storage._progress != rhs_storage._progress {return false}
         if _storage._records != rhs_storage._records {return false}
         if _storage._limitResume != rhs_storage._limitResume {return false}
+        if _storage._settingUp != rhs_storage._settingUp {return false}
         return true
       }
       if !storagesAreEqual {return false}

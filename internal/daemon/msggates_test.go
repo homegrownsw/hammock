@@ -83,7 +83,7 @@ var gateExempt = map[string][]string{
 		"IntroduceComputers", "JoinShared", "LeaveShared", "LinkComputer", "ListAudit", "ListDevices", "MoveGroup",
 		"OpenWindow", "Pair", "PeerHello", "PeerIntroLink", "PeerJoin", "PeerLinkConfirm", "PeerLinkHello", "PeerLinkReveal",
 		"ProveApp", "RegisterPush", "RequestGrant", "RespondHammockKey", "RespondJoin", "RespondLink", "RestartRemoteAccess",
-		"RevokeDevice", "RevokeInvite", "ServerStatus", "SetApprovalKey", "SetColors", "SetMember", "SetProfile",
+		"RevokeDevice", "RevokeInvite", "ServerStatus", "SetApprovalKey", "SetMember", "SetProfile",
 		"SetRemoteAccess", "SetRemoteNetworks", "ShowOutput", "ShowPairing", "ShutdownDaemon", "SshSetup",
 		"StopSharing", "UnlinkComputer", "UnlinkRequest",
 		"QuickReplyCommand",                        // your phone sets each computer's itself

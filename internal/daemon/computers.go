@@ -1874,6 +1874,10 @@ func (d *Daemon) ownerCheck(c *conn, msg *pb.ClientMessage) (ignore bool, err er
 		return false, nil // this computer's SSH keys, for a pane there (sshagent.go)
 	case *pb.ClientMessage_SshAgentAnswer:
 		return false, nil // one that links out only answering this one's SshAgentRequest
+	case *pb.ClientMessage_SetColors:
+		// What you see its panes in there. Not while you have the app open
+		// here: then they're this one's.
+		return d.appIsOpen(), nil
 	case *pb.ClientMessage_PeerRecord:
 		return false, nil // its own record, from a computer that links out only
 	case *pb.ClientMessage_ReopenClosed:

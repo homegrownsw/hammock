@@ -1071,6 +1071,11 @@ func TestClaudeCodeScreens(t *testing.T) {
 	if sc := read("trust"); !sc.Arrows || !slices.Equal(sc.Options, []string{"No, exit", "Yes, I trust this folder"}) {
 		t.Errorf("trust: %+v", sc)
 	}
+	for _, name := range []string{"setup-theme", "setup-login", "setup-code"} {
+		if !ClaudeSetup(text(name), false) {
+			t.Errorf("%s: not read as its setup", name)
+		}
+	}
 	// Were the screen not read, the question its hook gave would still be
 	// found on it.
 	qs := hookQuestions()

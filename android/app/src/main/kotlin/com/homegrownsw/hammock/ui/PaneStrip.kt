@@ -385,7 +385,7 @@ private fun LiveTile(model: AppModel, w: Workspace, id: String, current: Boolean
                 p.kind == PaneKind.PANE_KIND_EDITOR -> FileTile(p)
                 p.kind == PaneKind.PANE_KIND_DIFF -> DiffTile(p)
                 p.kind == PaneKind.PANE_KIND_FILES -> FilesTile(p)
-                !p.isLog && p.hasAgent() && AgentCatalog.hasAgentView(p.agent.harness, w.kinds) && showsAgent(p.id) -> AgentTailTile(model, p)
+                !p.isLog && AgentCatalog.hasAgentView(p, w.kinds) && showsAgent(p.id) -> AgentTailTile(model, p)
                 else -> TerminalTile(model, p)
             }
         }

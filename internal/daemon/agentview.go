@@ -323,7 +323,7 @@ func (w *agentWatch) mainPath() (string, error) {
 			return w.guessed(p), nil
 		}
 	}
-	return "", errors.New("couldn't find this session's file yet")
+	return "", nil // none yet: what's on its screen (the trust dialog, say) still shows
 }
 
 // guessed checks the newest session file in the pane's folder, taken for

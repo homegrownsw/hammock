@@ -333,6 +333,9 @@ message Agent {
   // limitresume.go). Unset when it won't: the setting's off, it was
   // cancelled (CancelLimitResume, or typing in the pane), or it moved on.
   LimitResume limit_resume = 18;
+  // It's in its first-run setup (Claude Code's theme, sign-in…), before
+  // there's a session: show its terminal, and don't offer the agent view.
+  bool setting_up = 19;
 }
 
 // One program status record (OSC 7501): the last report for its id.

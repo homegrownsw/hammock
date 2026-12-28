@@ -37,6 +37,14 @@ final class AgentCatalogTests: XCTestCase {
         XCTAssertEqual(AgentCatalog.shortName(of: "", in: kinds), "Agent")
     }
 
+    @MainActor func testNoAgentViewDuringFirstRunSetup() {
+        let model = AppModel(socketPath: "/nonexistent", clientKind: "test")
+        var pane = Hammock_V1_Pane.with { $0.agent.harness = "claude" }
+        XCTAssertTrue(model.supportsAgentView(pane))
+        pane.agent.settingUp = true
+        XCTAssertFalse(model.supportsAgentView(pane))
+    }
+
     func testAgentViewNames() {
         XCTAssertEqual(AgentCatalog.agentViewNames(in: AgentCatalog.resolve([])), "Claude Code and Codex")
         var aider = kind("aider", name: "Aider")

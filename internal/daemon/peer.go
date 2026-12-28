@@ -42,6 +42,7 @@ type peerLink struct {
 	// sender is running (sendRecord). Under d.mu.
 	rec        *pb.Computers
 	recSending bool
+	colorsMu   sync.Mutex // one sendColors at a time, so the latest lands last
 
 	// guarded by d.mu
 	groups map[string]*pb.Group
@@ -560,6 +561,7 @@ func (l *peerLink) signIn(ctx context.Context, cl *client.Client) error {
 		// one that did until now is dialled again once it hears it doesn't.
 		// (An earlier build there answers it with an error, ignored.)
 		l.sendRecord(d.computersState(true))
+		l.sendColors()
 	}
 	d.mu.Unlock()
 	return nil
@@ -600,6 +602,30 @@ func (l *peerLink) sendRecord(cs *pb.Computers) {
 				l.rec = now
 			}
 			d.mu.Unlock()
+		}
+	}()
+}
+
+// sendColors tells a linked computer the terminal colours you see here, as
+// its daemon answers what programs in its panes ask about them (Claude
+// Code's "match terminal" theme). Not connected, it's told once it is
+// (signIn). An earlier build there refuses it, ignored. Callers hold d.mu.
+func (l *peerLink) sendColors() {
+	if !l.linked || !l.online {
+		return
+	}
+	go func() {
+		l.colorsMu.Lock()
+		defer l.colorsMu.Unlock()
+		c := l.d.colors.Load()
+		if c == nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if cl, err := l.connected(ctx, time.Second); err == nil && cl != nil {
+			_, _ = cl.Call(ctx, &pb.ClientMessage{Msg: &pb.ClientMessage_SetColors{SetColors: &pb.SetColors{
+				Foreground: c.Foreground, Background: c.Background, Cursor: c.Cursor, Palette: c.Palette, Dark: c.Dark}}})
 		}
 	}()
 }

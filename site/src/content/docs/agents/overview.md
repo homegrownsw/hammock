@@ -42,7 +42,7 @@ When the agent asks for permission or asks a question, its options appear as a c
 
 When Hammock asks you to allow something for the agent (an [MCP request](/hammock/docs/agents/mcp/#answering-an-agents-request), like adding an automation or searching past sessions), all of it shows as a card there too.
 
-Switch a pane between the two with Pane ▸ Toggle Agent View (⇧⌘A). Settings ▸ Agent View ▸ Agent panes open in (`agent-default-view`) picks which one agent panes start in.
+Switch a pane between the two with Pane ▸ Toggle Agent View (⇧⌘A). Settings ▸ Agent View ▸ Agent panes open in (`agent-default-view`) picks which one agent panes start in. Claude Code's first-run setup always shows in the terminal.
 
 ## Starting an agent
 

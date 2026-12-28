@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that the agent view still reads the Claude Code installed here: its questions (one, several,
-# multi-select, one multi-select question, the Submit step), permission prompt, plan approval and folder-trust dialog.
+# multi-select, one multi-select question, the Submit step), permission prompt, plan approval, folder-trust dialog and first-run setup.
 #   scripts/claude-screens [OUT]   capture each from a real session into OUT (default: a new temporary
 #                                  folder), then check them with internal/agentview's TestClaudeCodeScreens
 # Exit 0: all read as expected. 1: some don't (the test says which; OUT keeps the screens, named as
@@ -67,6 +67,21 @@ stop() {
   pane=""
 }
 idle='^❯' # its input box, with no menu over it (the trust dialog's ❯ is indented)
+
+# Its first run, with a config folder of its own (never signed in: stopped at the code to paste, and no browser opened).
+mkdir "$work/config"
+pane="$(hmk split "$HMK_PANE_ID" --float --minimised --name "Claude Code screens" --cwd "$proj" -- \
+  env CLAUDE_CONFIG_DIR="$work/config" BROWSER=/usr/bin/true claude)"
+wait_for 'Choose the text style' 60
+save setup-theme
+send --key enter
+wait_for 'Select login method'
+save setup-login
+send --key enter
+wait_for 'Paste code here'
+# (Its URL, wrapped over several lines, without what's this sign-in's own.)
+screen | awk '/oauth\/authorize/ { print "https://claude.ai/oauth/authorize?code=true"; url = 1; next } url && NF { next } { url = 0; print }' > "$out/cc-setup-code.txt"
+stop
 
 # The trust dialog, questions, a permission prompt and plan approval, asking first each time.
 start --permission-mode default

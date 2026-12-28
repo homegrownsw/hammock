@@ -257,7 +257,7 @@ fun Workspace.paneWants(id: String): PaneWants {
         PaneKind.PANE_KIND_EDITOR -> PaneWants.Text
         else -> when {
             p.isLog -> PaneWants.Text
-            p.hasAgent() && AgentCatalog.hasAgentView(p.agent.harness, kinds) && p.agent.state != AgentState.AGENT_STATE_EXITED -> PaneWants.AgentView
+            AgentCatalog.hasAgentView(p, kinds) && p.agent.state != AgentState.AGENT_STATE_EXITED -> PaneWants.AgentView
             else -> PaneWants.Terminal
         }
     }

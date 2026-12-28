@@ -277,4 +277,8 @@ object AgentCatalog {
     }
 
     fun hasAgentView(id: String, kinds: List<AgentKind>) = kinds.firstOrNull { it.id == id }?.agentView ?: false
+
+    /** Whether [pane] runs an agent the agent view understands, past its first-run setup (which only its terminal shows). */
+    fun hasAgentView(pane: Pane, kinds: List<AgentKind>) =
+        pane.hasAgent() && hasAgentView(pane.agent.harness, kinds) && !pane.agent.settingUp
 }

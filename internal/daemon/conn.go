@@ -1466,6 +1466,11 @@ func (c *conn) dispatch(msg *pb.ClientMessage) (*pb.ServerMessage, error) {
 	case *pb.ClientMessage_SetColors:
 		d.mu.Lock()
 		d.setColors(m.SetColors)
+		if c.peer == "" {
+			for _, l := range d.links {
+				l.sendColors()
+			}
+		}
 		d.mu.Unlock()
 		return nil, nil
 
