@@ -60,9 +60,11 @@ final class SidebarModeState {
 
     private static func page(_ m: SidebarMode) -> CGFloat { m == .sessions ? 1 : 0 }
 
-    /// Shows Groups or Sessions, sliding to it, and the sidebar if it's hidden.
-    func show(_ m: SidebarMode) {
-        UserDefaults.standard.set(false, forKey: SidebarHiding.key)
+    /// Shows Groups or Sessions, sliding to it. A hidden sidebar stays hidden
+    /// (its switch is used in SidebarPeek too), unless `revealing`: the menu,
+    /// shortcuts and palette, which would otherwise seem to do nothing.
+    func show(_ m: SidebarMode, revealing: Bool = false) {
+        if revealing { UserDefaults.standard.set(false, forKey: SidebarHiding.key) }
         settle(on: m)
     }
 

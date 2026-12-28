@@ -450,11 +450,11 @@ struct CommandPalette: View {
         if SidebarModeState.shared.applies {
             if SidebarModeState.shared.mode == .sessions {
                 action("show-groups", "Show Groups", "square.stack.3d.up", .secondary, "sidebar groups tabs tree view", keys: Keys.showGroups) {
-                    SidebarModeState.shared.show(.groups)
+                    SidebarModeState.shared.show(.groups, revealing: true)
                 }
             } else {
                 action("show-sessions", "Show Sessions", "bubble.left.and.text.bubble.right", .secondary, "sidebar sessions agents working recent needs you view", keys: Keys.showSessions) {
-                    SidebarModeState.shared.show(.sessions)
+                    SidebarModeState.shared.show(.sessions, revealing: true)
                 }
             }
         }

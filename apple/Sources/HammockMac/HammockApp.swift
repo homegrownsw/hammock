@@ -394,9 +394,9 @@ struct HammockApp: App {
                 // Ticked as View menus tick a view (the mode read here, so
                 // the ticks follow it); showing either shows the sidebar.
                 let mode = SidebarModeState.shared.mode
-                Toggle("Show Groups", isOn: Binding(get: { mode == .groups }, set: { _ in SidebarModeState.shared.show(.groups) }))
+                Toggle("Show Groups", isOn: Binding(get: { mode == .groups }, set: { _ in SidebarModeState.shared.show(.groups, revealing: true) }))
                     .keyboardShortcut(Keys.showGroups)
-                Toggle("Show Sessions", isOn: Binding(get: { mode == .sessions }, set: { _ in SidebarModeState.shared.show(.sessions) }))
+                Toggle("Show Sessions", isOn: Binding(get: { mode == .sessions }, set: { _ in SidebarModeState.shared.show(.sessions, revealing: true) }))
                     .keyboardShortcut(Keys.showSessions)
             }
             if HammockTool.editor.on {
