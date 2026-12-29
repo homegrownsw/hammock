@@ -20,8 +20,9 @@ package daemon
 //
 // What was typed in its input box and not sent is typed in again once
 // it's up. What's typed while it wakes is kept until its agent is at its prompt,
-// then typed in order; a message sent from the agent view waits for that
-// too. A sleeping pane stays asleep when the daemon restarts or the Mac
+// then typed in order (unless it asks something first, as whether to trust
+// the folder: that's answered at once); a message sent from the agent view
+// waits for that too. A sleeping pane stays asleep when the daemon restarts or the Mac
 // does (restoreHolder): its record (sleepRecord) keeps the command that
 // wakes it.
 
@@ -57,7 +58,8 @@ const sleepRecord = "sleep"
 const sleepEvery = 30 // × 2 s
 
 // wakeWait is how long a woken agent has to reach its prompt before
-// what was typed meanwhile is typed anyway.
+// what was typed meanwhile is typed anyway, not counting time it spends
+// asking something.
 var wakeWait = 60 * time.Second
 
 // agentSleepAfter is how long an agent rests before it's put to sleep (the
@@ -331,6 +333,15 @@ func (d *Daemon) wakeAgent(p *pane, actor, note string) (<-chan struct{}, error)
 			if info.Exited {
 				break
 			}
+			p.mu.Lock()
+			asking := p.askingLocked()
+			p.mu.Unlock()
+			if asking {
+				// Whatever's waiting to be typed would answer it: not until
+				// someone has, however long that takes.
+				deadline = time.Now().Add(wakeWait)
+				continue
+			}
 			if s := info.Agent.GetState(); s != pb.AgentState_AGENT_STATE_STARTING && s != pb.AgentState_AGENT_STATE_UNSPECIFIED {
 				time.Sleep(700 * time.Millisecond) // its input box drawn, not just its process up
 				break
@@ -339,6 +350,13 @@ func (d *Daemon) wakeAgent(p *pane, actor, note string) (<-chan struct{}, error)
 		p.wakeDone()
 	}()
 	return ch, nil
+}
+
+// askingLocked is whether p's screen shows a menu: Claude Code can ask
+// before it's at its prompt, as whether to trust the folder. Callers hold
+// p.mu.
+func (p *pane) askingLocked() bool {
+	return p.mirror != nil && len(agentview.ReadScreen(p.mirror.Text(false)).Options) > 0
 }
 
 // wakeDone ends p's waking: what was typed meanwhile goes in, in order,

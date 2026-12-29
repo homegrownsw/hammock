@@ -950,8 +950,9 @@ func (p *pane) input(c *conn, data []byte) (resized bool, err error) {
 		p.selfRestart = false // someone's here: its agent may restart itself again
 	}
 	data = append([]byte(nil), data...)
-	if p.waking {
-		// Its agent is starting: typed once it's at its prompt (wakeDone).
+	if p.waking && !p.askingLocked() {
+		// Its agent is starting: typed once it's at its prompt (wakeDone),
+		// but what answers a question it starts with goes in now.
 		p.wakeQueue = append(p.wakeQueue, data)
 		return resized, nil
 	}

@@ -267,6 +267,60 @@ func TestSleepAndWake(t *testing.T) {
 	}
 }
 
+// A woken agent that asks something before it's at its prompt (Claude
+// Code's trust dialog) can be answered, and what was typed to wake it waits
+// for that rather than answering it.
+func TestWakeToAQuestion(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	old := wakeWait
+	wakeWait = time.Second
+	defer func() { wakeWait = old }()
+
+	dir := shortDir(t)
+	d := startDaemon(t, dir)
+	defer d.Shutdown()
+	c := dial(t, dir)
+	g := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateGroup{CreateGroup: &pb.CreateGroup{Name: "g"}}}))
+	tab := client.CreatedID(call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_CreateTab{CreateTab: &pb.CreateTab{GroupId: g,
+		Pane: &pb.PaneSpec{Command: []string{"/bin/sh"}}}}}))
+	d.mu.Lock()
+	p := d.panes[d.tabs[tab].FocusedPaneId]
+	d.mu.Unlock()
+	waitFor(t, "its shell", func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return p.pid != 0 && p.ops != nil
+	})
+	p.mu.Lock() // asleep, as endAgent leaves it
+	p.info.Asleep = true
+	p.wakeCmd = `printf '\033[2J\033[H Trust this folder?\n\n \342\235\257 No, exit\n   Yes, I trust this folder\n\n enter to confirm \302\267 esc to cancel'; ` +
+		`read x; printf '\033[2J\033[H'; echo "answered <$x>"; read y; echo "then <$y>"`
+	p.closeHolderLocked()
+	p.unlinkLocked()
+	p.gen++
+	p.pid = 0
+	p.mu.Unlock()
+
+	typed := func(s string) {
+		call(t, c, &pb.ClientMessage{Msg: &pb.ClientMessage_Input{Input: &pb.Input{PaneId: p.id, Data: []byte(s)}}})
+	}
+	typed("hello\r")
+	waitFor(t, "its question", func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return p.askingLocked()
+	})
+	time.Sleep(wakeWait + 500*time.Millisecond)
+	if s := p.text(false); strings.Contains(s, "answered") {
+		t.Fatalf("what woke it answered its question: %q", s)
+	}
+	typed("yes\r")
+	waitFor(t, "its answer, then what woke it", func() bool {
+		s := p.text(false)
+		return strings.Contains(s, "answered <yes>") && strings.Contains(s, "then <hello>")
+	})
+}
+
 // After a reboot an agent resumes with the options it was last seen
 // running with, not its first message.
 func TestResumeCommandKeepsFlags(t *testing.T) {
