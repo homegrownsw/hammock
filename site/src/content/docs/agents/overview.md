@@ -124,7 +124,8 @@ Hammock can show your agents' usage limits (Claude Code's five-hour and weekly o
 
 When an agent stops because it hit its usage limit, Hammock has it carry on once the limit resets. It shows as an error until you've looked at it; then it's a calm wait, out of Needs You: a clock, and "Continues at 15:01" with **Cancel** over the pane. Pane ▸ **Don't Continue When Limit Resets**, or `hmk limits cancel [PANE]`, cancels it too, and the error is back in Needs You. `hmk limits` lists the agents waiting.
 
-- **Claude Code** waits by itself when it offers to: Hammock picks **Wait here, then continue automatically** in its limit menu for you, shows the time Claude gives, and leaves the rest to Claude. Cancel cancels Claude's wait too.
+- **Claude Code** waits by itself when it offers to: Hammock picks **Wait here, then continue automatically** in its limit menu for you, shows the time Claude gives, and leaves the rest to Claude. If Claude hasn't carried on five minutes after that, Hammock sends it on. Cancel cancels Claude's wait too.
+- **Claude Code that wrapped up early:** at its limit, Claude may tidy up and end its turn as if it had finished. Hammock has it wait too, then asks it to carry on, with any subagents it stopped.
 - **Codex, and Claude Code without that option,** are sent "continue" a minute or two after the reset the agent gives, else the one its usage limits show. When neither says, Hammock tries again in an hour, then less often.
 - **Not sent** if you've typed in the pane since (even as it's being sent), something is typed in the agent's message box, or the agent has moved on. A sleeping agent is woken first; one just restarted gets to its prompt first.
 - **Which agents:** Claude Code, Codex, and agents whose error says they're out of usage. A passing rate limit or an overloaded service isn't waited out: agents retry those themselves.

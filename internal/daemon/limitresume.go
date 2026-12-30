@@ -15,10 +15,16 @@ package daemon
 // "continue automatically", agents.Agent.LimitWait) is left to it. When its
 // limit menu offers that wait, Hammock picks it for you; once its screen
 // says it's set to continue, Hammock shows its time and types nothing, and
-// its carrying on (a hook: it's working) is the end of it. Cancel sends it
+// its carrying on (a hook: it's working) is the end of it; if it hasn't
+// limitAgentGrace after its time, Hammock sends it on. Cancel sends it
 // Esc, which cancels its own; its "Automatic continue cancelled" cancels
 // Hammock's. Any other agent (Codex, an older Claude Code) is sent
 // "continue".
+//
+// Claude Code may give a turn that reaches the limit a little longer to
+// wrap up, and it then ends with a Stop, as if it had finished. Its session
+// file says otherwise (stoppedAtLimit; agents.Agent.WrappedUp): it's taken
+// as stopped at its limit, like an error, and sent on with wrappedUpText.
 //
 // When: a moment after the reset (limitResumeDelay), the reset as the
 // agent said it in its error, else as its usage windows say (the latest
@@ -50,6 +56,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/homegrownsw/hammock/internal/agents"
@@ -63,6 +70,22 @@ const limitResumeKey = "agent-resume-after-limit"
 
 // continueText is what an agent is sent once its limit resets.
 const continueText = "continue"
+
+// wrappedUpText is what one that wrapped its turn up at the limit is sent
+// instead: it has said goodbye, and may have stopped its subagents.
+const wrappedUpText = "Your usage limit has reset. Carry on with what you were doing, including any subagents you stopped. If there's nothing left to do, just say so."
+
+// limitText is what p's agent is sent to carry on. It reads its session
+// file: not under d.mu.
+func (p *pane) limitText() string {
+	a := p.snapshotInfo().GetAgent()
+	if ag := agents.Get(a.GetHarness()); ag != nil && ag.WrappedUp != nil {
+		if path := safeTranscriptOf(a.GetHarness(), a.GetTranscriptPath()); path != "" && ag.WrappedUp(path) {
+			return wrappedUpText
+		}
+	}
+	return continueText
+}
 
 func limitResumeOn() bool { return hammockconfig.Bool(limitResumeKey, true) }
 
@@ -99,7 +122,11 @@ const (
 	limitPicks  = 3
 	// limitAgentGrace is how long after its own time an agent that waits
 	// by itself has to carry on before it's taken not to have.
-	limitAgentGrace = 15 * time.Minute
+	// Then Hammock sends it on.
+	limitAgentGrace = 5 * time.Minute
+	// limitNoticeWait is how long after a turn's Stop hook its session file
+	// is read again for the limit it stopped at.
+	limitNoticeWait = 2 * time.Second
 	// limitSentGrace is how long after "continue" is sent an agent still
 	// errored is taken to be on its way.
 	limitSentGrace = time.Minute
@@ -124,6 +151,7 @@ type limitState struct {
 	cancelled bool      // cancelled in Hammock: the agent's own wait isn't taken up again
 	picks     int       // times its own wait was picked for it
 	rearms    int       // times it was put off
+	ours      bool      // its own wait came to nothing: Hammock's sending it on
 	turn      struct {  // its session file, followed (checkTurnFailed)
 		path, sid string
 		tail      agents.TurnTail
@@ -137,7 +165,16 @@ type limitState struct {
 // hold d.mu (for its usage), not p.mu.
 func (d *Daemon) limitResumeFor(p *pane, harness string, h agents.Hook, now time.Time) *pb.LimitResume {
 	lim, ok := agents.Get(harness).HitLimit(h, now)
-	if !ok || !limitResumeOn() {
+	if !ok {
+		return nil
+	}
+	return d.limitResumeAt(p, harness, lim, now)
+}
+
+// limitResumeAt is when p's agent, stopped at lim, is to carry on; nil with
+// the setting off. Callers hold d.mu, not p.mu.
+func (d *Daemon) limitResumeAt(p *pane, harness string, lim agents.Limit, now time.Time) *pb.LimitResume {
+	if !limitResumeOn() {
 		return nil
 	}
 	at, known := lim.Resets, !lim.Resets.IsZero()
@@ -177,6 +214,57 @@ func (d *Daemon) limitResumeFor(p *pane, harness string, h agents.Hook, now time
 // limit: what's tried for it starts afresh. Callers hold p.mu.
 func (p *pane) limitHitLocked(since int64) {
 	p.limit.hit, p.limit.picks, p.limit.rearms, p.limit.cancelled, p.limit.takenOver = since, 0, 0, false, false
+	p.limit.ours = false
+}
+
+// stoppedAtLimit reads whether ev is the end of a turn its agent wrapped up
+// early at its usage limit, as its session file says; again: it doesn't,
+// but may in a moment (lookAgainForLimit). It reads the file: not under
+// d.mu.
+func stoppedAtLimit(ev HookEvent) (wrapped, again bool) {
+	ag := agents.Get(ev.Harness)
+	if ag == nil || ag.WrappedUp == nil {
+		return false, false
+	}
+	h := ag.ReadHook(ev.Event, ev.Payload)
+	if h.Event != "Stop" || h.AgentID != "" {
+		return false, false
+	}
+	path := safeTranscriptOf(ev.Harness, h.TranscriptPath)
+	if path == "" {
+		return false, false
+	}
+	wrapped = ag.WrappedUp(path)
+	return wrapped, !wrapped
+}
+
+// lookAgainForLimit reads ev's session file once more, in a moment: Claude
+// Code says there that it stopped at its limit only after its Stop hooks.
+// If its agent's still where ev left it, it stopped at its limit after all.
+// Callers hold d.mu.
+func (d *Daemon) lookAgainForLimit(ev HookEvent) {
+	where := func() (since int64, idle bool) {
+		p := d.panes[ev.PaneID]
+		if p == nil {
+			return 0, false
+		}
+		a := p.snapshotInfo().GetAgent()
+		return a.GetStateSinceUnixMs(), a.GetState() == pb.AgentState_AGENT_STATE_IDLE
+	}
+	since, idle := where()
+	if !idle {
+		return
+	}
+	time.AfterFunc(limitNoticeWait, func() {
+		if ev.wrappedUp, _ = stoppedAtLimit(ev); !ev.wrappedUp {
+			return
+		}
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if now, idle := where(); idle && now == since {
+			d.agentHub.handle(ev)
+		}
+	})
 }
 
 // keepWaiting: a hook that, for an agent waiting out its usage limit, isn't
@@ -242,10 +330,16 @@ func (d *Daemon) resumeLimitedAgents() {
 		}
 		stale := a.State != pb.AgentState_AGENT_STATE_ERRORED || p.info.Exited || p.closed
 		at := time.UnixMilli(lr.AtUnixMs)
-		gaveUp := !stale && lr.AgentContinues && now.After(at.Add(limitAgentGrace))
-		due := !stale && !lr.AgentContinues && !now.Before(at)
+		if lr.AgentContinues {
+			at = at.Add(limitAgentGrace)
+		}
+		due := !stale && !now.Before(at)
 		since := a.StateSinceUnixMs
 		if due {
+			if lr.AgentContinues {
+				p.limit.ours = true
+				d.log.Info("an agent didn't carry on by itself after its usage limit", "pane", p.id)
+			}
 			// Being sent: typing now still takes over (userInput).
 			a.LimitResume = nil
 			p.limit.sending, p.limit.takenOver, p.limit.sent = true, false, now
@@ -254,9 +348,6 @@ func (d *Daemon) resumeLimitedAgents() {
 		switch {
 		case stale:
 			d.dropLimitResume(p, limitMovedOn)
-		case gaveUp:
-			d.log.Info("an agent didn't carry on by itself after its usage limit", "pane", p.id)
-			d.dropLimitResume(p, limitFailed)
 		case due:
 			d.limitResumeChanged(p)
 			go d.continueAfterLimit(p, since)
@@ -270,11 +361,15 @@ func (d *Daemon) resumeLimitedAgents() {
 // Hammock's; offered in its menu while Hammock's waiting, it's picked.
 // Callers hold d.mu.
 func (d *Daemon) followAgentWait(p *pane, ag *agents.Agent, now time.Time) {
-	w := ag.LimitWait(p.text(false), now)
+	// Its time of day is the next after it stopped, not after now: once
+	// that's past, it would be tomorrow's.
+	w := ag.LimitWait(p.text(false), time.UnixMilli(p.snapshotInfo().GetAgent().GetStateSinceUnixMs()))
 	p.mu.Lock()
 	a := p.info.Agent
 	lr := a.GetLimitResume()
 	switch {
+	case w.Armed && p.limit.ours:
+		// (It still says so on screen.)
 	case w.Cancelled:
 		p.mu.Unlock()
 		if lr != nil && lr.AgentContinues {
@@ -423,17 +518,20 @@ var errTypedOver = errors.New("someone typed in it")
 // Enter, unless someone types meanwhile: only Enter for what it typed (the
 // box still holds just that), never clearing what they did.
 func (d *Daemon) typeContinue(p *pane, still func() bool) error {
+	text := p.limitText()
 	if !still() {
 		return errTypedOver
 	}
-	if _, err := p.input(nil, firstPromptPaste(continueText, p.bracketedPaste())); err != nil {
+	if _, err := p.input(nil, firstPromptPaste(text, p.bracketedPaste())); err != nil {
 		return err
 	}
 	time.Sleep(150 * time.Millisecond) // a separate burst, or it's part of the paste
 	if !still() {
 		return errTypedOver
 	}
-	if got := agentview.InputDraft(p.bottomText(20)); got != "" && got != continueText {
+	// (Its box wraps a long one, wherever its width falls.)
+	words := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	if got := agentview.InputDraft(p.bottomText(20)); got != "" && words(got) != words(text) {
 		return errTypedOver // more than it typed: someone's
 	}
 	_, err := p.input(nil, agentview.Enter(p.kittyKeys()))

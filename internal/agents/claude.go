@@ -85,6 +85,7 @@ var Claude = &Agent{
 	LiveUsage:     claudeLiveUsage,
 	UsageLimit:    claudeLimit,
 	LimitWait:     claudeWait,
+	WrappedUp:     claudeWrappedUp,
 }
 
 // claudeHook reads a hook event of Claude Code's as ParseHook does, and

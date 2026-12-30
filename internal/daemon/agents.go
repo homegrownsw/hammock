@@ -34,6 +34,9 @@ type HookEvent struct {
 	// parsed: the event as read already (a StopFailure read from Codex's
 	// session file, limitresume.go), in place of Payload.
 	parsed *agents.Hook
+	// wrappedUp: a Stop whose turn ended early at the usage limit
+	// (stoppedAtLimit, limitresume.go).
+	wrappedUp bool
 }
 
 // agentHub tracks agent state from hook events and maintains the attention queue.
@@ -110,8 +113,13 @@ func (h *agentHub) serve(c net.Conn) {
 	}
 	learnTranscriptRoots(procinfo.Env(peerPID(c)))
 	ev.from = procAncestors(peerPID(c))
+	var again bool
+	ev.wrappedUp, again = stoppedAtLimit(ev)
 	h.d.mu.Lock()
 	h.handle(ev)
+	if again {
+		h.d.lookAgainForLimit(ev)
+	}
 	h.d.mu.Unlock()
 	c.Write([]byte("ok\n"))
 }
@@ -313,8 +321,15 @@ func (h *agentHub) handle(ev HookEvent) {
 	sid := payload.SessionID
 	// Its usage limit: "continue" once it resets (limitresume.go).
 	var limit *pb.LimitResume
-	if event == "StopFailure" {
+	switch {
+	case event == "StopFailure":
 		limit = h.d.limitResumeFor(p, harness, payload, time.Now())
+	case event == "Stop" && ev.wrappedUp:
+		// It finished tidily, but only because its limit was reached: it's
+		// stopped there as an error would have (not, with the setting off).
+		if limit = h.d.limitResumeAt(p, harness, agents.Limit{}, time.Now()); limit != nil {
+			state = pb.AgentState_AGENT_STATE_ERRORED
+		}
 	}
 	// Its web link (Remote Control), looked for as a turn starts and ends:
 	// it comes and goes with Remote Control, which isn't a hook event.
@@ -447,7 +462,7 @@ func (h *agentHub) handle(ev HookEvent) {
 	// front), it's a calm wait at once, not in Needs You.
 	limitSeen := false
 	switch {
-	case event == "StopFailure":
+	case event == "StopFailure" || limit != nil:
 		a.LimitResume = limit
 		if limit != nil {
 			p.limitHitLocked(a.StateSinceUnixMs)
@@ -458,7 +473,7 @@ func (h *agentHub) handle(ev HookEvent) {
 	case a.State != pb.AgentState_AGENT_STATE_ERRORED:
 		a.LimitResume = nil
 	}
-	if event == "Stop" || event == "agent-turn-complete" {
+	if (event == "Stop" || event == "agent-turn-complete") && limit == nil {
 		p.limit.tries = 0 // it got through
 	}
 	seen := a.Seen

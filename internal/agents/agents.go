@@ -166,7 +166,13 @@ type Agent struct {
 	// LimitWait reads its screen for its own wait for its usage limit to
 	// reset (Claude Code's "continue automatically", limits.go): offered,
 	// armed or cancelled. Nil: it has none, and Hammock types "continue".
+	// now is when it stopped at the limit: a time of day is the next after it.
 	LimitWait func(screen string, now time.Time) AgentWait
+	// WrappedUp reads, from its session file (path), whether its last turn
+	// ended early at its usage limit though its hooks say it finished
+	// (Claude Code's grace, claudewrapup.go). Nil: a limit ends its turns
+	// with an error.
+	WrappedUp func(path string) bool
 }
 
 // Screen holds the patterns the heuristics read an agent's screen with.

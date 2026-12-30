@@ -349,6 +349,109 @@ func TestLimitResumeClaudeOwnWait(t *testing.T) {
 	}
 }
 
+const (
+	wrapUpPrompt = `{"type":"user","message":{"role":"user","content":"go"}}` + "\n"
+	wrapUpNote   = `{"type":"user","message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains]"},"isMeta":true,"usageLimitNote":"wrap_up"}` + "\n"
+	wrapUpReply  = `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I've stopped here."}]}}` + "\n"
+	wrapUpNotice = `{"type":"system","subtype":"informational","content":"Usage limit reached · set to continue automatically at 7:30pm"}` + "\n"
+)
+
+// wrapUpStop ends the pane's turn with an ordinary Stop, its session file
+// holding lines; more says what else is written there.
+func wrapUpStop(t *testing.T, d *Daemon, paneID, lines string) (more func(string)) {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	path := filepath.Join(root, "projects", "-app", "s1.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(map[string]string{"hook_event_name": "Stop", "session_id": "s1", "transcript_path": path, "last_assistant_message": "I've stopped here."})
+	sendHook(t, d.cfg.Dir, HookEvent{PaneID: paneID, Harness: "claude", Payload: b})
+	return func(s string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(lines+s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// makeLimitDue has the pane's agent's wait end ago ago.
+func makeLimitDue(d *Daemon, paneID string, ago time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	p := d.panes[paneID]
+	p.mu.Lock()
+	p.info.Agent.LimitResume.AtUnixMs = time.Now().Add(-ago).UnixMilli()
+	p.mu.Unlock()
+}
+
+// A turn wrapped up in Claude Code's grace at the limit ends with a Stop,
+// but it's stopped at its limit: it waits, and is asked to carry on.
+func TestLimitResumeWrappedUp(t *testing.T) {
+	d, c, paneID := limitPane(t, "")
+	wrapUpStop(t, d, paneID, wrapUpPrompt+wrapUpNote+wrapUpReply)
+	a := limitAgent(d, paneID)
+	if a.State != pb.AgentState_AGENT_STATE_ERRORED || a.GetLimitResume() == nil || a.Summary != "I've stopped here." {
+		t.Fatalf("wrapped up: %v, resume %v, %q", a.State, a.GetLimitResume(), a.Summary)
+	}
+	makeLimitDue(d, paneID, time.Second)
+	waitOutput(t, c, paneID, "Carry on with what you were doing")
+}
+
+// What says so may come only after the Stop.
+func TestLimitResumeWrappedUpNotice(t *testing.T) {
+	d, _, paneID := limitPane(t, "")
+	more := wrapUpStop(t, d, paneID, wrapUpPrompt+wrapUpReply)
+	if a := limitAgent(d, paneID); a.State != pb.AgentState_AGENT_STATE_IDLE {
+		t.Fatalf("at its Stop: %v", a.State)
+	}
+	more(wrapUpNotice)
+	for end := time.Now().Add(10 * time.Second); limitAgent(d, paneID).GetLimitResume() == nil; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("not waiting")
+		}
+	}
+	if a := limitAgent(d, paneID); a.State != pb.AgentState_AGENT_STATE_ERRORED {
+		t.Errorf("waiting: %v", a.State)
+	}
+}
+
+// With the setting off, a wrapped-up turn is a finished one.
+func TestLimitResumeWrappedUpOff(t *testing.T) {
+	d, _, paneID := limitPane(t, "agent-resume-after-limit = false\n")
+	wrapUpStop(t, d, paneID, wrapUpPrompt+wrapUpNote+wrapUpReply)
+	if a := limitAgent(d, paneID); a.State != pb.AgentState_AGENT_STATE_IDLE || a.GetLimitResume() != nil {
+		t.Fatalf("%v, resume %v", a.State, a.GetLimitResume())
+	}
+}
+
+// Claude Code's own wait, its time past and nothing come of it: Hammock
+// sends it on, though its screen still says it's set to continue.
+func TestLimitResumeOwnWaitFails(t *testing.T) {
+	d, c, paneID := limitPane(t, "")
+	limitStop(t, d, paneID, "You've hit your 5-hour limit · resets in 3 hours")
+	// It stopped two hours ago, to continue an hour ago.
+	since := time.Now().Add(-2 * time.Hour)
+	at := time.Now().Add(-time.Hour)
+	d.mu.Lock()
+	p := d.panes[paneID]
+	p.mu.Lock()
+	p.info.Agent.StateSinceUnixMs, p.limit.hit = since.UnixMilli(), since.UnixMilli()
+	p.mu.Unlock()
+	d.mu.Unlock()
+	if _, err := p.input(nil, []byte("Usage limit reached · set to continue automatically at "+at.Format("3:04pm")+"\n")); err != nil {
+		t.Fatal(err)
+	}
+	waitOutput(t, c, paneID, "\r\n"+continueText)
+	if a := limitAgent(d, paneID); a.GetLimitResume() != nil {
+		t.Errorf("sent on, still waiting: %v", a.GetLimitResume())
+	}
+}
+
 func agentsHook(msg string) agents.Hook {
 	return agents.Hook{Event: "StopFailure", Error: "rate_limit", LastMessage: msg}
 }
