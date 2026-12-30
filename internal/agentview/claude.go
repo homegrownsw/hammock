@@ -272,6 +272,10 @@ type ccLine struct {
 		Type string `json:"type"`
 		// A string, or (with pictures) content blocks, as a message's.
 		Prompt json.RawMessage `json:"prompt"`
+		// Set on a copy of a message from the main conversation, put in a
+		// subagent's transcript as background: nobody sent it to the
+		// subagent.
+		Forwarded *struct{} `json:"forwardedIntent"`
 	} `json:"attachment"`
 }
 
@@ -338,7 +342,7 @@ func (c *Claude) Feed(line []byte) []*pb.AgentBlock {
 	case "attachment":
 		// A message you sent while Claude was working: it reaches Claude as
 		// a queued command, not a user message.
-		if a := l.Attachment; a != nil && a.Type == "queued_command" {
+		if a := l.Attachment; a != nil && a.Type == "queued_command" && a.Forwarded == nil {
 			return c.queued(l.UUID, a.Prompt, ms)
 		}
 		return nil

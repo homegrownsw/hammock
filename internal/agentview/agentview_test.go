@@ -350,6 +350,21 @@ func TestClaudeMidTurnMessage(t *testing.T) {
 	}
 }
 
+// Claude Code copies the main conversation's messages into a subagent's
+// transcript as background; what's sent to the subagent itself still shows.
+func TestClaudeSubagentWithoutTheMainChatsMessages(t *testing.T) {
+	c := NewClaude("/tmp")
+	c.Sidechain = true
+	c.Feed([]byte(`{"type":"attachment","isSidechain":true,"uuid":"a1","timestamp":"2026-10-30T17:00:00Z","attachment":{"type":"queued_command","prompt":"Run the app for me","isMeta":true,"origin":{"kind":"unclassified"},"forwardedIntent":{"lineage":"l1","source":"typed"}}}`))
+	c.Feed([]byte(`{"type":"user","isSidechain":true,"uuid":"u1","timestamp":"2026-10-30T17:00:01Z","message":{"role":"user","content":"Build the timetables"}}`))
+	c.Feed([]byte(`{"type":"attachment","isSidechain":true,"uuid":"a2","timestamp":"2026-10-30T17:01:00Z","attachment":{"type":"queued_command","prompt":"Disk space is cleared","isMeta":true,"origin":{"kind":"unclassified"},"forwardedIntent":{"lineage":"l1","source":"unattributed"}}}`))
+	c.Feed([]byte(`{"type":"attachment","isSidechain":true,"uuid":"a3","timestamp":"2026-10-30T17:02:00Z","attachment":{"type":"queued_command","prompt":"Add tests too","isMeta":true,"origin":{"kind":"coordinator"}}}`))
+	bs := c.Blocks()
+	if len(bs) != 2 || bs[0].Text != "Build the timetables" || bs[1].Text != "Add tests too" {
+		t.Fatalf("blocks %v", bs)
+	}
+}
+
 func TestClaudeMidTurnMessageWithAPicture(t *testing.T) {
 	c := NewClaude("/tmp")
 	c.Feed([]byte(`{"type":"user","uuid":"u1","timestamp":"2026-10-30T17:00:00Z","message":{"role":"user","content":"Build the devices screen"}}`))
