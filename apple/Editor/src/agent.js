@@ -911,10 +911,15 @@ document.fonts?.ready.then(() => { fitWidth = -1; contentResized() })
 // Only your hand: WebKit and UIKit move the page themselves too (putting a
 // new page back at its top, clamping as it shrinks), and those don't mean
 // you've scrolled away. A scroll counts as yours while you touch, and while
-// scrolls keep coming after your last input (momentum, a scroll bar drag).
+// scrolls keep coming after your last input (momentum, a scroll bar drag),
+// and while you drag a selection: held past an edge, WebKit scrolls for you.
 let touching = false, lastInput = -1e9
 const input = () => { lastInput = performance.now(); cancelGlide(); replyStop = null; forgetPlace() }
 for (const ev of ["wheel", "mousedown"]) window.addEventListener(ev, input, { passive: true })
+let mouseDown = false, selecting = false
+window.addEventListener("mousedown", (e) => { mouseDown = e.button === 0; selecting = false }, true)
+window.addEventListener("selectstart", () => { selecting = mouseDown }, true)
+for (const ev of ["mouseup", "dragstart"]) window.addEventListener(ev, () => { mouseDown = selecting = false }, true)
 // A drag down the conversation pulls the keyboard away, as the native one's does.
 // Not a drag selecting text: on the iPhone that would resign the page and
 // take the selection with it.
@@ -939,7 +944,7 @@ scrolls.addEventListener("scroll", () => {
     scrollQueued = false
     if (glider) return
     const now = performance.now()
-    if (touching || now - lastInput < 250) {
+    if (touching || selecting || now - lastInput < 250) {
       lastInput = now
       follow = gap() < 60
       // Near the top, the messages before it come by themselves (kept in
